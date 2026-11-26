@@ -90,6 +90,11 @@ struct MapView: View {
         }.prefix(500))
     }
 
+    private var mapEdges: Edge.Set {
+        if #available(iOS 26, *) { return .all }
+        return .top
+    }
+
     var body: some View {
         withLoaders(withDerivedData(core))
     }
@@ -105,8 +110,8 @@ struct MapView: View {
                        badgeSpan: Self.badgeSpan, onBadgeZoom: { badgesZoom = $0 },
                        onTapStop: { selection = $0.selection },
                        onTapVehicle: { selection = $0.selection })
-                // Only under the top: extending the map under the tab bar hid the tab bar's background
-                .ignoresSafeArea(edges: .top)
+                // Under the floating tab bar (iOS 26) too. Before it, a map under the bar takes the bar's background away
+                .ignoresSafeArea(edges: mapEdges)
 
             MapCompassButton(handle: handle).frame(width: 44, height: 44)
                 .padding(.trailing, 12).padding(.top, 8)
