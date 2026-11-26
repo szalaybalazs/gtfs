@@ -109,7 +109,8 @@ final class DeparturesViewModel {
     private var otherRows: (request: DeparturesRequest, list: [Departure])?
 
     func load(_ r: DeparturesRequest) async {
-        if !loaded { state = .loading }
+        // a retry after a failure keeps the error up, so the page does not swap views every refresh while offline
+        if !loaded, state.errorMessage == nil { state = .loading }
         // Offline first: shown at once; other operators' stops (mixed groups) are merged in when the API answers
         // The schedule's rows show at once with the deltas at hand; newer deltas, when asked for, replace them as they come
         // (rows move, leave or join, animated by the lists). /realtime failing keeps the schedule (never the API).

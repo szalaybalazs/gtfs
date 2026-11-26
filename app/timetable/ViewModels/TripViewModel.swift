@@ -56,7 +56,8 @@ final class TripViewModel {
     }
 
     func load(tripId: String, serviceDate: String) async {
-        if !loaded { state = .loading }
+        // a retry after a failure keeps the error up, so the page does not swap views every refresh while offline
+        if !loaded, state.errorMessage == nil { state = .loading }
         do {
             let data = try await client.fetch(TripQuery(id: tripId, serviceDate: .some(serviceDate)))
             guard !Task.isCancelled else { return }
