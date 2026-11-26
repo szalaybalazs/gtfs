@@ -15,6 +15,7 @@ export type Alert = {
   url: string | null;
   start: number | null; // unix seconds
   end: number | null;
+  updated: number | null; // unix seconds
   effect: string | null;
   routeIds: string[];
   stopIds: string[];
@@ -84,11 +85,59 @@ export const withCause = (description: Record<string, string>, cause: string | n
   );
 };
 
+/** Protobuf fields of one message: number -> varint value or raw bytes (fixed-width ones are skipped) */
+const fields = (buf: Uint8Array) => {
+  const out: [number, number | Uint8Array][] = [];
+  let pos = 0;
+  const varint = () => {
+    let value = 0;
+    for (let scale = 1; pos < buf.length; scale *= 128) {
+      const byte = buf[pos++];
+      value += (byte & 127) * scale;
+      if (byte < 128) break;
+    }
+    return value;
+  };
+  while (pos < buf.length) {
+    const tag = varint();
+    const wire = tag & 7;
+    if (wire === 0) out.push([tag >>> 3, varint()]);
+    else if (wire === 2) {
+      const length = varint();
+      out.push([tag >>> 3, buf.subarray(pos, (pos += length))]);
+    } else if (wire === 1) pos += 8;
+    else if (wire === 5) pos += 4;
+    else break;
+  }
+  return out;
+};
+const field = (buf: Uint8Array, n: number) => fields(buf).find(([f]) => f === n)?.[1];
+
+/**
+ * Alert id -> when BKK last modified it. Only in BKK's own extension of the feed (`realcity.alert`, field 1006 of the
+ * alert, `modifiedTime` field 3), which the GTFS-realtime bindings drop.
+ */
+export const modifiedTimes = (feed: Uint8Array) => {
+  const times = new Map<string, number>();
+  for (const [n, entity] of fields(feed)) {
+    if (n !== 2 || typeof entity === "number") continue;
+    const id = field(entity, 1);
+    const alert = field(entity, 5);
+    if (!(id instanceof Uint8Array) || !(alert instanceof Uint8Array)) continue;
+    const extension = field(alert, 1006);
+    const modified = extension instanceof Uint8Array ? field(extension, 3) : undefined;
+    if (typeof modified === "number" && modified > 0) times.set(new TextDecoder().decode(id), modified);
+  }
+  return times;
+};
+
 const refresh = async () => {
   const res = await fetch(`${URL}?key=${Resource.BkkApiKey.value}`, { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`Alerts: HTTP ${res.status}`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const modified = modifiedTimes(bytes);
   const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.toObject(
-    GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(new Uint8Array(await res.arrayBuffer())),
+    GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(bytes),
     { enums: String, longs: Number, arrays: true }
   ) as any;
   cache = feed.entity
@@ -104,6 +153,7 @@ const refresh = async () => {
         url: urls.en ?? urls.hu ?? Object.values(urls)[0] ?? null,
         start: periods.length ? Math.min(...periods.map((p: any) => p.start ?? 0)) || null : null,
         end: periods.length ? Math.max(...periods.map((p: any) => p.end ?? 0)) || null : null,
+        updated: modified.get(e.id) ?? null,
         effect: a.effect ?? null,
         routeIds: [...new Set<string>((a.informedEntity ?? []).map((i: any) => i.routeId).filter(Boolean))],
         stopIds: [...new Set<string>((a.informedEntity ?? []).map((i: any) => i.stopId).filter(Boolean))],

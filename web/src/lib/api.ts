@@ -397,6 +397,7 @@ export type Alert = {
   url: string | null
   start: string | null
   end: string | null
+  updated: string | null
   effect: string | null
   routes: RouteRef[]
   stopIds: string[]
@@ -405,7 +406,7 @@ export type Alert = {
 export const ALERTS_QUERY = /* GraphQL */ `
   query Alerts($routeIds: [ID!], $stopIds: [ID!], $lang: String) {
     alerts(routeIds: $routeIds, stopIds: $stopIds, lang: $lang) {
-      id header description url start end effect stopIds
+      id header description url start end updated effect stopIds
       routes { ${ROUTE_REF} }
     }
   }

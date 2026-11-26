@@ -16,11 +16,14 @@ struct ServiceAlert: Identifiable, Hashable {
     let url: String?
     let start: Foundation.Date?
     let end: Foundation.Date?
+    /// When BKK last changed the notice
+    let updated: Foundation.Date?
     let routes: [LineRef]
 
     init(_ a: AlertsQuery.Data.Alert) {
         id = a.id; header = a.header; description = a.description; url = a.url
         start = a.start.flatMap(APIDate.parse); end = a.end.flatMap(APIDate.parse)
+        updated = a.updated.flatMap(APIDate.parse)
         routes = a.routes.map(\.line)
     }
 
@@ -52,15 +55,32 @@ struct ServiceAlert: Identifiable, Hashable {
         return tr("ongoing")
     }
 
+    /// "updated 5 min ago" within half an hour, then "updated at 12:04", "… yesterday at 12:04", "… Nov 23 at 12:04"
+    func updatedText(now: Foundation.Date = Foundation.Date()) -> String? {
+        guard let updated else { return nil }
+        let minutes = max(0, Int(now.timeIntervalSince(updated) / 60))
+        if minutes < 1 { return tr("updated just now") }
+        if minutes < 30 { return tr("updated \(minutes) min ago") }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeFormat.budapest
+        let time = TimeFormat.clock(updated)
+        if cal.isDate(updated, inSameDayAs: now) { return tr("updated at \(time)") }
+        if let yesterday = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(updated, inSameDayAs: yesterday) {
+            return tr("updated yesterday at \(time)")
+        }
+        return tr("updated \(Self.shortDate(updated)) at \(time)")
+    }
+
+    private static func shortDate(_ d: Foundation.Date) -> String {
+        let f = DateFormatter(); f.locale = L10n.locale; f.timeZone = TimeFormat.budapest; f.dateFormat = "MMM d"
+        return f.string(from: d)
+    }
+
     private static func when(_ d: Foundation.Date) -> String {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeFormat.budapest
         let day: String
         if cal.isDateInToday(d) { day = tr("today") }
         else if cal.isDateInTomorrow(d) { day = tr("tomorrow") }
-        else {
-            let f = DateFormatter(); f.locale = L10n.locale; f.timeZone = TimeFormat.budapest; f.dateFormat = "MMM d"
-            day = f.string(from: d)
-        }
+        else { day = shortDate(d) }
         return "\(day) \(TimeFormat.clock(d))"
     }
 
@@ -97,6 +117,10 @@ struct AlertCard: View {
                 }
                 Text(alert.header).font(.system(size: 15, weight: .semibold)).lineLimit(2).multilineTextAlignment(.leading)
                 Text((alert.planned ? tr("Planned (one)") + " · " : "") + alert.period).font(.system(size: 13)).opacity(0.7)
+                // Counts up while on screen
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    if let text = alert.updatedText(now: context.date) { Text(text).font(.system(size: 13)).opacity(0.7) }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).opacity(0.5).padding(.top, 4)
@@ -258,6 +282,7 @@ struct AlertSheet: View {
                     if !alert.routes.isEmpty { HFlowBadges(lines: Array(alert.routes.prefix(10))) }
                     Text(alert.header).font(.system(size: 20, weight: .bold))
                     Text(alert.period).font(.system(size: 14)).foregroundStyle(Theme.secondary)
+                    if let text = alert.updatedText() { Text(text).font(.system(size: 14)).foregroundStyle(Theme.secondary) }
                     Text(alert.description ?? tr("No details.")).font(.system(size: 16)).padding(.top, 4)
                     if let url = alert.pageURL {
                         Link(destination: url) { Text("Open in browser").font(.system(size: 16, weight: .medium)) }.padding(.top, 8)

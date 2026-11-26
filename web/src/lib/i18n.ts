@@ -209,6 +209,11 @@ const en = {
   'alerts.none': 'No service changes.',
   'alerts.openInBrowser': 'Open in browser',
   'alerts.noDetails': 'No details.',
+  'alerts.updatedNow': 'updated just now',
+  'alerts.updatedAgo': 'updated {n} min ago',
+  'alerts.updatedAt': 'updated at {time}',
+  'alerts.updatedYesterday': 'updated yesterday at {time}',
+  'alerts.updatedOn': 'updated {date} at {time}',
 
   // Departures list
   'departures.title': 'Departures',
@@ -523,6 +528,11 @@ const hu: Record<MessageKey, Message> = {
   'alerts.none': 'Nincs forgalmi változás.',
   'alerts.openInBrowser': 'Megnyitás böngészőben',
   'alerts.noDetails': 'Nincs részletes leírás.',
+  'alerts.updatedNow': 'most frissítve',
+  'alerts.updatedAgo': '{n} perce frissítve',
+  'alerts.updatedAt': 'frissítve: {time}',
+  'alerts.updatedYesterday': 'frissítve: tegnap {time}',
+  'alerts.updatedOn': 'frissítve: {date} {time}',
 
   'departures.title': 'Indulások',
   'departures.empty': 'A következő órákban nincs több indulás.',

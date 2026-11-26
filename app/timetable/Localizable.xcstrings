@@ -21,6 +21,74 @@
         }
       }
     },
+    "updated %@ at %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "frissítve: %1$@ %2$@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "atualizado a %1$@ às %2$@"
+          }
+        }
+      }
+    },
+    "updated at %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "frissítve: %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "atualizado às %@"
+          }
+        }
+      }
+    },
+    "updated just now": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "most frissítve"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "atualizado agora mesmo"
+          }
+        }
+      }
+    },
+    "updated yesterday at %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "frissítve: tegnap %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "atualizado ontem às %@"
+          }
+        }
+      }
+    },
     "–": {},
     "…": {},
     "'": {},

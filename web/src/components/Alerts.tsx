@@ -45,6 +45,19 @@ function period(a: Alert, t: TFunction) {
   return end ? t('alerts.until', { when: w(end) }) : t('alerts.ongoing')
 }
 
+/** "updated 5 min ago" within half an hour, then "updated at 12:04", "… yesterday at 12:04", "… Nov 23 at 12:04" */
+function updated(a: Alert, t: TFunction) {
+  if (!a.updated) return null
+  const at = new Date(a.updated)
+  const minutes = Math.max(0, Math.floor((Date.now() - at.getTime()) / 60_000))
+  if (minutes < 30) return minutes < 1 ? t('alerts.updatedNow') : t('alerts.updatedAgo', { n: minutes })
+  const day = localParts(at).date
+  const time = formatTime(at)
+  if (day === localParts(new Date()).date) return t('alerts.updatedAt', { time })
+  if (day === localParts(new Date(Date.now() - 86_400_000)).date) return t('alerts.updatedYesterday', { time })
+  return t('alerts.updatedOn', { date: formatShortDate(at), time })
+}
+
 const isPlanned = (a: Alert, now = Date.now()) => !!a.start && new Date(a.start).getTime() > now
 
 /** Ongoing first (most recently started on top), then planned (soonest first). */
@@ -89,6 +102,7 @@ export function AlertCard({ alert: a, onOpen }: { alert: Alert; onOpen: () => vo
           {isPlanned(a) ? `${t('alerts.planned')} · ` : ''}
           {period(a, t)}
         </span>
+        {a.updated && <span className="block text-[13px] opacity-70">{updated(a, t)}</span>}
       </span>
       <ChevronIcon className="mt-1 h-4 w-4 shrink-0 opacity-50" />
     </button>
@@ -182,6 +196,7 @@ function AlertSheet({ alert: a, onClose }: { alert: Alert; onClose: () => void }
             )}
             <h2 className="text-[17px] leading-snug font-bold">{a.header}</h2>
             <p className="text-[13px] text-secondary">{period(a, t)}</p>
+            {a.updated && <p className="text-[13px] text-secondary">{updated(a, t)}</p>}
           </div>
           <button type="button" onClick={onClose} aria-label={t('common.close')} className="mt-4 rounded-full bg-fill p-2 active:opacity-60">
             <CloseIcon className="h-5 w-5" />

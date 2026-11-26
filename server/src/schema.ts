@@ -169,6 +169,8 @@ export const typeDefs = `#graphql
     url: String
     start: DateTime
     end: DateTime
+    "When BKK last changed the notice"
+    updated: DateTime
     effect: String
     routes: [Route!]!
     stopIds: [ID!]!

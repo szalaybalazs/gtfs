@@ -1,6 +1,6 @@
 query Alerts($routeIds: [ID!], $stopIds: [ID!], $lang: String) {
   alerts(routeIds: $routeIds, stopIds: $stopIds, lang: $lang) {
-    id header description url start end effect stopIds
+    id header description url start end updated effect stopIds
     routes { routeId shortName color textColor type }
   }
 }

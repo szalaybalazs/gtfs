@@ -7,7 +7,7 @@ public class AlertsQuery: GraphQLQuery {
   public static let operationName: String = "Alerts"
   public static let operationDocument: ApolloAPI.OperationDocument = .init(
     definition: .init(
-      #"query Alerts($routeIds: [ID!], $stopIds: [ID!], $lang: String) { alerts(routeIds: $routeIds, stopIds: $stopIds, lang: $lang) { __typename id header description url start end effect stopIds routes { __typename routeId shortName color textColor type } } }"#
+      #"query Alerts($routeIds: [ID!], $stopIds: [ID!], $lang: String) { alerts(routeIds: $routeIds, stopIds: $stopIds, lang: $lang) { __typename id header description url start end updated effect stopIds routes { __typename routeId shortName color textColor type } } }"#
     ))
 
   public var routeIds: GraphQLNullable<[ID]>
@@ -61,6 +61,7 @@ public class AlertsQuery: GraphQLQuery {
         .field("url", String?.self),
         .field("start", TimetableAPI.DateTime?.self),
         .field("end", TimetableAPI.DateTime?.self),
+        .field("updated", TimetableAPI.DateTime?.self),
         .field("effect", String?.self),
         .field("stopIds", [TimetableAPI.ID].self),
         .field("routes", [Route].self),
@@ -72,6 +73,7 @@ public class AlertsQuery: GraphQLQuery {
       public var url: String? { __data["url"] }
       public var start: TimetableAPI.DateTime? { __data["start"] }
       public var end: TimetableAPI.DateTime? { __data["end"] }
+      public var updated: TimetableAPI.DateTime? { __data["updated"] }
       public var effect: String? { __data["effect"] }
       public var stopIds: [TimetableAPI.ID] { __data["stopIds"] }
       public var routes: [Route] { __data["routes"] }

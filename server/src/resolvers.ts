@@ -1116,6 +1116,7 @@ export const resolvers = {
           url: a.url,
           start: a.start ? new Date(a.start * 1000) : null,
           end: a.end ? new Date(a.end * 1000) : null,
+          updated: a.updated ? new Date(a.updated * 1000) : null,
           effect: a.effect,
           stopIds: a.stopIds,
           routes: uniqueRoutes(
