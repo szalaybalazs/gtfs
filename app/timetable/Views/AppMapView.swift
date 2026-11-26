@@ -218,7 +218,7 @@ struct AppMapView: UIViewRepresentable {
                     let isSel = v.id == selected
                     let changed = !a.item.sameLook(v) || a.selected != isSel
                     a.item = v; a.selected = isSel
-                    if changed { (map.view(for: a) as? VehicleView)?.configure(v, selected: isSel) }
+                    if changed { (map.view(for: a) as? VehicleView)?.configure(v, selected: isSel, heading: map.camera.heading) }
                 } else {
                     let a = VehicleAnnotation(item: v)
                     a.selected = v.id == selected
@@ -264,7 +264,24 @@ struct AppMapView: UIViewRepresentable {
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
         func mapView(_ map: MKMapView, regionDidChangeAnimated animated: Bool) {
+            turnArrows(map, force: true)
             parent?.onRegionChange?(map.region)
+        }
+
+        /// The map's rotation, which vehicle arrows are drawn against (their bearing is from north)
+        var heading: Double = 0
+        /// Only the vehicles on screen, and only when the rotation moved by half a degree or more (or at the end)
+        func turnArrows(_ map: MKMapView, force: Bool = false) {
+            let h = map.camera.heading
+            var d = abs(h - heading).truncatingRemainder(dividingBy: 360)
+            d = min(d, 360 - d)
+            // at the end of a move every visible view is checked: ones panned in may still hold an older rotation
+            guard d >= 0.5 || force else { return }
+            heading = h
+            for a in map.annotations(in: map.visibleMapRect) {
+                guard let v = a as? VehicleAnnotation, let view = map.view(for: v) as? VehicleView else { continue }
+                view.turn(heading: h)
+            }
         }
 
         /// Fires continuously while zooming; only reports when the platform/group switch flips.
@@ -272,6 +289,7 @@ struct AppMapView: UIViewRepresentable {
         var lastCompact: Bool?
         var lastBadges: Bool?
         func mapViewDidChangeVisibleRegion(_ map: MKMapView) {
+            turnArrows(map)
             guard let parent else { return }
             let span = map.region.span.latitudeDelta
             if parent.platformSpan > 0 {
@@ -302,7 +320,7 @@ struct AppMapView: UIViewRepresentable {
         func mapView(_ map: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
             if let v = annotation as? VehicleAnnotation {
                 let view = map.dequeueReusableAnnotationView(withIdentifier: "vehicle", for: v) as! VehicleView
-                view.configure(v.item, selected: v.selected)
+                view.configure(v.item, selected: v.selected, heading: map.camera.heading)
                 return view
             }
             if let s = annotation as? StopAnnotation {
@@ -467,12 +485,25 @@ final class VehicleView: MKAnnotationView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(_ v: MapVehicle, selected: Bool) {
-        let disc = VehicleDisc(line: v.line, bearing: v.bearing, selected: selected, compact: v.compact)
+    private var item: MapVehicle?
+    private var isPicked = false
+    private var heading: Double = 0
+
+    /// The arrow is drawn on screen, so the map's rotation is taken off the vehicle's bearing
+    func configure(_ v: MapVehicle, selected: Bool, heading: Double) {
+        item = v; isPicked = selected; self.heading = heading
+        let disc = VehicleDisc(line: v.line, bearing: v.bearing.map { $0 - heading }, selected: selected, compact: v.compact)
         if let host { host.rootView = disc } else { host = hostView(disc, in: self) }
         zPriority = selected ? .max : VehicleView.unselected
         let d: CGFloat = v.compact ? 14 : ((v.line?.shortName?.count ?? 0) > 3 ? 34 : 28)
         discRadius = d / 2 * (selected ? (v.compact ? 1.3 : 1.15) : 1)
+    }
+
+    func turn(heading h: Double) {
+        guard let item, h != heading else { return }
+        // No animation: the arrow follows the map (and never spins the long way round)
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) { configure(item, selected: isPicked, heading: h) }
     }
 
     /// The visible disc (plus its white rim) is under this point.
