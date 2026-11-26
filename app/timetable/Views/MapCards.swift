@@ -61,6 +61,8 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     @State private var height: CGFloat = 200
     @State private var detent: PresentationDetent = .height(200)
     @State private var expandable = false
+    @State private var scrolled = false
+    @State private var fade: Double = 1
     private var small: PresentationDetent { .height(height) }
     private var expanded: Bool { detent == .large && expandable }
     /// Above the card: clear of the grabber when small
@@ -83,6 +85,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                     if let shown = selection ?? shown {
                         card(shown)
                             .id(Self.topID)
+                            .opacity(fade)
                             .padding(.horizontal, 16)
                             .padding(.top, Self.top)
                             // Room for the shift below, so the end of the page isn't cut off
@@ -94,9 +97,16 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDisabled(!expanded)
                 // Lowered from full height by any path: back to the top card, sliding with the sheet
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, s in scrolled = s }
+                // Lowered from full height while scrolled: fade out, jump to the top unseen, fade back in (no second motion)
                 .onChange(of: detent) { _, d in
-                    guard d != .large else { return }
-                    withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(Self.topID, anchor: .top) }
+                    guard d != .large else { fade = 1; return }
+                    guard scrolled else { return }
+                    withAnimation(.easeOut(duration: 0.12)) { fade = 0 } completion: {
+                        var t = Transaction(); t.disablesAnimations = true
+                        withTransaction(t) { proxy.scrollTo(Self.topID, anchor: .top) }
+                        withAnimation(.easeIn(duration: 0.2)) { fade = 1 }
+                    }
                 }
                 }
                 .background(expanded ? Theme.canvas : Theme.surface)
