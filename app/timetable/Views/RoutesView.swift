@@ -152,6 +152,8 @@ struct RoutesView: View {
         // and re-expanding by itself; an inline bar has a fixed height
         .navigationTitle("Routes")
         .navigationBarTitleDisplayMode(.inline)
+        // While the tiles load, nothing reaches under the tab bar and iOS 18 drops its background for that moment
+        .toolbarBackground(.visible, for: .tabBar)
         .toolbar { ToolbarItem(placement: .principal) { Text(" ") } } // the title is in the content; the name still labels Back buttons
         .task {
             if !model.loaded || model.routes.allSatisfy({ $0.desc == nil }) { await model.load() }
