@@ -1,3 +1,4 @@
+import { wantsFresh } from '../freshRequest'
 import { API_URL } from '../api'
 import type { Realtime, RealtimeResponse, RtTrip, RtUpdate } from './engine'
 
@@ -26,7 +27,7 @@ let pending: { stops: Set<string>; done: Promise<void> } | null = null
 const inFlight = new Map<string, Promise<void>>()
 
 async function fetchChunk(stops: string[]) {
-  const res = await fetch(`${ORIGIN}/realtime?stops=${stops.map(encodeURIComponent).join(',')}`)
+  const res = await fetch(`${ORIGIN}/realtime?stops=${stops.map(encodeURIComponent).join(',')}${wantsFresh('realtime') ? '&fresh=1' : ''}`)
   if (!res.ok) throw new Error(`realtime: HTTP ${res.status}`)
   const body = (await res.json()) as RealtimeResponse
   if (body.v !== 1) throw new Error('realtime: unsupported response')

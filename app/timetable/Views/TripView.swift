@@ -47,7 +47,7 @@ struct TripView: View {
         .background(Theme.canvas)
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.run(tripId: target.tripId, serviceDate: target.serviceDate) }
-        .refreshable { await model.load(tripId: target.tripId, serviceDate: target.serviceDate) }
+        .refreshable { await FreshRequest.$on.withValue(true) { await model.load(tripId: target.tripId, serviceDate: target.serviceDate) } }
     }
 
     /// Stops 1...n are folded when more than 10 are behind the vehicle: the first stop and the last two before it stay.

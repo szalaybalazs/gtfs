@@ -1,9 +1,11 @@
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
-import { MAX_AGE_MS, STOP_TIME_UPDATE_COLUMNS, ensureFeeds, feeds, fresh, onFeedUpdate, type Row } from "./realtimeFeed";
+import { MAX_AGE_MS, STOP_TIME_UPDATE_COLUMNS, ensureFeeds, feeds, fresh, onFeedUpdate, setForced, type Row } from "./realtimeFeed";
 
 // Realtime deltas only: GET /realtime?stops=<id>,<id>…  (no SQLite, no timetable download: a small, fast cold start).
 // The apps compute scheduled departures from the offline schedule (/schedule/…) and merge these on top. Same semantics as the
 // stop_time_updates joins in the GraphQL `departures` resolver, which stays as the fallback.
+//
+// &fresh=1 (pull to refresh): data at most FORCED_TTL_MS old; cached apart from the normal answer, and only briefly.
 //
 // Response (v1), compact on purpose (it is fetched every few seconds per open stop):
 // {
@@ -103,9 +105,11 @@ export const handler = async (event: APIGatewayProxyEventV2) => {
     .sort()
     .slice(0, MAX_STOPS);
   if (!stopIds.length) return response(400, { error: "stops required" }, 0);
+  const forced = event.queryStringParameters?.fresh === "1";
+  setForced(forced);
   await ensureFeeds(["trips"]);
   const body = realtimeFor(stopIds);
   // Fresh data: cache 5 s. Nothing fresh (BKK down): cache briefly so a burst of clients doesn't hammer the Lambda either
   const age = Date.now() - feeds.trips.fetchedAt;
-  return response(200, body, body.at == null || age > MAX_AGE_MS ? 3 : 5);
+  return response(200, body, forced ? 1 : body.at == null || age > MAX_AGE_MS ? 3 : 5);
 };

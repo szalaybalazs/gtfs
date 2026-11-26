@@ -6,6 +6,7 @@ import {
 import type { APIGatewayProxyEventV2, Context } from "aws-lambda";
 import { Resource } from "sst";
 import { ensureDb } from "./db";
+import { setForced } from "./realtimeFeed";
 import { resolvers } from "./resolvers";
 import { typeDefs } from "./schema";
 
@@ -21,6 +22,8 @@ const graphql = startServerAndCreateLambdaHandler(
 );
 
 export const handler = async (event: APIGatewayProxyEventV2, context: Context) => {
+  // ?fresh=1: a pull to refresh
+  setForced(event.queryStringParameters?.fresh === "1");
   await ensureDb(Resource.Gtfs.name);
   return graphql(event, context, () => {});
 };

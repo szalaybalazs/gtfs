@@ -93,7 +93,7 @@ struct StationDetailView: View {
                     .navigationTitle(fromPlatform?.name ?? station?.name ?? "")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .topBarTrailing) { FavoriteButton(options: favoriteOptions) } }
-                    .refreshable { await departuresModel.load(request) }
+                    .refreshable { await FreshRequest.$on.withValue(true) { await departuresModel.load(request) } }
             }
         }
         .task(id: "\(target.stationId)|\(retry)") { await stationModel.load(id: target.stationId) }

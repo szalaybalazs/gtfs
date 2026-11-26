@@ -27,6 +27,12 @@ enum APIError: LocalizedError {
     }
 }
 
+/// Pull to refresh: requests made inside `FreshRequest.$on.withValue(true) { … }` ask the server for realtime data at
+/// most 5 s old (`fresh=1`) and skip client-side reuse; timers outside it stay on the normal ages (web: freshRequest.ts)
+enum FreshRequest {
+    @TaskLocal static var on = false
+}
+
 final class Network: GraphQLClient, @unchecked Sendable {
     static let shared = Network()
 
@@ -41,13 +47,18 @@ final class Network: GraphQLClient, @unchecked Sendable {
     }()
 
     private let apollo: ApolloClient
+    private let freshApollo: ApolloClient
 
     init(url: URL = Network.apiURL) {
         apollo = ApolloClient(url: url)
+        var c = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+        c.queryItems = (c.queryItems ?? []) + [URLQueryItem(name: "fresh", value: "1")]
+        freshApollo = ApolloClient(url: c.url ?? url)
     }
 
     func fetch<Query: GraphQLQuery>(_ query: Query) async throws -> Query.Data {
-        try await withCheckedThrowingContinuation { continuation in
+        let apollo = FreshRequest.on ? freshApollo : apollo
+        return try await withCheckedThrowingContinuation { continuation in
             apollo.fetch(query: query, cachePolicy: .fetchIgnoringCacheData) { result in
                 switch result {
                 case .success(let response):

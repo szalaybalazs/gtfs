@@ -255,7 +255,9 @@ actor ScheduleStore {
               data.calendar.covers(day: ServiceTime.localDay((r.after ?? Foundation.Date()).addingTimeInterval(-4 * 3600))) else { return nil }
         let covered = data.covers(r.stopIds)
         guard !covered.isEmpty else { return nil }
-        let (rt, pending) = realtimeNow(covered, ask: ask)
+        // Pull to refresh: wait for a fresh answer for these stops instead of reusing or joining
+        if FreshRequest.on { await fetchFresh(covered) }
+        let (rt, pending) = realtimeNow(covered, ask: ask && !FreshRequest.on)
         var req = r
         req.stopIds = covered
         // A live-only trip's destination is named from the stops snapshot
@@ -351,9 +353,28 @@ actor ScheduleStore {
         }
     }
 
-    private nonisolated func fetchRealtime(_ stopIds: [String]) async -> ScheduleRealtime? {
+    private func fetchFresh(_ stops: [String]) async {
+        let all = stops.sorted()
+        let chunks = stride(from: 0, to: all.count, by: 60).map { Array(all[$0..<min($0 + 60, all.count)]) }
+        let results = await withTaskGroup(of: ([String], ScheduleRealtime?).self) { group in
+            for chunk in chunks { group.addTask { (chunk, await self.fetchRealtime(chunk, fresh: true)) } }
+            var out: [([String], ScheduleRealtime?)] = []
+            for await r in group { out.append(r) }
+            return out
+        }
+        let at = Foundation.Date()
+        for (chunk, rt) in results {
+            guard let rt else { continue }
+            var per: [String: [ScheduleRealtime.Update]] = Dictionary(uniqueKeysWithValues: chunk.map { ($0, []) })
+            for u in rt.updates { per[u.stopId]?.append(u) }
+            for (s, list) in per { rtByStop[s] = (at, list) }
+            rtCancelled = rt.cancelled
+        }
+    }
+
+    private nonisolated func fetchRealtime(_ stopIds: [String], fresh: Bool = false) async -> ScheduleRealtime? {
         var c = URLComponents(url: Self.origin.appendingPathComponent("realtime"), resolvingAgainstBaseURL: false)!
-        c.queryItems = [URLQueryItem(name: "stops", value: stopIds.joined(separator: ","))]
+        c.queryItems = [URLQueryItem(name: "stops", value: stopIds.joined(separator: ","))] + (fresh ? [URLQueryItem(name: "fresh", value: "1")] : [])
         guard let url = c.url, let (d, resp) = try? await session.data(from: url),
               (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return ScheduleRealtime(json: d)

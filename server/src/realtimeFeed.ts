@@ -11,6 +11,9 @@ export const MAX_AGE_MS = 90_000;
 const TIMEOUT_MS = 8_000;
 // How long a request waits for a refresh that is due (the rest of the wait is served from the cache).
 export const REFRESH_WAIT_MS = 2_000;
+// A pull to refresh (?fresh=1) accepts only data this old, and waits longer for it.
+export const FORCED_TTL_MS = 5_000;
+const FORCED_WAIT_MS = 5_000;
 const BASE_URL = "https://go.bkk.hu/api/query/v1/ws/gtfs-rt/full";
 
 export const STOP_TIME_UPDATE_COLUMNS = [
@@ -265,17 +268,22 @@ export const fresh = (kind: Kind, now: number) => (now - feeds[kind].fetchedAt >
  * Make sure the feeds are recent enough. Never waits on BKK unless the data is missing or older than MAX_AGE_MS;
  * otherwise a stale-enough feed is refreshed while this request waits at most REFRESH_WAIT_MS.
  */
+let forced = false;
+/** Whether the request being handled asked for fresh data (a Lambda handles one request at a time) */
+export const setForced = (value: boolean) => (forced = value);
+
 export const ensureFeeds = async (kinds: Kind[]) => {
+  const wait = forced ? FORCED_WAIT_MS : REFRESH_WAIT_MS;
   const now = Date.now();
   for (const kind of kinds) {
     const age = now - feeds[kind].fetchedAt;
     if (feeds[kind].fetchedAt === 0 || age > MAX_AGE_MS) {
       await refreshFeed(kind);
-    } else if (age > TTL_MS[kind]) {
+    } else if (age > (forced ? FORCED_TTL_MS : TTL_MS[kind])) {
       // TEMP-CODE (remove later?): wait briefly for a refresh instead of firing and forgetting. A Lambda can freeze
       // right after it responds, which stopped background refreshes from ever finishing (data went stale for ~90 s).
       // If BKK is slow, the request still goes out with the cached rows after REFRESH_WAIT_MS.
-      await Promise.race([refreshFeed(kind), new Promise((r) => setTimeout(r, REFRESH_WAIT_MS))]);
+      await Promise.race([refreshFeed(kind), new Promise((r) => setTimeout(r, wait))]);
     }
   }
 };

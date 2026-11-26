@@ -1,7 +1,9 @@
+import { wantsFresh } from './freshRequest'
+
 export const API_URL = import.meta.env.VITE_API_URL ?? '/graphql'
 
 export async function gql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
-  const res = await fetch(API_URL, {
+  const res = await fetch(wantsFresh('graphql') ? `${API_URL}?fresh=1` : API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, variables }),
