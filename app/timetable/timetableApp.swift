@@ -12,6 +12,12 @@ struct timetableApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        // Before iOS 26 the tab bar drops its background while nothing reaches under it (a page still loading): keep it
+        if #unavailable(iOS 26) {
+            let bar = UITabBarAppearance()
+            bar.configureWithDefaultBackground()
+            UITabBar.appearance().scrollEdgeAppearance = bar
+        }
         // Departures come from the offline schedule once it is loaded (the API until then)
         DeparturesViewModel.offline = { await ScheduleStore.shared.departures($0, ask: $1) }
     }
