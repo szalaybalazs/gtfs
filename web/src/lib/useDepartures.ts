@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Departure, Departures } from './api'
 import { departuresViaApi, mergeDepartures, offlinePartNow, splitStops } from './schedule/departures'
-import { useSchedule } from './schedule/store'
+import { storedScheduleLoaded, useSchedule } from './schedule/store'
 import { REFRESH_MS } from './useTimetable'
 
 /**
@@ -27,6 +27,7 @@ export function useDepartures(
     // with the deltas at hand (the last ones while a new answer is out, so a refresh never drops back to schedule only);
     // when newer deltas arrive the rows are worked out again and replace these (rows move, leave or join, animated).
     queryFn: async () => {
+      await storedScheduleLoaded()
       const part = offlinePartNow(vars)
       if (!part) return departuresViaApi(vars)
       void part.pending?.then(() => {

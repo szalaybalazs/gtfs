@@ -69,7 +69,7 @@ struct StopTimetable: View {
     /// Each line a shade of its own colour (lines of one colour told apart by lightness); same values as the web.
     private var variants: [String: LineVariants.Variant] { LineVariants.forTimetable(sources.map(\.line)) }
     /// Fixed cells so minutes line up in columns from hour to hour: room for the minute, a variant letter and the live mark.
-    private var cellWidth: CGFloat { sources.contains { timetableLineModifier($0.line.shortName) != nil } ? 48 : 40 }
+    private var cellWidth: CGFloat { sources.contains { timetableLineModifier($0.line.shortName) != nil } ? 42 : 34 }
 
     /// Show tomorrow as well when fewer than this many departures are left today.
     private static let fewLeftToday = 8
@@ -91,7 +91,7 @@ struct StopTimetable: View {
                         Text(day.label)
                             .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
                             .lineLimit(1).fixedSize()
-                            .frame(minWidth: 44)
+                            .frame(minWidth: 40)
                             .padding(.horizontal, 4)
                         Spacer(minLength: 0)
                     }
@@ -101,10 +101,10 @@ struct StopTimetable: View {
                         HStack(alignment: .top, spacing: 0) {
                             Text(String(format: "%02d", hour.hour))
                                 .font(.system(size: 17, weight: .bold)).monospacedDigit()
-                                .frame(width: 44).padding(.vertical, 10)
+                                .frame(width: 40).padding(.vertical, 6)
                                 .frame(maxHeight: .infinity, alignment: .top)
                                 .background(Theme.fill)
-                            HFlow(itemSpacing: 2, rowSpacing: 2) {
+                            HFlow(itemSpacing: 1, rowSpacing: 1) {
                                 ForEach(hour.chips) { chip in
                                     if let date = chip.serviceDate {
                                         TransitLink(value: TripTarget(tripId: chip.tripId, serviceDate: date, from: chip.stopId, route: chip.line, headsign: chip.headsign)) {
@@ -114,7 +114,7 @@ struct StopTimetable: View {
                                     } else { chipView(chip) }
                                 }
                             }
-                            .padding(.horizontal, 8).padding(.vertical, 8)
+                            .padding(.horizontal, 6).padding(.vertical, 4)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .fixedSize(horizontal: false, vertical: true)
@@ -190,7 +190,7 @@ struct StopTimetable: View {
             .font(.system(size: 17, weight: (chipVariant(chip)?.cycle ?? 0) > 0 ? .bold : .regular)).monospacedDigit()
             // Wheelchair accessible: a plain underline (explained in the legend)
             .underline(chip.accessible && settings.shows(.lowFloor))
-            .padding(.horizontal, 3).padding(.vertical, 4)
+            .padding(.horizontal, 2).padding(.vertical, 2)
             .frame(width: cellWidth, alignment: .leading)
             .accessibilityLabel("\(chip.line.shortName ?? "") \(TimeFormat.clock(chip.time)) \(chip.variant ?? "")")
     }

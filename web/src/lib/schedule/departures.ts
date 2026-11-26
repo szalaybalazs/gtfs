@@ -1,7 +1,7 @@
 import { DEPARTURES_QUERY, gql, type Departure, type Departures } from '../api'
 import { calendarCovers, cleanHeadsign, covers, scheduleDepartures } from './engine'
 import { realtimeNow } from './realtime'
-import { scheduleEngine } from './store'
+import { scheduleEngine, storedScheduleLoaded } from './store'
 
 export type DeparturesVars = {
   stopIds: string[]
@@ -44,6 +44,7 @@ export function offlinePartNow(v: DeparturesVars, ask = true): { data: Departure
 
 /** The offline part now (without waiting for /realtime), or the whole request from the API when the schedule can't answer. */
 export async function fetchOfflinePart(v: DeparturesVars): Promise<Departures> {
+  await storedScheduleLoaded()
   return offlinePartNow(v)?.data ?? departuresViaApi(v)
 }
 
@@ -52,6 +53,7 @@ export async function fetchOfflinePart(v: DeparturesVars): Promise<Departures> {
  * operators. If the API part fails, the offline part alone.
  */
 export async function fetchDepartures(v: DeparturesVars): Promise<Departures> {
+  await storedScheduleLoaded()
   const split = splitStops(v.stopIds, v.after)
   const rest = split?.covered.length ? split.rest : []
   const [local, other] = await Promise.all([

@@ -60,7 +60,7 @@ export default function Timetable({ lines }: { lines: Line[] }) {
   }
   // Fixed cells so minutes line up in columns from hour to hour: room for the minute, a variant letter and the live mark
   const hasLetter = lines.some((l) => lineModifier(l.route.shortName))
-  const cell = hasLetter ? 48 : 40
+  const cell = hasLetter ? 42 : 34
 
   const days = useMemo(() => {
     const today = localParts(now).date
@@ -103,10 +103,10 @@ export default function Timetable({ lines }: { lines: Line[] }) {
             <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
               {hours.map(([hour, list]) => (
                 <li key={hour} className="flex">
-                  <span className="flex w-12 shrink-0 items-start justify-center bg-fill py-2.5 text-[17px] font-bold tabular-nums">
+                  <span className="flex w-10 shrink-0 items-start justify-center bg-fill py-1.5 text-[17px] font-bold tabular-nums">
                     {hour}
                   </span>
-                  <div className="grid min-w-0 flex-1 gap-1 px-2 py-2" style={{ gridTemplateColumns: `repeat(auto-fill, ${cell}px)` }}>
+                  <div className="grid min-w-0 flex-1 gap-px px-1.5 py-1" style={{ gridTemplateColumns: `repeat(auto-fill, ${cell}px)` }}>
                     {list.map((e) => {
                       const minute = localParts(new Date(e.departure)).minute
                       return (
@@ -119,7 +119,7 @@ export default function Timetable({ lines }: { lines: Line[] }) {
                             )
                           }
                           // Realtime blue, scheduled plain; with several lines, the line's colour underlines it
-                          className={`rounded-lg px-[3px] py-1 text-left text-[17px] whitespace-nowrap tabular-nums active:bg-fill ${e.isPast ? 'opacity-50' : ''}`}
+                          className={`rounded-md px-0.5 py-0.5 text-left text-[17px] whitespace-nowrap tabular-nums active:bg-fill ${e.isPast ? 'opacity-50' : ''}`}
                           // One line: plain. Several lines: each departure takes its line's colour. The live icon marks realtime.
                           style={{ width: cell, ...tint(e.route.shortName) }}
                           aria-label={`${e.route.shortName ?? ''} ${hour}:${minute}`}

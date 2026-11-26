@@ -83,7 +83,7 @@ struct StationsView: View {
             else if searching { ContentUnavailableView.search(text: searchText) }
         } else {
             Card {
-                RowList(data: model.results, id: \.stationId) { station in
+                RowList(data: model.results, id: \.stationId, lazy: true) { station in
                     StationRow(station: station, distance: nil)
                         .onAppear { if station.stationId == model.results.last?.stationId { Task { await model.loadMore(searchText) } } }
                 }

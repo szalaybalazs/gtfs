@@ -32,9 +32,9 @@ final class RoutesViewModel {
 
     func load() async {
         state = .loading
-        // Lines from the stored stops snapshot show at once (offline too); the API adds their descriptions
+        // Lines from the offline schedule show at once (offline too); the API adds their descriptions
         if routes.isEmpty {
-            let local = await StopsSnapshotStore.shared.lines()
+            let local = await ScheduleStore.shared.lines().sorted(by: lineOrder)
             if !local.isEmpty {
                 routes = local.map { RouteInfo(line: $0, desc: nil, longName: nil) }
                 loaded = true
@@ -46,7 +46,7 @@ final class RoutesViewModel {
             routes = data.routes.data.map {
                 RouteInfo(line: LineRef(routeId: $0.routeId, shortName: $0.shortName, color: $0.color, textColor: $0.textColor, type: $0.type?.rawValue),
                           desc: $0.desc, longName: $0.longName)
-            }
+            }.sorted { lineOrder($0.line, $1.line) }
             loaded = true
             state = .idle
         } catch is CancellationError {

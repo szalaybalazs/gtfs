@@ -55,10 +55,29 @@ struct Card<Content: View>: View {
 struct RowList<Data: RandomAccessCollection, ID: Hashable, Row: View>: View {
     let data: Data
     let id: KeyPath<Data.Element, ID>
+    /// For long lists (search results, a busy stop's lines board): only rows near the screen are built, without row animations.
+    var lazy = false
     @ViewBuilder var row: (Data.Element) -> Row
 
     var body: some View {
         let items = Array(data)
+        if lazy {
+            LazyVStack(spacing: 0) {
+                ForEach(items, id: id) { item in
+                    VStack(spacing: 0) {
+                        if items.first.map({ $0[keyPath: id] == item[keyPath: id] }) != true {
+                            Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
+                        }
+                        row(item)
+                    }
+                }
+            }
+        } else {
+            animated(items)
+        }
+    }
+
+    private func animated(_ items: [Data.Element]) -> some View {
         VStack(spacing: 0) {
             // Keyed by the data's own id (not the position), so a row keeps its view as others come and go
             ForEach(items, id: id) { item in

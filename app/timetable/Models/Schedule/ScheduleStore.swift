@@ -197,6 +197,15 @@ actor ScheduleStore {
         return out.prefix(n)
     }
 
+    /// The schedule's lines (BKK and HÉV, one per public line); empty while there is no stored schedule.
+    func lines() -> [LineRef] {
+        loadFromDisk()
+        guard let book else { return [] }
+        var byId: [String: LineRef] = [:]
+        for r in book.meta.values { byId[r.routeId] = r }
+        return Array(byId.values)
+    }
+
     // MARK: Departures
 
     /// The part of a request the device answers itself: departures from the schedule + realtime deltas for the stops it

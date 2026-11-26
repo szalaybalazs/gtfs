@@ -37,8 +37,9 @@ actor StopsSnapshotStore {
     }
 
     private func install(_ doc: (version: String, stations: [Station])) {
-        stations = doc.stations
-        folded = doc.stations.map { Self.fold($0.name) }
+        // By name once here, so a search only filters (sorting thousands per keystroke stuttered)
+        stations = doc.stations.sorted { compareText($0.name, $1.name) == .orderedAscending }
+        folded = stations.map { Self.fold($0.name) }
         version = doc.version
     }
 
@@ -104,30 +105,18 @@ actor StopsSnapshotStore {
         return stations.first { $0.stationId == id }
     }
 
-    /// Every line some stop group has, in the lists' order; empty until loaded.
-    func lines() async -> [LineRef] {
-        await loadFromDisk()
-        var byId: [String: LineRef] = [:]
-        for st in stations { for r in st.routes { byId[r.routeId] = r } }
-        return byId.values.sorted(by: lineOrder)
-    }
 
     /// Stop groups matching the text (empty: all), prefix matches first then by name; nil when the API must be used.
     func search(_ text: String) async -> [Station]? {
         await loadFromDisk()
         guard hasStations else { return nil }
         let q = Self.fold(text.trimmingCharacters(in: .whitespaces))
-        var hits: [(Int, Bool)] = []
+        var first: [Station] = [], then: [Station] = []
         for i in stations.indices where !stations[i].routes.isEmpty {
-            if q.isEmpty { hits.append((i, true)) }
-            else if folded[i].hasPrefix(q) { hits.append((i, true)) }
-            else if folded[i].contains(q) { hits.append((i, false)) }
+            if q.isEmpty || folded[i].hasPrefix(q) { first.append(stations[i]) }
+            else if folded[i].contains(q) { then.append(stations[i]) }
         }
-        let sorted = hits.sorted { a, b in
-            if a.1 != b.1 { return a.1 }
-            return compareText(stations[a.0].name, stations[b.0].name) == .orderedAscending
-        }
-        return sorted.map { stations[$0.0] }
+        return first + then
     }
 
     /// Stop groups whose position is within `radius` metres, nearest first; nil when the API must be used.

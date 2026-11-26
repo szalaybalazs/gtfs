@@ -49,3 +49,24 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Watch for:** keep realtime behaviour (`/realtime` deltas; vehicles stay online-only); a trip can call at a stop twice;
   an expired calendar must fall back to the API; extend `server/scripts/check-schedule-parity.ts` to the new queries.
   No paid AWS tier; measure any new file's size before adding it.
+
+## T-4: Lines view lags at busy stops (iOS)
+
+- **Status:** todo
+- **Added:** 2026-11-26
+- **Area:** `app/timetable/Views/StationDetailView.swift` (`viewSwitch`, `departureRows`), `Views/Theme.swift` (`RowList`),
+  `Views/DepartureRows.swift` (`LineBoardRow`, `LineBoardGrouping`)
+- **Problem:** at a very busy stop (Kálvin tér) switching to the lines (aggregate) view stutters. Switching to the time-ordered
+  list is fine.
+- **Keep:** the original switch animation (`withAnimation(.spring)` around the mode change: rows move with the card). The owner
+  wants that feel; the code is back to it.
+- **Likely causes (read from the code, not profiled):** the board's `RowList` is a non-lazy `VStack`, so all rows are built and
+  animated at once; the request changes too (limit 300, 4 per line), so rows arrive during the transition;
+  `LineBoardGrouping.rows` regroups and sorts every second inside the `TimelineView`.
+- **Did not work (2026-11-26):**
+  1. Lazy board rows (`RowList(lazy: true)`), no animation on the switch (only the dot), `.id(board)` on the rows: the
+     transition was gone.
+  2. The same, plus a cross-fade of the two lists (`ZStack`, `.transition(.opacity)`, `.animation(value: board)`): lost the
+     feel of the original.
+- **Not measured:** whether either attempt removed the lag on a device. Profile with Instruments before the next attempt.
+- **Done when:** the switch at Kálvin tér is smooth on the owner's phone and looks like the original animation.

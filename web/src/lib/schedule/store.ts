@@ -199,14 +199,20 @@ async function loadStored() {
 }
 
 let started = false
+let stored: Promise<unknown> = Promise.resolve()
+/**
+ * Settles once the stored copy is loaded, or there is none (a download is not waited for). Departures wait for this, so
+ * opening the app doesn't ask the API for what the device already has. Gives up after STORED_WAIT should storage hang.
+ */
+export const storedScheduleLoaded = () => stored
+const STORED_WAIT = 3_000
 /** Load the stored schedule, then check for a newer one. Safe to call repeatedly. */
 export function startSchedule() {
   if (started || typeof window === 'undefined' || typeof indexedDB === 'undefined') return
   started = true
-  void (async () => {
-    await loadStored()
-    await checkVersion()
-  })()
+  const loading = loadStored()
+  stored = Promise.race([loading, new Promise((r) => setTimeout(r, STORED_WAIT))])
+  void loading.then(checkVersion)
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && Date.now() - lastCheck > CHECK_EVERY) void checkVersion()
   })
