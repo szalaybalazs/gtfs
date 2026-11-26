@@ -107,3 +107,15 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Options:** keep it in the card; move it to Trip details; show it only where there is no stop list (the map's small sheet);
   drop it.
 - **Done when:** a place is chosen (or it is removed) and web and iOS match.
+
+## T-7: Two search radii for "nearby"
+
+- **Status:** todo
+- **Added:** 2026-11-26
+- **Area:** `web/` (`lib/nearbyRadius.ts`, `lib/aimRange.ts`, `pages/SettingsPage.tsx`, `pages/HomePage.tsx`, `pages/NearbyDeparturesPage.tsx`), `app/` (check what Home uses)
+- **Problem:** the web has two separate search radii. Settings has one (default 1 km), which limits the nearby stops on Home.
+  The Nearby tab has its own range (default 500 m). It is not clear what the Settings one affects. The Stops page needs
+  neither: it lists every stop, nearest first.
+- **Options:** keep both and say in Settings that it applies to Home; make Home use the Nearby range; drop the Settings one,
+  since Home shows only the nearest few anyway.
+- **Done when:** a choice is made, and it is clear in the app what each radius affects.
