@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { RouteSummary } from '../lib/api'
 import { hex } from '../lib/geo'
+import { hasSnow, SNOW_PATH, withoutSnow } from '../lib/snow'
 
 /** Badge height in px; BKK's "vh-size". */
 const SIZES = { sm: 24, lg: 32 } as const
@@ -15,25 +16,33 @@ export default function RouteBadge({
   route,
   size = 'sm',
   fit = false,
+  paint,
 }: {
+  /** Raw CSS colours instead of the route's own (the timetable's theme-following variants) */
+  paint?: { background: string; color: string }
   /** Hug the label instead of the fixed 2:1 width (for dense rows) */
   fit?: boolean
   route: Pick<RouteSummary, 'shortName' | 'routeId' | 'color' | 'textColor'> & { type?: RouteSummary['type'] }
   size?: 'sm' | 'lg'
 }) {
   const s = SIZES[size]
-  const label = route.shortName ?? route.routeId
+  const full = route.shortName ?? route.routeId
+  const snow = hasSnow(full)
+  const label = snow ? withoutSnow(full) : full
   // Shrink long labels so they fit the 2s width
   const base = s * 0.58
-  const fontSize = fit ? base : Math.min(base, (s * 1.75) / (label.length * 0.62))
+  // A long name (133E❄) keeps its full size and the badge grows wider instead of shrinking the text
+  const long = label.length + (snow ? 1 : 0) >= 5
+  const wide = fit || long
+  const fontSize = wide ? base : Math.min(base, (s * 1.75) / (label.length * 0.62))
   const style: CSSProperties = {
-    backgroundColor: hex(route.color, '#000000'),
-    color: hex(route.textColor, '#ffffff'),
+    backgroundColor: paint?.background ?? hex(route.color, '#000000'),
+    color: paint?.color ?? hex(route.textColor, '#ffffff'),
     height: s,
     lineHeight: `${s}px`,
-    width: fit ? undefined : s * 2,
-    minWidth: fit ? s * 1.25 : undefined,
-    paddingInline: fit ? s * 0.25 : undefined,
+    width: wide ? undefined : s * 2,
+    minWidth: fit ? s * 1.25 : long ? s * 2 : undefined,
+    paddingInline: wide ? s * 0.25 : undefined,
     borderRadius: (5 * s) / 24,
     fontSize,
     fontWeight: 700,
@@ -42,6 +51,11 @@ export default function RouteBadge({
   return (
     <span className="inline-flex shrink-0 items-center justify-center font-sans whitespace-nowrap tabular-nums" style={style}>
       {label}
+      {snow && (
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ width: '0.95em', height: '0.95em', marginLeft: '0.1em' }}>
+          <path d={SNOW_PATH} />
+        </svg>
+      )}
     </span>
   )
 }

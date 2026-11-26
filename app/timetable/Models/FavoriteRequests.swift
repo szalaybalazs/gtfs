@@ -10,7 +10,7 @@ import Foundation
 extension Favorite {
     var departureStopIds: [String] {
         switch kind {
-        case .lines: return stopIds ?? []
+        case .lines, .station: return stopIds ?? []   // a station: its saved platforms (the card swaps in the current ones)
         default: return stopId.map { [$0] } ?? []
         }
     }
@@ -26,7 +26,8 @@ extension Favorite {
     /// `longer` asks for more departures (a widget that stays on screen for a while).
     func makeRequest(longer: Bool = false) -> DeparturesRequest {
         DeparturesRequest(stopIds: departureStopIds, routeIds: departureRouteIds,
-                          limit: kind == .stop ? 40 : kind == .lines ? 30 : longer ? 16 : 8)
+                          limit: kind == .stop || kind == .station ? 40 : kind == .lines ? 30 : longer ? 16 : 8,
+                          hours: 6) // limit caps the count; a rare line still reaches its next departures
     }
 
     var departuresRequest: DeparturesRequest { makeRequest() }
@@ -35,6 +36,7 @@ extension Favorite {
         switch kind {
         case .lines: return StationTarget(stationId: stationId ?? "", from: from, lines: departureRouteIds ?? [])
         case .lineStop: return StationTarget(stationId: stationId ?? "", from: stopId, lines: departureRouteIds ?? [])
+        case .station: return StationTarget(stationId: stationId ?? "")   // the plain stop group page, no line filter
         default: return StationTarget(stationId: stationId ?? "", from: stopId)
         }
     }

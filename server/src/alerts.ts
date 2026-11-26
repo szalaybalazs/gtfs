@@ -24,24 +24,65 @@ let cache: Alert[] = [];
 let fetchedAt = 0;
 let inflight: Promise<void> | undefined;
 
+const ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…",
+  aacute: "á", eacute: "é", iacute: "í", oacute: "ó", ouml: "ö", uacute: "ú", uuml: "ü",
+  Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Ouml: "Ö", Uacute: "Ú", Uuml: "Ü",
+};
+/** Named and numeric HTML codes, in one pass so "&amp;#43;" stays literal text. Unknown ones are left as they are. */
+export const decodeEntities = (text: string) =>
+  text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (code, body: string) => {
+    if (body[0] !== "#") return ENTITIES[body] ?? code;
+    const n = body[1] === "x" || body[1] === "X" ? parseInt(body.slice(2), 16) : Number(body.slice(1));
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : code;
+  });
+
 /** HTML description -> plain text with paragraph breaks (the app renders text, not HTML) */
-const toText = (html: string) =>
-  html
-    .replace(/<\s*(br|\/p|\/li|\/div)\s*\/?>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "• ")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+export const toText = (html: string) =>
+  decodeEntities(
+    html
+      .replace(/<\s*(br|\/p|\/li|\/div)\s*\/?>/gi, "\n")
+      .replace(/<li[^>]*>/gi, "• ")
+      .replace(/<[^>]+>/g, "")
+  )
+    .replace(/\u00a0/g, " ")
     .replace(/[ \t]+/g, " ")
     .replace(/\n\s*\n+/g, "\n\n")
     .trim();
 
-const translations = (t: any, text = false) =>
+/** Language -> text. Empty translations are left out, so asking for them falls back to another language. */
+export const translations = (t: any, text = false) =>
   Object.fromEntries(
-    (t?.translation ?? []).map((x: any) => [x.language || "hu", text ? toText(x.text ?? "") : (x.text ?? "").trim()])
+    (t?.translation ?? [])
+      .map((x: any) => [x.language || "hu", text ? toText(x.text ?? "") : decodeEntities(x.text ?? "").trim()])
+      .filter(([, value]: [string, string]) => value)
   );
+
+// BKK sends why a service changes only as the GTFS-realtime `cause` code; its description is then just the list of changes
+// (bkkinfo.hu writes the "Due to …" sentence from the code itself). Add that sentence.
+const CAUSES: Record<string, { en: string; hu: string }> = {
+  ACCIDENT: { en: "an accident", hu: "Baleset" },
+  CONSTRUCTION: { en: "construction works", hu: "Építési munkák" },
+  MAINTENANCE: { en: "maintenance works", hu: "Karbantartás" },
+  TECHNICAL_PROBLEM: { en: "a technical problem", hu: "Műszaki hiba" },
+  STRIKE: { en: "a strike", hu: "Sztrájk" },
+  DEMONSTRATION: { en: "a demonstration", hu: "Demonstráció" },
+  HOLIDAY: { en: "a holiday", hu: "Ünnepnap" },
+  WEATHER: { en: "the weather", hu: "Időjárás" },
+  POLICE_ACTIVITY: { en: "police activity", hu: "Rendőrségi intézkedés" },
+  MEDICAL_EMERGENCY: { en: "a medical emergency", hu: "Orvosi eset" },
+};
+/** Prefixes the cause to descriptions that are only a list (one that starts with prose already explains itself) */
+export const withCause = (description: Record<string, string>, cause: string | null | undefined) => {
+  const c = cause ? CAUSES[cause] : undefined;
+  if (!c) return description;
+  return Object.fromEntries(
+    Object.entries(description).map(([lang, text]) => {
+      const intro = lang === "hu" ? `${c.hu} miatt:` : lang === "en" ? `Due to ${c.en}:` : null;
+      return [lang, intro && text.startsWith("•") ? `${intro}\n\n${text}` : text];
+    })
+  );
+};
 
 const refresh = async () => {
   const res = await fetch(`${URL}?key=${Resource.BkkApiKey.value}`, { signal: AbortSignal.timeout(15_000) });
@@ -59,7 +100,7 @@ const refresh = async () => {
       return {
         id: e.id,
         header: translations(a.headerText),
-        description: translations(a.descriptionText, true),
+        description: withCause(translations(a.descriptionText, true), a.cause),
         url: urls.en ?? urls.hu ?? Object.values(urls)[0] ?? null,
         start: periods.length ? Math.min(...periods.map((p: any) => p.start ?? 0)) || null : null,
         end: periods.length ? Math.max(...periods.map((p: any) => p.end ?? 0)) || null : null,

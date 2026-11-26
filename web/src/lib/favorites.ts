@@ -1,3 +1,4 @@
+import { track } from './analytics'
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { RouteRef } from './api'
 
@@ -7,19 +8,23 @@ import type { RouteRef } from './api'
  * - lineStop: one line from one stop (its next departures)
  * - stop: a stop with all its lines and departures
  * - lines: several lines from one stop group (or one of its stops), e.g. "4 or 6 from Blaha"
+ * - station: a whole stop group, as itself (no line list): opens the plain stop group page; its card shows the group's
+ *   current platforms and lines (stops snapshot), the saved ones only until that is loaded
  */
 export type Favorite =
   | { kind: 'line'; id: string; route: RouteRef }
   | { kind: 'lineStop'; id: string; route: RouteRef; stopId: string; stationId: string; stopName: string; headsign: string | null }
   | { kind: 'stop'; id: string; stopId: string; stationId: string; name: string; headsigns: string[]; routes: RouteRef[] }
   | { kind: 'lines'; id: string; routes: RouteRef[]; stationId: string; stopIds: string[]; from: string | null; name: string; headsigns: string[] }
+  | { kind: 'station'; id: string; stationId: string; name: string; stopIds: string[]; routes: RouteRef[] }
 
 type Draft<K extends Favorite['kind']> = Omit<Extract<Favorite, { kind: K }>, 'id'>
-export type FavoriteDraft = Draft<'line'> | Draft<'lineStop'> | Draft<'stop'> | Draft<'lines'>
+export type FavoriteDraft = Draft<'line'> | Draft<'lineStop'> | Draft<'stop'> | Draft<'lines'> | Draft<'station'>
 
 export function favoriteId(f: FavoriteDraft): string {
   if (f.kind === 'line') return `line:${f.route.routeId}`
   if (f.kind === 'lineStop') return `lineStop:${f.route.routeId}:${f.stopId}`
+  if (f.kind === 'station') return `station:${f.stationId}`
   if (f.kind === 'lines') return `lines:${f.routes.map((r) => r.routeId).sort().join(',')}:${f.from ?? f.stationId}`
   return `stop:${f.stopId}`
 }
@@ -70,7 +75,9 @@ export function useFavorites() {
   const toggle = useCallback((draft: FavoriteDraft) => {
     const id = favoriteId(draft)
     const current = read()
-    write(current.some((f) => f.id === id) ? current.filter((f) => f.id !== id) : [...current, { ...draft, id } as Favorite])
+    const had = current.some((f) => f.id === id)
+    track(had ? 'favorite_removed' : 'favorite_added', { kind: draft.kind })
+    write(had ? current.filter((f) => f.id !== id) : [...current, { ...draft, id } as Favorite])
   }, [])
   const clear = useCallback(() => write([]), [])
   /** All favourites as JSON (to copy to another device or browser) */
@@ -88,7 +95,7 @@ export function useFavorites() {
     }
     const list = Array.isArray(data) ? data : (data as { favorites?: unknown })?.favorites
     if (!Array.isArray(list)) return null
-    const kinds = new Set(['line', 'lineStop', 'stop', 'lines'])
+    const kinds = new Set(['line', 'lineStop', 'stop', 'lines', 'station'])
     const valid = list.filter((f): f is Favorite => !!f && typeof f === 'object' && kinds.has((f as Favorite).kind) && typeof (f as Favorite).id === 'string')
     if (valid.length === 0 && list.length > 0) return null
     const current = read()
@@ -103,6 +110,7 @@ export function useFavorites() {
       lineStops: favorites.filter((f): f is Extract<Favorite, { kind: 'lineStop' }> => f.kind === 'lineStop'),
       stops: favorites.filter((f): f is Extract<Favorite, { kind: 'stop' }> => f.kind === 'stop'),
       multiLines: favorites.filter((f): f is Extract<Favorite, { kind: 'lines' }> => f.kind === 'lines'),
+      stations: favorites.filter((f): f is Extract<Favorite, { kind: 'station' }> => f.kind === 'station'),
     }),
     [favorites],
   )

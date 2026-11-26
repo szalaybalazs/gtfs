@@ -25,7 +25,16 @@ struct TripKitMap: View {
     /// Tapped anywhere that isn't a stop or the vehicle (the minimap uses it to open the big map).
     var onMapTap: (() -> Void)? = nil
 
+    /// The settled view (updated after each pan or zoom) and the map's width, to work out which time labels fit.
+    @State private var shown: MKCoordinateRegion?
+    @State private var width: CGFloat = 0
+
     var body: some View {
+        mapView
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private var mapView: some View {
         AppMapView(
             initialRegion: region,
             // Fit again when the path arrives after the stops, so the line is never off screen
@@ -36,6 +45,7 @@ struct TripKitMap: View {
             selectedVehicleId: selection == .vehicle(trip.tripId) ? trip.tripId : nil,
             interactive: interactive,
             showsCompass: big,
+            onRegionChange: { shown = $0 },
             onTapStop: { onSelect($0.selection) },
             onTapVehicle: { onSelect($0.selection) },
             onTapMap: onMapTap)
@@ -44,7 +54,7 @@ struct TripKitMap: View {
     private var stops: [MapStop] {
         let tint = stopPinTint(routes: trip.route.map { [$0] } ?? [], fallback: color)
         let last = trip.stops.last?.stopSequence
-        return trip.stops.compactMap { s in
+        let all: [MapStop] = trip.stops.compactMap { s in
             guard let la = s.lat, let lo = s.lon else { return nil }
             let sel = MapSelection.station(s.stationId ?? s.stopId, stopId: s.stopId)
             return MapStop(id: "\(s.stopSequence)-\(s.stopId)", coordinate: CLLocationCoordinate2D(latitude: la, longitude: lo), selection: sel,
@@ -52,6 +62,42 @@ struct TripKitMap: View {
                            time: big ? TimeFormat.clock(s.stopSequence == last ? s.arrival : s.departure) : nil,
                            realtime: s.realtime, selected: selection == sel)
         }
+        let fits = fittingLabels(all)
+        return all.map { s in
+            var s = s
+            if !fits.contains(s.id) { s.time = nil }
+            return s
+        }
+    }
+
+    /// Time labels that fit: one that would cover another stop's dot or another label is left off until zoomed in further
+    /// (worked out in screen points for the settled view). The selected stop first, then in stop order. Since a shown label
+    /// never overlaps a dot, it is never drawn under one either; vehicles stay above both (AppMapView's zPriority).
+    private func fittingLabels(_ stops: [MapStop]) -> Set<String> {
+        let view = shown ?? region
+        guard width > 0, view.span.longitudeDelta > 0 else { return [] }
+        let west = MKMapPoint(CLLocationCoordinate2D(latitude: view.center.latitude, longitude: view.center.longitude - view.span.longitudeDelta / 2))
+        let east = MKMapPoint(CLLocationCoordinate2D(latitude: view.center.latitude, longitude: view.center.longitude + view.span.longitudeDelta / 2))
+        let perPoint = (east.x - west.x) / width // map points per screen point
+        guard perPoint > 0 else { return [] }
+        let pts = stops.map { s -> CGPoint in let m = MKMapPoint(s.coordinate); return CGPoint(x: m.x / perPoint, y: m.y / perPoint) }
+        // StopDotContent: the chip hangs centred under the dot, from 9 pt below its centre, ~18 pt tall
+        let dotR: CGFloat = 6.5 + 2
+        var placed: [CGRect] = []
+        var out = Set<String>()
+        let order = stops.indices.sorted { (stops[$0].selected ? 0 : 1, $0) < (stops[$1].selected ? 0 : 1, $1) }
+        for i in order {
+            guard let time = stops[i].time else { continue }
+            let w = CGFloat(time.count) * 6.5 + 10 + (stops[i].realtime ? 12 : 0)
+            let box = CGRect(x: pts[i].x - w / 2, y: pts[i].y + 9, width: w, height: 18)
+            let hitsDot = pts.indices.contains { j in
+                j != i && box.intersects(CGRect(x: pts[j].x - dotR, y: pts[j].y - dotR, width: dotR * 2, height: dotR * 2))
+            }
+            if hitsDot || placed.contains(where: { $0.intersects(box) }) { continue }
+            placed.append(box)
+            out.insert(stops[i].id)
+        }
+        return out
     }
 
     private var vehicles: [MapVehicle] {

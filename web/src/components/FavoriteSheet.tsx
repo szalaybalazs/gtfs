@@ -9,6 +9,7 @@ const TITLES: Record<FavoriteDraft['kind'], MessageKey> = {
   lineStop: 'fav.kind.lineStop',
   stop: 'fav.kind.stop',
   lines: 'fav.kind.lines',
+  station: 'fav.kind.stop',
 }
 
 /**

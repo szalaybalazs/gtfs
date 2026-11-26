@@ -105,34 +105,47 @@ final class MapViewModel {
         }
         if covered { return }
         let radius = min(1500, max(800, viewMetres * 2))
-        guard let data = try? await client.fetch(NearbyStationsQuery(lat: c.latitude, lon: c.longitude, radius: radius)),
-              !Task.isCancelled else { return }
-        for s in data.stationsByRadius.map(Station.init) where !s.routes.isEmpty { stationCache[s.stationId] = s }
+        // From the stored stops snapshot (no network); the API only while there is none
+        let found: [Station]
+        if let local = await StopsSnapshotStore.shared.nearby(c, radius: radius) {
+            found = local.map(\.station)
+        } else {
+            guard let data = try? await client.fetch(NearbyStationsQuery(lat: c.latitude, lon: c.longitude, radius: radius)) else { return }
+            found = data.stationsByRadius.map(Station.init)
+        }
+        guard !Task.isCancelled else { return }
+        for s in found where !s.routes.isEmpty { stationCache[s.stationId] = s }
         fetchedAreas.append((c, radius))
         if fetchedAreas.count > 40 { fetchedAreas.removeFirst() }
         stations = Array(stationCache.values)
     }
 
-    /// Every line's simplified path, fetched once (cached on disk for a day).
+    /// Every line's simplified path: from the offline schedule's file, else from the API (the copy is cached for a day).
     func loadLines() async {
         guard !linesRequested else { return }
         linesRequested = true
-        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("route-lines.geojson")
-        var json: String?
-        if let attrs = try? FileManager.default.attributesOfItem(atPath: file.path), let modified = attrs[.modificationDate] as? Foundation.Date,
-           Foundation.Date().timeIntervalSince(modified) < 24 * 3600 {
-            json = try? String(contentsOf: file, encoding: .utf8)
-        }
-        if json == nil {
-            let types: [GraphQLEnum<RouteType>] = [.case(.subway), .case(.tram), .case(.trolleybus), .case(.bus), .case(.ferry)]
-            guard let data = try? await client.fetch(RouteLinesQuery(types: .some(types))), !Task.isCancelled else { linesRequested = false; return }
-            json = data.routeLines
-            try? json?.write(to: file, atomically: true, encoding: .utf8)
-        }
-        guard let bytes = json?.data(using: .utf8) else { return }
+        var bytes = ScheduleStore.storedLines()
+        if bytes == nil { bytes = await linesFromAPI() }
+        guard let bytes else { return }
         // Decoding the whole GeoJSON takes a while: off the main thread
         let out = await Task.detached { Self.parseLines(bytes) }.value
         lines = out
+    }
+
+    private func linesFromAPI() async -> Data? {
+        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("route-lines.geojson")
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: file.path), let modified = attrs[.modificationDate] as? Foundation.Date,
+           Foundation.Date().timeIntervalSince(modified) < 24 * 3600, let data = try? Data(contentsOf: file) {
+            return data
+        }
+        let types: [GraphQLEnum<RouteType>] = [.case(.subway), .case(.tram), .case(.trolleybus), .case(.bus), .case(.ferry)]
+        if let data = try? await client.fetch(RouteLinesQuery(types: .some(types))), !Task.isCancelled {
+            try? data.routeLines.write(to: file, atomically: true, encoding: .utf8)
+            return data.routeLines.data(using: .utf8)
+        }
+        // Offline: an older copy is better than no lines; ask again next time
+        linesRequested = false
+        return try? Data(contentsOf: file)
     }
 
     private nonisolated static func parseLines(_ bytes: Data) -> [LineFeature] {

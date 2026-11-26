@@ -11,6 +11,7 @@
     "declaration": false,
     "target": "ESNext",
     "module": "ESNext",
+    "allowImportingTsExtensions": true,
     "strict": true,
     "preserveConstEnums": true,
     "noEmit": true,

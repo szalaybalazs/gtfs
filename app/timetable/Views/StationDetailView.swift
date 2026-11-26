@@ -14,6 +14,7 @@ struct StationDetailView: View {
     let target: StationTarget
 
     @Environment(AppSettings.self) private var settings
+    @Environment(\.cardHeaderSpace) private var headerSpace
     @State private var stationModel = StationViewModel()
     @State private var departuresModel = DeparturesViewModel()
     @State private var tracker = DepartureTracker()
@@ -27,6 +28,7 @@ struct StationDetailView: View {
     @State private var earlierBusy = false
     @State private var earlierNone = false
     @State private var timeSheet = false
+    @State private var showTimetable = false
 
     init(target: StationTarget) {
         self.target = target
@@ -121,10 +123,9 @@ struct StationDetailView: View {
                                    headsigns: fromPlatform?.headsigns ?? [])]
         }
         guard let stop = fromPlatform ?? (platforms.count == 1 ? platforms[0] : nil) else {
-            // A whole stop group: save it with all its lines and platforms
+            // A whole stop group: saved as itself (opens this page as it is, no line filter); its card follows the group's current lines
             guard !station.routes.isEmpty else { return [] }
-            return [Favorite.lines(station.routes, stationId: station.stationId, stopIds: platforms.map(\.stopId),
-                                   from: nil, name: station.name, headsigns: [])]
+            return [Favorite.station(station, platforms: platforms)]
         }
         return [Favorite.stop(stop, stationId: station.stationId)] + stop.routes.map {
             Favorite.lineStop(route: $0, stopId: stop.stopId, stationId: station.stationId, stopName: stop.name ?? stop.stopId, headsign: stop.headsigns.isEmpty ? nil : stop.headsigns.joined(separator: " / "))
@@ -138,17 +139,18 @@ struct StationDetailView: View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
                 if let platform = fromPlatform {
-                    Text(platform.name ?? station.name).font(.system(size: 22, weight: .bold))
+                    Text(platform.name ?? station.name).font(.system(size: 22, weight: .bold)).headerMatch("title", headerSpace)
                     if !platform.headsigns.isEmpty {
                         Text(tr("towards \(platform.headsigns.joined(separator: " / "))")).font(.system(size: 15)).foregroundStyle(Theme.secondary)
+                            .headerMatch("info", headerSpace)
                     }
-                    LineBadges(lines: platform.routes.filter { !multi || target.lines.contains($0.routeId) })
+                    LineBadges(lines: platform.routes.filter { !multi || target.lines.contains($0.routeId) }, recolor: timetableOn)
                 } else {
-                    Text(station.name).font(.system(size: 22, weight: .bold))
+                    Text(station.name).font(.system(size: 22, weight: .bold)).headerMatch("title", headerSpace)
                     Text(multi ? tr("Selected lines") : tr("\(platforms.count) stops here"))
                         .font(.system(size: 15)).foregroundStyle(Theme.secondary)
                     if multi {
-                        LineBadges(lines: station.routes.filter { target.lines.contains($0.routeId) })
+                        LineBadges(lines: station.routes.filter { target.lines.contains($0.routeId) }, recolor: timetableOn)
                     } else if !station.routes.isEmpty {
                         // Whole group: kinds of transport as pictograms, not dozens of badges
                         HStack(spacing: 6) {
@@ -167,9 +169,12 @@ struct StationDetailView: View {
     private var departuresSection: some View {
         VStack(spacing: 0) {
             SectionTitle(title: "Departures") {
-                if canBoard { viewSwitch }
+                if canBoard || canTimetable { viewSwitch }
             }
             Card {
+                if timetableOn {
+                    StopTimetable(sources: timetableSources).transition(.opacity)
+                } else {
                 timeControls
                 Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
                 if !departuresModel.loaded, departuresModel.state.errorMessage == nil {
@@ -182,30 +187,51 @@ struct StationDetailView: View {
                         departureRows(now: reference ?? context.date)
                     }
                 }
+                }
             }
+            if timetableOn { TimetableLegend().padding(.top, 12).transition(.opacity) }
         }
+        .animation(.smooth(duration: 0.3), value: timetableOn)
     }
 
-    /// Two plain icons by the heading; the chosen view is accent-coloured with a dot under it that slides across.
+    /// A timetable needs one concrete stop (several platforms would mix directions): the chosen one, or the only one.
+    private var timetableSources: [TimetableSource] {
+        guard let p = fromPlatform ?? (platforms.count == 1 ? platforms[0] : nil) else { return [] }
+        return p.routes.filter { !multi || target.lines.contains($0.routeId) }.map { TimetableSource(line: $0, stopId: p.stopId) }
+    }
+    private var canTimetable: Bool { (target.from != nil || multi) && !timetableSources.isEmpty }
+    private var timetableOn: Bool { showTimetable && canTimetable }
+
+    /// Plain Mynaui icons by the heading, left to right: timetable (grid-one), time order (menu), lines board (square-half), as on the web.
+    /// The chosen view is accent-coloured with a dot under it that slides across.
     private var viewSwitch: some View {
-        let isBoard = settings.departuresView == .lines
+        enum Mode: Hashable { case board, timeline, timetable }
+        var modes: [(Mode, String, LocalizedStringKey)] = []
+        if canTimetable { modes.append((.timetable, "icon_gridone", "Timetable")) }
+        modes.append((.timeline, "icon_menu", "Timeline"))
+        if canBoard { modes.append((.board, "icon_squarehalf", "Lines view")) }
+        let current: Mode = timetableOn ? .timetable : (board ? .board : .timeline)
+        let index = modes.firstIndex { $0.0 == current } ?? 0
         return HStack(spacing: 4) {
-            ForEach(DeparturesView.allCases) { v in
+            ForEach(modes, id: \.0) { mode, symbol, title in
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { settings.departuresView = v }
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        showTimetable = mode == .timetable
+                        if mode == .board { settings.departuresView = .lines }
+                        if mode == .timeline { settings.departuresView = .timeline }
+                    }
                 } label: {
-                    Image(systemName: v.symbol)
-                        .font(.system(size: 17))
-                        .foregroundStyle((v == .lines) == isBoard ? Theme.accent : Theme.secondary.opacity(0.7))
+                    Image(symbol).resizable().scaledToFit().frame(width: 20, height: 20)
+                        .foregroundStyle(mode == current ? Theme.accent : Theme.secondary.opacity(0.7))
                         .frame(width: 32, height: 32)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(v.title)
+                .accessibilityLabel(title)
             }
         }
         .overlay(alignment: .bottomLeading) {
             Circle().fill(Theme.accent).frame(width: 4, height: 4)
-                .offset(x: 14 + (isBoard ? 0 : 36), y: 2)
+                .offset(x: 14 + CGFloat(index) * 36, y: 2)
         }
     }
 
@@ -240,7 +266,7 @@ struct StationDetailView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .frame(height: stopCardHeaderHeight)
         .sheet(isPresented: $timeSheet) {
             TimePickerSheet(initial: chooseTime ? picked : Foundation.Date()) { choice in
                 earlier = nil; earlierNone = false
@@ -269,11 +295,10 @@ struct StationDetailView: View {
         let edge = start.addingTimeInterval(-60)
         for minutes in [15, 60, 180] {
             let from = edge.addingTimeInterval(-Double(minutes) * 60)
-            guard let data = try? await Network.shared.fetch(DeparturesQuery(
-                stopIds: ids, routeIds: request.routeIds.map { .some($0) } ?? .null, limit: .some(200),
-                hours: .some((minutes + 59) / 60), after: .some(APIDate.format(from)),
-                arrivals: .some(true), perLine: .null)) else { return }
-            let before = data.departures.compactMap { APIDate.parse($0.departure) }.filter { $0 < edge }
+            guard let list = try? await DeparturesViewModel.fetch(DeparturesRequest(
+                stopIds: ids, routeIds: request.routeIds, limit: 200, after: from, arrivals: true,
+                hours: (minutes + 59) / 60), client: Network.shared) else { return }
+            let before = list.map(\.departure).filter { $0 < edge }
             if let last = before.max() { earlier = last; return }
         }
         earlierNone = true
@@ -289,7 +314,7 @@ struct StationDetailView: View {
         } else if board {
             let rows = LineBoardGrouping.rows(visible)
             RowList(data: rows, id: \.key) { row in
-                NavigationLink(value: StationTarget(
+                TransitLink(value: StationTarget(
                     stationId: target.stationId, from: row.list[0].stopId,
                     lines: row.list[0].route.map { [$0.routeId] } ?? [], reference: reference
                 )) {
@@ -301,7 +326,7 @@ struct StationDetailView: View {
             // Rows still counting down after leaving don't use up a slot
             let leaving = fixed ? 0 : visible.filter { $0.time < now }.count
             RowList(data: Array(visible.prefix(shown + leaving)), id: \.id) { d in
-                NavigationLink(value: TripTarget(tripId: d.tripId, serviceDate: d.serviceDate, from: d.stopId, route: d.route, headsign: d.headsign)) {
+                TransitLink(value: TripTarget(tripId: d.tripId, serviceDate: d.serviceDate, from: d.stopId, route: d.route, headsign: d.headsign)) {
                     DepartureRow(departure: d, now: now, fixed: fixed, mine: d.tripId == target.trip)
                 }
                 .buttonStyle(RowButtonStyle())
@@ -336,7 +361,7 @@ struct StationDetailView: View {
                 SectionTitle("Stops here")
                 Card {
                     RowList(data: listed, id: \.stopId) { platform in
-                        NavigationLink(value: StationTarget(stationId: target.stationId, from: platform.stopId, lines: target.lines, reference: reference)) {
+                        TransitLink(value: StationTarget(stationId: target.stationId, from: platform.stopId, lines: target.lines, reference: reference)) {
                             PlatformRow(platform: platform, highlighted: platform.stopId == target.from)
                         }
                         .buttonStyle(RowButtonStyle())

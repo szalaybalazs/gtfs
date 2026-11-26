@@ -1,6 +1,7 @@
 import type { RouteRef, Station } from './api'
 import { CATEGORIES, categoryOf, type Category } from './categories'
 import { hex } from './geo'
+import { hasSnow, snowSvg, withoutSnow } from './snow'
 import type { HtmlMarker } from './glmap'
 
 /** Zoom levels (MapLibre, 512 px tiles): stop groups from GROUPS_ZOOM, single stops + outline from STOPS_ZOOM. */
@@ -32,7 +33,7 @@ function badgesHtml(allRoutes: RouteRef[], max = 8, justify = 'center') {
   const shown = routes.slice(0, max)
   const more = routes.length - shown.length
   const badge = (r: RouteRef) =>
-    `<span style="background:${hex(r.color, '#000')};color:${hex(r.textColor, '#fff')};font:700 10px/14px system-ui;padding:0 4px;min-width:14px;text-align:center;border-radius:3px">${esc(r.shortName ?? '')}</span>`
+    `<span style="background:${hex(r.color, '#000')};color:${hex(r.textColor, '#fff')};font:700 10px/14px system-ui;padding:0 4px;min-width:14px;text-align:center;border-radius:3px">${esc(withoutSnow(r.shortName ?? ''))}${hasSnow(r.shortName) ? snowSvg(0.9) : ''}</span>`
   const ellipsis = `<span style="background:#6b7280;color:#fff;font:700 10px/14px system-ui;padding:0 4px;min-width:14px;text-align:center;border-radius:3px">…</span>`
   const perRow = shown.length > 4 ? Math.ceil(shown.length / 2) : Math.max(shown.length, 1)
   const rows: string[][] = []
@@ -43,7 +44,7 @@ function badgesHtml(allRoutes: RouteRef[], max = 8, justify = 'center') {
     .join('')}</div>`
 }
 
-export type Icon = Pick<HtmlMarker, 'html' | 'size' | 'anchor'>
+export type Icon = Pick<HtmlMarker, 'html' | 'size' | 'anchor' | 'badges'>
 
 /**
  * Stop group or platform, like the iOS map: zoomed out just the dot; closer in a small dot with its first few
@@ -58,38 +59,41 @@ export function groupIcon(station: Pick<Station, 'name' | 'routes'>, withBadges:
   const d = 15
   void selected
   return {
+    badges: withBadges,
     // Zoomed out the badges are left off: just the dot
     html:
       `<div data-dot="1" style="position:absolute;left:${-d / 2}px;top:${-d / 2}px;width:${d}px;height:${d}px;box-sizing:border-box;border-radius:50%;background:${color};border:2px solid #fff;transition:transform .2s cubic-bezier(.34,1.56,.64,1)"></div>` +
-      (withBadges ? `<div style="position:absolute;left:0;top:${d / 2 + 2}px;transform:translateX(-50%);padding:4px">${badgesHtml(station.routes)}</div>` : ''),
+      // Always in the markup; glmap shows or hides it in place (data-badges), so zooming fades them instead of swapping the marker's HTML
+      `<div data-badges="1" style="position:absolute;left:0;top:${d / 2 + 2}px;transform:translateX(-50%) scale(.6);transform-origin:top center;opacity:0;padding:4px;transition:opacity .2s ease,transform .2s ease">${badgesHtml(station.routes)}</div>`,
   }
 }
 
-/** Vehicle: a round marker in the line's colour with its number; an arrow on the rim shows the heading. */
-export function vehicleIcon(route: RouteRef | null, bearing: number | null, compact: boolean, selected: boolean): Icon {
+/**
+  * Vehicle: a round marker in the line's colour with its number and a heading arrow on the rim.
+ * The markup is the same zoomed out or in: below the group zoom the map sets `compact` on the marker (glmap), which shrinks the
+ * disc and fades the number and arrow, in place, so zooming animates instead of swapping one marker for another.
+ */
+export const VEHICLE_DOT = 18
+export function vehicleIcon(route: RouteRef | null, bearing: number | null): Icon {
   const c = route ? categoryOf(route) : CATEGORIES[CATEGORIES.length - 1]
   const bg = hex(route?.color, c.color)
   const fg = hex(route?.textColor, '#ffffff')
-  // Collapsed to a dot below the group zoom (the caller passes the live zoom band, not the settled zoom)
-  if (compact)
-    return {
-      html: `<div style="width:14px;height:14px;box-sizing:border-box;border-radius:50%;background:${bg};border:2px solid #fff"></div>`,
-      size: [14, 14],
-    }
-  const label = esc(route?.shortName ?? '')
+  const label = esc(withoutSnow(route?.shortName ?? ''))
+  const snow = hasSnow(route?.shortName)
   const size = label.length > 3 ? 34 : 28
-  const arrow =
-    bearing != null
-      ? `<div style="position:absolute;inset:-7px;transform:rotate(${Math.round(bearing)}deg)"><div style="margin:0 auto;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:7px solid ${bg}"></div></div>`
-      : ''
   // The halo is always here (hidden); selecting it only changes its style (glmap), so it grows in instead of appearing
-  void selected
   return {
     html:
-      `<div style="position:relative;width:${size}px;height:${size}px;">${arrow}` +
+      // Only the disc takes taps (pointer-events), so of overlapping vehicles the one drawn on top gets the tap, not one whose
+      // invisible box (or arrow) reaches over it; glmap turns the marker's own box off for markers with a data-disc
+      `<div style="position:relative;width:${size}px;height:${size}px;pointer-events:none">` +
+      // The heading arrow on the rim: only at full size; fades and scales in like a stop's badges
+      (bearing != null
+        ? `<div data-arrow="1" style="position:absolute;inset:-7px;transform:rotate(${Math.round(bearing)}deg) scale(calc(.6 + .4 * var(--vl,1)));opacity:var(--vl,1);transition:opacity .2s ease,transform .2s ease"><div style="margin:0 auto;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:7px solid ${bg}"></div></div>`
+        : '') +
       `<div data-halo="1" style="position:absolute;inset:-7px;border-radius:50%;background:${bg};opacity:0;transform:scale(0.6);transition:transform .25s cubic-bezier(.34,1.56,.64,1),opacity .2s ease;pointer-events:none"></div>` +
-      `<div style="position:absolute;inset:0;border-radius:50%;background:${bg};color:${fg};border:2px solid #fff;display:flex;align-items:center;justify-content:center;font:700 ${label.length > 3 ? 9 : 11}px system-ui">${label}</div></div>`,
+      `<div data-disc="1" style="position:absolute;inset:calc((${size} - var(--vd,28) - ${size - 28} * (var(--vd,28) - 14) / 14) / 2 * 1px);box-sizing:border-box;border-radius:50%;background:${bg};color:${fg};border:2px solid #fff;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:auto;font:700 ${label.length > 3 ? 9 : 11}px system-ui;transition:inset .25s cubic-bezier(.4,0,.2,1)">` +
+      `<span data-label="1" style="display:block;transform:scale(calc(.6 + .4 * var(--vl,1)));opacity:var(--vl,1);transition:opacity .2s ease,transform .2s ease">${label}${snow ? snowSvg(0.9) : ''}</span></div></div>`,
     size: [size, size],
   }
 }
-

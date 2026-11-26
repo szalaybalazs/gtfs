@@ -11,7 +11,7 @@ import RouteBadge from '../components/RouteBadge'
 import StationStops from '../components/StationStops'
 import StopPicker from '../components/StopPicker'
 import Timetable from '../components/Timetable'
-import ViewToggle, { useView } from '../components/ViewToggle'
+import { useView, ViewSwitch } from '../components/ViewToggle'
 import { gql, ROUTE_QUERY, type Direction, type RouteDetails, type Stop } from '../lib/api'
 import FavoriteSheet from '../components/FavoriteSheet'
 import { favoriteId, useFavorites, type FavoriteDraft } from '../lib/favorites'
@@ -69,7 +69,7 @@ export default function RouteDetailsPage() {
   const [params, setParams] = useSearchParams()
   const dirParam = params.has('dir') ? Number(params.get('dir')) : null
   const stopParam = params.get('stop')
-  const [view] = useView()
+  const [view, setView] = useView()
   const location = useGeolocation(true)
   const { has } = useFavorites()
   useEffect(() => recordVisit(`route:${routeId}`), [routeId])
@@ -145,7 +145,6 @@ export default function RouteDetailsPage() {
         trailing={
           route && (
             <>
-              <ViewToggle />
               <button
               type="button"
               onClick={() => setSheet(true)}
@@ -216,7 +215,10 @@ export default function RouteDetailsPage() {
 
         {route && stop && (
           <>
-            {view === 'departures' ? (
+            <div className="flex justify-end">
+              <ViewSwitch value={view} onChange={setView} />
+            </div>
+                {view === 'departures' ? (
               <Departures
                 reference={picked}
                 toolbar={<AfterFilter stopIds={stop ? [stop.stopId] : []} routeIds={[routeId]} />}

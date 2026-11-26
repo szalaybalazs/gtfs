@@ -1,0 +1,37 @@
+# app/
+
+iOS app "BudapestGONE" (SwiftUI, Swift 5 language mode, min iOS 18.2) + widget extension, Apollo iOS for GraphQL.
+Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or build-number settings.
+
+## Build
+- With the simulator tools: build scheme `BudapestGONE`, configuration `Release` (~1 min incremental). Release talks to the
+  production API; Debug's `API_URL` is `http://localhost:4000`, which on the owner's Mac was an old server without the stops
+  snapshot fields, so Debug builds can't show much locally.
+- The app target uses a file-system-synchronized folder (`timetable/`): new Swift files there are picked up automatically.
+  The widget target lists its sources explicitly in the pbxproj (Network, Transit, APIMapping, DeparturesViewModel, …); code
+  it needs must be in those files, or the pbxproj must change. That's why the offline schedule reaches `DeparturesViewModel`
+  through the `DeparturesViewModel.offline` hook (set in `timetableApp.init`); widgets leave it nil and use the API (ticket T-1).
+- GraphQL: operations in `timetable/gql/*.graphql`, generated Swift in `TimetableAPI/` (`apollo-ios-cli`, config
+  `apollo-codegen-config.json`). `StopsSnapshotQuery`/`StopsSnapshotVersionQuery` are now unused.
+
+## Offline schedule (Models/Schedule/)
+- `ScheduleStore` (actor): files in Application Support/schedule (named by content key, `/` -> `_`), `manifest.json` written
+  last as the switch; check at launch and on becoming active, at most every 30 min. Builds the data and `RouteBook` from the
+  route table, installs the stops snapshot into `StopsSnapshotStore` (which reads the stored file itself at launch), batches
+  `/realtime` (same rules as web), returns the offline part of a request plus the stops it doesn't cover.
+- `ScheduleEngine` mirrors `web/src/lib/schedule/engine.ts` line by line; keep them in step. There is no test target for it:
+  parity with web was checked by compiling `ScheduleDecode.swift` + `ScheduleEngine.swift` on macOS with small stubs (`LineRef`,
+  `Departure`, `DeparturesRequest`, `TimeFormat`) against cases dumped from the web engine (331/331 identical, 2026-11-26). The
+  harness lived in a scratch folder; recreate it if the engine changes.
+- `ScheduleStore.departures` never waits for `/realtime`: deltas at hand (up to 90 s old) plus a `pending` task; `load` shows
+  the schedule first, then recomputes with `ask: false` when `pending` finishes. A failing `/realtime` never falls back to the API.
+- `DeparturesViewModel.load`: offline part shown at once; other operators' stops fetched from GraphQL and merged in
+  (dedupe by id, sort by time then trip, re-cut by limit/perLine); on failure the offline part (and last good API rows) stay.
+- `scheduleURL` user default overrides the origin of `/schedule` and `/realtime` (development only).
+- URLSession decodes `Content-Encoding: br` (checked on macOS over HTTPS/HTTP and the iOS 26.5 simulator; not run on iOS 18.2).
+  `ScheduleStore.plain` decompresses with the Compression framework if a body ever arrives still compressed.
+
+## Traps
+- Strings: `timetable/Localizable.xcstrings` (en source, hu, pt-PT). When editing it by script, keep Xcode's layout
+  (`"key": value`, 2-space indent, keys in `localizedCompare` order with a few hand-added keys at the end) or the diff explodes.
+- The simulator available here is iOS 26.5 (`iPhone 17`); deep link to a stop group: `budapestgone://station?id=<stationId>&from=<stopId>`.

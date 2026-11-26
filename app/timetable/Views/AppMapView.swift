@@ -107,6 +107,9 @@ struct AppMapView: UIViewRepresentable {
     /// Latitude span below which vehicles are full discs (at or above it, dots). Reported live, like platformSpan.
     var compactSpan: Double = 0
     var onCompactZoom: ((Bool) -> Void)?
+    /// Latitude span below which stop markers carry their line badges. Reported live too, so labels appear as the zoom crosses it.
+    var badgeSpan: Double = 0
+    var onBadgeZoom: ((Bool) -> Void)?
     var onTapStop: ((MapStop) -> Void)?
     var onTapVehicle: ((MapVehicle) -> Void)?
     /// Tapped anywhere that isn't a stop or a vehicle.
@@ -177,7 +180,12 @@ struct AppMapView: UIViewRepresentable {
             var add: [StopAnnotation] = []
             let ids = Set(stops.map(\.id))
             let gone = stopAnns.filter { !ids.contains($0.key) }
-            if !gone.isEmpty { map.removeAnnotations(Array(gone.values)); for k in gone.keys { stopAnns[k] = nil } }
+            // A stop that goes (a station splitting into platforms, or back) fades and shrinks out before it is removed
+            for a in gone.values {
+                if let v = map.view(for: a) as? StopView { v.fade(in: false) { [weak map] in map?.removeAnnotation(a) } }
+                else { map.removeAnnotation(a) }
+            }
+            for k in gone.keys { stopAnns[k] = nil }
             for s in stops {
                 if let a = stopAnns[s.id] {
                     if a.item.coordinate.latitude != s.coordinate.latitude || a.item.coordinate.longitude != s.coordinate.longitude { a.coordinate = s.coordinate }
@@ -186,6 +194,7 @@ struct AppMapView: UIViewRepresentable {
                     if changed { (map.view(for: a) as? StopView)?.configure(s) }
                 } else {
                     let a = StopAnnotation(item: s)
+                    a.fadeIn = true
                     stopAnns[s.id] = a; add.append(a)
                 }
             }
@@ -226,7 +235,20 @@ struct AppMapView: UIViewRepresentable {
         /// Taps are hit-tested here, not through MapKit's annotation selection (which animates, raises and re-sorts views, and lagged).
         @objc func mapTapped(_ g: UITapGestureRecognizer) {
             guard let map = g.view as? MKMapView else { return }
-            var v = map.hitTest(g.location(in: map), with: nil)
+            let p = g.location(in: map)
+            // Vehicles first, whatever the view order: a stop under a vehicle must not take the tap.
+            // Among vehicles the one drawn on top wins (not the order of `map.annotations`, which isn't the draw order):
+            // first those whose visible disc is under the finger, else those whose larger tap area is.
+            let hits = map.annotations.compactMap { a -> VehicleView? in
+                guard a is VehicleAnnotation, let view = map.view(for: a) as? VehicleView, !view.isHidden, view.alpha > 0.01,
+                      view.point(inside: view.convert(p, from: map), with: nil) else { return nil }
+                return view
+            }
+            let onDisc = hits.filter { $0.discContains($0.convert(p, from: map)) }
+            if let top = (onDisc.isEmpty ? hits : onDisc).max(by: drawnBelow), let a = top.annotation as? VehicleAnnotation {
+                parent?.onTapVehicle?(a.item); return
+            }
+            var v = map.hitTest(p, with: nil)
             while let cur = v {
                 if let s = (cur as? StopView)?.annotation as? StopAnnotation { parent?.onTapStop?(s.item); return }
                 if let a = (cur as? VehicleView)?.annotation as? VehicleAnnotation { parent?.onTapVehicle?(a.item); return }
@@ -246,6 +268,7 @@ struct AppMapView: UIViewRepresentable {
         /// Fires continuously while zooming; only reports when the platform/group switch flips.
         var lastPlatformZoom: Bool?
         var lastCompact: Bool?
+        var lastBadges: Bool?
         func mapViewDidChangeVisibleRegion(_ map: MKMapView) {
             guard let parent else { return }
             let span = map.region.span.latitudeDelta
@@ -256,6 +279,10 @@ struct AppMapView: UIViewRepresentable {
             if parent.compactSpan > 0 {
                 let c = span >= parent.compactSpan
                 if c != lastCompact { lastCompact = c; parent.onCompactZoom?(c) }
+            }
+            if parent.badgeSpan > 0 {
+                let b = span < parent.badgeSpan
+                if b != lastBadges { lastBadges = b; parent.onBadgeZoom?(b) }
             }
         }
 
@@ -279,11 +306,20 @@ struct AppMapView: UIViewRepresentable {
             if let s = annotation as? StopAnnotation {
                 let view = map.dequeueReusableAnnotationView(withIdentifier: "stop", for: s) as! StopView
                 view.configure(s.item)
+                if s.fadeIn { s.fadeIn = false; view.fade(in: true) }
                 return view
             }
             return nil // the user's location: the system dot
         }
     }
+}
+
+/// Whether `a` is drawn under `b`: by zPriority, then layer zPosition, then order among their siblings.
+private func drawnBelow(_ a: MKAnnotationView, _ b: MKAnnotationView) -> Bool {
+    if a.zPriority != b.zPriority { return a.zPriority.rawValue < b.zPriority.rawValue }
+    if a.layer.zPosition != b.layer.zPosition { return a.layer.zPosition < b.layer.zPosition }
+    guard let s = a.superview, s === b.superview else { return false }
+    return (s.subviews.firstIndex(of: a) ?? 0) < (s.subviews.firstIndex(of: b) ?? 0)
 }
 
 /// An MKMapView that applies its region only once it has a size (in a sheet it has none at first, and a region set then is off screen).
@@ -316,6 +352,8 @@ final class StyledPolyline: MKPolyline {
 final class StopAnnotation: NSObject, MKAnnotation {
     @objc dynamic var coordinate: CLLocationCoordinate2D
     var item: MapStop
+    /// Set when it was just added: its view fades and scales in instead of popping up
+    var fadeIn = false
     init(item: MapStop) { self.item = item; coordinate = item.coordinate }
 }
 
@@ -353,10 +391,33 @@ final class StopView: MKAnnotationView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    private var targetOpacity: CGFloat = 1
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        host?.view.transform = .identity // a view that faded out comes back whole
+        alpha = 1
+    }
+
+    /// Scale about the dot (not the middle of the box, so the dot doesn't drift while the badges shrink with it)
+    private func shrink(_ s: CGFloat) {
+        host?.view.transform = CGAffineTransform(a: s, b: 0, c: 0, d: s, tx: 0, ty: (StopView.dotY - StopView.size.height / 2) * (1 - s))
+    }
+
+    /// The same fade and scale as the web map's markers (0.22 s, from 0.6)
+    func fade(in appearing: Bool, completion: (() -> Void)? = nil) {
+        let target = targetOpacity
+        if appearing { alpha = 0; shrink(0.6) }
+        UIView.animate(withDuration: 0.22, delay: 0, options: [.allowUserInteraction, .curveEaseOut]) {
+            if appearing { self.alpha = target; self.shrink(1) } else { self.alpha = 0; self.shrink(0.6) }
+        } completion: { _ in completion?() }
+    }
+
     func configure(_ s: MapStop) {
         let content = StopDotContent(tint: s.tint, filled: s.filled, dot: s.dot, time: s.time, realtime: s.realtime, routes: s.routes, selected: s.selected)
         if let host { host.rootView = content } else { host = hostView(content, in: self) }
         alpha = s.opacity
+        targetOpacity = s.opacity
         badgeHit = StopView.badgeRect(s.routes)
         zPriority = s.selected ? MKAnnotationViewZPriority(rawValue: 500) : .min
     }
@@ -388,13 +449,16 @@ final class StopView: MKAnnotationView {
     }
 }
 
-/// A vehicle's line disc, always above stops (zPriority .max).
+/// A vehicle's line disc, always above stops; the selected one above the other vehicles (web: z 2000 vs 500).
 final class VehicleView: MKAnnotationView {
     private var host: UIHostingController<VehicleDisc>?
+    /// Radius of the disc as drawn (VehicleDisc: 14 compact, else 28 / 34; selected scaled up), for hit testing.
+    private var discRadius: CGFloat = 14
+    private static let unselected = MKAnnotationViewZPriority(rawValue: MKAnnotationViewZPriority.max.rawValue - 1)
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         frame = CGRect(x: 0, y: 0, width: 64, height: 64)
-        zPriority = .max
+        zPriority = VehicleView.unselected
         displayPriority = .required
         canShowCallout = false
         isEnabled = false
@@ -404,7 +468,14 @@ final class VehicleView: MKAnnotationView {
     func configure(_ v: MapVehicle, selected: Bool) {
         let disc = VehicleDisc(line: v.line, bearing: v.bearing, selected: selected, compact: v.compact)
         if let host { host.rootView = disc } else { host = hostView(disc, in: self) }
-        zPriority = .max
+        zPriority = selected ? .max : VehicleView.unselected
+        let d: CGFloat = v.compact ? 14 : ((v.line?.shortName?.count ?? 0) > 3 ? 34 : 28)
+        discRadius = d / 2 * (selected ? (v.compact ? 1.3 : 1.15) : 1)
+    }
+
+    /// The visible disc (plus its white rim) is under this point.
+    func discContains(_ p: CGPoint) -> Bool {
+        hypot(p.x - bounds.midX, p.y - bounds.midY) <= discRadius + 1
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -437,7 +508,8 @@ struct StopDotContent: View {
             .animation(.spring(response: 0.2, dampingFraction: 0.8), value: selected)
             .frame(width: 32, height: 32)
             VStack(spacing: 2) {
-                if !routes.isEmpty { badges }
+                // Zoom decides whether badges show: they grow in and fade out instead of appearing in one frame
+                if !routes.isEmpty { badges.transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .top))) }
                 if let time {
                     HStack(spacing: 3) {
                         Text(time).font(.system(size: 11, weight: .semibold)).monospacedDigit()
@@ -448,6 +520,7 @@ struct StopDotContent: View {
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
                 }
             }
+            .animation(.easeInOut(duration: 0.25), value: routes.isEmpty)
             // Badges start 7 pt above the bottom of the 32 pt dot box: a 4 pt gap to an unselected dot, 2.5 pt to a selected one
             .padding(.top, -7)
         }
@@ -507,7 +580,7 @@ struct StopBadges: View {
                 ForEach(rowStarts, id: \.self) { start in
                     HStack(spacing: 3) {
                         ForEach(shown[start..<min(start + perRow, shown.count)], id: \.routeId) { r in
-                            Text(r.shortName ?? "").font(.system(size: size, weight: .bold)).lineLimit(1).fixedSize()
+                            LineLabel(name: r.shortName ?? "", size: size).fixedSize()
                                 .foregroundStyle(Color(hex: r.textColor ?? "#ffffff"))
                                 .padding(.horizontal, size * 0.4).frame(minHeight: size * 1.4).frame(minWidth: size * 1.4)
                                 .background(Color(hex: r.color ?? "#000000"), in: RoundedRectangle(cornerRadius: 3))

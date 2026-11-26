@@ -1,0 +1,357 @@
+//
+//  ScheduleEngine.swift
+//  timetable
+//
+//  Departures from the offline schedule with the same semantics as the server's `departures` resolver
+//  (server/src/resolvers.ts) and the web's engine (web/src/lib/schedule/engine.ts), then the /realtime deltas on top.
+//
+
+import Foundation
+
+// MARK: - Time: GTFS times count from "noon minus 12 h" of the service day, in Budapest time
+
+enum ServiceTime {
+    private static let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeFormat.budapest
+        return c
+    }()
+    private static let utc: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return c
+    }()
+
+    /// Budapest calendar date of an instant, as a day number (days since 1970-01-01).
+    static func localDay(_ date: Date) -> Int {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return dayNumber(c.year!, c.month!, c.day!)
+    }
+
+    static func dayNumber(_ y: Int, _ m: Int, _ d: Int) -> Int {
+        let date = utc.date(from: DateComponents(year: y, month: m, day: d))!
+        return Int((date.timeIntervalSince1970 / 86_400).rounded())
+    }
+
+    /// "YYYYMMDD" or "YYYY-MM-DD" -> day number.
+    static func dayNumber(_ s: String) -> Int? {
+        let digits = s.filter(\.isNumber)
+        guard digits.count == 8, let v = Int(digits) else { return nil }
+        return dayNumber(v / 10000, v / 100 % 100, v % 100)
+    }
+
+    static func ymd(_ day: Int) -> (Int, Int, Int) {
+        let c = utc.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(day) * 86_400))
+        return (c.year!, c.month!, c.day!)
+    }
+
+    /// "YYYY-MM-DD"
+    static func isoDate(_ day: Int) -> String {
+        let (y, m, d) = ymd(day)
+        return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+
+    /// The instant GTFS time 00:00:00 of a service day refers to.
+    static func base(_ day: Int) -> TimeInterval {
+        let (y, m, d) = ymd(day)
+        let noon = calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+        return noon.timeIntervalSince1970 - 12 * 3600
+    }
+}
+
+// MARK: - Schedule data
+
+struct ScheduleOccurrence { let route: ScheduleRoute; let pattern: Int; let pos: Int }
+
+final class ScheduleData {
+    let version: String
+    let builtAt: String?
+    let stops: [String]
+    let stopNumber: [String: Int32]
+    let calendar: ScheduleCalendar
+    let routes: [ScheduleRoute]
+    let routeById: [String: ScheduleRoute]
+    let atStop: [Int32: [ScheduleOccurrence]]
+
+    init(version: String, builtAt: String?, stops: [String], calendar: ScheduleCalendar, routes: [ScheduleRoute]) {
+        self.version = version
+        self.builtAt = builtAt
+        self.stops = stops
+        self.calendar = calendar
+        self.routes = routes
+        var byId: [String: ScheduleRoute] = [:]
+        var at: [Int32: [ScheduleOccurrence]] = [:]
+        for r in routes {
+            byId[r.routeId] = r
+            for (pi, p) in r.patterns.enumerated() {
+                for (pos, s) in p.stops.enumerated() { at[s, default: []].append(ScheduleOccurrence(route: r, pattern: pi, pos: pos)) }
+            }
+        }
+        routeById = byId
+        atStop = at
+        var numbers: [String: Int32] = [:]
+        for (i, s) in stops.enumerated() { numbers[s] = Int32(i) }
+        stopNumber = numbers
+    }
+
+    func covers(_ stopIds: [String]) -> [String] { stopIds.filter { stopNumber[$0] != nil } }
+}
+
+// MARK: - Routes: canonical ids, variants and combined services (the resolver's variantIndex / companionIndex)
+
+struct RouteBook {
+    /// Raw route id -> public route (canonical id, name, colour, type).
+    let meta: [String: LineRef]
+    private var variants: [String: [String]] = [:]
+    private var companions: [String: [String]] = [:]
+
+    /// The schedule's route table, `[[rawId, lineId, shortName, type, color, textColor]]` -> raw id -> public route.
+    static func meta(routeTable data: Data) throws -> [String: LineRef] {
+        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[Any]] else { throw ScheduleError(message: "route table") }
+        var out: [String: LineRef] = [:]
+        for r in rows where r.count >= 6 {
+            guard let raw = r[0] as? String, let line = r[1] as? String else { continue }
+            out[raw] = LineRef(routeId: line, shortName: r[2] as? String, color: r[4] as? String, textColor: r[5] as? String, type: r[3] as? String)
+        }
+        return out
+    }
+
+    init(meta: [String: LineRef], scheduleRouteIds: [String]) {
+        self.meta = meta
+        for id in scheduleRouteIds { variants[meta[id]?.routeId ?? id, default: []].append(id) }
+        for k in variants.keys {
+            variants[k]!.sort { $0.compare($1, options: .numeric) == .orderedAscending }
+        }
+        // "A-B" combined services (4-6): asking for A or B also returns A-B (matched by name, type and colour)
+        for id in scheduleRouteIds {
+            guard let c = meta[id], let name = c.shortName, c.routeId == id else { continue }
+            let names = name.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+            guard names.count == 2, !names[0].isEmpty, !names[1].isEmpty else { continue }
+            for part in names {
+                guard let p = scheduleRouteIds.first(where: { pid in
+                    guard let m = meta[pid] else { return false }
+                    return m.shortName == part && m.type == c.type && (m.color ?? "") == (c.color ?? "")
+                }) else { continue }
+                let key = meta[p]?.routeId ?? p
+                companions[key, default: []] += variants[meta[id]?.routeId ?? id] ?? [id]
+            }
+        }
+    }
+
+    func canonical(_ id: String) -> String { meta[id]?.routeId ?? id }
+    func routeVariants(_ id: String) -> [String] { variants[canonical(id)] ?? [id] }
+
+    func expandForDepartures(_ ids: [String]) -> [String] {
+        var seen = Set<String>(), out: [String] = []
+        for id in ids.flatMap(routeVariants) + ids.flatMap({ companions[canonical($0)] ?? [] }) where seen.insert(id).inserted {
+            out.append(id)
+        }
+        return out
+    }
+
+    func related(_ id: String) -> [String] {
+        var out = companions[canonical(id)] ?? []
+        for (part, list) in companions where list.contains(id) { out += routeVariants(part) }
+        return out
+    }
+
+    func known(_ id: String) -> Bool { meta[id] != nil }
+}
+
+// MARK: - Realtime deltas (GET /realtime, server/src/realtimeHandler.ts)
+
+struct ScheduleRealtime {
+    struct TripInfo { let tripId: String; let startDate: String?; let routeId: String?; let lastSeq: Int?; let lastStopId: String? }
+    struct Update {
+        let trip: TripInfo
+        let stopId: String
+        let seq: Int?
+        let arrivalDelay: Int?
+        let departureDelay: Int?
+        let arrivalTime: Int?
+        let departureTime: Int?
+        let skipped: Bool
+    }
+    var updates: [Update] = []
+    var byTripStop: [String: [Update]] = [:]
+    var cancelled: [String: [String?]] = [:]
+
+    static let empty = ScheduleRealtime()
+
+    init() {}
+
+    /// Parses the compact JSON response; nil when it is not a v1 document.
+    init?(json data: Data) {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], (root["v"] as? Int) == 1 else { return nil }
+        func str(_ x: Any?) -> String? { x as? String }
+        func int(_ x: Any?) -> Int? { (x as? NSNumber)?.intValue }
+        let trips: [TripInfo] = (root["trips"] as? [[Any]] ?? []).map { t in
+            TripInfo(tripId: str(t.first) ?? "", startDate: t.count > 1 ? str(t[1]) : nil, routeId: t.count > 2 ? str(t[2]) : nil,
+                     lastSeq: t.count > 3 ? int(t[3]) : nil, lastStopId: t.count > 4 ? str(t[4]) : nil)
+        }
+        for u in root["u"] as? [[Any]] ?? [] {
+            guard u.count >= 8, let ti = int(u[0]), ti >= 0, ti < trips.count, let stop = str(u[1]) else { continue }
+            let up = Update(trip: trips[ti], stopId: stop, seq: int(u[2]), arrivalDelay: int(u[3]), departureDelay: int(u[4]),
+                            arrivalTime: int(u[5]), departureTime: int(u[6]), skipped: int(u[7]) == 1)
+            updates.append(up)
+            byTripStop["\(up.trip.tripId)|\(stop)", default: []].append(up)
+        }
+        for c in root["c"] as? [[Any]] ?? [] {
+            guard let id = str(c.first) else { continue }
+            cancelled[id, default: []].append(c.count > 1 ? str(c[1]) : nil)
+        }
+    }
+}
+
+// MARK: - Departures
+
+enum ScheduleEngine {
+    private static let frontDoor = try! NSRegularExpression(pattern: "\\s*\\[Elsőajtós\\]", options: [.caseInsensitive])
+
+    static func hasFrontDoor(_ s: String?) -> Bool {
+        guard let s else { return false }
+        return frontDoor.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
+    }
+
+    static func cleanHeadsign(_ h: String?) -> String? {
+        guard let h, !h.isEmpty else { return h }
+        return frontDoor.stringByReplacingMatches(in: h, range: NSRange(h.startIndex..., in: h), withTemplate: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private struct Row {
+        let tripId: String
+        let date: String
+        let stopId: String
+        let routeId: String
+        let tripHeadsign: String?
+        let stopHeadsign: String?
+        let pickup: Int
+        let terminates: Bool
+        let wheelchair: Int
+        let bikes: Int
+        let arrival: (at: TimeInterval, delay: Int?)
+        let departure: (at: TimeInterval, delay: Int?)
+        let realtime: Bool
+    }
+
+    private static func withRealtime(_ scheduled: TimeInterval, _ delay: Int?, _ time: Int?) -> (at: TimeInterval, delay: Int?) {
+        if let time { return (Double(time), Int((Double(time) - scheduled).rounded())) }
+        return (scheduled + Double(delay ?? 0), delay)
+    }
+
+    /// Departures from the stops the schedule has (see `ScheduleData.covers`).
+    static func departures(_ data: ScheduleData, book: RouteBook, rt: ScheduleRealtime, request r: DeparturesRequest,
+                           now: Date = Date(), stopName: (String) -> String?) -> [Departure] {
+        let stopIds = Array(r.stopIds.prefix(60))
+        let routeSet: Set<String>? = (r.routeIds?.isEmpty ?? true) ? nil : Set(book.expandForDepartures(Array(r.routeIds!.prefix(60))))
+        let perLine = r.perLine.map { min(max(1, $0), 10) }
+        let limit = min(max(1, r.limit), perLine != nil ? 400 : 200)
+        let hours = min(max(1, r.hours ?? 3), 6)
+        guard !stopIds.isEmpty else { return [] }
+        let start = (r.after ?? now).timeIntervalSince1970
+        let from = start - 60, to = start + Double(hours) * 3600
+        let fromDay = ServiceTime.localDay(Date(timeIntervalSince1970: from))
+        var days: [Int] = []
+        for d in [fromDay - 1, fromDay, ServiceTime.localDay(Date(timeIntervalSince1970: to))] where !days.contains(d) { days.append(d) }
+        let windows = days.map { day -> (day: Int, date: String, compact: String, base: TimeInterval, lo: Int, hi: Int) in
+            let base = ServiceTime.base(day)
+            let date = ServiceTime.isoDate(day)
+            return (day, date, date.replacingOccurrences(of: "-", with: ""), base,
+                    Int((from - 1800 - base).rounded(.down)), Int((to + 300 - base).rounded(.up)))
+        }
+
+        var rows: [Row] = []
+        var scheduledTrips = Set<String>()
+        for stopId in stopIds {
+            guard let n = data.stopNumber[stopId] else { continue }
+            for o in data.atStop[n] ?? [] {
+                let route = o.route, p = route.patterns[o.pattern], pos = o.pos
+                let last = pos == p.stops.count - 1
+                if last && !r.arrivals { continue }
+                route.ensureTrips()
+                guard o.pattern < route.byPattern.count else { continue }
+                let ids = route.tripIds()
+                for t32 in route.byPattern[o.pattern] {
+                    let t = Int(t32)
+                    let prof = Int(route.tripProfile[t])
+                    guard prof < route.dep.count, pos < route.dep[prof].count, t < ids.count else { continue }
+                    let depSec = Int(route.tripStart[t] + route.dep[prof][pos])
+                    for w in windows {
+                        if depSec < w.lo || depSec > w.hi { continue }
+                        if !data.calendar.runs(Int(route.tripService[t]), on: w.day) { continue }
+                        let tripId = ids[t]
+                        if let c = rt.cancelled[tripId], c.contains(where: { $0 == nil || $0 == w.compact }) { continue }
+                        // A trip that calls at the stop twice: the update's stop sequence (1-based, consecutive in BKK's feed) says which call
+                        let twice = p.stops.firstIndex(of: n) != p.stops.lastIndex(of: n)
+                        let u = rt.byTripStop["\(tripId)|\(stopId)"]?.first {
+                            ($0.trip.startDate == nil || $0.trip.startDate == w.compact) && (!twice || $0.seq == nil || $0.seq == pos + 1)
+                        }
+                        if u?.skipped == true { continue }
+                        scheduledTrips.insert(tripId)
+                        let arrSec = Int(route.tripStart[t] + route.arr[prof][pos])
+                        let arrival = withRealtime(w.base + Double(arrSec), u?.arrivalDelay, u?.arrivalTime)
+                        let departure = withRealtime(w.base + Double(depSec), u?.departureDelay, u?.departureTime)
+                        if departure.at < from || departure.at > to { continue }
+                        // A live route the schedule doesn't have for this trip (a 4 or 6 tram running as 4-6) replaces it
+                        var routeId = route.routeId
+                        if let live = u?.trip.routeId, live != routeId, book.known(live) { routeId = live }
+                        if let routeSet, !routeSet.contains(routeId) { continue }
+                        let rtFlag = u.map { $0.arrivalTime != nil || $0.departureTime != nil || $0.arrivalDelay != nil || $0.departureDelay != nil } ?? false
+                        rows.append(Row(tripId: tripId, date: w.date, stopId: stopId, routeId: routeId,
+                                        tripHeadsign: route.string(p.headsign), stopHeadsign: route.string(Int(p.stopHeadsigns[pos])),
+                                        pickup: Int(p.flags[pos] >> 2), terminates: last, wheelchair: p.wheelchair, bikes: p.bikes,
+                                        arrival: arrival, departure: departure, realtime: rtFlag))
+                    }
+                }
+            }
+        }
+
+        // Trips only the realtime feed knows (a replacement service such as 4-6 has no entry in the schedule)
+        for u in rt.updates where stopIds.contains(u.stopId) && !u.skipped && (u.departureTime != nil || u.arrivalTime != nil) {
+            guard let routeId = u.trip.routeId, book.known(routeId) else { continue }
+            if let routeSet, !routeSet.contains(routeId) { continue }
+            let tripId = u.trip.tripId
+            if scheduledTrips.contains(tripId) || isScheduled(data, book: book, tripId: tripId, routeId: routeId, stopId: u.stopId) { continue }
+            let terminates = u.seq != nil && u.seq == u.trip.lastSeq
+            if terminates && !r.arrivals { continue }
+            let dep = Double(u.departureTime ?? u.arrivalTime!), arr = Double(u.arrivalTime ?? u.departureTime!)
+            if dep < from || dep > to { continue }
+            let date = u.trip.startDate.flatMap(ServiceTime.dayNumber).map(ServiceTime.isoDate)
+                ?? ServiceTime.isoDate(ServiceTime.localDay(Date(timeIntervalSince1970: dep)))
+            rows.append(Row(tripId: tripId, date: date, stopId: u.stopId, routeId: routeId,
+                            tripHeadsign: u.trip.lastStopId.flatMap(stopName), stopHeadsign: nil, pickup: 0, terminates: terminates,
+                            wheelchair: 0, bikes: 0, arrival: (arr, u.arrivalDelay), departure: (dep, u.departureDelay), realtime: true))
+        }
+
+        rows.sort { $0.departure.at != $1.departure.at ? $0.departure.at < $1.departure.at : $0.tripId < $1.tripId }
+        var seen: [String: Int] = [:]
+        var out: [Departure] = []
+        for row in rows {
+            if out.count >= limit { break }
+            if let perLine {
+                let key = "\(book.canonical(row.routeId))|\(cleanHeadsign(row.tripHeadsign) ?? "")"
+                let n = (seen[key] ?? 0) + 1
+                seen[key] = n
+                if n > perLine { continue }
+            }
+            out.append(Departure(
+                tripId: row.tripId, serviceDate: row.date, stopId: row.stopId, headsign: cleanHeadsign(row.tripHeadsign),
+                arrival: Date(timeIntervalSince1970: row.arrival.at), departure: Date(timeIntervalSince1970: row.departure.at),
+                arrivalDelay: row.arrival.delay, departureDelay: row.departure.delay, realtime: row.realtime,
+                wheelchairAccessible: row.wheelchair == 1, bikesAllowed: row.bikes == 1,
+                frontDoor: hasFrontDoor(row.stopHeadsign) || hasFrontDoor(row.tripHeadsign),
+                onRequest: row.pickup == 2 || row.pickup == 3, terminates: row.terminates,
+                route: book.meta[row.routeId]
+            ))
+        }
+        return out
+    }
+
+    /// Whether the schedule has this trip at all (then a realtime row for it is not a live-only trip).
+    private static func isScheduled(_ data: ScheduleData, book: RouteBook, tripId: String, routeId: String, stopId: String) -> Bool {
+        var candidates: [ScheduleRoute] = ([routeId] + book.routeVariants(routeId) + book.related(routeId)).compactMap { data.routeById[$0] }
+        if let n = data.stopNumber[stopId] { candidates += (data.atStop[n] ?? []).map(\.route) }
+        return candidates.contains { $0.hasTrip(tripId) }
+    }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import RollingNumber from './RollingNumber'
 import { Link } from 'react-router'
 import type { Departure, RouteRef } from '../lib/api'
@@ -11,6 +11,7 @@ import { useAlerts } from './Alerts'
 import RouteBadge from './RouteBadge'
 import { countdown, justLeftValue } from '../lib/countdown'
 import { realtimeStatus } from '../lib/realtimeStatus'
+import { snapshotStation, useStopsSnapshot } from '../lib/stopsSnapshot'
 import { formatTime } from '../lib/time'
 
 /** How many upcoming departures a favourite row shows. */
@@ -127,6 +128,35 @@ function LineGroup({ route, times, now, leaving }: { route: RouteRef; times: Dep
   )
 }
 
+/**
+ * When runs swap places (61 56 -> 56 61), React moves their elements at once; this slides each one from where it was
+ * (FLIP with the Web Animations API, so it doesn't touch Pop's own transitions). `keys` are the children's keys in order.
+ */
+function useFlipOnReorder(ref: React.RefObject<HTMLElement | null>, keys: string[]) {
+  const last = useRef<{ order: string[]; left: Map<string, number> }>({ order: [], left: new Map() })
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const kids = Array.from(el.children) as HTMLElement[]
+    const prev = last.current
+    const kept = new Set(keys)
+    const before = prev.order.filter((k) => kept.has(k))
+    const after = keys.filter((k) => prev.left.has(k))
+    const reordered = before.join('|') !== after.join('|')
+    const left = new Map<string, number>()
+    keys.forEach((k, i) => kids[i] && left.set(k, kids[i].offsetLeft))
+    if (reordered && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      keys.forEach((k, i) => {
+        const was = prev.left.get(k)
+        const now = left.get(k)
+        if (was == null || now == null || was === now) return
+        kids[i].animate([{ transform: `translateX(${was - now}px)` }, { transform: 'none' }], { duration: 300, easing: 'ease-out' })
+      })
+    }
+    last.current = { order: keys, left }
+  })
+}
+
 function LineTimesRow({ departures, pending, onlyRoute, fallback }: { departures: Departure[]; pending: boolean; onlyRoute?: string | string[]; fallback: RouteRef[] }) {
   const now = useNow(1_000)
   const shown = useRef(new Set<string>())
@@ -141,8 +171,10 @@ function LineTimesRow({ departures, pending, onlyRoute, fallback }: { departures
     k: `${g.route.routeId}#${groups.slice(0, i).filter((x) => x.route.routeId === g.route.routeId).length}`,
   }))
   const lines = useLingering(keyed, (x) => x.k)
+  const rowRef = useRef<HTMLDivElement>(null)
+  useFlipOnReorder(rowRef, pending || groups.length === 0 ? [] : lines.map((l) => l.k))
   return (
-    <div className="-mx-gutter flex items-center gap-2.5 overflow-x-auto px-gutter pb-0.5 [scrollbar-width:none]">
+    <div ref={rowRef} className="-mx-gutter flex items-center gap-2.5 overflow-x-auto px-gutter pb-0.5 [scrollbar-width:none]">
       {pending || groups.length === 0
         ? fallback.map((r) => (
             <span key={r.routeId} className="flex shrink-0 items-center gap-2">
@@ -293,6 +325,26 @@ export function LinesCard({ fav, link = true }: { fav: Extract<FavoriteDraft, { 
   )
 }
 
+/** A whole stop group: every line from all its platforms, now (from the stops snapshot; the saved ones until it's loaded). */
+export function StationCard({ fav, link = true }: { fav: Extract<FavoriteDraft, { kind: 'station' }>; link?: boolean }) {
+  useStopsSnapshot()
+  const now = snapshotStation(fav.stationId)
+  const stopIds = now?.stops?.filter((s) => (s.routes ?? []).some(Boolean)).map((s) => s.stopId) ?? fav.stopIds
+  const routes = now ? now.routes.filter((r): r is RouteRef => !!r) : fav.routes
+  const query = useDepartures(stopIds, { limit: 40 })
+  return (
+    <Card
+      title={now?.name ?? fav.name}
+      subtitle={null}
+      to={`/stations/${encodeURIComponent(fav.stationId)}`}
+      link={link}
+      alertsFor={{ routeIds: routes.map((r) => r.routeId), stopIds }}
+    >
+      <LineTimesRow departures={query.data?.departures ?? []} pending={query.isPending} fallback={routes} />
+    </Card>
+  )
+}
+
 /** Preview of any favourite kind, as it will look on the home screen. */
 export function FavoritePreview({ fav }: { fav: FavoriteDraft | Favorite }) {
   if (fav.kind === 'line')
@@ -303,5 +355,6 @@ export function FavoritePreview({ fav }: { fav: FavoriteDraft | Favorite }) {
     )
   if (fav.kind === 'lineStop') return <LineStopCard fav={fav} link={false} />
   if (fav.kind === 'lines') return <LinesCard fav={fav} link={false} />
+  if (fav.kind === 'station') return <StationCard fav={fav} link={false} />
   return <StopCard fav={fav} link={false} />
 }

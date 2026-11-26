@@ -1,4 +1,4 @@
-import { routeTypeName } from "../constants";
+import { routeTypeName } from "../constants.ts";
 
 /**
  * The map's Lines layer: every BKK line's path, one per direction (the shape
@@ -15,7 +15,7 @@ export function buildRouteLines(all: All): { type: string; feature: any }[] {
      FROM trips t JOIN routes r ON r.route_id = t.route_id
      WHERE r.agency_id = 'BKK' AND t.shape_id IS NOT NULL
      GROUP BY t.route_id, t.direction_id, t.shape_id
-     ORDER BY n DESC`
+     ORDER BY n DESC, t.route_id, t.direction_id, t.shape_id`
   );
   const chosen = new Map<string, any>();
   for (const p of picks) {
@@ -23,7 +23,8 @@ export function buildRouteLines(all: All): { type: string; feature: any }[] {
     if (!chosen.has(key)) chosen.set(key, p);
   }
   const out: { type: string; feature: any }[] = [];
-  for (const p of chosen.values()) {
+  // In line order, not by trip count: the published file changes only when a shape or a line does
+  for (const [, p] of [...chosen].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const [r] = all("SELECT route_id, route_short_name, route_type, route_color FROM routes WHERE route_id = ?", p.route_id);
     if (!r) continue;
     const pts = all("SELECT shape_pt_lat AS lat, shape_pt_lon AS lon FROM shapes WHERE shape_id = ? ORDER BY shape_pt_sequence", p.shape_id).map(

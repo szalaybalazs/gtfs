@@ -1,0 +1,93 @@
+import { DEPARTURES_QUERY, gql, type Departure, type Departures } from '../api'
+import { calendarCovers, cleanHeadsign, covers, scheduleDepartures } from './engine'
+import { realtimeNow } from './realtime'
+import { scheduleEngine } from './store'
+
+export type DeparturesVars = {
+  stopIds: string[]
+  routeIds?: string[] | null
+  limit?: number
+  hours?: number
+  after?: string | null
+  arrivals?: boolean
+  perLine?: number | null
+}
+
+export const departuresViaApi = (v: DeparturesVars) => gql<Departures>(DEPARTURES_QUERY, v)
+
+/**
+ * The requested stops split by who answers them: `covered` from the offline schedule, `rest` (operators not in it,
+ * Volán/MÁV) from the API. Null while the schedule isn't loaded (everything from the API).
+ */
+export function splitStops(stopIds: string[], after?: string | null): { covered: string[]; rest: string[] } | null {
+  const engine = scheduleEngine()
+  // A calendar that has run out would answer "no departures": the API answers instead
+  if (!engine || !calendarCovers(engine.data.calendar, after ? Date.parse(after) : Date.now())) return null
+  const covered = covers(engine.data, stopIds)
+  return { covered, rest: stopIds.filter((s) => !covered.includes(s)) }
+}
+
+/**
+ * The part of a request the device answers itself, at once: the offline schedule for the stops it has, with whatever
+ * /realtime deltas are at hand (see realtimeNow). Null when the API must answer the whole request (no schedule loaded, or
+ * no stop of the request in it). `pending` settles when newer deltas have been asked for: read again then (with
+ * `ask` false, so that read doesn't send another request). A failing /realtime never sends the request to the API.
+ */
+export function offlinePartNow(v: DeparturesVars, ask = true): { data: Departures; pending: Promise<void> | null } | null {
+  const engine = scheduleEngine()
+  const split = splitStops(v.stopIds, v.after)
+  if (!engine || !split?.covered.length) return null
+  const { rt, pending } = realtimeNow(split.covered, ask)
+  const local = scheduleDepartures(engine.data, engine.book, rt, { ...v, stopIds: split.covered }, engine.stopName)
+  return { data: { departures: local }, pending }
+}
+
+/** The offline part now (without waiting for /realtime), or the whole request from the API when the schedule can't answer. */
+export async function fetchOfflinePart(v: DeparturesVars): Promise<Departures> {
+  return offlinePartNow(v)?.data ?? departuresViaApi(v)
+}
+
+/**
+ * Both parts in one answer (for one-off lookups such as "Earlier"): the offline part, plus the API part for stops of other
+ * operators. If the API part fails, the offline part alone.
+ */
+export async function fetchDepartures(v: DeparturesVars): Promise<Departures> {
+  const split = splitStops(v.stopIds, v.after)
+  const rest = split?.covered.length ? split.rest : []
+  const [local, other] = await Promise.all([
+    fetchOfflinePart(v),
+    rest.length ? departuresViaApi({ ...v, stopIds: rest }).catch(() => null) : Promise.resolve(null),
+  ])
+  return other ? { departures: mergeDepartures([local.departures, other.departures], v) } : local
+}
+
+/**
+ * Merges lists cut by the same rules (each is a superset of its share of the combined answer, so cutting the union again by
+ * `limit` / `perLine` gives what one query would). Rows both lists have (the offline part fell back to the API) count once.
+ * Ties are ordered by trip, the same as the engine, so rows keep their places from one refresh to the next.
+ */
+export function mergeDepartures(lists: Departure[][], v: DeparturesVars): Departure[] {
+  const byId = new Map<string, Departure>()
+  for (const list of lists) for (const d of list) {
+    const id = `${d.tripId}|${d.serviceDate}|${d.stopId}`
+    if (!byId.has(id)) byId.set(id, d)
+  }
+  const all = [...byId.values()].sort(
+    (a, b) => new Date(a.departure).getTime() - new Date(b.departure).getTime() || (a.tripId < b.tripId ? -1 : a.tripId > b.tripId ? 1 : 0),
+  )
+  const perLine = v.perLine ? Math.min(Math.max(1, v.perLine), 10) : null
+  const limit = Math.min(Math.max(1, v.limit ?? 30), perLine ? 400 : 200)
+  const seen = new Map<string, number>()
+  const out: Departure[] = []
+  for (const d of all) {
+    if (out.length >= limit) break
+    if (perLine) {
+      const key = `${d.route?.routeId}|${cleanHeadsign(d.headsign)}`
+      const n = (seen.get(key) ?? 0) + 1
+      seen.set(key, n)
+      if (n > perLine) continue
+    }
+    out.push(d)
+  }
+  return out
+}

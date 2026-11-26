@@ -131,7 +131,8 @@ function recolour(style: StyleSpecification, p: Palette): StyleSpecification {
   return { ...style, layers }
 }
 
-function isDark() {
+/** The app's current theme (forced in Settings, else the system's). */
+export function isDark() {
   const forced = document.documentElement.dataset.theme
   if (forced) return forced === 'dark'
   return window.matchMedia('(prefers-color-scheme: dark)').matches

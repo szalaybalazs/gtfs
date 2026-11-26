@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { LinesCard, LineStopCard, StopCard } from '../components/FavoriteCards'
+import { LinesCard, LineStopCard, StationCard, StopCard } from '../components/FavoriteCards'
 import { GearIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import NearbyList from '../components/NearbyList'
@@ -9,7 +9,7 @@ import { useT } from '../lib/i18n'
 
 export default function HomePage() {
   const t = useT()
-  const { favorites, lines, lineStops, stops, multiLines } = useFavorites()
+  const { favorites, lines, lineStops, stops, multiLines, stations } = useFavorites()
   return (
     <div className="min-h-dvh">
       <NavBar
@@ -61,10 +61,15 @@ export default function HomePage() {
           </section>
         )}
 
-        {stops.length > 0 && (
+        {stops.length + stations.length > 0 && (
           <section>
             <h2 className="px-1 pb-heading text-xl font-bold">{t('home.stops')}</h2>
             <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
+              {stations.map((f) => (
+                <li key={f.id}>
+                  <StationCard fav={f} />
+                </li>
+              ))}
               {stops.map((f) => (
                 <li key={f.id}>
                   <StopCard fav={f} />

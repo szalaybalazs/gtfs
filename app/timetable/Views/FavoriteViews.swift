@@ -15,11 +15,11 @@ private let maxTimes = 8
 /// A departure that has left stays for 10 s, but only if it was on screen before it left: an update that still has it in the past doesn't bring it back.
 private let leaveSeconds: TimeInterval = 10
 
-private func runs(_ departures: [Departure], now: Foundation.Date, only: Set<String>?, shownBefore: Set<String>) -> [(route: LineRef, times: [Departure])] {
+private func runs(_ departures: [Departure], now: Foundation.Date, shownBefore: Set<String>) -> [(route: LineRef, times: [Departure])] {
     var out: [(route: LineRef, times: [Departure])] = []
     let upcoming = departures
         .filter { d in
-            guard d.route != nil, only == nil || only!.contains(d.route!.routeId) else { return false }
+            guard d.route != nil else { return false } // the server already filtered by line (and adds combined services like 4-6)
             if d.departure >= now { return true }
             return shownBefore.contains(d.id) && d.departure >= now.addingTimeInterval(-leaveSeconds)
         }
@@ -63,16 +63,27 @@ private struct ShortTime: View {
 /// What was on screen last tick (kept outside SwiftUI state, so updating it doesn't redraw anything).
 private final class OnScreen { var ids = Set<String>() }
 
+private struct KeyedRun { let key: String; let route: LineRef; let times: [Departure] }
+
+/// Runs keyed "routeId#n", n = how many runs of that line come before it.
+private func keyed(_ groups: [(route: LineRef, times: [Departure])]) -> [KeyedRun] {
+    var seen: [String: Int] = [:]
+    return groups.map { g in
+        let n = seen[g.route.routeId, default: 0]
+        seen[g.route.routeId] = n + 1
+        return KeyedRun(key: "\(g.route.routeId)#\(n)", route: g.route, times: g.times)
+    }
+}
+
 private struct LineTimesRow: View {
     let departures: [Departure]
     let pending: Bool
-    var only: Set<String>? = nil
     let fallback: [LineRef]
     @State private var onScreen = OnScreen()
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let groups = runs(departures, now: context.date, only: only, shownBefore: onScreen.ids)
+            let groups = runs(departures, now: context.date, shownBefore: onScreen.ids)
             let _ = { onScreen.ids = Set(groups.flatMap { $0.times.map(\.id) }) }()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
@@ -84,7 +95,9 @@ private struct LineTimesRow: View {
                             }
                         }
                     } else {
-                        ForEach(groups, id: \.route.routeId) { g in
+                        // A line can appear in several runs (61, 56, 61): key a run by line and occurrence (61#0, 56#0, 61#1), as on the web.
+                        // Not by its first departure: that one leaving must not look like a new run (the row would jump).
+                        ForEach(keyed(groups), id: \.key) { g in
                             HStack(spacing: 8) {
                                 LineBadge(line: g.route, fit: true)
                                 // One-line times with the live mark after them; full colour
@@ -97,9 +110,13 @@ private struct LineTimesRow: View {
                                 }
                                 .animation(.easeInOut(duration: 0.35), value: g.times.map(\.id))
                             }
+                            // A run that comes fades in from the left, one that goes fades out; the others slide over (web: Pop)
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: -12)), removal: .opacity))
                         }
                     }
                 }
+                // Runs coming, going and swapping places animate instead of jumping
+                .animation(.easeInOut(duration: 0.35), value: pending || groups.isEmpty ? [] : keyed(groups).map(\.key))
                 .padding(.horizontal, 16)
             }
             .padding(.horizontal, -16)
@@ -177,10 +194,19 @@ struct FavoriteCard: View {
     let fav: Favorite
     var link = true
     @State private var model = DeparturesViewModel()
+    /// A station favourite: the stop group as the stops snapshot has it now (its current platforms and lines).
+    @State private var current: Station?
 
-    private var stopIds: [String] { fav.departureStopIds }
+    private var stopIds: [String] {
+        if fav.kind == .station, let current { return current.platforms.filter { !$0.routes.isEmpty }.map(\.stopId) }
+        return fav.departureStopIds
+    }
     private var routeIds: [String]? { fav.departureRouteIds }
-    private var request: DeparturesRequest { fav.departuresRequest }
+    private var request: DeparturesRequest {
+        var r = fav.departuresRequest
+        r.stopIds = stopIds
+        return r
+    }
     private var target: StationTarget { fav.stationTarget }
 
     var body: some View {
@@ -190,7 +216,7 @@ struct FavoriteCard: View {
                 HStack { LineBadge(line: route.line); Spacer() }.padding(.horizontal, 16).padding(.vertical, 12)
             }
         default:
-            let title = fav.kind == .lineStop ? (fav.stopName ?? "") : (fav.name ?? "")
+            let title = fav.kind == .lineStop ? (fav.stopName ?? "") : fav.kind == .station ? (current?.name ?? fav.name ?? "") : (fav.name ?? "")
             let towards: String? = {
                 if fav.kind == .lineStop {
                     // Older ones have no direction saved: take it from the loaded departures of that line
@@ -203,9 +229,10 @@ struct FavoriteCard: View {
                 return hs.isEmpty ? nil : tr("towards \(hs.joined(separator: " / "))")
             }()
             let subtitle = towards ?? (fav.kind == .lines ? tr("\((fav.routes ?? []).count) lines") : nil)
-            let fallback = fav.kind == .lineStop ? (fav.route.map { [$0.line] } ?? []) : (fav.routes ?? []).map(\.line)
+            let fallback = fav.kind == .lineStop ? (fav.route.map { [$0.line] } ?? [])
+                : fav.kind == .station && current != nil ? current!.routes : (fav.routes ?? []).map(\.line)
             let card = FavoriteCardBody(title: title, subtitle: subtitle, link: link, alertsFor: (routeIds ?? [], stopIds)) {
-                LineTimesRow(departures: model.departures, pending: !model.loaded, only: routeIds.map(Set.init), fallback: fallback)
+                LineTimesRow(departures: model.departures, pending: !model.loaded, fallback: fallback)
             }
             Group {
                 if link {
@@ -215,6 +242,7 @@ struct FavoriteCard: View {
                 }
             }
             .task(id: request) { await model.run(request) }
+            .task(id: fav.id) { if fav.kind == .station, let id = fav.stationId { current = await StopsSnapshotStore.shared.station(id) } }
         }
     }
 }
@@ -231,6 +259,7 @@ struct FavoriteSheet: View {
         case .lineStop: return tr("This line from this stop")
         case .stop: return tr("The whole stop")
         case .lines: return tr("These lines from here")
+        case .station: return tr("The whole stop")
         }
     }
 

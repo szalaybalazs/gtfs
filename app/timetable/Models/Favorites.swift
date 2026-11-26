@@ -25,10 +25,11 @@ struct FavRoute: Codable, Hashable {
     var line: LineRef { LineRef(routeId: routeId, shortName: shortName, color: color, textColor: textColor, type: type) }
 }
 
-/// One favourite. `kind` is "line", "lineStop", "stop" or "lines"; the other fields depend on it
-/// (all optional here, so anything the web wrote decodes).
+/// One favourite. `kind` is "line", "lineStop", "stop", "lines" or "station"; the other fields depend on it
+/// (all optional here, so anything the web wrote decodes). "station" is a whole stop group as itself (no line list):
+/// it opens the plain stop group page, and its card follows the group's current platforms and lines.
 struct Favorite: Codable, Hashable, Identifiable {
-    enum Kind: String, Codable { case line, lineStop, stop, lines }
+    enum Kind: String, Codable { case line, lineStop, stop, lines, station }
 
     var kind: Kind
     var id: String
@@ -50,6 +51,7 @@ struct Favorite: Codable, Hashable, Identifiable {
         case .lineStop: return "lineStop:\(f.route?.routeId ?? ""):\(f.stopId ?? "")"
         case .lines: return "lines:\((f.routes ?? []).map(\.routeId).sorted().joined(separator: ",")):\(f.from ?? f.stationId ?? "")"
         case .stop: return "stop:\(f.stopId ?? "")"
+        case .station: return "station:\(f.stationId ?? "")"
         }
     }
 
@@ -64,6 +66,12 @@ struct Favorite: Codable, Hashable, Identifiable {
 
     static func stop(_ p: Platform, stationId: String) -> Favorite {
         var f = Favorite(kind: .stop, id: "", routes: p.routes.map(FavRoute.init), stopId: p.stopId, stationId: stationId, name: p.name ?? p.stopId, headsigns: p.headsigns)
+        f.id = makeId(f); return f
+    }
+
+    /// A whole stop group, saved as itself (web: kind "station"); its platforms and lines are kept only as a fallback.
+    static func station(_ s: Station, platforms: [Platform]) -> Favorite {
+        var f = Favorite(kind: .station, id: "", routes: s.routes.map(FavRoute.init), stationId: s.stationId, name: s.name, stopIds: platforms.map(\.stopId))
         f.id = makeId(f); return f
     }
 

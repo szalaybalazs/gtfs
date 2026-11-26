@@ -79,7 +79,7 @@ export default function RoutesPage() {
         menu
       >
         <div className="pb-2">
-          <SearchInput value={search} onChange={(v) => setParam('q', v || null)} />
+          <SearchInput scope="lines" value={search} onChange={(v) => setParam('q', v || null)} />
         </div>
         <CategoryChips routes={allRoutes} value={category?.key ?? null} keep={category?.key ?? null} onChange={(k) => setParam('type', k)} />
       </NavBar>

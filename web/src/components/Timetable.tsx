@@ -3,10 +3,18 @@ import { useMemo } from 'react'
 import { useNavigate } from 'react-router'
 import { gql, TIMETABLE_QUERY, type RouteRef, type Timetable as TimetableData, type TimetableEntry } from '../lib/api'
 import { useT } from '../lib/i18n'
-import { lineColors } from '../lib/lineColors'
 import { localParts } from '../lib/time'
 import { REFRESH_MS, useNow } from '../lib/useTimetable'
-import RouteBadge from './RouteBadge'
+import { hasSnow, SNOW_PATH } from '../lib/snow'
+import { lineBase, lineModifier } from '../lib/timetableModifier'
+import { timetableVariants, variantCss, variantOf } from '../lib/lineVariants'
+import { LiveIcon } from './Icons'
+
+/** Live mark colour by timeliness: late red, early purple, on time green (the app's status colours). */
+function timeliness(e: TimetableEntry): string {
+  const d = e.departureDelay ?? e.arrivalDelay ?? 0
+  return d >= 60 ? 'text-late' : d <= -60 ? 'text-early' : 'text-live'
+}
 
 /** Show tomorrow as well when fewer than this many departures are left today. */
 const FEW_LEFT_TODAY = 8
@@ -41,8 +49,18 @@ export default function Timetable({ lines }: { lines: Line[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queries.map((q) => q.dataUpdatedAt).join(), lines])
 
-  const multi = lines.length > 1
-  const colors = useMemo(() => lineColors(lines.map((l) => l.route.routeId)), [lines])
+  // Colour only when the lines differ by base number (22 and 22A are one line: plain, the letter alone says the variant)
+  const multi = new Set(lines.map((l) => lineBase(l.route.shortName))).size > 1
+  // Each line a shade of its own colour (lines of one colour told apart by lightness); same values as iOS
+  const variants = useMemo(() => timetableVariants(lines.map((l) => l.route)), [lines])
+  const tint = (shortName: string | null | undefined) => {
+    const v = multi ? variantOf(variants, shortName) : undefined
+    // Past the variants of one colour they repeat: bold minutes tell those lines apart
+    return v ? { color: variantCss(v), fontWeight: v.cycle > 0 ? 700 : undefined } : undefined
+  }
+  // Fixed cells so minutes line up in columns from hour to hour: room for the minute, a variant letter and the live mark
+  const hasLetter = lines.some((l) => lineModifier(l.route.shortName))
+  const cell = hasLetter ? 48 : 40
 
   const days = useMemo(() => {
     const today = localParts(now).date
@@ -67,17 +85,6 @@ export default function Timetable({ lines }: { lines: Line[] }) {
 
   return (
     <section className="space-y-4">
-      {multi && (
-        <div className="flex flex-wrap gap-2 px-1">
-          {lines.map((l) => (
-            <span key={l.route.routeId} className="flex items-center gap-1.5 text-[13px]">
-              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: colors.get(l.route.routeId) }} />
-              <RouteBadge route={l.route} />
-            </span>
-          ))}
-        </div>
-      )}
-
       {pending ? (
         <div className="h-40 animate-pulse rounded-2xl bg-surface" />
       ) : failed ? (
@@ -99,7 +106,7 @@ export default function Timetable({ lines }: { lines: Line[] }) {
                   <span className="flex w-12 shrink-0 items-start justify-center bg-fill py-2.5 text-[17px] font-bold tabular-nums">
                     {hour}
                   </span>
-                  <div className="flex flex-wrap gap-x-1 gap-y-1 px-2 py-2">
+                  <div className="grid min-w-0 flex-1 gap-1 px-2 py-2" style={{ gridTemplateColumns: `repeat(auto-fill, ${cell}px)` }}>
                     {list.map((e) => {
                       const minute = localParts(new Date(e.departure)).minute
                       return (
@@ -112,13 +119,36 @@ export default function Timetable({ lines }: { lines: Line[] }) {
                             )
                           }
                           // Realtime blue, scheduled plain; with several lines, the line's colour underlines it
-                          className={`min-w-9 rounded-lg px-1.5 py-1 text-[17px] tabular-nums active:bg-fill ${
-                            e.isNext ? 'bg-fill font-bold' : ''
-                          } ${e.departureDelay != null || e.arrivalDelay != null ? 'text-realtime' : ''}`}
-                          style={multi ? { boxShadow: `inset 0 -3px 0 ${colors.get(e.route.routeId)}` } : undefined}
+                          className={`rounded-lg px-[3px] py-1 text-left text-[17px] whitespace-nowrap tabular-nums active:bg-fill ${e.isPast ? 'opacity-50' : ''}`}
+                          // One line: plain. Several lines: each departure takes its line's colour. The live icon marks realtime.
+                          style={{ width: cell, ...tint(e.route.shortName) }}
                           aria-label={`${e.route.shortName ?? ''} ${hour}:${minute}`}
                         >
                           {minute}
+                          {(() => {
+                            const mod = lineModifier(e.route.shortName)
+                            const live = e.departureDelay != null || e.arrivalDelay != null
+                            if (mod)
+                              return (
+                                <span
+                                  className="relative ml-px text-[13px] font-semibold"
+                                  style={tint(e.route.shortName)}
+                                >
+                                  {hasSnow(mod) ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="inline h-3 w-3"><path d={SNOW_PATH} /></svg> : mod}
+                                  {live && (
+                                    <LiveIcon
+                                      aria-label="live"
+                                      className={`absolute -right-1.5 -top-2 h-2.5 w-2.5 ${timeliness(e)}`}
+                                    />
+                                  )}
+                                </span>
+                              )
+                            return live ? (
+                              <sup className={`ml-px inline-flex ${timeliness(e)}`} aria-label="live">
+                                <LiveIcon className="h-2.5 w-2.5" />
+                              </sup>
+                            ) : null
+                          })()}
                         </button>
                       )
                     })}

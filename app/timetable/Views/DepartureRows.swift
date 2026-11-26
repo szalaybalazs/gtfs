@@ -47,8 +47,8 @@ struct DepartureRow: View {
             : left ? CountdownText(value: String(Int((-seconds / 60).rounded())), unit: tr("min ago"))
             : justLeft ? Countdown.justLeft(seconds)
             : Countdown.upcoming(seconds)
-        // No number roll while the row is leaving (or has left): it would roll through old values as the row closes or comes back
-        let roll = settings.animateNumbers && seconds >= 0
+        // Numbers roll for every value, the negative seconds ("0", "-1", "-2"…) included (off with the setting)
+        let roll = settings.animateNumbers
         HStack(spacing: 12) {
             if let route = d.route { LineBadge(line: route) }
             VStack(alignment: .leading, spacing: 0) {

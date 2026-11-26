@@ -8,6 +8,8 @@ type Route = Pick<RouteSummary, 'shortName' | 'routeId' | 'color' | 'textColor'>
 
 /** Two rows of badges (a badge is 24 px, rows are 4 px apart): as many as fit, then a grey "…" for the rest. */
 const TWO_ROWS = 24 * 2 + 4
+/** Never try more than this many: dropping one badge per render would hit React's update-depth limit at a big rail station (dozens of lines) and crash */
+const MAX_TRY = 24
 
 /**
  * The lines at a stop on one or two rows. Shows as many badges as fit in two rows; if some don't, the last
@@ -20,14 +22,14 @@ export default function FitBadges({ routes }: { routes: Route[] }) {
     return [...baseLines(routes as RouteSummary[])].sort((a, b) => rank(a) - rank(b))
   }, [routes])
   const ref = useRef<HTMLDivElement>(null)
-  const [count, setCount] = useState(base.length)
+  const [count, setCount] = useState(Math.min(base.length, MAX_TRY))
 
   // Every time the width changes (or the stop changes), start from all of them again
   useLayoutEffect(() => {
-    setCount(base.length)
+    setCount(Math.min(base.length, MAX_TRY))
     const el = ref.current
     if (!el) return
-    const ro = new ResizeObserver(() => setCount(base.length))
+    const ro = new ResizeObserver(() => setCount(Math.min(base.length, MAX_TRY)))
     ro.observe(el)
     return () => ro.disconnect()
   }, [base])

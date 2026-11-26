@@ -29,6 +29,9 @@ const open = (file: string) => {
   generation++;
 };
 
+/** Identifies the loaded timetable (the S3 ETag; clients key their stop snapshot on it) */
+export const timetableVersion = () => etag ?? `local-${generation}`;
+
 export const connection = () => {
   if (!conn) throw new Error("Database not loaded");
   return conn;

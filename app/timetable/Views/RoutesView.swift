@@ -41,8 +41,8 @@ struct RouteTile: View {
             .frame(width: compact ? 112 : nil)
             .frame(maxWidth: compact ? nil : .infinity, maxHeight: compact ? nil : .infinity)
             .overlay {
-                Text(line.shortName ?? line.routeId)
-                    .font(.system(size: compact ? 24 : 18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                LineLabel(name: line.shortName ?? line.routeId, size: compact ? 24 : 18)
+                    .minimumScaleFactor(0.6)
                     .foregroundStyle(Color(hex: line.textColor ?? "#ffffff"))
                     .padding(.horizontal, 4)
             }
@@ -147,7 +147,7 @@ struct RoutesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { Text(" ") } } // the title is in the content; the name still labels Back buttons
         .task {
-            if !model.loaded { await model.load() }
+            if !model.loaded || model.routes.allSatisfy({ $0.desc == nil }) { await model.load() }
             // Favourite lines are the likeliest next tap: have their pages ready
             for f in store.ofKind(.line) { if let r = f.route { RouteCache.prefetch(r.line.routeId) } }
         }

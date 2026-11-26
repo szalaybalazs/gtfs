@@ -104,6 +104,8 @@ type TimetableEntry {
   departure: DateTime!
   serviceId: ID!
   tripId: ID!
+  serviceDate: String
+  headsign: String
   wheelchairAccessible: WheelchairBoarding!
   bikesAllowed: BikesAllowed!
   arrivalDelay: Int
@@ -260,4 +262,14 @@ type Query {
   vehiclePositions: [VehiclePosition]!
   shapes: FeatureCollection!
   timetable(stopId: ID!, routeId: ID!, range: RangeInput): [TimetableEntry!]!
+}
+
+type StopsSnapshot {
+  version: String!
+  hasRoutes: Boolean!
+  json: String!
+}
+
+extend type Query {
+  stopsSnapshot: StopsSnapshot!
 }

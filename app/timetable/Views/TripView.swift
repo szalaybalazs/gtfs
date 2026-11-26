@@ -8,18 +8,37 @@
 import SwiftUI
 import CoreLocation
 
-// TODO(match web): the vehicle marker and the line's fade cut must come from the vehicle's reported position, like web/src/pages/TripPage.tsx:
-//  - with a position fix: snap it onto the stop-to-stop path (stop units, 2.4 = 40 % from stop 2 to 3); it stays put until the next fix
-//    (no extrapolation) and a step back of a stop or less is ignored
-//  - without one (metro): spread it along the timetable as now
-//  - greying of stops, the line's fade cut and the marker all come from that one position
+// The marker and the line's fade cut come from the vehicle's reported position (snapped onto the nearest stop-to-stop leg); no extrapolation.
+// TODO(match web): ignore a step back of a stop or less, and snap onto the real path rather than the straight leg.
 struct TripView: View {
+    /// Set when the page opens inside a map sheet: its header matches the sheet's card (see headerMatch)
+    @Environment(\.cardHeaderSpace) private var headerSpace
     let target: TripTarget
     @State private var model = TripViewModel()
     @State private var retry = 0
     /// Stops 1...foldEnd are folded away. Decided once, when the trip first loads (the vehicle moving on doesn't fold more); a tap opens them for good.
     @State private var foldEnd: Int?
     @State private var foldChecked = false
+
+    /// The vehicle's fix projected onto the nearest stop-to-stop leg: the stop it is heading for and how far along the leg it is (0...1).
+    private static func snap(_ v: TripVehicle?, _ stops: [TripStop], near hint: Int) -> (next: Int, progress: Double)? {
+        guard let v, let lat = v.latitude, let lon = v.longitude, stops.count > 1 else { return nil }
+        let k = cos(lat * .pi / 180)
+        var best: (next: Int, progress: Double, d: Double)?
+        // Only legs near where the timetable says the trip is, so a loop or out-and-back route can't jump to its other leg
+        let lo = max(1, hint - 2), hi = min(stops.count - 1, max(hint, 1) + 2)
+        guard lo <= hi else { return nil }
+        for i in lo...hi {
+            guard let aLat = stops[i - 1].lat, let aLon = stops[i - 1].lon, let bLat = stops[i].lat, let bLon = stops[i].lon else { continue }
+            let dx = (bLon - aLon) * k, dy = bLat - aLat
+            let len2 = dx * dx + dy * dy
+            let t = len2 > 0 ? min(1, max(0, ((lon - aLon) * k * dx + (lat - aLat) * dy) / len2)) : 0
+            let ex = (lon - aLon) * k - t * dx, ey = (lat - aLat) - t * dy
+            let d = ex * ex + ey * ey
+            if best == nil || d < best!.d { best = (i, t, d) }
+        }
+        return best.map { ($0.next, $0.progress) }
+    }
 
     var body: some View {
         ScrollView {
@@ -54,9 +73,14 @@ struct TripView: View {
     private func content(_ trip: Trip, now: Date) -> some View {
         let stops = trip.stops
         // The vehicle sits between the last stop it has left and the next one
-        let nextIndex = stops.firstIndex { $0.departure > now } ?? -1
-        let started = nextIndex != 0 && !stops.isEmpty
-        let finished = nextIndex == -1 && !stops.isEmpty
+        let timedNext = stops.firstIndex { $0.departure > now } ?? -1
+        let finished = timedNext == -1 && !stops.isEmpty
+        // A live fix already past the first leg means it has left, even if the timetable says it hasn't yet
+        let early = timedNext == 0 && !finished ? Self.snap(model.vehicle, stops, near: 1).flatMap { $0.next > 1 || $0.progress > 0.05 ? $0 : nil } : nil
+        let started = (timedNext != 0 || early != nil) && !stops.isEmpty
+        // Only a reported position moves the marker within a stretch; without one it waits at the timetable's stop (no timetable interpolation)
+        let fix = started && !finished ? (early ?? Self.snap(model.vehicle, stops, near: timedNext)) : nil
+        let nextIndex = fix?.next ?? timedNext
         let reference = stops.first { $0.stopId == target.from }
         let color = Color(hex: trip.route?.color ?? "#6b7280")
         // Seconds only when the data has them (like the web)
@@ -67,11 +91,7 @@ struct TripView: View {
         let fromIndex = stops.firstIndex { $0.stopId == target.from }
         func isFolded(_ i: Int) -> Bool { if let end { return i >= 1 && i <= end && i != fromIndex } else { return false } }
         // How far along the vehicle is between the stop it left and the next one, 0...1; the line is faded up to that point
-        let p: Double = {
-            guard started && !finished, nextIndex > 0 else { return 0 }
-            let span = stops[nextIndex].arrival.timeIntervalSince(stops[nextIndex - 1].departure)
-            return span > 0 ? min(1, max(0, now.timeIntervalSince(stops[nextIndex - 1].departure) / span)) : 0.5
-        }()
+        let p: Double = fix?.progress ?? 0
         func greyTo(_ i: Int) -> CGFloat {
             if finished { return 48 }
             if !started { return 0 }
@@ -134,9 +154,10 @@ struct TripView: View {
             VStack(alignment: .leading, spacing: 0) {
                 // Line, destination, and top right: on time / late / early (or Scheduled; or a note for a past or upcoming trip)
                 HStack(alignment: .center, spacing: 8) {
-                    if let route = trip.route ?? target.route { LineBadge(line: route) }
+                    if let route = trip.route ?? target.route { LineBadge(line: route).headerMatch("badge", headerSpace) }
                     Text(trip.headsign ?? stops.last?.name ?? "")
                         .font(.system(size: 20, weight: .bold)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                        .headerMatch("title", headerSpace)
                     if let last = stops.last, finished {
                         Text("Past trip").font(.system(size: 13)).foregroundStyle(Theme.secondary)
                             .accessibilityLabel(tr("Past trip, ended \(TimeFormat.clock(last.arrival))"))
@@ -160,6 +181,7 @@ struct TripView: View {
                 }
                 if !via.isEmpty {
                     Text(via.joined(separator: " ▸ ")).font(.system(size: 15)).foregroundStyle(Theme.secondary).padding(.top, 4)
+                        .headerMatch("info", headerSpace)
                 }
                 // Stops and length on the left; how old the vehicle's position is (the same stopwatch as on the map) on the right
                 let stats = Self.stats(stops, path: model.path)
@@ -246,7 +268,7 @@ private struct TripStopRow: View {
         let waits = !last && !first && s.departure.timeIntervalSince(s.arrival) >= 60
         // Minutes to or from the selected stop, always positive; blank on the stop itself
         let relative = referenceTime == nil || highlighted ? nil : Int((abs(main.timeIntervalSince(referenceTime!)) / 60).rounded())
-        NavigationLink(value: StationTarget(
+        TransitLink(value: StationTarget(
             stationId: s.stationId ?? s.stopId, from: s.stopId, reference: s.arrival, trip: trip.tripId
         )) {
             HStack(spacing: 0) {

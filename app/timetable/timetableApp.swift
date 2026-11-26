@@ -9,9 +9,26 @@ import SwiftUI
 
 @main
 struct timetableApp: App {
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        // Departures come from the offline schedule once it is loaded (the API until then)
+        DeparturesViewModel.offline = { await ScheduleStore.shared.departures($0, ask: $1) }
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .task {
+                    await ScheduleStore.shared.refreshIfNeeded()
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active {
+                        Task {
+                            await ScheduleStore.shared.refreshIfNeeded()
+                        }
+                    }
+                }
         }
     }
 }

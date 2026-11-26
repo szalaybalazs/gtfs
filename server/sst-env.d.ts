@@ -14,6 +14,10 @@ declare module "sst" {
       "type": "sst.sst.Secret"
       "value": string
     }
+    "CheckImport": {
+      "name": string
+      "type": "sst.aws.Function"
+    }
     "Gtfs": {
       "name": string
       "type": "sst.aws.Bucket"
@@ -30,6 +34,11 @@ declare module "sst" {
     "MavAuth": {
       "type": "sst.sst.Secret"
       "value": string
+    }
+    "Realtime": {
+      "name": string
+      "type": "sst.aws.Function"
+      "url": string
     }
     "Router": {
       "type": "sst.aws.Router"

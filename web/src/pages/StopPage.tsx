@@ -11,7 +11,7 @@ import { ChevronIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import StopInfoCard from '../components/StopInfoCard'
 import Timetable from '../components/Timetable'
-import ViewToggle, { useView } from '../components/ViewToggle'
+import { useView, ViewSwitch } from '../components/ViewToggle'
 import { gql, STOP_QUERY, type StopDetails } from '../lib/api'
 import { recordVisit } from '../lib/usage'
 import { useDepartures, useSteadyLimit } from '../lib/useDepartures'
@@ -23,7 +23,7 @@ import { towardsOf } from '../lib/favorites'
 export default function StopPage() {
   const t = useT()
   const { stopId = '' } = useParams()
-  const [view] = useView()
+  const [view, setView] = useView()
 
   const query = useQuery({
     queryKey: ['stop', stopId],
@@ -75,7 +75,6 @@ export default function StopPage() {
         trailing={
           favoriteOptions.length > 0 && (
             <>
-              <ViewToggle />
               <button
               type="button"
               onClick={() => setSheet(true)}
@@ -107,6 +106,7 @@ export default function StopPage() {
                 name={stop.name ?? stopId}
                 headsigns={stop.headsigns}
                 routes={routes}
+                recolor={view === 'timetable'}
               />
               <Link
                 to={`/stations/${encodeURIComponent(stopId)}?from=${encodeURIComponent(stopId)}`}
@@ -125,6 +125,9 @@ export default function StopPage() {
               <p className="p-6 text-center text-secondary">{t('stop.noLines')}</p>
             ) : (
               <>
+                <div className="flex justify-end">
+                  <ViewSwitch value={view} onChange={setView} />
+                </div>
                 {view === 'departures' ? (
                   <Departures
                     reference={picked}

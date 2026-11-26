@@ -18,21 +18,45 @@ struct LineBadge: View {
 
     var body: some View {
         let s: CGFloat = large ? 32 : 24
-        let label = line.shortName ?? line.routeId
+        let name = line.shortName ?? line.routeId
+        // BKK marks Christmas-season lines with a snowflake character in the name; shown as the snow icon instead
+        let snow = name.contains { "\u{2744}\u{2745}\u{2746}".contains($0) }
+        let label = snow ? name.filter { !"\u{2744}\u{2745}\u{2746}".contains($0) }.trimmingCharacters(in: .whitespaces) : name
         // Shrink long labels so they fit the 2s width
         let base = s * 0.58
-        let size = fit ? base : min(base, s * 1.75 / (CGFloat(max(label.count, 1)) * 0.62))
-        Text(label)
-            .font(.system(size: size, weight: .bold))
-            .monospacedDigit()
-            .tracking(label.count > 3 ? -size * 0.02 : 0)
-            .lineLimit(1)
+        // A long name (133E + snow) keeps its full size and the badge grows wider instead of shrinking the text
+        let long = label.count + (snow ? 1 : 0) >= 5
+        let wide = fit || long
+        let size = wide ? base : min(base, s * 1.75 / (CGFloat(max(label.count, 1)) * 0.62))
+        HStack(spacing: size * 0.1) {
+            Text(label)
+                .font(.system(size: size, weight: .bold))
+                .monospacedDigit()
+                .tracking(label.count > 3 ? -size * 0.02 : 0)
+                .lineLimit(1)
+            if snow { Image("snow").resizable().scaledToFit().frame(width: size * 0.95, height: size * 0.95) }
+        }
             .foregroundStyle(Color(hex: line.textColor ?? "#ffffff"))
-            .padding(.horizontal, fit ? s * 0.25 : 0)
-            .frame(width: fit ? nil : s * 2, height: s)
-            .frame(minWidth: fit ? s * 1.25 : nil)
+            .padding(.horizontal, wide ? s * 0.25 : 0)
+            .frame(width: wide ? nil : s * 2, height: s)
+            .frame(minWidth: fit ? s * 1.25 : long ? s * 2 : nil)
             .fixedSize()
             .background(Color(hex: line.color ?? "#000000"))
             .clipShape(RoundedRectangle(cornerRadius: 5 * s / 24, style: .continuous))
+    }
+}
+
+/// A line name as text with BKK's snowflake character drawn as the snow icon (for tiles and small stop badges).
+struct LineLabel: View {
+    let name: String
+    let size: CGFloat
+    var body: some View {
+        let flakes = "\u{2744}\u{2745}\u{2746}"
+        let snow = name.contains { flakes.contains($0) }
+        let label = snow ? name.filter { !flakes.contains($0) }.trimmingCharacters(in: .whitespaces) : name
+        HStack(spacing: size * 0.1) {
+            Text(label).font(.system(size: size, weight: .bold)).lineLimit(1)
+            if snow { Image("snow").resizable().scaledToFit().frame(width: size * 0.95, height: size * 0.95) }
+        }
     }
 }

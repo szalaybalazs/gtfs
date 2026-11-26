@@ -39,7 +39,20 @@ final class StationsViewModel {
     private(set) var pages = 0
     var hasMore: Bool { page + 1 < pages }
 
+    /// Local snapshot results (all matches), shown 30 at a time.
+    private var local: [Station]?
+    private var localShown = 0
+
     func search(_ text: String) async {
+        if let all = await StopsSnapshotStore.shared.search(text) {
+            local = all
+            localShown = min(30, all.count)
+            results = Array(all.prefix(localShown))
+            page = 0; pages = all.count > localShown ? 2 : 1
+            searchState = .idle
+            return
+        }
+        local = nil
         let query = text.trimmingCharacters(in: .whitespaces)
         searchState = .loading
         do {
@@ -59,6 +72,12 @@ final class StationsViewModel {
     }
 
     func loadMore(_ text: String) async {
+        if let all = local {
+            localShown = min(localShown + 30, all.count)
+            results = Array(all.prefix(localShown))
+            pages = all.count > localShown ? 2 : 1
+            return
+        }
         guard hasMore, !searchState.isLoading else { return }
         let query = text.trimmingCharacters(in: .whitespaces)
         searchState = .loading
@@ -95,6 +114,11 @@ final class StationsViewModel {
             return
         }
         locationAvailable = true
+        if let near = await StopsSnapshotStore.shared.nearby(here, radius: Double(radius)) {
+            nearby = near.map { Nearby(station: $0.station, distance: $0.distance) }
+            nearbyState = .idle
+            return
+        }
         do {
             let data = try await client.fetch(NearbyStationsQuery(lat: here.latitude, lon: here.longitude, radius: Double(radius)))
             guard !Task.isCancelled else { return }

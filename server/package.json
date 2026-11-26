@@ -7,9 +7,10 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "gtfs:import": "gtfs-import --configPath ./gtfs/config.json",
     "gtfs:geojson": "gtfs-to-geojson --configPath ./gtfs/config.json",
+    "import:now": "scripts/run-import.sh",
     "gtfs:update": "gtfsrealtime-update --configPath ./gtfs/config.json",
     "dev": "sst shell -- tsx src/server.ts",
-    "deploy": "pnpm run check:schema && sst deploy --stage production",
+    "deploy": "test -n \"$ALERT_EMAIL\" || { echo 'Set ALERT_EMAIL: deploying without it removes the failure alerts and budget'; exit 1; } && pnpm run check:schema && sst deploy --stage production",
     "check:schema": "tsx scripts/check-schema.ts"
   },
   "keywords": [],

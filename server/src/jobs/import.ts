@@ -4,22 +4,24 @@ import { HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { importGtfs, openDb } from "gtfs";
 import { Resource } from "sst";
-import { buildRouteLines } from "../common/routeLines";
+import { buildRouteLines } from "../common/routeLines.ts";
+import { SOURCES, currentSignature } from "../common/sources.ts";
+import { logEvent } from "../common/log.ts";
+import { publishSchedule } from "./publishSchedule.ts";
+import { stopTablesSql } from "../common/stopsSnapshot.ts";
 
 // Builds the static timetable SQLite from the agency GTFS zips and uploads it
 // to S3, where the API picks it up. Runs daily as a Fargate task.
 
 const sqlitePath = process.env.SQLITE_PATH ?? "/tmp/timetable.sqlite";
-const BKK_ZIP = "https://go.bkk.hu/api/static/v1/public-gtfs/budapest_gtfs.zip";
 const KEY = "timetable.sqlite.zst";
 
-// Version check: BKK's zip gets a new ETag (or Last-Modified) whenever it republishes. We store that signature
-// with the uploaded database; if the zip still has the same signature, there is nothing new to import.
+// Version check: each feed's zip gets a new ETag (or Last-Modified) whenever it republishes. We store their signatures
+// with the uploaded database; if none changed, there is nothing new to import.
 // Runs every few hours (see sst.config.ts), so this check is what keeps those runs cheap.
 // Set FORCE_IMPORT=1 to import anyway.
 const s3 = new S3Client({});
-const head = await fetch(BKK_ZIP, { method: "HEAD" });
-const sourceSig = head.headers.get("etag") ?? head.headers.get("last-modified");
+const sourceSig = await currentSignature();
 let storedSig: string | undefined;
 try {
   const meta = await s3.send(new HeadObjectCommand({ Bucket: Resource.Gtfs.name, Key: KEY }));
@@ -27,27 +29,30 @@ try {
 } catch {
   // No database uploaded yet: import
 }
-console.log(`BKK zip signature: ${sourceSig ?? "none"}, stored: ${storedSig ?? "none"}`);
+console.log(`Source signature: ${sourceSig ?? "none"}, stored: ${storedSig ?? "none"}`);
+// IMPORT_PAUSED: scheduled runs do nothing (only an explicit FORCE_IMPORT, e.g. pnpm import:now, imports)
+if (process.env.IMPORT_PAUSED && !process.env.FORCE_IMPORT) {
+  console.log("Imports are paused (IMPORT_PAUSED); nothing to do.");
+  process.exit(0);
+}
 if (sourceSig && storedSig === sourceSig && !process.env.FORCE_IMPORT) {
   console.log("Timetable is already up to date; nothing to do.");
   process.exit(0);
 }
 
+const startedAt = Date.now();
+// Any crash is a failed import (the task exits non-zero, which sends the failure email); a crash inside gtfs-import would otherwise only show in the logs
+for (const event of ["uncaughtException", "unhandledRejection"] as const)
+  process.on(event, (err) => {
+    console.error("Import failed", err);
+    logEvent("ImportFailed", { error: String(err) });
+    process.exit(1);
+  });
+
 rmSync(sqlitePath, { force: true });
 
 await importGtfs({
-  agencies: [
-    {
-      url: BKK_ZIP,
-    },
-    {
-      url: "https://gtfs.kti.hu/public-gtfs/volanbusz_gtfs.zip",
-    },
-    {
-      url: "https://www.mavcsoport.hu/gtfs/gtfsMavMenetrend.zip",
-      headers: { Authorization: `Basic ${Resource.MavAuth.value}` },
-    },
-  ],
+  agencies: SOURCES,
   sqlitePath,
   csvOptions: { skip_records_with_error: true },
   downloadTimeout: 120_000,
@@ -110,6 +115,8 @@ db.exec(`
   LEFT JOIN marks ON marks.route_id = r.route_id;
   CREATE UNIQUE INDEX idx_route_flags ON route_flags (route_id);
 `);
+// Which lines serve each stop and its three most frequent directions, for the stops snapshot (common/stopsSnapshot.ts)
+db.exec(stopTablesSql());
 // The map's Lines layer, precomputed so the API never rebuilds it from shapes
 const lines = buildRouteLines((sql, ...params) => db.prepare(sql).all(...params) as any[]);
 db.exec("DROP TABLE IF EXISTS route_lines; CREATE TABLE route_lines (type TEXT NOT NULL, feature TEXT NOT NULL)");
@@ -119,6 +126,28 @@ db.transaction(() => {
 })();
 console.log(`route_lines: ${lines.length} paths`);
 
+// Offline schedule shards (see publishSchedule.ts). A failure here must not stop the API database from updating: it is
+// reported by exiting non-zero once the upload below is done.
+let scheduleFailed = false;
+if (!process.env.SKIP_UPLOAD) {
+  try {
+    const feed = (db.prepare("SELECT feed_version FROM feed_info").all() as any[]).map((r) => r.feed_version).join(",");
+    await publishSchedule({
+      s3,
+      bucket: Resource.Gtfs.name,
+      db: {
+        all: (sql, ...p) => db.prepare(sql).all(...p) as any[],
+        iterate: (sql, ...p) => db.prepare(sql).iterate(...p) as Iterable<any>,
+      },
+      agencies: (process.env.SCHEDULE_AGENCIES ?? "BKK,HEV").split(","),
+      feed,
+    });
+  } catch (err) {
+    scheduleFailed = true;
+    logEvent("ScheduleFailed", { error: String(err) });
+  }
+}
+
 db.pragma("journal_mode = DELETE");
 db.exec("VACUUM");
 db.close();
@@ -127,12 +156,15 @@ console.log(`Uploading ${(statSync(sqlitePath).size / 1e6).toFixed(0)} MB (zstd 
 
 if (process.env.SKIP_UPLOAD) process.exit(0);
 
+// A HEAD that failed at the start may work now; if not, keep the stored signature rather than clearing it (clearing makes CheckImport re-import hourly)
+const uploadSig = sourceSig ?? (await currentSignature()) ?? storedSig;
+
 await new Upload({
   client: s3,
   params: {
     Bucket: Resource.Gtfs.name,
     Key: KEY,
-    Metadata: sourceSig ? { "source-sig": sourceSig } : undefined,
+    Metadata: uploadSig ? { "source-sig": uploadSig } : undefined,
     Body: createReadStream(sqlitePath).pipe(
       zlib.createZstdCompress({
         params: { [zlib.constants.ZSTD_c_compressionLevel]: 6 },
@@ -144,3 +176,5 @@ await new Upload({
 }).done();
 
 console.log("Upload complete");
+logEvent("ImportSucceeded", { seconds: Math.round((Date.now() - startedAt) / 1000), scheduleFailed });
+if (scheduleFailed) process.exit(1);

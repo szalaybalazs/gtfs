@@ -20,6 +20,12 @@ final class StationViewModel {
     }
 
     func load(id: String) async {
+        // The stored stops snapshot answers at once, offline too; the API only for what it doesn't have
+        if let local = await StopsSnapshotStore.shared.station(id) {
+            station = local
+            state = .idle
+            return
+        }
         state = .loading
         do {
             let data = try await client.fetch(StationQuery(id: id))

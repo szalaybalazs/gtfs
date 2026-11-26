@@ -1,0 +1,117 @@
+import { useSyncExternalStore } from 'react'
+import type { RouteRef, RouteType, Station } from './api'
+import { track } from './analytics'
+import { distance } from './geo'
+import { score } from './search'
+import { rank } from './usage'
+
+/**
+ * Every stop group kept on the device, so lists and search need no API call. The file is part of the offline schedule
+ * (schedule/stations/<hash>.br, built at import): the schedule store downloads and stores it with the rest and installs it here.
+ */
+
+type Raw = {
+  v: number
+  routes: [string, string, string | null, string | null, string | null][]
+  headsigns: string[]
+  stations: [string, string, number, number, number[], [string, string | null, number, number, number[], number[]][]][]
+}
+
+export type SnapshotStation = Station
+type State = { stations: SnapshotStation[]; ready: boolean; hasRoutes: boolean; version: string | null }
+
+let state: State = { stations: [], ready: false, hasRoutes: false, version: null }
+const listeners = new Set<() => void>()
+const set = (s: State) => {
+  state = s
+  listeners.forEach((l) => l())
+}
+
+function parse(raw: Raw, version: string): State {
+  if (raw.v !== 3) throw new Error('unsupported snapshot version')
+  const routes: RouteRef[] = raw.routes.map(([routeId, shortName, color, textColor, type]) => ({
+    routeId,
+    shortName,
+    color: color ?? '',
+    textColor: textColor ?? '',
+    type: type as RouteType | null,
+  })) as RouteRef[]
+  const pick = (idx: number[]) => idx.map((i) => routes[i]).filter(Boolean)
+  const stations: SnapshotStation[] = raw.stations.map(([stationId, name, lat, lon, idx, stops]) => ({
+    stationId,
+    name,
+    lat,
+    lon,
+    routes: pick(idx),
+    stops: stops.map(([stopId, code, dLat, dLon, hs, rs]) => ({
+      stopId,
+      name,
+      code,
+      lat: lat + dLat / 1e5,
+      lon: lon + dLon / 1e5,
+      headsigns: hs.map((i) => raw.headsigns[i]),
+      routes: pick(rs),
+    })),
+  }))
+  // hasRoutes=false (old timetable): no lines in the snapshot, so lists keep using the API
+  return { stations, ready: true, hasRoutes: stations.some((s) => s.routes.length > 0), version }
+}
+
+/** Installs a stored or downloaded snapshot (`key`: its content key; the same key is not parsed twice). Throws if unreadable. */
+export function installStopsSnapshot(text: string, key: string) {
+  if (state.ready && state.version === key) return
+  set(parse(JSON.parse(text) as Raw, key))
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+let names: { stations: SnapshotStation[]; map: Map<string, string> } | null = null
+/** A stop's name (its stop group's), null until the snapshot is loaded: names a live-only trip's destination */
+export function snapshotStopName(stopId: string): string | null {
+  if (names?.stations !== state.stations) {
+    const map = new Map<string, string>()
+    for (const st of state.stations) for (const s of st.stops ?? []) if (s.name) map.set(s.stopId, s.name)
+    names = { stations: state.stations, map }
+  }
+  return names.map.get(stopId) ?? null
+}
+
+/** A stop group as the snapshot has it now (its platforms and lines), null until loaded or when unknown. */
+export function snapshotStation(stationId: string): SnapshotStation | null {
+  return state.stations.find((s) => s.stationId === stationId) ?? null
+}
+
+/** `ready` = loaded and carrying lines (usable for lists); otherwise keep using the API. */
+export function useStopsSnapshot() {
+  const s = useSyncExternalStore(subscribe, () => state)
+  return { stations: s.stations, ready: s.ready && s.hasRoutes }
+}
+
+let usedTracked = false
+function markUsed() {
+  if (usedTracked) return
+  usedTracked = true
+  track('stops_snapshot_used')
+}
+
+const withLines = () => state.stations.filter((s) => s.routes.length > 0)
+
+/** Stop groups matching `query`, best first (text match plus how often you open them); no query = all, as stored. */
+export function searchStations(query: string): SnapshotStation[] {
+  markUsed()
+  const q = query.trim()
+  const list = withLines()
+  return q ? rank(list, q, (s) => [s.name], (s) => `station:${s.stationId}`, score) : list
+}
+
+/** Stop groups within `radiusM` metres, closest first. */
+export function stationsNear(lat: number, lon: number, radiusM: number): { station: SnapshotStation; distance: number }[] {
+  markUsed()
+  const here = { lat, lon }
+  return withLines()
+    .map((station) => ({ station, distance: distance(here, station) }))
+    .filter((x) => x.distance <= radiusM)
+    .sort((a, b) => a.distance - b.distance)
+}

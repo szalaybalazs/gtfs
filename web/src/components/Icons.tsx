@@ -6,6 +6,7 @@ import {
   ClockCircle,
   Cog,
   Grid,
+  GridOne,
   Home,
   Map,
   MapPin,
@@ -15,6 +16,7 @@ import {
   Refresh,
   Rows,
   Search,
+  SquareHalf,
   Star,
   StarSolid,
   Train,
@@ -48,6 +50,10 @@ export const MapIcon = (props: P) => <Map {...a(props)} />
 export const GearIcon = (props: P) => <Cog {...a(props)} />
 export const CloseIcon = (props: P) => <X {...a(props)} />
 export const ListIcon = (props: P) => <Rows {...a(props)} />
+/** The three departure views: timetable (grid-one), time order (menu), lines board (square-half). Same on iOS. */
+export const TimetableViewIcon = (props: P) => <GridOne {...a(props)} />
+export const TimeOrderIcon = (props: P) => <Menu {...a(props)} />
+export const BoardIcon = (props: P) => <SquareHalf {...a(props)} />
 export const GridIcon = (props: P) => <Grid {...a(props)} />
 export const ClockIcon = (props: P) => <ClockCircle {...a(props)} />
 export const CheckIcon = (props: P) => <Check {...a(props)} />

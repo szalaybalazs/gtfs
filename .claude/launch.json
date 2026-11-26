@@ -27,6 +27,15 @@
         "cd web && pnpm storybook --no-open"
       ],
       "port": 6006
+    },
+    {
+      "name": "web-schedule",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd web && SCHEDULE_PROXY=http://127.0.0.1:${SCHEDULE_PORT:-4002} pnpm dev --port 5175"
+      ],
+      "port": 5175
     }
   ]
 }

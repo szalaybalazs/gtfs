@@ -3,6 +3,8 @@ import CategoryIcon from './CategoryIcon'
 import type { RouteRef } from '../lib/api'
 import { useT } from '../lib/i18n'
 import RouteBadge from './RouteBadge'
+import { lineBase } from '../lib/timetableModifier'
+import { timetableVariants, variantOf, variantPaint } from '../lib/lineVariants'
 
 /**
  * Header card for a stop or stop group: ID, name, direction, lines.
@@ -15,6 +17,7 @@ export default function StopInfoCard({
   routes,
   note,
   compact,
+  recolor,
 }: {
   id?: string | null
   name: string
@@ -23,8 +26,11 @@ export default function StopInfoCard({
   note?: string
   /** Many lines (a whole stop group): show the kinds of transport as pictograms instead of every badge */
   compact?: boolean
+  /** The timetable view: with several lines, each badge takes the colour its minutes have there */
+  recolor?: boolean
 }) {
   const t = useT()
+  const mixed = new Set(routes.map((r) => lineBase(r.shortName))).size > 1
   return (
     <section className="rounded-2xl bg-surface p-gutter">
       {id && <p className="font-mono text-[13px] font-semibold text-secondary">#{id}</p>}
@@ -47,7 +53,7 @@ export default function StopInfoCard({
       ) : routes.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {routes.map((r) => (
-            <RouteBadge key={r.routeId} route={r} />
+            <RouteBadge key={r.routeId} route={r} paint={recolor && mixed ? variantPaint(variantOf(timetableVariants(routes), r.shortName)!) : undefined} />
           ))}
         </div>
       )}

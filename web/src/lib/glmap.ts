@@ -121,6 +121,10 @@ export type HtmlMarker = {
   glideMs?: number
   /** Selected: grows a little with a short spring (CSS transition on the existing element, so the marker isn't rebuilt) */
   selected?: boolean
+  /** A stop's line badges: shown or hidden in place (fade and scale), so zooming doesn't swap them in one frame */
+  badges?: boolean
+  /** Appear at once, not fading in from nothing (a vehicle taking over from its dot on the vehicle layer) */
+  instant?: boolean
 }
 
 const GLIDE_MS = 1500
@@ -190,15 +194,16 @@ export function useMarkers(map: GlMap | null, items: HtmlMarker[]) {
     for (const item of items) {
       seen.add(item.key)
       let entry = store.current.get(item.key)
+      const isNew = !entry
       if (!entry) {
         const el = document.createElement('div')
         el.style.cssText = 'width:0;height:0;overflow:visible;cursor:pointer'
         const inner = document.createElement('div')
         inner.style.position = 'absolute'
         // Fade and grow in from the pin point; reversed on removal
-        inner.style.cssText += `;opacity:0;scale:.6;transition:opacity ${FADE_MS}ms,scale ${FADE_MS}ms,transform 200ms cubic-bezier(.34,1.56,.64,1);transform-origin:0 0`
+        inner.style.cssText += `;opacity:${item.instant ? 1 : 0};scale:${item.instant ? 1 : 0.6};transition:opacity ${FADE_MS}ms,scale ${FADE_MS}ms,transform 200ms cubic-bezier(.34,1.56,.64,1);transform-origin:0 0`
         el.appendChild(inner)
-        requestAnimationFrame(() => requestAnimationFrame(() => ((inner.style.opacity = '1'), (inner.style.scale = '1'))))
+        if (!item.instant) requestAnimationFrame(() => requestAnimationFrame(() => ((inner.style.opacity = '1'), (inner.style.scale = '1'))))
         const marker = new maplibregl.Marker({ element: el, anchor: 'top-left' }).setLngLat(item.from ?? item.at).addTo(map)
         entry = { marker, el, inner, html: '', item, at: item.from ?? item.at }
         const e = entry
@@ -214,6 +219,7 @@ export function useMarkers(map: GlMap | null, items: HtmlMarker[]) {
         clearTimeout(entry.leaving)
         entry.leaving = undefined
         entry.el.style.pointerEvents = ''
+        entry.inner.querySelectorAll<HTMLElement>('[data-disc]').forEach((d) => (d.style.pointerEvents = 'auto'))
         entry.inner.style.opacity = '1'
         entry.inner.style.scale = '1'
       }
@@ -240,6 +246,8 @@ export function useMarkers(map: GlMap | null, items: HtmlMarker[]) {
       if (entry.html !== item.html) {
         entry.inner.innerHTML = item.html
         entry.html = item.html
+        // A vehicle takes taps on its disc only (see vehicleIcon): its marker box must not catch them
+        entry.inner.style.pointerEvents = entry.inner.querySelector('[data-disc]') ? 'none' : ''
       }
       const [w, h] = item.size ?? [0, 0]
       const [ax, ay] = item.anchor ?? [w / 2, h / 2]
@@ -248,19 +256,31 @@ export function useMarkers(map: GlMap | null, items: HtmlMarker[]) {
       // Grow around the pin point; `scale` is the fade, `transform` the selection, so they don't fight
       entry.inner.style.transformOrigin = `${ax}px ${ay}px`
       // A stop scales only its dot (so its labels stay); a vehicle lifts slightly and grows its halo behind it.
-      // Both change in place (not rebuilt), so the transition runs.
+      // Both change in place (not rebuilt), so the transition runs. A marker that appears already selected (a vehicle taking over from
+      // its dot on the vehicle layer) first shows unselected and then grows, so the selection is animated too.
       const dot = entry.inner.querySelector<HTMLElement>('[data-dot]')
       const halo = entry.inner.querySelector<HTMLElement>('[data-halo]')
-      if (dot) {
-        dot.style.transform = item.selected ? 'scale(1.3)' : 'scale(1)'
-        entry.inner.style.transform = 'scale(1)'
-      } else {
-        entry.inner.style.transform = item.selected ? 'scale(1.15)' : 'scale(1)'
+      const selectNow = (on: boolean) => {
+        if (dot) dot.style.transform = on ? 'scale(1.3)' : 'scale(1)'
+        else entry!.inner.style.transform = on ? 'scale(1.15)' : 'scale(1)'
+        if (halo) {
+          halo.style.transform = on ? 'scale(1)' : 'scale(0.6)'
+          halo.style.opacity = on ? '0.25' : '0'
+        }
       }
-      if (halo) {
-        halo.style.transform = item.selected ? 'scale(1)' : 'scale(0.6)'
-        halo.style.opacity = item.selected ? '0.25' : '0'
+      if (dot) entry.inner.style.transform = 'scale(1)'
+      const deferSelect = isNew && item.instant && item.selected
+      selectNow(deferSelect ? false : !!item.selected)
+      if (deferSelect) {
+        const e = entry
+        requestAnimationFrame(() => requestAnimationFrame(() => e.item.selected && selectNow(true)))
       }
+      const badges = entry.inner.querySelector<HTMLElement>('[data-badges]')
+      if (badges) {
+        badges.style.opacity = item.badges ? '1' : '0'
+        badges.style.transform = `translateX(-50%) scale(${item.badges ? 1 : 0.6})`
+      }
+      // A vehicle's size, outline and number follow the live zoom through the map's --vd, --vb, --vl, set per zoom frame in TransitMap
       if (w) entry.inner.style.width = `${w}px`
       if (h) entry.inner.style.height = `${h}px`
       entry.el.style.zIndex = String(item.z ?? 0)
@@ -269,6 +289,7 @@ export function useMarkers(map: GlMap | null, items: HtmlMarker[]) {
       if (!seen.has(key) && !entry.leaving) {
         if (entry.anim) cancelAnimationFrame(entry.anim)
         entry.el.style.pointerEvents = 'none'
+        entry.inner.querySelectorAll<HTMLElement>('[data-disc]').forEach((d) => (d.style.pointerEvents = 'none'))
         entry.inner.style.opacity = '0'
         entry.inner.style.scale = '.6'
         entry.leaving = window.setTimeout(() => {
@@ -287,3 +308,8 @@ export function useMarkers(map: GlMap | null, items: HtmlMarker[]) {
     [],
   )
 }
+
+/** Below this zoom vehicles are not drawn (or even fetched): too many and too small to be of use */
+export const VEHICLES_MIN_ZOOM = 11
+/** From here vehicles are full size, with their number; below, small teardrops (the change is animated, not tied to the zoom gesture) */
+export const VEHICLES_FULL_ZOOM = 14

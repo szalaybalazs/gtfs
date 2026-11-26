@@ -34,7 +34,7 @@ Files:
 - Callers: `components/Departures.tsx` (departure countdown, with the `still` prop set while the row is collapsing),
   `components/LineBoard.tsx` (line board countdown), `components/FavoriteCards.tsx` (favourite times, e.g. "10s", "2½'"),
   `components/RefreshedAge.tsx` ("40s", "3 min").
-- Story: `web/src/stories/RollingNumber.stories.tsx` (run Storybook on port 6006).
+- Story: `web/src/stories/RollingNumber.stories.tsx` (run Storybook on port 5900).
 
 Current approach: fixed slots `[prefix] [tens] [ones] [half] [suffix]`. `parse()` splits "2½" into digits "2" and a half.
 Each slot keeps a small list of glyph items; a changed glyph adds an item (enters from the top), the old item gets
@@ -202,6 +202,6 @@ export const Steps: Story = {
 
 ## How to test
 
-1. `cd web && npm run storybook` (port 6006), then open
-   http://localhost:6006/?path=/story/motion-countdown-steps--steps and click Next and Prev.
+1. `cd web && npm run storybook` (port 5900), then open
+   http://localhost:5900/?path=/story/motion-countdown-steps--steps and click Next and Prev.
 2. `cd web && npx tsc -b && npx vite build` must pass.

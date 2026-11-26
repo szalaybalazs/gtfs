@@ -10,6 +10,8 @@ struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @State private var favorites = FavoritesStore.shared
     @State private var message: String?
+    @State private var offline: (bytes: Int, builtAt: Foundation.Date?)?
+    @State private var offlineBusy = false
 
     var body: some View {
         @Bindable var settings = settings
@@ -68,6 +70,35 @@ struct SettingsView: View {
             } footer: {
                 Text("Same format as the web app: copy there, paste here (or the other way round). Existing favourites are kept.")
             }
+            Section {
+                // The offline schedule on this device: its size and when the server built it (no per-operator choice: the shards mix them)
+                LabeledContent {
+                    if let offline, offline.bytes > 0 {
+                        Text(tr("\(ByteCountFormatter.string(fromByteCount: Int64(offline.bytes), countStyle: .file)) stored"))
+                    } else {
+                        Text(offlineBusy ? tr("Downloading…") : tr("Not downloaded yet"))
+                    }
+                } label: {
+                    Text("Offline timetable")
+                    if let date = offline?.builtAt {
+                        Text(tr("Updated \(date.formatted(.dateTime.locale(L10n.locale).year().month(.abbreviated).day().hour().minute()))"))
+                    }
+                }
+                Button(offlineBusy ? tr("Downloading…") : tr("Delete and re-download")) {
+                    offlineBusy = true
+                    Task {
+                        await ScheduleStore.shared.reset()
+                        offline = await ScheduleStore.shared.storageInfo()
+                        offlineBusy = false
+                    }
+                }
+                .disabled(offlineBusy)
+            } header: {
+                Text("Offline timetable")
+            } footer: {
+                Text("Departures are worked out on this device, so they show at once. Updated automatically when the timetable changes.")
+            }
+            .task { offline = await ScheduleStore.shared.storageInfo() }
             Section {
                 DisclosureGroup("Mynaui icons") {
                     Text("Tab bar icons: Mynaui Icons, MIT License, Copyright (c) Praveen Juge.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.")

@@ -108,10 +108,49 @@ struct AlertCard: View {
     }
 }
 
+/// Line badges that wrap onto more lines instead of widening the card or sheet (web: `flex flex-wrap gap-1`).
 private struct HFlowBadges: View {
     let lines: [LineRef]
     var body: some View {
-        HStack(spacing: 4) { ForEach(lines, id: \.routeId) { LineBadge(line: $0, fit: true) } }
+        FlowLayout(spacing: 4) { ForEach(lines, id: \.routeId) { LineBadge(line: $0, fit: true) } }
+    }
+}
+
+/// Left-aligned rows that wrap at the proposed width.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 4
+
+    private func rows(_ subviews: Subviews, width: CGFloat) -> [[(Int, CGSize)]] {
+        var rows: [[(Int, CGSize)]] = [[]]
+        var x: CGFloat = 0
+        for (i, v) in subviews.enumerated() {
+            let size = v.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width { rows.append([]); x = 0 }
+            rows[rows.count - 1].append((i, size))
+            x += size.width + spacing
+        }
+        return rows
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let rows = rows(subviews, width: width)
+        let w = rows.map { r in r.reduce(0) { $0 + $1.1.width } + spacing * CGFloat(max(r.count - 1, 0)) }.max() ?? 0
+        let h = rows.reduce(0) { $0 + ($1.map(\.1.height).max() ?? 0) } + spacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: min(w, width), height: h)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(subviews, width: bounds.width) {
+            let h = row.map(\.1.height).max() ?? 0
+            var x = bounds.minX
+            for (i, size) in row {
+                subviews[i].place(at: CGPoint(x: x, y: y + (h - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += h + spacing
+        }
     }
 }
 

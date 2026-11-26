@@ -9,8 +9,9 @@ import { Legend } from '../components/LineMarks'
 import { useState } from 'react'
 import NavBar from '../components/NavBar'
 import { useFavorites } from '../lib/favorites'
-import { useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '../lib/i18n'
+import { intlLocale, useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '../lib/i18n'
 import { getTheme, setTheme, type Theme } from '../lib/theme'
+import { resetSchedule, useSchedule } from '../lib/schedule/store'
 
 const THEMES: { value: Theme; label: MessageKey; icon: ReactNode }[] = [
   { value: 'system', label: 'settings.theme.system', icon: <CircleHalf className="h-5 w-5" /> },
@@ -64,6 +65,7 @@ export default function SettingsPage() {
   const [radius, setRadius] = useNearbyRadius()
   const [animateNumbers, setAnimateNumbers] = useAnimateNumbers()
   const { favorites, clear, exportJson, importJson } = useFavorites()
+  const schedule = useSchedule()
   // Short status under the favourites card ("Copied", "Added 3", …)
   const [favNote, setFavNote] = useState<string | null>(null)
   const copyFavorites = async () => {
@@ -178,6 +180,26 @@ export default function SettingsPage() {
         </section>
 
         <section>
+          <h2 className="px-1 pb-heading text-xl font-bold">{t('settings.offline')}</h2>
+          {/* The offline schedule on this device: its size and when the server built it (no per-operator choice: shards mix them) */}
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-gutter py-row">
+            <span>
+              {schedule.bytes > 0 ? t('settings.offlineSize', { size: formatBytes(schedule.bytes) }) : t(schedule.busy ? 'settings.offlineLoading' : 'settings.offlineNone')}
+              {schedule.builtAt && (
+                <span className="block text-[13px] text-secondary">
+                  {t('settings.offlineUpdated', {
+                    date: new Date(schedule.builtAt).toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Budapest' }),
+                  })}
+                </span>
+              )}
+            </span>
+            <button type="button" disabled={schedule.busy} onClick={() => void resetSchedule()} className="shrink-0 font-medium text-accent active:opacity-60 disabled:opacity-40">
+              {schedule.busy ? t('settings.offlineLoading') : t('settings.offlineReset')}
+            </button>
+          </div>
+        </section>
+
+        <section>
           <h2 className="px-1 pb-heading text-xl font-bold">{t('settings.about')}</h2>
           <p className="rounded-2xl bg-surface p-gutter text-[15px] text-secondary">{t('settings.aboutText')}</p>
         </section>
@@ -189,4 +211,10 @@ export default function SettingsPage() {
       </main>
     </div>
   )
+}
+
+/** 4.1 MB, 850 KB (decimal units, as the system shows storage) */
+function formatBytes(n: number) {
+  const f = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 1 })
+  return n >= 1e6 ? `${f.format(n / 1e6)} MB` : `${f.format(Math.max(1, Math.round(n / 1e3)))} KB`
 }

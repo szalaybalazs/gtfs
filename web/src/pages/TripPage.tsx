@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { track } from '../lib/analytics'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { CheckIcon, ChevronIcon, LiveIcon } from '../components/Icons'
 import Alerts from '../components/Alerts'
@@ -30,6 +31,7 @@ export default function TripPage() {
   const date = params.get('date') || undefined
   const from = params.get('from')
   const now = useNow(1_000)
+  useEffect(() => track('view_trip', { id: tripId }), [tripId])
   // Stops 1…foldEnd are folded away. Decided once, when the trip first loads (the vehicle moving on doesn't fold more); one tap opens them for good
   const [foldEnd, setFoldEnd] = useState<number | null | undefined>(undefined)
 

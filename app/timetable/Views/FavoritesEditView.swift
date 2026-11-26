@@ -25,7 +25,7 @@ struct FavoritesEditView: View {
                     if let r = f.kind == .line || f.kind == .lineStop ? f.route?.line : nil { LineBadge(line: r, fit: true) }
                     Text(title(f)).lineLimit(1)
                     Spacer()
-                    if f.kind == .lines || f.kind == .stop {
+                    if f.kind == .lines || f.kind == .stop || f.kind == .station {
                         HStack(spacing: 3) { ForEach((f.routes ?? []).prefix(3), id: \.routeId) { LineBadge(line: $0.line, fit: true) } }
                     }
                 }

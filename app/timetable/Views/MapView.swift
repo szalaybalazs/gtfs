@@ -55,13 +55,16 @@ struct MapView: View {
     /// What the map is given, derived when its sources change (not in body, which runs on every selection).
     @State private var lineItems: [MapLine] = []
     @State private var vehicleItems: [MapVehicle] = []
-    private static let maxStops = 150
+    private nonisolated static let maxStops = 150
     private var span: Double { region.span.latitudeDelta }
     /// Group markers from here, single platforms when closer still (web: GROUPS_ZOOM / STOPS_ZOOM).
     private static let platformSpan = 0.004
     /// Vehicles collapse to dots at this latitude span and wider (live, as the zoom crosses it).
     private static let compactSpan = 0.02
     @State private var vehiclesCompact = false
+    /// Zoomed in far enough for line badges under stop dots (live, as the zoom crosses it)
+    private static let badgeSpan = 0.012
+    @State private var badgesZoom = false
     private var showVehicles: Bool { layers.vehicles && span < 0.25 }
     /// Re-work out the visible lines when the view, the line data or the layer changes.
     private var linesKey: String {
@@ -101,6 +104,7 @@ struct MapView: View {
                        onRegionChange: { region = $0 },
                        platformSpan: Self.platformSpan, onPlatformZoom: { platformMode = $0 },
                        compactSpan: Self.compactSpan, onCompactZoom: { vehiclesCompact = $0 },
+                       badgeSpan: Self.badgeSpan, onBadgeZoom: { badgesZoom = $0 },
                        onTapStop: { selection = $0.selection },
                        onTapVehicle: { selection = $0.selection })
                 // Only under the top: extending the map under the tab bar hid the tab bar's background
@@ -199,7 +203,7 @@ struct MapView: View {
         return (platformMode ? platformStops : groupStops).map { m in
             let sel = selection == .station(m.stationId, stopId: m.stopId)
             // Zoomed in (and for every single platform): the first few line badges under the dot; further out, a plain dot
-            let badges = m.stopId != nil || span < 0.012 || sel
+            let badges = m.stopId != nil || badgesZoom || sel
             return MapStop(id: m.id, coordinate: m.coordinate, selection: .station(m.stationId, stopId: m.stopId),
                            tint: stopPinTint(routes: m.routes, fallback: m.category.tint), dot: 13,
                            routes: badges ? m.routes : [], selected: sel)
@@ -269,7 +273,7 @@ struct MapView: View {
                 }
             }
         } label: {
-            Image(systemName: "square.3.layers.3d").font(.system(size: 17)).foregroundStyle(Theme.accent)
+            Image("icon_layers").resizable().scaledToFit().frame(width: 22, height: 22).foregroundStyle(Theme.accent)
                 .frame(width: 44, height: 44)
         }
         .menuActionDismissBehavior(.disabled)

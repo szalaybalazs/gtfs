@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import FavoriteSheet from '../components/FavoriteSheet'
-import { GridIcon, ListIcon, StarIcon } from '../components/Icons'
+import { BoardIcon, StarIcon, TimeOrderIcon } from '../components/Icons'
 import { favoriteId, useFavorites, type FavoriteDraft } from '../lib/favorites'
 import { useParams, useSearchParams } from 'react-router'
 import AfterFilter, { useAfter } from '../components/AfterFilter'
@@ -33,8 +33,6 @@ export default function StationPage() {
   // Several lines picked together (Routes → long-press → Shared stops)
   const lineIds = (params.get('lines') ?? '').split(',').filter(Boolean)
   const lineSet = new Set(lineIds)
-  const multi = lineIds.length > 0
-  const servesLines = (s: { routes?: ({ routeId: string } | null)[] | null }) => !multi || (s.routes ?? []).some((r) => r && lineSet.has(r.routeId))
 
   const qc = useQueryClient()
   const query = useQuery({
@@ -48,6 +46,8 @@ export default function StationPage() {
     },
   })
   const station = query.data?.station
+  const multi = lineIds.length > 0
+  const servesLines = (s: { routes?: ({ routeId: string } | null)[] | null }) => !multi || (s.routes ?? []).some((r) => r && lineSet.has(r.routeId))
   useEffect(() => {
     if (station) recordVisit(`station:${station.stationId}`)
   }, [station])
@@ -92,17 +92,15 @@ export default function StationPage() {
           headsign: towardsOf(favStop.headsigns),
         })),
       ]
-    : // A whole stop group: save it with all its lines and platforms
+    : // A whole stop group: saved as itself (opens this page as it is, no line filter); its card follows the group's current lines
       station && station.routes.some(Boolean)
       ? [
           {
-            kind: 'lines' as const,
-            routes: station.routes.filter((r): r is NonNullable<typeof r> => !!r),
+            kind: 'station' as const,
             stationId: station.stationId,
-            stopIds: platforms.map((p) => p.stopId),
-            from: null,
             name: station.name,
-            headsigns: [],
+            stopIds: platforms.map((p) => p.stopId),
+            routes: station.routes.filter((r): r is NonNullable<typeof r> => !!r),
           },
         ]
       : []
@@ -271,7 +269,8 @@ export default function StationPage() {
                       {t('departures.title')}
                       {/* Two plain icons; the chosen view is accent-coloured with a dot under it that slides across */}
                       <span role="group" aria-label={t('departures.view')} className="relative ml-auto flex items-center gap-1">
-                        {([['board', GridIcon, t('departures.viewLines')], ['time', ListIcon, t('departures.viewTime')]] as const).map(([v, Icon, label]) => {
+                        {/* Left to right as on iOS: time order (menu), lines board (square-half) */}
+                        {([['time', TimeOrderIcon, t('departures.viewTime')], ['board', BoardIcon, t('departures.viewLines')]] as const).map(([v, Icon, label]) => {
                           const on = (v === 'board') === board
                           return (
                             <button
@@ -294,7 +293,7 @@ export default function StationPage() {
                         <span
                           aria-hidden
                           className="absolute -bottom-1 left-[14px] h-1 w-1 rounded-full bg-accent transition-transform duration-300 ease-[cubic-bezier(0.3,0.9,0.3,1)]"
-                          style={{ transform: board ? 'translateX(0)' : 'translateX(36px)' }}
+                          style={{ transform: board ? 'translateX(36px)' : 'translateX(0)' }}
                         />
                       </span>
                     </>

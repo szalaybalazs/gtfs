@@ -127,15 +127,18 @@ struct RouteDetailsView: View {
                 HStack(spacing: 12) {
                     Text("Stop").foregroundStyle(Theme.secondary).frame(width: 72, alignment: .leading)
                     Text(stop.name).fontWeight(.medium).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                    Image("icon_updown").resizable().scaledToFit().frame(width: 18, height: 18).foregroundStyle(Theme.secondary)
                 }
                 .foregroundStyle(.primary)
-                .padding(.horizontal, 16).padding(.vertical, 12)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 16)
+                .routeControl()
             }
             Button { Task { await model.useNearest() } } label: {
-                Image(systemName: model.locating ? "location.circle" : "location").font(.system(size: 18)).foregroundStyle(Theme.accent)
-                    .frame(width: 48, height: 48).background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                // Solid while locating (web: LocationIcon filled)
+                Image(model.locating ? "icon_location_solid" : "icon_location").resizable().scaledToFit().frame(width: 20, height: 20)
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: RouteControl.height)
+                    .routeControl()
             }
             .accessibilityLabel("Nearest stop")
         }
@@ -191,12 +194,25 @@ struct RouteDetailsView: View {
             HStack(spacing: 12) {
                 Text("Towards").foregroundStyle(Theme.secondary).frame(width: 72, alignment: .leading)
                 Text(d.headsign).fontWeight(.medium).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                if model.otherDirection != nil { Image(systemName: "arrow.left.arrow.right").accessibilityLabel("Swap direction") }
+                if model.otherDirection != nil {
+                    Image("icon_swap").resizable().scaledToFit().frame(width: 20, height: 20).accessibilityLabel("Swap direction")
+                }
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.horizontal, 16)
+            .routeControl()
         }
         .buttonStyle(.plain)
         .disabled(model.otherDirection == nil)
+    }
+}
+
+/// The direction row, the stop picker and the nearest-stop button share one look: 48 pt tall, surface, 16 pt corners
+/// (they used to size themselves from their text and icon, so the square button stood a little taller than the rows).
+enum RouteControl { static let height: CGFloat = 48 }
+
+private extension View {
+    func routeControl() -> some View {
+        frame(height: RouteControl.height)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

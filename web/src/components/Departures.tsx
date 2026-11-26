@@ -196,12 +196,12 @@ export function DepartureRow({
             {d.terminates && <span className="rounded-md bg-fill px-1.5 text-[12px] leading-[18px] font-semibold text-secondary uppercase">{t('departures.arrives')}</span>}
             {d.frontDoor && shows('frontDoor') && <MarkIcon mark="frontDoor" className="h-4 w-4 text-secondary" />}
             {d.onRequest && shows('demand') && <MarkIcon mark="demand" className="h-4 w-4 text-secondary" />}
-            {d.wheelchairAccessible === 'AVAILABLE' && shows('lowFloor') && <MarkIcon mark="lowFloor" label={t('common.wheelchair')} className="h-4 w-4 text-secondary" />}
+            {d.wheelchairAccessible === 'AVAILABLE' && shows('lowFloor') && <MarkIcon mark="lowFloor" label={t('common.wheelchair')} className="h-3.5 w-3.5 text-secondary" />}
             {d.bikesAllowed === 'ALLOWED' && shows('bikes') && <MarkIcon mark="bikes" className="h-4 w-4 text-secondary" />}
             {(status === 'late' || status === 'early') && (
               <span className="text-secondary line-through">{formatTime(new Date(time.getTime() - delay! * 1000))}</span>
             )}
-            <span className={`flex items-center gap-0.5 ${statusColor[status]}`} title={t(statusLabel[status])}>
+            <span className={`flex items-center gap-0.5 leading-none ${statusColor[status]}`} title={t(statusLabel[status])}>
               {formatTime(time)}
               {status !== 'scheduled' && <LiveIcon className="h-3.5 w-3.5" aria-label={t(statusLabel[status])} />}
             </span>

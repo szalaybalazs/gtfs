@@ -4,9 +4,10 @@ import { useSearchParams } from 'react-router'
 import NavBar from '../components/NavBar'
 import SearchInput from '../components/SearchInput'
 import StationRow from '../components/StationRow'
-import { gql, STATIONS_QUERY, type StationsPage } from '../lib/api'
+import { gql, STATIONS_QUERY, type Station, type StationsPage } from '../lib/api'
 import { useT } from '../lib/i18n'
 import { score } from '../lib/search'
+import { searchStations, useStopsSnapshot } from '../lib/stopsSnapshot'
 import { rank } from '../lib/usage'
 
 const PAGE_SIZE = 20
@@ -23,6 +24,12 @@ export default function StopsPage() {
     return () => clearTimeout(id)
   }, [search])
 
+  const snapshot = useStopsSnapshot()
+  const local = snapshot.ready
+  const localList = useMemo(() => (local ? searchStations(debounced) : []), [local, debounced])
+  const [shown, setShown] = useState(PAGE_SIZE)
+  useEffect(() => setShown(PAGE_SIZE), [debounced])
+
   const query = useInfiniteQuery({
     queryKey: ['stations', debounced],
     queryFn: ({ pageParam }) =>
@@ -31,8 +38,9 @@ export default function StopsPage() {
     getNextPageParam: ({ stations }) => (stations.page + 1 < stations.pages ? stations.page + 1 : undefined),
     staleTime: 60 * 60_000,
     placeholderData: (prev) => prev,
+    enabled: !local,
   })
-  const stations = useMemo(
+  const apiStations = useMemo(
     () => {
       const list = (query.data?.pages.flatMap((p) => p.stations.data) ?? []).filter((s) => s.routes.length > 0)
       // The server ranks by text match; stops you open often move up
@@ -40,8 +48,11 @@ export default function StopsPage() {
     },
     [query.data, debounced],
   )
-
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query
+  // The snapshot holds every stop group: render it a screenful at a time
+  const stations: Station[] = local ? localList.slice(0, shown) : apiStations
+  const hasNextPage = local ? shown < localList.length : query.hasNextPage
+  const isFetchingNextPage = !local && query.isFetchingNextPage
+  const fetchNextPage = () => (local ? setShown((n) => n + PAGE_SIZE) : void query.fetchNextPage())
   const sentinel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = sentinel.current
@@ -52,13 +63,15 @@ export default function StopsPage() {
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasNextPage, isFetchingNextPage, local, localList, shown])
 
   return (
     <div className="min-h-dvh">
       <NavBar title={t('nav.allStops')} menu>
         <div className="pb-2">
           <SearchInput
+            scope="stops"
             placeholder={t('search.stops')}
             value={search}
             onChange={(v) =>
@@ -75,7 +88,7 @@ export default function StopsPage() {
         </div>
       </NavBar>
       <main className="mx-auto max-w-2xl px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        {query.isError && (
+        {!local && query.isError && (
           <p className="p-6 text-center text-secondary">
             {t('nearby.loadError')}{' '}
             <button type="button" className="font-medium text-accent" onClick={() => query.refetch()}>
@@ -90,10 +103,10 @@ export default function StopsPage() {
             ))}
           </ul>
         )}
-        {!query.isPending && !query.isError && stations.length === 0 && !hasNextPage && (
+        {(local || (!query.isPending && !query.isError)) && stations.length === 0 && !hasNextPage && (
           <p className="p-6 text-center text-secondary">{t('search.noStopMatch', { q: debounced })}</p>
         )}
-        {(query.isPending || isFetchingNextPage) && <p className="p-6 text-center text-sm text-secondary">{t('common.loading')}</p>}
+        {((!local && query.isPending) || isFetchingNextPage) && <p className="p-6 text-center text-sm text-secondary">{t('common.loading')}</p>}
         <div ref={sentinel} />
       </main>
     </div>

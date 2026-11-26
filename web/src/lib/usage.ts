@@ -1,3 +1,4 @@
+import { track } from './analytics'
 /**
  * What this user opens, for ranking search results ("frecency": frequency
  * weighted by recency, as in Firefox's address bar). Kept in localStorage only.
@@ -19,6 +20,8 @@ function load(): Store {
 
 /** Record that the user opened something, e.g. `station:F02600` or `route:3010`. */
 export function recordVisit(key: string) {
+  // e.g. `station:F02600` -> view_station
+  track(`view_${key.split(':')[0]}`, { id: key.split(':').slice(1).join(':') })
   try {
     const store = load()
     const e = store[key] ?? { n: 0, last: 0 }

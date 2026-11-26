@@ -17,6 +17,8 @@ export default $config({
     if ($app.stage !== "production") {
       const router = new sst.aws.Router("Router");
       router.route("/graphql", "https://gtfs.szalay.me");
+      router.route("/realtime", "https://gtfs.szalay.me");
+      router.route("/schedule", "https://gtfs.szalay.me");
       const web = new sst.aws.StaticSite("Web", {
         path: "../web",
         build: { command: "pnpm install && pnpm run build", output: "dist" },
@@ -25,7 +27,13 @@ export default $config({
       return { url: web.url };
     }
 
-    const bucket = new sst.aws.Bucket("Gtfs");
+    // schedule/: offline schedule shards, re-uploaded by every import (which refreshes their age), so objects that stop being
+    // referenced expire. history/ and the timetable database are kept.
+    const bucket = new sst.aws.Bucket("Gtfs", {
+      lifecycle: [{ id: "schedule", prefix: "schedule/", expiresIn: "60 days" }],
+      // The /schedule route below reads these files through CloudFront; nothing else in the bucket is readable by it
+      policy: [{ principals: [{ type: "service", identifiers: ["cloudfront.amazonaws.com"] }], actions: ["s3:GetObject"], paths: ["schedule/*"] }],
+    });
     const bkkApiKey = new sst.Secret("BkkApiKey");
     const mavAuth = new sst.Secret("MavAuth");
 
@@ -64,11 +72,81 @@ export default $config({
       timezone: "Europe/Budapest",
     });
     // Every 3 hours too: BKK republishes its timetable during the day, and the job exits at once when nothing changed
-    new sst.aws.CronV2("ImportScheduleHourly", {
-      task: importTask,
-      schedule: "cron(0 */3 * * ? *)",
-      timezone: "Europe/Budapest",
+    // Checks BKK / Volán / MÁV for a new timetable every 10 minutes (headers only, so effectively free) and starts the import
+    // when one is published: at most 5 a day.
+    const checkImport = new sst.aws.Function("CheckImport", {
+      handler: "src/jobs/checkImport.handler",
+      architecture: "arm64",
+      timeout: "60 seconds",
+      link: [bucket, mavAuth, importTask],
+      // To pause imports again: environment: { IMPORT_PAUSED: "1" } here and on the Import task (the check then only reports)
     });
+    new sst.aws.Cron("CheckImportSchedule", { schedule: "rate(10 minutes)", job: checkImport });
+
+    // Failure email, without CloudWatch metrics or alarms (those cost per metric and per alarm). EventBridge rules on AWS service
+    // events and SNS emails are free. Set ALERT_EMAIL when deploying to turn it on; confirm the subscription email AWS sends.
+    // What the check and import do is logged as JSON lines (search the logs for "event"), and every import writes history/ to S3.
+    const alertEmail = process.env.ALERT_EMAIL;
+    if (alertEmail) {
+      const alerts = new aws.sns.Topic("Alerts");
+      new aws.sns.TopicSubscription("AlertsEmail", { topic: alerts.arn, protocol: "email", endpoint: alertEmail });
+      new aws.sns.TopicPolicy("AlertsPolicy", {
+        arn: alerts.arn,
+        policy: alerts.arn.apply((arn) =>
+          JSON.stringify({
+            Version: "2012-10-17",
+            Statement: [{ Effect: "Allow", Principal: { Service: "events.amazonaws.com" }, Action: "sns:Publish", Resource: arn }],
+          })
+        ),
+      });
+      // The import task stopped with a non-zero exit code (crash, out of memory, or the schedule publish failed)
+      const importFailed = new aws.cloudwatch.EventRule("ImportFailedRule", {
+        eventPattern: cluster.nodes.cluster.arn.apply((clusterArn) =>
+          JSON.stringify({
+            source: ["aws.ecs"],
+            "detail-type": ["ECS Task State Change"],
+            detail: { clusterArn: [clusterArn], lastStatus: ["STOPPED"], containers: { exitCode: [{ "anything-but": 0 }] } },
+          })
+        ),
+      });
+      new aws.cloudwatch.EventTarget("ImportFailedTarget", {
+        rule: importFailed.name,
+        arn: alerts.arn,
+        inputTransformer: {
+          inputPaths: { task: "$.detail.taskArn", reason: "$.detail.stoppedReason" },
+          inputTemplate: '"The timetable import failed: <reason> (<task>). See its logs and history/ in S3."',
+        },
+      });
+      // A task that never started (image pull, no capacity) has no exit code, so it needs its own rule
+      const importNotStarted = new aws.cloudwatch.EventRule("ImportNotStartedRule", {
+        eventPattern: cluster.nodes.cluster.arn.apply((clusterArn) =>
+          JSON.stringify({
+            source: ["aws.ecs"],
+            "detail-type": ["ECS Task State Change"],
+            detail: { clusterArn: [clusterArn], lastStatus: ["STOPPED"], stopCode: ["TaskFailedToStart"] },
+          })
+        ),
+      });
+      new aws.cloudwatch.EventTarget("ImportNotStartedTarget", {
+        rule: importNotStarted.name,
+        arn: alerts.arn,
+        inputTransformer: {
+          inputPaths: { task: "$.detail.taskArn", reason: "$.detail.stoppedReason" },
+          inputTemplate: '"The timetable import did not start: <reason> (<task>)."',
+        },
+      });
+      // Replaces the old API-requests alarm: account-wide, so keep the amount above what everything else costs
+      new aws.budgets.Budget("MonthlyBudget", {
+        name: "gtfs-monthly",
+        budgetType: "COST",
+        limitAmount: "5",
+        limitUnit: "USD",
+        timeUnit: "MONTHLY",
+        notifications: [
+          { comparisonOperator: "GREATER_THAN", threshold: 80, thresholdType: "PERCENTAGE", notificationType: "ACTUAL", subscriberEmailAddresses: [alertEmail] },
+        ],
+      });
+    }
 
     // GraphQL API: reads the timetable from S3 into /tmp, fetches realtime
     // feeds on demand.
@@ -95,6 +173,20 @@ export default $config({
     });
     router.route("/graphql", api.url, {
       rewrite: { regex: "^/graphql.*$", to: "/" },
+    });
+    // Offline schedule shards: static files from S3 through CloudFront (hashed names cache for a year, manifest.json for 30 s)
+    router.routeBucket("/schedule", bucket);
+    // Realtime deltas for the offline schedule (GET /realtime?stops=…): no SQLite, so a small, fast cold start. A plain
+    // function URL behind the Router (no API Gateway); responses cache for a few seconds in CloudFront, keyed by the stops.
+    new sst.aws.Function("Realtime", {
+      handler: "src/realtimeHandler.handler",
+      architecture: "arm64",
+      memory: "512 MB",
+      timeout: "15 seconds",
+      // A cap on the public URL (free, unlike provisioned concurrency): CloudFront answers repeats within 5 s
+      concurrency: { reserved: 10 },
+      link: [bkkApiKey],
+      url: { router: { instance: router, path: "/realtime" } },
     });
     const web = new sst.aws.StaticSite("Web", {
       path: "../web",

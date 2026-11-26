@@ -7,7 +7,7 @@ public class TimetableQuery: GraphQLQuery {
   public static let operationName: String = "Timetable"
   public static let operationDocument: ApolloAPI.OperationDocument = .init(
     definition: .init(
-      #"query Timetable($stopId: ID!, $routeId: ID!, $range: RangeInput) { timetable(stopId: $stopId, routeId: $routeId, range: $range) { __typename arrival departure serviceId tripId wheelchairAccessible bikesAllowed arrivalDelay departureDelay scheduleRelationship isNext isPast } }"#
+      #"query Timetable($stopId: ID!, $routeId: ID!, $range: RangeInput) { timetable(stopId: $stopId, routeId: $routeId, range: $range) { __typename arrival departure serviceId tripId serviceDate headsign wheelchairAccessible bikesAllowed arrivalDelay departureDelay scheduleRelationship isNext isPast } }"#
     ))
 
   public var stopId: ID
@@ -59,6 +59,8 @@ public class TimetableQuery: GraphQLQuery {
         .field("departure", TimetableAPI.DateTime.self),
         .field("serviceId", TimetableAPI.ID.self),
         .field("tripId", TimetableAPI.ID.self),
+        .field("serviceDate", String?.self),
+        .field("headsign", String?.self),
         .field("wheelchairAccessible", GraphQLEnum<TimetableAPI.WheelchairBoarding>.self),
         .field("bikesAllowed", GraphQLEnum<TimetableAPI.BikesAllowed>.self),
         .field("arrivalDelay", Int?.self),
@@ -72,6 +74,8 @@ public class TimetableQuery: GraphQLQuery {
       public var departure: TimetableAPI.DateTime { __data["departure"] }
       public var serviceId: TimetableAPI.ID { __data["serviceId"] }
       public var tripId: TimetableAPI.ID { __data["tripId"] }
+      public var serviceDate: String? { __data["serviceDate"] }
+      public var headsign: String? { __data["headsign"] }
       public var wheelchairAccessible: GraphQLEnum<TimetableAPI.WheelchairBoarding> { __data["wheelchairAccessible"] }
       public var bikesAllowed: GraphQLEnum<TimetableAPI.BikesAllowed> { __data["bikesAllowed"] }
       public var arrivalDelay: Int? { __data["arrivalDelay"] }

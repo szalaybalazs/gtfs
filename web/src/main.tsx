@@ -7,6 +7,8 @@ import Layout from './components/Layout'
 import { MapPage, PhonePreviewPage, RouteDetailsPage, StationPage, TripPage, UxMapPage, preloadMapWhenIdle } from './lib/lazyPages'
 import { initLocale } from './lib/i18n'
 import { applyTheme } from './lib/theme'
+import { initInstallTracking } from './lib/analytics'
+import { startSchedule } from './lib/schedule/store'
 import HomePage from './pages/HomePage'
 import NearbyPage from './pages/NearbyPage'
 import NearbyDeparturesPage from './pages/NearbyDeparturesPage'
@@ -20,6 +22,8 @@ import StopsPage from './pages/StopsPage'
 applyTheme()
 initLocale()
 preloadMapWhenIdle()
+initInstallTracking()
+startSchedule()
 
 const queryClient = new QueryClient({
   defaultOptions: {

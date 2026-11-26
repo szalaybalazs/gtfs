@@ -32,6 +32,14 @@ final class RoutesViewModel {
 
     func load() async {
         state = .loading
+        // Lines from the stored stops snapshot show at once (offline too); the API adds their descriptions
+        if routes.isEmpty {
+            let local = await StopsSnapshotStore.shared.lines()
+            if !local.isEmpty {
+                routes = local.map { RouteInfo(line: $0, desc: nil, longName: nil) }
+                loaded = true
+            }
+        }
         do {
             let data = try await client.fetch(RoutesQuery(limit: .some(1000), page: .some(0)))
             guard !Task.isCancelled else { return }
@@ -45,7 +53,7 @@ final class RoutesViewModel {
             return
         } catch {
             guard !Task.isCancelled else { return }
-            state = .failure(error)
+            state = routes.isEmpty ? .failure(error) : .idle
         }
     }
 }

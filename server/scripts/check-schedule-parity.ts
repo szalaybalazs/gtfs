@@ -1,0 +1,151 @@
+// Parity check: the apps' offline departures engine (web/src/lib/schedule) against the GraphQL `departures` resolver, both on
+// the local timetable.sqlite, schedule only (no realtime). Run from server/:  npx tsx scripts/check-schedule-parity.ts [sqlite]
+// Prints a line per mismatching case and a summary; exits 1 on any mismatch.
+import { DatabaseSync } from "node:sqlite";
+import zlib from "node:zlib";
+import { buildSchedule } from "../src/common/schedule.ts";
+import { openLocal } from "../src/db.ts";
+import { resolvers } from "../src/resolvers.ts";
+// The web engine lives outside this project (loaded at run time, so server type-checking doesn't pull the web sources in)
+const web = new URL("../../web/src/lib/schedule/", import.meta.url).href;
+const { decodeShard } = await import(web + "decode.ts");
+const { EMPTY_REALTIME, RouteBook, indexSchedule, parseRealtime, routeMeta, scheduleDepartures }: Record<string, any> = await import(web + "engine.ts");
+type DeparturesQuery = { stopIds: string[]; routeIds?: string[]; limit?: number; hours?: number; after?: string; arrivals?: boolean; perLine?: number };
+type Realtime = unknown;
+import { feeds, notifyFeedUpdate } from "../src/realtimeFeed.ts";
+import { realtimeFor } from "../src/realtimeHandler.ts";
+const onFeedUpdateListeners = () => (notifyFeedUpdate("trips"), notifyFeedUpdate("vehicles"));
+
+const file = process.argv[2] ?? "./timetable.sqlite";
+// No realtime: the resolver's feed refresh must fail fast and quietly (and never reach BKK with a key)
+globalThis.fetch = (async () => {
+  throw new Error("offline");
+}) as any;
+const quiet = console.error;
+console.error = () => {};
+
+const sqlite = new DatabaseSync(file, { readOnly: true });
+const db = {
+  all: (sql: string, ...p: any[]) => sqlite.prepare(sql).all(...p) as any[],
+  iterate: (sql: string, ...p: any[]) => sqlite.prepare(sql).iterate(...p) as Iterable<any>,
+};
+const agencies = ["BKK", "HEV"];
+const t0 = Date.now();
+const built = buildSchedule(db, { agencies, prevStops: [], prevServices: [] });
+const routes = [...built.shards.values()].flatMap((s) => decodeShard(new Uint8Array(s.raw)));
+const data = indexSchedule("local", null, built.stops, built.calendar, routes);
+console.log(`schedule built and decoded in ${Date.now() - t0} ms: ${routes.length} routes, ${built.stops.length} stops`);
+
+openLocal(file);
+const Q: any = resolvers.Query;
+// Route names as the apps get them: the schedule's route table
+const meta = routeMeta(built.routeTable);
+console.log(`route table: ${built.routeTable.length} routes, ${zlib.brotliCompressSync(Buffer.from(JSON.stringify(built.routeTable)), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }).length} bytes brotli`);
+const book = new RouteBook(meta, routes.map((r) => r.routeId));
+const stopNames = new Map(db.all("SELECT stop_id, stop_name FROM stops").map((s) => [s.stop_id, s.stop_name]));
+
+const norm = (d: any) =>
+  [d.tripId, d.serviceDate, d.stopId, d.route?.routeId, d.route?.shortName, d.route?.color, d.route?.textColor, d.route?.type, d.headsign, !!d.terminates, !!d.frontDoor, !!d.onRequest,
+    new Date(d.arrival).toISOString(), new Date(d.departure).toISOString(), d.arrivalDelay, d.departureDelay, d.realtime,
+    d.wheelchairAccessible, d.bikesAllowed].join("|");
+
+// Busy interchanges, the variant lines (41, 61), the 4-6 tram, HÉV, and a random sample
+const busy = db.all(
+  `SELECT st.stop_id FROM stop_times st JOIN trips t ON t.trip_id = st.trip_id JOIN routes r ON r.route_id = t.route_id
+   WHERE r.agency_id IN ('BKK','HEV') GROUP BY st.stop_id ORDER BY COUNT(*) DESC LIMIT 8`
+).map((r) => r.stop_id);
+const variantStops = db.all(
+  `SELECT st.stop_id, t.route_id FROM stop_times st JOIN trips t ON t.trip_id = st.trip_id
+   WHERE t.route_id IN ('3410','3411','3610','3611','3046','3040','3060') GROUP BY st.stop_id, t.route_id ORDER BY COUNT(*) DESC LIMIT 10`
+);
+const hev = db.all(`SELECT st.stop_id FROM stop_times st JOIN trips t ON t.trip_id = st.trip_id WHERE t.route_id LIKE 'H%' GROUP BY st.stop_id LIMIT 4`).map((r) => r.stop_id);
+let seed = 7;
+const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31), seed / 2 ** 31);
+const sample = Array.from({ length: 40 }, () => built.stops[Math.floor(rand() * built.stops.length)]);
+
+const times = ["2026-11-25T07:40:00+01:00", "2026-11-25T23:30:00+01:00", "2026-11-26T00:20:00+01:00", "2026-11-26T03:10:00+01:00",
+  "2026-11-28T13:05:00+01:00", "2026-11-29T22:58:00+01:00", "2026-12-24T18:00:00+01:00", "2026-12-31T23:50:00+01:00"];
+const cases: DeparturesQuery[] = [];
+for (const after of times) {
+  for (const s of [...busy, ...hev, ...sample]) cases.push({ stopIds: [s], limit: 40, after });
+  cases.push({ stopIds: busy.slice(0, 4), limit: 300, perLine: 4, arrivals: true, after });
+  cases.push({ stopIds: busy.slice(0, 2), limit: 60, hours: 6, arrivals: true, after });
+  for (const v of variantStops) {
+    cases.push({ stopIds: [v.stop_id], routeIds: [v.route_id], limit: 30, after });
+    cases.push({ stopIds: [v.stop_id], routeIds: [book.canonical(v.route_id)], limit: 30, after });
+  }
+  cases.push({ stopIds: variantStops.map((v) => v.stop_id), routeIds: ["3040", "3060"], limit: 50, after });
+}
+
+let ok = 0, bad = 0, rows = 0, engineMs = 0, nonEmpty = 0, compared = 0, total = 0;
+const resolverDefaults = { limit: 30, hours: 3, arrivals: false };
+const compare = async (q: DeparturesQuery, rt: Realtime) => {
+  total++;
+  const server: any[] = await Q.departures(null, { ...resolverDefaults, ...q, after: q.after ? new Date(q.after as string) : undefined });
+  const t = performance.now();
+  const local: any[] = scheduleDepartures(data, book, rt, q, (id: string) => stopNames.get(id) ?? null);
+  engineMs += performance.now() - t;
+  let a = server.map(norm), b = local.map(norm);
+  // Equal times may be ordered differently, and a full page may cut a tie differently: compare as sets, ignoring the last time
+  const full = (n: number) => n >= Math.min(q.limit ?? 30, 400);
+  if (full(a.length) || full(b.length)) {
+    const cut = Math.min(new Date(server.at(-1)?.departure ?? 0).getTime(), new Date(local.at(-1)?.departure ?? 0).getTime());
+    a = a.filter((x) => new Date(x.split("|")[13]).getTime() < cut);
+    b = b.filter((x) => new Date(x.split("|")[13]).getTime() < cut);
+  }
+  const sa = new Set(a), sb = new Set(b);
+  const onlyServer = a.filter((x) => !sb.has(x)), onlyLocal = b.filter((x) => !sa.has(x));
+  rows += server.length;
+  if (server.length) nonEmpty++;
+  compared += a.length;
+  if (onlyServer.length || onlyLocal.length) {
+    bad++;
+    if (bad <= 15) console.log("MISMATCH", JSON.stringify(q), { onlyServer: onlyServer.slice(0, 3), onlyLocal: onlyLocal.slice(0, 3) });
+  } else ok++;
+  return local;
+};
+for (const q of cases) await compare(q, EMPTY_REALTIME);
+const scheduleCases = total;
+
+// Realtime merge: the same synthetic trip updates go into the resolver (its TEMP tables) and, through the /realtime
+// handler's encoding, into the engine. Delays, timestamps, a cancelled trip, a skipped stop, a live route, a wrong start
+// date, live-only trips (one ending here).
+const after = "2026-11-25T07:40:00+01:00";
+const at = new Date(after).getTime() / 1000;
+let rtLive = 0;
+for (const stop of [busy[0], busy[5], variantStops[0].stop_id]) {
+  const base = scheduleDepartures(data, book, EMPTY_REALTIME, { stopIds: [stop], limit: 40, after }, () => null);
+  const d = base.map((x: any) => ({ ...x, ts: new Date(x.departure).getTime() / 1000, date: x.serviceDate.replace(/-/g, "") }));
+  const row = (tripId: string, date: string | null, route: string | null, stopId: string | null, seq: number | null, ad: number | null, dd: number | null, dts: number | null, ats: number | null, rel: string | null) =>
+    [tripId, null, date, 0, route, stopId, seq, ad, dd, dts == null ? null : String(dts), ats == null ? null : String(ats), rel, at, at];
+  const r = (i: number) => d[i % d.length];
+  const feed = [
+    row(r(0).tripId, r(0).date, r(0).route!.routeId, stop, 3, null, null, r(0).ts + 120, r(0).ts + 110, "SCHEDULED"),
+    row(r(1).tripId, r(1).date, r(1).route!.routeId, stop, 3, 300, 300, null, null, "SCHEDULED"),
+    row(r(2).tripId, r(2).date, r(2).route!.routeId, null, null, null, null, null, null, "CANCELED"),
+    row(r(3).tripId, r(3).date, r(3).route!.routeId, stop, 3, null, null, null, null, "SKIPPED"),
+    row(r(4).tripId, r(4).date, "3046", stop, 3, null, 60, null, null, "SCHEDULED"),
+    row(r(5).tripId, "20261124", r(5).route!.routeId, stop, 3, 600, 600, null, null, "SCHEDULED"),
+    row(r(6).tripId, null, r(6).route!.routeId, stop, 3, null, null, r(6).ts - 3000, null, "SCHEDULED"),
+    row("LIVE-1", "20261125", "3046", stop, 5, null, null, at + 1200, at + 1190, "SCHEDULED"),
+    row("LIVE-1", "20261125", "3046", busy[1], 9, null, null, at + 1800, at + 1800, "SCHEDULED"),
+    row("LIVE-1", "20261125", "3046", busy[2], 10, null, null, at + 1900, at + 1900, "SKIPPED"),
+    row("LIVE-2", null, "3046", stop, 7, null, null, null, at + 600, "SCHEDULED"),
+    row("LIVE-3", "20261125", "NO-SUCH-ROUTE", stop, 2, null, null, at + 700, at + 700, "SCHEDULED"),
+  ];
+  feeds.trips = { rows: feed as any, header: Math.floor(Date.now() / 1000), fetchedAt: Date.now() };
+  feeds.vehicles = { rows: [], header: 0, fetchedAt: Date.now() };
+  onFeedUpdateListeners(); // the resolver's TEMP tables and the handler's index rebuild from these rows
+  for (const q of [
+    { stopIds: [stop], limit: 40, after },
+    { stopIds: [stop], limit: 40, after, arrivals: true },
+    { stopIds: [stop], limit: 40, after, routeIds: ["3040"] },
+    { stopIds: [stop], limit: 300, perLine: 2, after },
+  ] as DeparturesQuery[]) {
+    const local = await compare(q, parseRealtime(realtimeFor(q.stopIds) as any, q.stopIds));
+    rtLive += local.filter((x) => x.realtime).length;
+  }
+}
+console.error = quiet;
+console.log(`${ok}/${total} cases identical (${scheduleCases} schedule-only, ${total - scheduleCases} with realtime; ${rows} resolver rows, ${compared} compared after tie cuts, ${nonEmpty} non-empty, ${rtLive} realtime rows), ${bad} mismatching; engine ${(engineMs / total).toFixed(2)} ms/query`);
+process.exit(bad ? 1 : 0);

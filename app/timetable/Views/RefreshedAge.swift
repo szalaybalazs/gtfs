@@ -17,7 +17,8 @@ struct RefreshedAge: View {
             let age = max(0, Int(ctx.date.timeIntervalSince(updated)))
             let text = age < 60 ? "\(age)s" : "\(age / 60) \(tr("min"))"
             HStack(spacing: 5) {
-                Image(systemName: "stopwatch")
+                // Mynaui clock, like the rest of the app's icons
+                Image("icon_clock").resizable().scaledToFit().frame(width: 13, height: 13)
                 // Same roll as the favourite and departure times (the number rolls, the same setting turns it off)
                 Text(text)
                     .contentTransition(settings.animateNumbers ? .numericText(countsDown: true) : .identity)

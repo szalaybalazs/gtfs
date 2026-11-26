@@ -23,6 +23,33 @@
     "–": {},
     "…": {},
     "'": {},
+    "%@ %@ %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ %2$@ %3$@"
+          }
+        }
+      }
+    },
+    "%@ stored": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ tárolva"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ guardados"
+          }
+        }
+      }
+    },
     "%lld": {
       "localizations": {
         "hu": {
@@ -35,16 +62,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld"
-          }
-        }
-      }
-    },
-    "%lld %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "new",
-            "value": "%1$lld %2$@"
           }
         }
       }
@@ -418,6 +435,7 @@
         }
       }
     },
+    "00": {},
     "Accessible": {
       "extractionState": "manual",
       "localizations": {
@@ -857,6 +875,23 @@
         }
       }
     },
+    "Could not load the timetable": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nem sikerült betölteni a menetrendet"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível carregar o horário"
+          }
+        }
+      }
+    },
     "Couldn't load": {
       "extractionState": "manual",
       "localizations": {
@@ -919,6 +954,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dia"
+          }
+        }
+      }
+    },
+    "Delete and re-download": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Törlés és újraletöltés"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar e transferir de novo"
           }
         }
       }
@@ -1008,6 +1060,23 @@
         }
       }
     },
+    "Departures are worked out on this device, so they show at once. Updated automatically when the timetable changes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Az indulásokat a készülék számolja ki, így azonnal megjelennek. A menetrend változásakor magától frissül."
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As partidas são calculadas neste dispositivo, por isso aparecem de imediato. Atualiza-se sozinho quando os horários mudam."
+          }
+        }
+      }
+    },
     "Direction": {
       "extractionState": "manual",
       "localizations": {
@@ -1055,6 +1124,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Concluído"
+          }
+        }
+      }
+    },
+    "Downloading…": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letöltés…"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A transferir…"
           }
         }
       }
@@ -1820,18 +1906,18 @@
         }
       }
     },
-    "No stops in that direction. Widen the cone or turn it.": {
+    "No stops in this direction. Turn your phone towards a stop to see its departures.": {
       "localizations": {
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nincs megálló abban az irányban. Szélesítsd a kúpot, vagy fordítsd el."
+            "value": "Erre nincsenek megállók. Fordítsd a telefonodat egy megálló felé, hogy lásd az ottani indulásokat."
           }
         },
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sem paragens nessa direção. Alargue o cone ou rode-o."
+            "value": "Não há paragens nesta direção. Vire o telemóvel para uma paragem para ver as partidas."
           }
         }
       }
@@ -1886,6 +1972,23 @@
         }
       }
     },
+    "Not downloaded yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Még nincs letöltve"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda não transferido"
+          }
+        }
+      }
+    },
     "Nothing new: those favourites are already here.": {
       "extractionState": "manual",
       "localizations": {
@@ -1916,6 +2019,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agora"
+          }
+        }
+      }
+    },
+    "Offline timetable": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline menetrend"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horários offline"
           }
         }
       }
@@ -2632,6 +2752,40 @@
         }
       }
     },
+    "Show full day": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Egész nap"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar o dia inteiro"
+          }
+        }
+      }
+    },
+    "Show less": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kevesebb"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar menos"
+          }
+        }
+      }
+    },
     "Show more": {
       "extractionState": "manual",
       "localizations": {
@@ -3238,6 +3392,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Atualizar"
+          }
+        }
+      }
+    },
+    "Updated %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frissítve: %@"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualizado %@"
           }
         }
       }

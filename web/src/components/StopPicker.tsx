@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Stop } from '../lib/api'
+import { useSearchTracking } from '../lib/analytics'
 import { useT } from '../lib/i18n'
 import { score } from '../lib/search'
 import { CheckIcon, SearchIcon, UpDownIcon } from './Icons'
@@ -22,6 +23,7 @@ export default function StopPicker({
   const t = useT()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
+  useSearchTracking(q, 'stop_picker')
   const selectedRef = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (!open) return

@@ -5,7 +5,7 @@ import {
   routeTypeName,
   WHEELCHAIR_BOARDING,
 } from "./constants";
-import { db, generation } from "./db";
+import { db, generation, timetableVersion } from "./db";
 import { ensureRealtime, vehicleModel } from "./realtime";
 import {
   Feature,
@@ -18,8 +18,14 @@ import utc from "dayjs/plugin/utc";
 import { snakeToCamel } from "./common/camel";
 import { distanceM, stationIndex, type Station } from "./stations";
 import { buildRouteLines } from "./common/routeLines";
+import { routeVariantIndex, trainLabel, type VariantIndex } from "./common/routeVariants";
+import { buildStopsSnapshot } from "./common/stopsSnapshot";
 import { score } from "./search";
 import { getAlerts } from "./alerts";
+
+// A trip that calls at a stop twice: the update's stop sequence says which call it is about (stu joined to st)
+const SAME_CALL = `(stu.stop_sequence IS NULL OR stu.stop_sequence = st.stop_sequence OR NOT EXISTS (
+  SELECT 1 FROM stop_times v WHERE v.trip_id = st.trip_id AND v.stop_id = st.stop_id AND v.stop_sequence != st.stop_sequence))`;
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -59,18 +65,6 @@ const realtime = (
 };
 
 const today = () => dayjs().tz(TIMEZONE);
-
-/**
- * Rail feeds (MÁV, GYSEV, Gyermekvasút) add every train as its own route with
- * no short name and a long name like "Sz 30129" or "IC 989 ARRABONA". Label
- * those by train type instead of showing a number per train.
- */
-const trainLabel = (r: any): string | null => {
-  if (r.route_short_name) return r.route_short_name;
-  if (r.agency_id === "1743") return "GyV"; // Gyermekvasút (Children's Railway)
-  const type = String(r.route_long_name ?? "").split(" ")[0];
-  return type || null;
-};
 
 /** One badge per (agency, label, colour): collapses per-train rail "routes". */
 const uniqueRoutes = (routes: any[]) => {
@@ -213,36 +207,15 @@ function memo<T>(key: string, compute: () => T): T {
 }
 
 
-/**
- * BKK sometimes publishes a temporary variant of a line (a shortened 61 during
- * works) as a separate route with the same name, type and colour. Treat those
- * as one line: the lowest route_id is the public ID, and every query that takes
- * a route expands it back to all variants. Per-train rail routes have no short
- * name and are left alone (uniqueRoutes handles their badges).
- */
-type VariantIndex = { canonical: Map<string, string>; variants: Map<string, string[]> };
+/** Variants of one line share its public id (see common/routeVariants.ts, also used for the offline schedule's route table) */
 const variantIndex = (): VariantIndex =>
-  memo("routeVariants", () => {
-    const rows = db
-      .query("SELECT route_id, agency_id, route_type, route_short_name, route_color FROM routes WHERE agency_id = 'BKK' AND route_short_name IS NOT NULL AND route_short_name != ''")
-      .all() as any[];
-    const groups = new Map<string, string[]>();
-    for (const r of rows) {
-      const key = `${r.agency_id}|${r.route_type}|${r.route_short_name}|${r.route_color ?? ""}`;
-      const list = groups.get(key) ?? [];
-      list.push(String(r.route_id));
-      groups.set(key, list);
-    }
-    const canonical = new Map<string, string>();
-    const variants = new Map<string, string[]>();
-    for (const ids of groups.values()) {
-      if (ids.length < 2) continue;
-      ids.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-      for (const id of ids) canonical.set(id, ids[0]);
-      variants.set(ids[0], ids);
-    }
-    return { canonical, variants };
-  });
+  memo("routeVariants", () =>
+    routeVariantIndex(
+      db
+        .query("SELECT route_id, agency_id, route_type, route_short_name, route_color FROM routes WHERE agency_id = 'BKK' AND route_short_name IS NOT NULL AND route_short_name != ''")
+        .all() as any[]
+    )
+  );
 const wheelchairBool = (v: unknown): boolean | null =>
   v === true || v === 2 || v === "2" || v === "WHEELCHAIR_ACCESSIBLE"
     ? true
@@ -250,10 +223,143 @@ const wheelchairBool = (v: unknown): boolean | null =>
       ? false
       : null;
 
+const routeIdSet = (): Set<string> => memo("routeIds", () => new Set((db.query("SELECT route_id FROM routes").all() as any[]).map((r) => String(r.route_id))));
 const canonicalRoute = (id: string): string => variantIndex().canonical.get(String(id)) ?? id;
 /** Every route_id behind a (canonical or variant) ID */
 const routeVariants = (id: string): string[] => variantIndex().variants.get(canonicalRoute(id)) ?? [id];
 const expandRoutes = (ids: string[]): string[] => [...new Set(ids.flatMap(routeVariants))];
+
+/**
+ * BKK runs some pairs of lines as one combined service during works and publishes it as its own route named "A-B"
+ * (tram 4 and 6 -> "4-6", same type and colour), with its own trips; the A and B routes have none of those runs.
+ * Someone waiting for A or B takes the A-B tram too, so asking for A or B also returns A-B departures.
+ * Asking for A-B returns only A-B. Matched by name, type and colour, so unrelated hyphenated names are left alone.
+ */
+const companionIndex = (): Map<string, string[]> =>
+  memo("routeCompanions", () => {
+    const rows = db
+      .query("SELECT route_id, route_type, route_short_name, route_color FROM routes WHERE agency_id = 'BKK' AND route_short_name LIKE '_%-_%'")
+      .all() as any[];
+    const out = new Map<string, string[]>();
+    for (const c of rows) {
+      const parts = String(c.route_short_name).split("-");
+      if (parts.length !== 2) continue;
+      for (const name of parts) {
+        const part: any = db
+          .query("SELECT route_id FROM routes WHERE agency_id = 'BKK' AND route_short_name = ? AND route_type = ? AND IFNULL(route_color, '') = ?")
+          .get(name, c.route_type, c.route_color ?? "");
+        if (!part) continue;
+        const key = canonicalRoute(String(part.route_id));
+        out.set(key, [...(out.get(key) ?? []), ...routeVariants(String(c.route_id))]);
+      }
+    }
+    return out;
+  });
+/**
+ * Trips that exist only in the realtime feed (not in the static `trips`): their stops and times come from the trip updates
+ * alone, so they are not reachable through stop_times. Returned in the same shape as a scheduled departure row.
+ */
+const liveOnlyDepartures = (stopIds: string[], routeIds: string[] | undefined, arrivals: boolean, from: number, to: number) => {
+  const marks = stopIds.map(() => "?").join(", ");
+  const routeFilter = routeIds?.length ? `AND u.route_id IN (${routeIds.map(() => "?").join(", ")})` : "";
+  const rows = db
+    .query(
+      `
+        SELECT u.*,
+          (SELECT MAX(m.stop_sequence) FROM stop_time_updates m WHERE m.trip_id = u.trip_id
+             AND (m.schedule_relationship IS NULL OR m.schedule_relationship != 'SKIPPED')) AS last_seq,
+          (SELECT s.stop_name FROM stop_time_updates m JOIN stops s ON s.stop_id = m.stop_id
+             WHERE m.trip_id = u.trip_id AND (m.schedule_relationship IS NULL OR m.schedule_relationship != 'SKIPPED')
+             ORDER BY m.stop_sequence DESC LIMIT 1) AS last_stop_name
+        FROM stop_time_updates u
+        WHERE u.stop_id IN (${marks}) ${routeFilter}
+          AND u.trip_id NOT IN (SELECT trip_id FROM trips)
+          AND (u.departure_timestamp IS NOT NULL OR u.arrival_timestamp IS NOT NULL)
+          AND (u.schedule_relationship IS NULL OR u.schedule_relationship != 'SKIPPED')
+      `
+    )
+    .all(...stopIds, ...(routeIds ?? [])) as any[];
+  const out: any[] = [];
+  for (const u of rows) {
+    if (!u.route_id || !routeIdSet().has(String(u.route_id))) continue;
+    const terminates = u.stop_sequence != null && u.stop_sequence === u.last_seq;
+    if (terminates && !arrivals) continue;
+    const dep = Number(u.departure_timestamp ?? u.arrival_timestamp) * 1000;
+    const arr = Number(u.arrival_timestamp ?? u.departure_timestamp) * 1000;
+    if (dep < from || dep > to) continue;
+    const startDate = u.trip_start_date ? String(u.trip_start_date).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3") : dayjs(dep).tz(TIMEZONE).format("YYYY-MM-DD");
+    out.push({
+      r: {
+        trip_id: u.trip_id, date: startDate, stop_id: u.stop_id, route_id: String(u.route_id), trip_headsign: u.last_stop_name,
+        stop_headsign: null, pickup_type: 0, stop_sequence: u.stop_sequence ?? 0, terminates,
+        wheelchair_accessible: 0, bikes_allowed: 0,
+        arrival_delay: u.arrival_delay, departure_delay: u.departure_delay,
+        arrival_timestamp: u.arrival_timestamp, departure_timestamp: u.departure_timestamp,
+      },
+      arrival: { at: new Date(arr), delay: u.arrival_delay ?? null },
+      departure: { at: new Date(dep), delay: u.departure_delay ?? null },
+    });
+  }
+  return out;
+};
+
+/**
+ * A trip the static timetable doesn't have (an "added" run): its stops and times come from the realtime trip update alone.
+ * Null when the feed has nothing for it either.
+ */
+const liveOnlyTrip = (id: string) => {
+  const rows = db
+    .query(
+      `SELECT u.*, s.* FROM stop_time_updates u JOIN stops s ON s.stop_id = u.stop_id
+       WHERE u.trip_id = ? AND (u.schedule_relationship IS NULL OR u.schedule_relationship != 'SKIPPED')
+         AND (u.departure_timestamp IS NOT NULL OR u.arrival_timestamp IS NOT NULL)
+       ORDER BY u.stop_sequence`
+    )
+    .all(id) as any[];
+  if (rows.length === 0) return null;
+  const at = (ts: string | null, other: string | null) => new Date(Number(ts ?? other) * 1000);
+  const first = rows[0];
+  const date = first.trip_start_date
+    ? String(first.trip_start_date).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")
+    : dayjs(at(first.departure_timestamp, first.arrival_timestamp)).tz(TIMEZONE).format("YYYY-MM-DD");
+  const route: any = first.route_id ? db.query("SELECT * FROM routes WHERE route_id = ?").get(String(first.route_id)) : null;
+  const vehicle: any = db.query("SELECT * FROM vehicle_positions WHERE trip_id = ? LIMIT 1").get(id);
+  return {
+    tripId: id,
+    serviceDate: date,
+    headsign: rows[rows.length - 1].stop_name,
+    directionId: first.direction_id ?? null,
+    shapeId: null,
+    route: route ? formatRoute(route) : null,
+    vehicle: vehicle ? formatVehiclePosition(vehicle) : null,
+    stops: rows.map((r: any) => ({
+      stop: formatStop(r),
+      stopSequence: r.stop_sequence,
+      arrival: at(r.arrival_timestamp, r.departure_timestamp),
+      departure: at(r.departure_timestamp, r.arrival_timestamp),
+      arrivalDelay: r.arrival_delay ?? null,
+      departureDelay: r.departure_delay ?? null,
+      realtime: true,
+    })),
+  };
+};
+
+/**
+ * The stops snapshot (common/stopsSnapshot.ts). The apps get it from the published schedule files now; the GraphQL field
+ * stays for tools. Built once per loaded timetable.
+ */
+export const stopsSnapshot = () =>
+  memo("stopsSnapshot", () => {
+    const { hasRoutes, doc } = buildStopsSnapshot((sql, ...p) => db.query(sql).all(...(p as any[])) as any[]);
+    return { version: timetableVersion(), hasRoutes, json: JSON.stringify(doc) };
+  });
+
+/** For departure lookups: the lines asked for, their variants and the combined services they take part in */
+const expandForDepartures = (ids: string[]): string[] => {
+  const base = expandRoutes(ids);
+  const companions = companionIndex();
+  return [...new Set([...base, ...ids.flatMap((id) => companions.get(canonicalRoute(id)) ?? [])])];
+};
 const placeholders = (ids: unknown[]) => ids.map(() => "?").join(", ");
 
 /** The variant running the most trips today (falls back to the canonical one) */
@@ -537,12 +643,16 @@ export const resolvers = {
     // so vehicles can be coloured and labelled by line
     // Static per timetable, so memoised: the map asks for ~1,300 of these every 15 s
     trip: (vp: any) =>
-      !vp.trip_id
+      !vp.trip_id && !vp.route_id
         ? null
-        : memo(`vehicleTrip:${vp.trip_id}`, () => {
-            const t: any = db.query("SELECT * FROM trips WHERE trip_id = ?").get(vp.trip_id);
-            if (!t) return null;
-            const r = db.query("SELECT * FROM routes WHERE route_id = ?").get(t.route_id);
+        : memo(`vehicleTrip:${vp.trip_id}:${vp.route_id}`, () => {
+            const t: any = vp.trip_id ? db.query("SELECT * FROM trips WHERE trip_id = ?").get(vp.trip_id) : null;
+            // The feed's own line wins when the timetable knows it (a 4 or 6 tram running as 4-6)
+            const live = vp.route_id && routeIdSet().has(String(vp.route_id)) ? String(vp.route_id) : null;
+            const routeId = live ?? t?.route_id;
+            const r = routeId ? db.query("SELECT * FROM routes WHERE route_id = ?").get(routeId) : null;
+            // A trip the timetable doesn't have (a replacement service) still tells which line the vehicle runs
+            if (!t) return r ? { tripId: vp.trip_id ?? "", serviceId: "", headsign: null, route: formatRoute(r) } : null;
             return { ...formatTrip(t), route: r ? formatRoute(r) : null };
           }),
     timestamp: (parent: any) => new Date(Number(`${parent.timestamp}000`)),
@@ -793,7 +903,7 @@ export const resolvers = {
     ) => {
       // Client-controlled sizes are clamped so one request can't do unbounded work
       stopIds = stopIds.slice(0, 60);
-      if (routeIds?.length) routeIds = expandRoutes(routeIds.slice(0, 60));
+      if (routeIds?.length) routeIds = expandForDepartures(routeIds.slice(0, 60));
       limit = Math.min(Math.max(1, limit), perLine ? 400 : 200);
       if (perLine) perLine = Math.min(Math.max(1, perLine), 10);
       hours = Math.min(Math.max(1, hours), 6);
@@ -818,7 +928,9 @@ export const resolvers = {
         return [d, Math.floor((from - 30 * 60_000 - base) / 1000), Math.ceil((to + 5 * 60_000 - base) / 1000)];
       });
       const placeholders = stopIds.map(() => "?").join(", ");
-      const routeFilter = routeIds?.length ? `AND t.route_id IN (${routeIds.map(() => "?").join(", ")})` : "";
+      const routeMarks = routeIds?.map(() => "?").join(", ");
+      // The line the realtime feed says the vehicle runs as counts too (4/6 trips reported as 4-6)
+      const routeFilter = routeIds?.length ? `AND (t.route_id IN (${routeMarks}) OR stu.route_id IN (${routeMarks}))` : "";
       const rows = db
         .query(
           `
@@ -833,7 +945,8 @@ export const resolvers = {
               NOT EXISTS (SELECT 1 FROM stop_times n WHERE n.trip_id = st.trip_id AND n.stop_sequence > st.stop_sequence) AS terminates,
               t.bikes_allowed, active.date,
               stu.arrival_delay, stu.departure_delay,
-              stu.arrival_timestamp, stu.departure_timestamp
+              stu.arrival_timestamp, stu.departure_timestamp,
+              stu.route_id AS live_route_id
             FROM stop_times st
             JOIN trips t ON t.trip_id = st.trip_id
             JOIN active ON active.service_id = t.service_id
@@ -841,8 +954,16 @@ export const resolvers = {
               ON stu.trip_id = st.trip_id
               AND stu.stop_id = st.stop_id
               AND (stu.trip_start_date IS NULL OR stu.trip_start_date = REPLACE(active.date, '-', ''))
+              AND ${SAME_CALL}
             WHERE st.stop_id IN (${placeholders})
               ${routeFilter}
+              -- A cancelled trip (marker row without a stop) and a stop the trip skips don't depart
+              AND NOT EXISTS (
+                SELECT 1 FROM stop_time_updates c
+                WHERE c.trip_id = st.trip_id AND c.stop_id IS NULL AND c.schedule_relationship = 'CANCELED'
+                  AND (c.trip_start_date IS NULL OR c.trip_start_date = REPLACE(active.date, '-', ''))
+              )
+              AND (stu.schedule_relationship IS NULL OR stu.schedule_relationship != 'SKIPPED')
               -- st.departure_timestamp: GTFS seconds of the scheduled departure
               AND (st.departure_timestamp IS NULL OR st.departure_timestamp BETWEEN active.lo AND active.hi)
               -- Not the last stop (nothing departs from a trip's terminus), unless arrivals were asked for
@@ -852,7 +973,7 @@ export const resolvers = {
               ))
           `
         )
-        .all(...windows.flat(), ...stopIds, ...(routeIds ?? []), arrivals ? 1 : 0);
+        .all(...windows.flat(), ...stopIds, ...(routeIds ?? []), ...(routeIds ?? []), arrivals ? 1 : 0);
 
       const routes = new Map<string, any>();
       const routeById = (id: string) => {
@@ -871,6 +992,19 @@ export const resolvers = {
           const t = departure.at.getTime();
           return t >= from && t <= to;
         })
+        // A live route the schedule doesn't have for this trip (a 4 or 6 tram running as 4-6) replaces the scheduled one
+        .map((x: any) => {
+          const live = x.r.live_route_id;
+          if (live && live !== x.r.route_id) {
+            const known = routeIdSet().has(String(live));
+            if (known) x.r = { ...x.r, route_id: String(live) };
+          }
+          return x;
+        })
+        // The live reassignment may move a trip off the requested lines
+        .filter((x: any) => !routeIds?.length || routeIds.includes(String(x.r.route_id)))
+        // Trips only the realtime feed knows (a replacement service such as 4-6 has no entry in the static timetable)
+        .concat(liveOnlyDepartures(stopIds, routeIds, arrivals, from, to) as any[])
         .sort((a, b) => a.departure.at.getTime() - b.departure.at.getTime())
         // Board mode: only the next few of each line + direction, so rare lines still show
         .filter(
@@ -906,8 +1040,8 @@ export const resolvers = {
 
     trip: async (_: any, { id, serviceDate }: { id: string; serviceDate?: string }) => {
       const trip: any = db.query("SELECT * FROM trips WHERE trip_id = ?").get(id);
-      if (!trip) return null;
       await ensureRealtime();
+      if (!trip) return liveOnlyTrip(id);
       // Validate; without a date, a trip whose times run past midnight that
       // already started belongs to yesterday's service day
       let date = serviceDate && /^\d{4}-\d{2}-\d{2}$/.test(serviceDate) ? serviceDate : null;
@@ -930,6 +1064,7 @@ export const resolvers = {
               ON stu.trip_id = st.trip_id
               AND stu.stop_id = st.stop_id
               AND (stu.trip_start_date IS NULL OR stu.trip_start_date = REPLACE(?, '-', ''))
+              AND ${SAME_CALL}
             WHERE st.trip_id = ?
             ORDER BY st.stop_sequence
           `
@@ -992,6 +1127,7 @@ export const resolvers = {
         }));
     },
     // Optional bbox: the map only asks for the visible area
+    stopsSnapshot: () => stopsSnapshot(),
     vehiclePositions: async (_: any, { bbox }: { bbox?: { minLat: number; minLon: number; maxLat: number; maxLon: number } }) => {
       await ensureRealtime();
       if (bbox) {
@@ -1122,7 +1258,7 @@ export const resolvers = {
         return {
           ...snakeToCamel(s),
           serviceDate: s.date,
-          headsign: cleanHeadsign(s.trip_headsign),
+          headsign: cleanHeadsign(s.stop_headsign || s.trip_headsign),
           isNext: index === nextIndex,
           isPast: index < nextIndex,
           wheelchairAccessible:

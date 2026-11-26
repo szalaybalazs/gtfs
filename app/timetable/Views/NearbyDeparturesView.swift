@@ -39,9 +39,16 @@ final class NearbyDeparturesModel {
         guard let here = located else { phase = .noLocation; return }
         self.here = here
         phase = .loading
+        // The local snapshot has every platform position: no round trip when it is ready
+        if let local = await StopsSnapshotStore.shared.spots(near: here, radius: AimCone.range + 100) {
+            spots = local
+            names = Dictionary(spots.map { ($0.stopId, $0.name) }, uniquingKeysWith: { a, _ in a })
+            refreshStops(aim: nil)
+            phase = .ready
+            return
+        }
         do {
             let data = try await Network.shared.fetch(NearbyStationsQuery(lat: here.latitude, lon: here.longitude, radius: AimCone.range + 100))
-            let origin = CLLocation(latitude: here.latitude, longitude: here.longitude)
             let stations = data.stationsByRadius.map(Station.init)
             spots = stations.flatMap { st in
                 st.platforms.compactMap { p -> AimSpot? in
@@ -81,7 +88,7 @@ struct NearbyDeparturesView: View {
                 case .ready:
                     if aiming, let at = here.here { aimPanel(at) }
                     if here.stopIds.isEmpty {
-                        message(aiming ? tr("No stops in that direction. Widen the cone or turn it.") : tr("No stops with departures within \(Int(NearbyDeparturesModel.hereMetres)) m."))
+                        message(aiming ? tr("No stops in this direction. Turn your phone towards a stop to see its departures.") : tr("No stops with departures within \(Int(NearbyDeparturesModel.hereMetres)) m."))
                     } else if !departures.loaded {
                         Card { SkeletonDepartureRows(count: 6) }
                     } else {

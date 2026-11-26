@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router'
-import { DEPARTURES_QUERY, gql, type Departures } from '../lib/api'
+import { fetchDepartures } from '../lib/schedule/departures'
 import { intlLocale, useT } from '../lib/i18n'
 import Wheel, { WHEEL_HEIGHT } from './Wheel'
 import { formatTime, localParts, TIME_ZONE } from '../lib/time'
@@ -247,7 +247,7 @@ export default function AfterFilter({
     try {
       for (const minutes of [15, 60, 180]) {
         const from = new Date(edge - minutes * 60_000)
-        const data = await gql<Departures>(DEPARTURES_QUERY, { stopIds, routeIds, limit: 200, hours: Math.ceil(minutes / 60), after: from.toISOString() })
+        const data = await fetchDepartures({ stopIds, routeIds, limit: 200, hours: Math.ceil(minutes / 60), after: from.toISOString() })
         const before = data.departures.map((d) => new Date(d.departure).getTime()).filter((ts) => ts < edge)
         if (before.length) {
           loadEarlier(new Date(Math.max(...before)))

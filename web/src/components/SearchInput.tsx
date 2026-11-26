@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchTracking } from '../lib/analytics'
 import { useT } from '../lib/i18n'
 import { SearchIcon } from './Icons'
 
@@ -17,14 +18,18 @@ export default function SearchInput({
   onChange,
   placeholder,
   delay = 150,
+  scope = 'list',
 }: {
   value: string
   onChange: (value: string) => void
   placeholder?: string
   delay?: number
+  /** Which search box this is, for analytics */
+  scope?: string
 }) {
   const t = useT()
   const [text, setText] = useState(value)
+  useSearchTracking(text, scope)
   const focused = useRef(false)
   const latest = useRef(onChange)
   latest.current = onChange

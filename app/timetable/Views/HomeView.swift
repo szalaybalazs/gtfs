@@ -45,10 +45,12 @@ struct HomeView: View {
                 if !fromStops.isEmpty {
                     section("Lines from stops", "fromStops", fromStops)
                 }
-                let stops = store.ofKind(.stop)
+                let stops = store.ofKind(.station) + store.ofKind(.stop)
                 if !stops.isEmpty { section("Stops", "stops", stops) }
                 nearby
             }
+            // Favourites added, removed or reordered: sections and line badges move instead of jumping (rows: RowList)
+            .animation(.easeInOut(duration: 0.35), value: store.favorites.map(\.id))
             .padding(16)
         }
         .background(Theme.canvas)

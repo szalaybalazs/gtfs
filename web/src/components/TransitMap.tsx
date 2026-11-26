@@ -46,6 +46,7 @@ function CardLayout({
 import RouteBadge from './RouteBadge'
 import FitBadges from './FitBadges'
 import { RefreshedAge } from './RefreshedAge'
+import { useScheduleLines } from '../lib/schedule/store'
 import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, type NearbyStations, type RouteRef, type TripDetails, type TripStop, type VehiclePosition, type Vehicles } from '../lib/api'
 import { tripKey } from '../lib/prefetch'
 import { distance } from '../lib/geo'
@@ -55,11 +56,13 @@ import { LIVE_ICON_HTML, statusCss, type RealtimeStatus } from '../lib/realtimeS
 import { categoryOf } from '../lib/categories'
 import { useMapLayers } from '../lib/mapLayers'
 import LayersMenu from './LayersMenu'
-import { tappedMarker, useGeoJson, useGlMap, useMarkers, type GlMap, type HtmlMarker } from '../lib/glmap'
+import { isDark } from '../lib/basemap'
+import { tappedMarker, useGeoJson, useGlMap, useMarkers, VEHICLES_MIN_ZOOM, VEHICLES_FULL_ZOOM, type GlMap, type HtmlMarker } from '../lib/glmap'
 import { useGeolocation } from '../lib/useGeolocation'
 import { vehicleName } from '../lib/vehicle'
 import { formatPlate } from '../lib/plate'
 import { useT } from '../lib/i18n'
+import { track } from '../lib/analytics'
 
 /**
  * Where the map opens without location access: Széll Kálmán tér.
@@ -90,6 +93,10 @@ export type TripOverlay = {
 
 
 type View = { center: { lat: number; lon: number }; bounds: LngLatBounds; zoom: number }
+const round5 = (n: number) => Math.round(n * 1e5) / 1e5
+const trackStop = (kind: 'stop' | 'station', id: string, lat: number, lon: number) =>
+  track('map_stop_click', { kind, id, lat: round5(lat), lon: round5(lon) })
+
 const viewOf = (map: GlMap): View => {
   const c = map.getCenter()
   return { center: { lat: c.lat, lon: c.lng }, bounds: map.getBounds(), zoom: map.getZoom() }
@@ -126,6 +133,10 @@ export default function TransitMap({
   const [view, setView] = useState<View | null>(null)
   // Which zoom band the map is in (0 groups off, 1 groups, 2 single stops). Follows the zoom live, and only changes when a threshold is crossed.
   const [band, setBand] = useState(0)
+  // Badges follow the live zoom too (crossing BADGES_ZOOM mid-gesture starts the fade at once)
+  const [badgesLive, setBadgesLive] = useState(false)
+  // Vehicles are drawn from VEHICLES_MIN_ZOOM (as small dots first, then full markers)
+  const [vehHtml, setVehHtml] = useState(false)
   const [selectedStop, setSelectedStop] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
 
@@ -134,10 +145,35 @@ export default function TransitMap({
     setView(viewOf(map))
     const bandOf = (z: number) => (z >= STOPS_ZOOM ? 2 : z >= GROUPS_ZOOM ? 1 : 0)
     setBand(bandOf(map.getZoom()))
+    setBadgesLive(map.getZoom() >= BADGES_ZOOM)
+    setVehHtml(map.getZoom() >= VEHICLES_MIN_ZOOM)
     // Live zoom: the stop groups and single stops switch the moment the threshold is crossed, not when the gesture ends
-    const onZoom = () => setBand(bandOf(map.getZoom()))
+    // Vehicles' size and number switch at VEHICLES_FULL_ZOOM through CSS variables on the map (no per-marker work)
+    const setVz = () => {
+      // Two sizes, switched at one zoom with a CSS transition (the disc grows while the number and arrow fade and scale in, like a stop's badges)
+      const full = map.getZoom() >= VEHICLES_FULL_ZOOM
+      const st = map.getContainer().style
+      st.setProperty('--vd', full ? '28' : '14')
+      st.setProperty('--vl', full ? '1' : '0')
+    }
+    setVz()
+    const onZoom = () => {
+      setVz()
+      setBand(bandOf(map.getZoom()))
+      setBadgesLive(map.getZoom() >= BADGES_ZOOM)
+      setVehHtml(map.getZoom() >= VEHICLES_MIN_ZOOM)
+    }
     map.on('zoom', onZoom)
-    const onMove = () => setView(viewOf(map))
+    // Where people look (for a heatmap): the centre once the map has settled for a moment
+    let centreTimer: ReturnType<typeof setTimeout> | undefined
+    const onMove = () => {
+      setView(viewOf(map))
+      clearTimeout(centreTimer)
+      centreTimer = setTimeout(() => {
+        const c = map.getCenter()
+        track('map_view', { lat: Math.round(c.lat * 1e4) / 1e4, lon: Math.round(c.lng * 1e4) / 1e4, zoom: Math.round(map.getZoom() * 10) / 10 })
+      }, 1500)
+    }
     // Tapping empty map clears the selection
     // Tapping empty map clears a selected stop; the vehicle card stays until its ✕
     const onClick = () => {
@@ -147,6 +183,7 @@ export default function TransitMap({
     map.on('moveend', onMove)
     map.on('click', onClick)
     return () => {
+      clearTimeout(centreTimer)
       map.off('moveend', onMove)
       map.off('zoom', onZoom)
       map.off('click', onClick)
@@ -158,7 +195,6 @@ export default function TransitMap({
   }, [map, location.coords])
 
   // Stop groups around the centre; radius covers the visible area (capped), rounded so small pans reuse the cache
-  const zoom = view?.zoom ?? 0
   const enabled = !!view && band >= 1 && showAll && layers.stops
   const round = (n: number) => Math.round(n * 500) / 500
   const center = view ? { lat: round(view.center.lat), lon: round(view.center.lon) } : { lat: 0, lon: 0 }
@@ -181,7 +217,10 @@ export default function TransitMap({
   })
 
   // Vehicles in the visible area only (padded a little), every 30 s (the server's realtime cache)
+  // Grid-aligned so small pans reuse the cache; the box always covers the view (rounding both edges to nearest could shrink it to nothing when zoomed far in)
   const r3 = (n: number) => Math.round(n * 200) / 200
+  const lo = (n: number) => Math.floor(n * 200) / 200
+  const hi = (n: number) => Math.ceil(n * 200) / 200
   const pad = view ? Math.max(view.bounds.getNorth() - view.bounds.getSouth(), view.bounds.getEast() - view.bounds.getWest()) * 0.2 : 0
   const tripBox =
     trip && !showAll && trip.stops.length
@@ -194,16 +233,17 @@ export default function TransitMap({
       : null
   const vbox = tripBox ?? (view
     ? {
-        minLat: r3(view.bounds.getSouth() - pad),
-        minLon: r3(view.bounds.getWest() - pad),
-        maxLat: r3(view.bounds.getNorth() + pad),
-        maxLon: r3(view.bounds.getEast() + pad),
+        minLat: lo(view.bounds.getSouth() - pad),
+        minLon: lo(view.bounds.getWest() - pad),
+        maxLat: hi(view.bounds.getNorth() + pad),
+        maxLon: hi(view.bounds.getEast() + pad),
       }
     : null)
   const vehicleQuery = useQuery({
     queryKey: ['vehicles', vbox],
     queryFn: () => gql<Vehicles>(VEHICLES_QUERY, { bbox: vbox }),
-    enabled: !!vbox,
+    // Zoomed far out nothing is drawn, so nothing is fetched (a trip's own vehicle excepted)
+    enabled: !!vbox && (!!tripBox || (view?.zoom ?? 0) >= VEHICLES_MIN_ZOOM),
     refetchInterval: 10_000,
     staleTime: 8_000,
     placeholderData: (prev) => prev,
@@ -246,7 +286,7 @@ export default function TransitMap({
 
   // Only the zoom thresholds matter for the icons, not the raw zoom (that would rebuild every icon on each zoom gesture)
   const stopsZoom = band >= 2
-  const badgesZoom = zoom >= BADGES_ZOOM
+  const badgesZoom = badgesLive
   // Markers only near the visible area (the query radius reaches well beyond the screen)
   const cull = useMemo(() => {
     if (!view) return null
@@ -274,7 +314,7 @@ export default function TransitMap({
             selected: sel,
             z: sel ? 1000 : 0,
             // The card only selects; the popup at the bottom is what opens the stop
-            onClick: () => (setSelectedStop(s.stopId), setSelected(null)),
+            onClick: () => (trackStop('stop', s.stopId, s.lat!, s.lon!), setSelectedStop(s.stopId), setSelected(null)),
           })
         }
       } else {
@@ -287,7 +327,7 @@ export default function TransitMap({
           ...groupIcon(station, badgesZoom || sel, sel),
           selected: sel,
           z: sel ? 1000 : 0,
-          onClick: () => (setSelectedStop(station.stationId), setSelected(null)),
+          onClick: () => (trackStop('station', station.stationId, station.lat, station.lon), setSelectedStop(station.stationId), setSelected(null)),
         })
       }
     }
@@ -313,21 +353,24 @@ export default function TransitMap({
 
   // Lines layer: every line of the chosen types, under everything else, in its own colour
   const lineTypes = [...new Set(layers.lines.map((k) => ({ metro: 'SUBWAY', tram: 'TRAM', trolley: 'TROLLEYBUS', bus: 'BUS', night: 'BUS', boat: 'FERRY' })[k as string]).filter(Boolean))].sort()
+  // From the offline schedule's file; the API only while there is none
+  const storedLines = useScheduleLines()
   const linesQuery = useQuery({
     queryKey: ['routeLines', lineTypes],
     queryFn: () => gql<{ routeLines: string }>(ROUTE_LINES_QUERY, { types: lineTypes }),
-    enabled: lineTypes.length > 0 && showAll,
+    enabled: lineTypes.length > 0 && showAll && !storedLines,
     staleTime: 24 * 60 * 60_000,
   })
   const lines = useMemo(() => {
-    if (!linesQuery.data || lineTypes.length === 0 || !showAll) return null
-    const all = JSON.parse(linesQuery.data.routeLines) as GeoJSON.FeatureCollection
+    const text = storedLines ?? linesQuery.data?.routeLines
+    if (!text || lineTypes.length === 0 || !showAll) return null
+    const all = JSON.parse(text) as GeoJSON.FeatureCollection
     const want = new Set(layers.lines)
     // Day vs night buses share a type; tell them apart like the Routes page does
     const features = all.features.filter((f) => want.has(categoryOf({ type: f.properties!.type, color: f.properties!.color }).key))
     return { type: 'FeatureCollection', features } as GeoJSON.FeatureCollection
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [linesQuery.data, layers.lines.join(','), showAll])
+  }, [storedLines, linesQuery.data, layers.lines.join(','), showAll])
   useGeoJson(map, 'route-lines', lines, [
     {
       id: 'route-lines',
@@ -347,24 +390,33 @@ export default function TransitMap({
     () => (selectedVehicle && selectedVehicle.latitude != null && selectedVehicle.longitude != null && !vehicles.some((v) => v.id === selected) ? [...vehicles, selectedVehicle as (typeof vehicles)[number]] : vehicles),
     [vehicles, selectedVehicle, selected],
   )
+  // Every vehicle is a marker from the minimum zoom; further out only the selected one (and the trip's) is drawn
+  const tapVehicle = (v: (typeof shownVehicles)[number]) => {
+    // Tapping the active vehicle again does nothing: the card's button opens the trip
+    if (selected === v.id) return
+    track('map_vehicle_click', {
+      line: v.trip?.route?.shortName ?? null,
+      trip_id: v.trip?.tripId ?? null,
+      lat: round5(v.latitude!),
+      lon: round5(v.longitude!),
+    })
+    setSelected(v.id)
+    setSelectedStop(null)
+  }
   const vehicleMarkers = useMemo<HtmlMarker[]>(
     () =>
-      shownVehicles.map((v) => ({
+      shownVehicles.filter((v) => vehHtml || v.id === selected || (!!trip && v.trip?.tripId === trip.tripId)).map((v) => ({
         key: `veh:${v.id}`,
         at: [v.longitude, v.latitude],
-        ...vehicleIcon(v.trip?.route ?? null, v.bearing, band === 0, selected === v.id),
+        ...vehicleIcon(v.trip?.route ?? null, v.bearing),
         selected: selected === v.id,
-        z: selected === v.id ? 2000 : 500,
+        // Above every stop and label (a selected stop and a trip's stops included), so a vehicle fully covers what it's over
+        z: selected === v.id ? 5000 : 4000,
         // First tap: details card. Tap the same vehicle again: open its trip.
-        onClick: compact ? undefined : () => {
-          if (selected === v.id && v.trip) navigate(tripUrl(v))
-          else {
-            setSelected(v.id)
-            setSelectedStop(null)
-          }
-        },
+        onClick: compact ? undefined : () => tapVehicle(v),
       })),
-    [shownVehicles, band, selected, navigate, compact],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shownVehicles, band, vehHtml, selected, compact, trip],
   )
 
   // The trip: its path as a line in the line's colour, its stops as dots with the time it gets there
@@ -377,14 +429,44 @@ export default function TransitMap({
     'trip-path',
     tripPathData,
     [
-      { id: 'trip-path-casing', type: 'line', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 9 } },
+      // The white casing lifts the line off the map; in dark mode a pure black line (night buses) keeps none, or it reads as a white outline
+      { id: 'trip-path-casing', type: 'line', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 9, 'line-opacity': isDark() && /^#?0{3}(0{3})?$/.test(trip?.color ?? '') ? 0 : 1 } },
       { id: 'trip-path', type: 'line', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': trip?.color ?? '#2563eb', 'line-width': 5 } },
     ],
   )
+  // A trip's time labels show only where they fit: a label that would cover another stop's dot or another label is left
+  // off (worked out in screen pixels for the settled zoom). The selected stop's label goes first, then in stop order.
+  const tripZoom = view?.zoom
+  const fittingLabels = useMemo(() => {
+    const out = new Set<string>()
+    if (!map || !trip) return out
+    const DOT_R = 7.5 + 2 // the dot and a little air
+    const pts = trip.stops.map((s) => ({ s, p: map.project([s.lon, s.lat]) }))
+    const placed: { l: number; t: number; r: number; b: number }[] = []
+    const order = [...pts].sort((a, b) => Number(b.s.stopId === selectedStop) - Number(a.s.stopId === selectedStop))
+    for (const { s, p } of order) {
+      // Same box as the label below: 10 px right of the centre, 18 px tall; width estimated from the text (+ the live mark)
+      const w = 10 + formatTime(s.time).length * 6.5 + (s.status !== 'scheduled' ? 12 : 0)
+      const box = { l: p.x + 10, t: p.y - 9, r: p.x + 10 + w, b: p.y + 9 }
+      const hitsDot = pts.some(
+        (o) => o.s !== s && o.p.x + DOT_R > box.l && o.p.x - DOT_R < box.r && o.p.y + DOT_R > box.t && o.p.y - DOT_R < box.b,
+      )
+      const hitsLabel = placed.some((q) => q.l < box.r && q.r > box.l && q.t < box.b && q.b > box.t)
+      if (hitsDot || hitsLabel) continue
+      placed.push(box)
+      out.add(`${s.stopId}:${s.time.getTime()}`)
+    }
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, trip, selectedStop, tripZoom])
   const tripStopMarkers = useMemo<HtmlMarker[]>(
     () =>
-      (trip?.stops ?? []).map((s) => {
+      (trip?.stops ?? []).flatMap((s) => {
         const sel = selectedStop === s.stopId
+        const id = `${s.stopId}:${s.time.getTime()}`
+        const faded = `opacity:${s.passed && !sel ? 0.5 : 1}`
+        // Like any stop: the tap selects it, the card at the bottom opens it
+        const onClick = compact ? undefined : () => (setSelectedStop(s.stopId), setSelected(null))
         // Same dot as the stops on the main map (in the line's colour; the stop you came from is dark), with the time instead of the platform's badges
         const dot =
           `<div style="position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%"></div>` +
@@ -392,17 +474,14 @@ export default function TransitMap({
         // Coloured like the stop list (late red, early purple, on time green), live mark when it's realtime
         const live = s.status !== 'scheduled'
         const label = `<div style="position:absolute;left:10px;top:-9px;width:max-content;display:flex;align-items:center;gap:2px;font:600 11px/18px system-ui;padding:0 5px;border-radius:5px;background:rgb(255 255 255/.92);color:${statusCss[s.status] === 'inherit' ? '#111' : statusCss[s.status]}">${formatTime(s.time)}${live ? LIVE_ICON_HTML : ''}</div>`
-        return {
-          key: `tripstop:${s.stopId}:${s.time.getTime()}`,
-          at: [s.lon, s.lat] as [number, number],
-          html: `<div style="opacity:${s.passed && !sel ? 0.5 : 1}">${dot}${label}</div>`,
-          selected: sel,
-          z: sel ? 3000 : 800,
-          // Like any stop: the tap selects it, the card at the bottom opens it
-          onClick: compact ? undefined : () => (setSelectedStop(s.stopId), setSelected(null)),
-        }
+        const markers: HtmlMarker[] = [
+          { key: `tripstop:${id}`, at: [s.lon, s.lat], html: `<div style="${faded}">${dot}</div>`, selected: sel, z: sel ? 3000 : 800, onClick },
+        ]
+        // The label is its own marker, above every stop dot (vehicles stay above both)
+        if (fittingLabels.has(id)) markers.push({ key: `triplabel:${id}`, at: [s.lon, s.lat], html: `<div style="${faded}">${label}</div>`, z: sel ? 3100 : 900, onClick })
+        return markers
       }),
-    [trip, selectedStop, compact],
+    [trip, selectedStop, compact, fittingLabels],
   )
   const allMarkers = useMemo(() => [...stopMarkers, ...tripStopMarkers, ...vehicleMarkers, ...me], [stopMarkers, tripStopMarkers, vehicleMarkers, me])
   useMarkers(map, allMarkers)
@@ -502,6 +581,7 @@ export default function TransitMap({
           action={{ to: selectedStopInfo.to, label: t('card.departures') }}
         />
       )}
+      {import.meta.env.DEV && !compact && map && <ZoomDebug map={map} />}
       {!compact && <button
         type="button"
         onClick={location.request}
@@ -512,6 +592,21 @@ export default function TransitMap({
       >
         <LocationIcon filled={!!location.coords} className={`h-5 w-5 ${location.loading ? 'animate-pulse' : ''}`} />
       </button>}
+    </div>
+  )
+}
+
+/** Dev only: the live zoom level in a corner of the map */
+function ZoomDebug({ map }: { map: GlMap }) {
+  const [z, setZ] = useState(map.getZoom())
+  useEffect(() => {
+    const on = () => setZ(map.getZoom())
+    map.on('zoom', on)
+    return () => void map.off('zoom', on)
+  }, [map])
+  return (
+    <div className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom)+6rem)] left-3 z-10 rounded-md bg-black/70 px-2 py-1 font-mono text-xs text-white">
+      zoom {z.toFixed(2)}
     </div>
   )
 }
@@ -562,6 +657,12 @@ function reachedDelay(stops: TripStop[], now: number): number | null {
 
 function VehicleCard({ v, onClose }: { v: VehiclePosition; onClose: () => void }) {
   const t = useT()
+  // Re-render every second so the age counts up continuously between refreshes
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [])
   const age = v.timestamp ? Math.max(0, Math.round((Date.now() - new Date(v.timestamp).getTime()) / 1000)) : null
   const name = vehicleName(v.vehicleModel)
   // The vehicle's trip, for its delay (refreshed with the vehicle)

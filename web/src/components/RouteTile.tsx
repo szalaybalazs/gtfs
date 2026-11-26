@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { Link } from 'react-router'
 import type { RouteSummary } from '../lib/api'
 import { hex } from '../lib/geo'
+import { hasSnow, SNOW_PATH, withoutSnow } from '../lib/snow'
 
 type TileRoute = Pick<RouteSummary, 'routeId' | 'shortName' | 'color' | 'textColor'> &
   Partial<Pick<RouteSummary, 'desc' | 'longName'>>
@@ -76,7 +77,14 @@ export default function RouteTile({
       } ${selected ? 'ring-[3px] ring-accent ring-offset-2 ring-offset-canvas' : ''} ${selecting && !selected ? 'opacity-60' : ''}`}
       style={{ backgroundColor: hex(route.color, '#000000'), color: hex(route.textColor, '#ffffff') }}
     >
-      <span className="truncate">{route.shortName ?? route.routeId}</span>
+      <span className="inline-flex items-center truncate">
+        {withoutSnow(route.shortName ?? route.routeId)}
+        {hasSnow(route.shortName) && (
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ width: '0.95em', height: '0.95em', marginLeft: '0.1em' }}>
+            <path d={SNOW_PATH} />
+          </svg>
+        )}
+      </span>
       {selected && (
         <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[11px] text-white ring-2 ring-canvas">
           ✓
