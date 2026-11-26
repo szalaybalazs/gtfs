@@ -1,4 +1,4 @@
-import { Snowflake } from '@mynaui/icons-react'
+import { Snow } from '@mynaui/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import Departures from '../components/Departures'
@@ -103,9 +103,9 @@ export default function NearbyDeparturesPage() {
               type="button"
               onClick={() => setFrozen(frozen == null ? heading : null)}
               aria-pressed={frozen != null}
-              className={`flex w-full items-center justify-center gap-2 rounded-full py-3 text-[15px] font-semibold active:opacity-60 ${frozen != null ? 'bg-accent text-white' : 'bg-fill'}`}
+              className={`flex w-full items-center justify-center gap-2 rounded-full py-3 text-[15px] font-semibold transition-[background-color,color,opacity] duration-300 active:opacity-60 motion-reduce:transition-none ${frozen != null ? 'bg-accent text-white' : 'bg-fill'}`}
             >
-              <Snowflake aria-hidden className="h-5 w-5" />
+              <Snow aria-hidden className={`h-5 w-5 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] motion-reduce:transition-none ${frozen != null ? 'rotate-90 scale-110' : ''}`} />
               {t(frozen != null ? 'nearbyDep.unfreeze' : 'nearbyDep.freeze')}
             </button>
           </div>
