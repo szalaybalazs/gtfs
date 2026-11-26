@@ -54,32 +54,36 @@ function runs(departures: Departure[], now: Date, onlyRoute?: string | string[],
  * Keeps an item on screen for `ms` after it has gone, so it can fade out in place, and puts it back where it was.
  * Returns every item with a `leaving` flag and a React `k`. If an item goes and comes back, the old copy is dropped and
  * the new one gets a new `k`, so it appears as a new item (it doesn't reappear in its old place). A swap is only a move.
+ * What has gone is worked out during render: found any later, its element would be removed and made again, already gone.
  */
 function useLingering<T>(items: T[], key: (t: T) => string, ms = 420): { item: T; leaving: boolean; k: string }[] {
   const sig = items.map(key).join('|')
-  const prev = useRef<T[]>(items)
-  const generation = useRef(new Map<string, number>())
-  const [gone, setGone] = useState<{ item: T; index: number; k: string }[]>([])
-  useEffect(() => {
-    const cur = new Set(items.map(key))
-    const removed = prev.current
-      .map((item, index) => ({ item, index }))
-      .filter(({ item }) => !cur.has(key(item)))
-      .map(({ item, index }) => ({ item, index, k: `${key(item)}@${generation.current.get(key(item)) ?? 0}` }))
-    prev.current = items
-    if (removed.length === 0) return
-    // Going again later is a new appearance: a new generation for the key
-    for (const r of removed) generation.current.set(key(r.item), (generation.current.get(key(r.item)) ?? 0) + 1)
-    setGone(removed)
-    const timer = window.setTimeout(() => setGone([]), ms)
-    return () => window.clearTimeout(timer)
-    // Only a change of keys starts a leave
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig])
-  // A leaving copy is dropped as soon as its key is back (the new one takes its place)
+  const latest = useRef(items)
+  const [state, setState] = useState(() => ({ sig, gone: [] as { item: T; index: number; k: string }[], generation: new Map<string, number>() }))
   const present = new Set(items.map(key))
-  const out = items.map((item) => ({ item, leaving: false, k: `${key(item)}@${generation.current.get(key(item)) ?? 0}` }))
-  for (const g of [...gone].filter((g) => !present.has(key(g.item))).sort((x, y) => x.index - y.index)) {
+  let { gone, generation } = state
+  if (state.sig !== sig) {
+    const removed = latest.current
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => !present.has(key(item)))
+      .map(({ item, index }) => ({ item, index, k: `${key(item)}@${generation.get(key(item)) ?? 0}` }))
+    // Going again later is a new appearance: a new generation for the key
+    generation = new Map(generation)
+    for (const r of removed) generation.set(key(r.item), (generation.get(key(r.item)) ?? 0) + 1)
+    // A leaving copy is dropped as soon as its key is back (the new one takes its place)
+    gone = [...gone.filter((g) => !present.has(key(g.item))), ...removed]
+    setState({ sig, gone, generation })
+  }
+  useLayoutEffect(() => {
+    latest.current = items
+  })
+  useEffect(() => {
+    if (state.gone.length === 0) return
+    const timer = window.setTimeout(() => setState((s) => ({ ...s, gone: [] })), ms)
+    return () => window.clearTimeout(timer)
+  }, [state.gone, ms])
+  const out = items.map((item) => ({ item, leaving: false, k: `${key(item)}@${generation.get(key(item)) ?? 0}` }))
+  for (const g of gone.filter((g) => !present.has(key(g.item))).sort((x, y) => x.index - y.index)) {
     out.splice(Math.min(g.index, out.length), 0, { item: g.item, leaving: true, k: g.k })
   }
   return out
@@ -89,7 +93,7 @@ function useLingering<T>(items: T[], key: (t: T) => string, ms = 420): { item: T
  * A piece of the row that fades in from the left (or out to the left) and opens or closes its width,
  * so the pieces after it slide over. Mounts closed and opens on the next frame, so new ones animate too.
  */
-function Pop({ leaving, delay = 0, children }: { leaving: boolean; delay?: number; children: ReactNode }) {
+function Pop({ leaving, delay = 0, gap = '', children }: { leaving: boolean; delay?: number; gap?: string; children: ReactNode }) {
   const [mounted, setMounted] = useState(false)
   useEffect(() => {
     const frame = requestAnimationFrame(() => setMounted(true))
@@ -98,8 +102,8 @@ function Pop({ leaving, delay = 0, children }: { leaving: boolean; delay?: numbe
   const open = mounted && !leaving
   return (
     <span
-      className={`grid shrink-0 transition-[grid-template-columns,opacity,transform] duration-300 ease-out ${
-        open ? 'grid-cols-[1fr] translate-x-0 opacity-100' : 'grid-cols-[0fr] -translate-x-3 opacity-0'
+      className={`grid shrink-0 transition-[grid-template-columns,margin,opacity,translate] duration-300 ease-out ${
+        open ? 'grid-cols-[1fr] translate-x-0 opacity-100' : `grid-cols-[0fr] -translate-x-3 opacity-0 ${gap}`
       }`}
       style={{ transitionDelay: `${delay}ms` }}
     >
@@ -117,8 +121,9 @@ function LineGroup({ route, times, now }: { route: RouteRef; times: Departure[];
         <RouteBadge route={route} fit />
         {/* Countdowns as on the Lines board, all at the small size so a row of several lines stays even */}
         <span className="flex items-baseline gap-2 text-[17px] font-semibold whitespace-nowrap tabular-nums">
+          {/* Closed, a time also takes back the gap after it, so nothing jumps when it is removed or added */}
           {timesNow.map(({ item: d, leaving: gone, k }) => (
-            <Pop key={k} leaving={gone}>
+            <Pop key={k} leaving={gone} gap="-mr-2">
               <ShortTime d={d} now={now} />
             </Pop>
           ))}
@@ -283,8 +288,8 @@ function ShortTime({ d, now }: { d: Departure; now: Date }) {
   const at = new Date(d.departure)
   const s = (at.getTime() - now.getTime()) / 1000
   const live = realtimeStatus(d.realtime, d.departureDelay ?? d.arrivalDelay) !== 'scheduled'
-  const text =
-    s < 0 ? `${justLeftValue(s)}s` : s >= 3600 ? formatTime(at) : s < 60 ? `${Math.min(59, Math.round(s))}s` : `${countdown(s).value}'`
+  const { value, unit } = countdown(s)
+  const text = s < 0 ? `${justLeftValue(s)}s` : s >= 3600 ? formatTime(at) : `${value}${unit === 'unit.sec' ? 's' : "'"}`
   return (
     <span className={`inline-flex items-start whitespace-nowrap ${s >= 3600 ? 'px-1' : ''} ${s < 0 ? 'opacity-45' : ''}`}>
       {/* No fixed-width core here: the sign and the digits stay together, and the times sit tight in their row */}
