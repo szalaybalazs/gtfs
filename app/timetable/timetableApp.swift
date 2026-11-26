@@ -19,11 +19,14 @@ struct timetableApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                // Asked for early, so the screens that need where you are have it
+                .task { _ = await LocationManager.shared.currentLocation() }
                 .task {
                     await ScheduleStore.shared.refreshIfNeeded()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
+                        Task { _ = await LocationManager.shared.currentLocation() }
                         Task {
                             await ScheduleStore.shared.refreshIfNeeded()
                         }

@@ -31,7 +31,7 @@ final class StationsViewModel {
 
     init(client: GraphQLClient = Network.shared, locate: (() async -> CLLocationCoordinate2D?)? = nil) {
         self.client = client
-        self.locate = locate ?? { await LocationManager().currentLocation() }
+        self.locate = locate ?? { await LocationManager.shared.currentLocation() }
     }
 
     /// Pages of stop groups: the search results, or all of them when the text is empty.

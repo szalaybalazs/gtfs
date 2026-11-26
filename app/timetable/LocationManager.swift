@@ -5,23 +5,31 @@
 
 import CoreLocation
 
-/// One-shot location lookup. Returns nil when permission is denied or the lookup fails.
+/// One-shot location lookup, shared: callers wait for the same request, and a fix a few seconds old is reused,
+/// so the one asked for at launch is ready for the screens. Returns nil when permission is denied or the lookup fails.
 @MainActor
 final class LocationManager: NSObject, CLLocationManagerDelegate {
+    static let shared = LocationManager()
+    private static let maxAge: TimeInterval = 15
     private let manager = CLLocationManager()
-    private var continuation: CheckedContinuation<CLLocationCoordinate2D?, Never>?
+    private var waiting: [CheckedContinuation<CLLocationCoordinate2D?, Never>] = []
+    private var last: CLLocation?
 
     override init() {
         super.init()
         manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
     }
 
     func currentLocation() async -> CLLocationCoordinate2D? {
-        // Only one request at a time; a second caller gets nil instead of hanging.
-        guard continuation == nil else { return nil }
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            if let last, -last.timestamp.timeIntervalSinceNow < Self.maxAge { return last.coordinate }
+        default: break
+        }
         return await withCheckedContinuation { continuation in
-            self.continuation = continuation
+            waiting.append(continuation)
+            guard waiting.count == 1 else { return }
             switch manager.authorizationStatus {
             case .notDetermined:
                 manager.requestWhenInUseAuthorization() // answer arrives in didChangeAuthorization
@@ -34,14 +42,15 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     }
 
     private func finish(_ location: CLLocationCoordinate2D?) {
-        continuation?.resume(returning: location)
-        continuation = nil
+        let callers = waiting
+        waiting = []
+        for caller in callers { caller.resume(returning: location) }
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         Task { @MainActor in
-            guard continuation != nil else { return }
+            guard !waiting.isEmpty else { return }
             switch status {
             case .authorizedWhenInUse, .authorizedAlways: self.manager.requestLocation()
             case .notDetermined: break
@@ -51,8 +60,11 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        let coordinate = locations.first?.coordinate
-        Task { @MainActor in finish(coordinate) }
+        let location = locations.last
+        Task { @MainActor in
+            last = location
+            finish(location?.coordinate)
+        }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {

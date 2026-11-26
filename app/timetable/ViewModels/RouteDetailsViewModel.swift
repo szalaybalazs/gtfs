@@ -68,7 +68,7 @@ final class RouteDetailsViewModel {
         chosenAutomatically = true
         locating = true
         hint = tr("Finding your location…")
-        let here = await LocationManager().currentLocation()
+        let here = await LocationManager.shared.currentLocation()
         locating = false
         guard let here else {
             hint = ""
