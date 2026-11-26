@@ -70,3 +70,24 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
      feel of the original.
 - **Not measured:** whether either attempt removed the lag on a device. Profile with Instruments before the next attempt.
 - **Done when:** the switch at Kálvin tér is smooth on the owner's phone and looks like the original animation.
+
+## T-5: Make the map's bottom sheets intuitive (iOS)
+
+- **Status:** todo
+- **Added:** 2026-11-26
+- **Area:** `app/timetable/Views/MapCards.swift` (`MapCardSheet`, `CardLayout`, `StopCard`, `VehicleCard`),
+  `Views/TripView.swift` (`header`), `Views/TripMap.swift` (`TripVehicleCard`), `Views/StationDetailView.swift`,
+  `Views/RefreshedAge.swift`
+- **Key thing to fix:** it must be clear which "last updated" is which: the vehicle's position or the trip's realtime data.
+  - In the code today, the age on both the small vehicle card and the trip's top card is `vehicle.updated` (the position).
+    The delay ("on time" / "3 min late") comes from the trip's realtime stop times and shows no age of its own.
+- **Problem, stops and stations:** the small sheet shows the name and line badges, then pulling it up shows a different layout
+  with the name again. The badges are already on the map; the bigger ones in the sheet do not fit many more.
+- **Idea, stops and stations:** the small sheet *is* the top of the station page: its info card (name, number of stops and
+  lines, line types). Pulling up reveals the rest of the same page. Applies to stations and single stops (platforms).
+- **Problem, vehicles:** the small sheet shows the vehicle (line and destination in the header bar, which the owner finds
+  wrong there; model, delay, update age). Pulled up it becomes the trip page: the same age and delay, plus destination, "via"
+  stops, duration, length and stop count, with the vehicle's own card further down.
+- **Idea, vehicles (not decided):** move the vehicle info into the trip's top card, so the top card matches the small sheet,
+  and move the trip figures (duration, length, stops) to where the vehicle card is now.
+- **Done when:** pulling a sheet up continues what the small sheet showed, and each update age says what it belongs to.

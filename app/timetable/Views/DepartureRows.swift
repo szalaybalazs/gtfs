@@ -108,8 +108,8 @@ struct DepartureRow: View {
 }
 
 /// One countdown column of the Lines board. Fixed width, so every row lines up; nothing may overflow it:
-/// minutes / half minutes / seconds under an hour, the clock time (smaller) from an hour either way,
-/// and the live mark on the unit line, never over the digits.
+/// minutes / half minutes / seconds under an hour, from an hour either way "1h" with the minutes under it
+/// (clock times don't fit), and the live mark on the unit line, never over the digits.
 struct BoardCountdown: View {
     let departure: Departure
     let now: Date
@@ -120,18 +120,21 @@ struct BoardCountdown: View {
         let d = departure
         let seconds = d.time.timeIntervalSince(now)
         let left = seconds < 0
-        let clock = abs(seconds) >= 3600
-        let text: CountdownText = clock
-            ? CountdownText(value: TimeFormat.clock(d.time), unit: nil)
+        // Whole minutes either way, counted like the ones under an hour (down while to come, up once gone)
+        let away = left ? Int((-seconds / 60).rounded(.up)) : Int(seconds / 60)
+        let text: CountdownText = abs(seconds) >= 3600
+            ? CountdownText(value: "\(left ? "-" : "")\(away / 60)\(tr("h"))",
+                            unit: away % 60 == 0 ? nil : "\(away % 60) \(tr("min"))")
             : left && fixed ? CountdownText(value: "-\(Int((-seconds / 60).rounded(.up)))", unit: tr("min"))
             : left ? CountdownText(value: "-\(Int((-seconds).rounded(.up)))", unit: tr("sec"))
             : Countdown.upcoming(seconds)
-        let size: CGFloat = clock ? (small ? 12 : 15) : (small ? 16 : 24)
+        let size: CGFloat = small ? 16 : 24
         VStack(alignment: .trailing, spacing: 0) {
-            // Same height for clock times and countdowns, so the unit lines stay level
+            // Fixed height, so the unit lines stay level
             Text(text.value)
                 .font(.system(size: size, weight: .bold)).monospacedDigit()
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(height: small ? 16 : 24, alignment: .bottomTrailing)
                 .overlay(alignment: .topTrailing) {
                     // Live mark right after the number, hanging into the gap between columns so it never shifts the digits
@@ -144,6 +147,7 @@ struct BoardCountdown: View {
             .font(.system(size: small ? 10 : 11, weight: .medium))
             .foregroundStyle(Theme.secondary)
             .lineLimit(1)
+            .minimumScaleFactor(0.7)
         }
         .foregroundStyle(small ? Theme.secondary : Color.primary)
         .opacity(left ? 0.45 : 1)

@@ -17,6 +17,7 @@ struct RouteDetailsView: View {
     @State private var departures = DeparturesViewModel()
     /// Each "More" reaches another 90 minutes further.
     @State private var more = 0
+    @State private var timetableOn = false
 
     init(id: String, shortName: String? = nil, line: LineRef? = nil) {
         self.id = id
@@ -147,9 +148,13 @@ struct RouteDetailsView: View {
     /// This line's departures at the chosen stop, the next 90 minutes.
     private func departuresSection(stop: RouteDirection.StopRef) -> some View {
         VStack(spacing: 0) {
-            SectionTitle("Departures")
+            SectionTitle(title: "Departures") { viewSwitch }
             Card {
-                if !departures.loaded, departures.state.errorMessage == nil {
+                if timetableOn, let line = model.route?.line {
+                    StopTimetable(sources: [TimetableSource(line: line, stopId: stop.stopId)])
+                        .id(stop.stopId)
+                        .transition(.opacity)
+                } else if !departures.loaded, departures.state.errorMessage == nil {
                     SkeletonDepartureRows(count: 5)
                 } else if let message = departures.state.errorMessage, departures.departures.isEmpty {
                     ErrorView(message: message) { if let r = request { await departures.load(r) } }
@@ -183,6 +188,36 @@ struct RouteDetailsView: View {
                     }
                 }
             }
+            if timetableOn {
+                TimetableLegend().padding(.top, 12).transition(.opacity)
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: timetableOn)
+    }
+
+    /// Timetable or time order, as on the station page; the dot slides under the chosen icon.
+    private var viewSwitch: some View {
+        let modes: [(timetable: Bool, icon: String, label: LocalizedStringKey)] = [
+            (true, "icon_gridone", "Timetable"),
+            (false, "icon_menu", "Timeline"),
+        ]
+        return HStack(spacing: 4) {
+            ForEach(modes, id: \.icon) { mode in
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { timetableOn = mode.timetable }
+                } label: {
+                    Image(mode.icon).resizable().scaledToFit().frame(width: 20, height: 20)
+                        .foregroundStyle(timetableOn == mode.timetable ? Theme.accent : Theme.secondary.opacity(0.7))
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(mode.label)
+                .accessibilityAddTraits(timetableOn == mode.timetable ? .isSelected : [])
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            Circle().fill(Theme.accent).frame(width: 4, height: 4).offset(x: timetableOn ? 14 : 50, y: 2)
         }
     }
 

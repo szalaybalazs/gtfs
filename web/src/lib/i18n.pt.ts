@@ -43,6 +43,7 @@ export const pt: Record<MessageKey, Message> = {
   'category.other': 'Outros',
   'unit.sec': 'seg',
   'unit.min': 'min',
+  'unit.hour': 'h',
   'unit.minAgo': 'min atrás',
   'unit.minBefore': 'min antes',
   'short.seconds': '{n}s',

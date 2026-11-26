@@ -1620,6 +1620,23 @@
         }
       }
     },
+    "h": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ó"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "h"
+          }
+        }
+      }
+    },
     "min": {
       "extractionState": "manual",
       "localizations": {

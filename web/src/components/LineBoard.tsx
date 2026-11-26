@@ -6,7 +6,6 @@ import { compareLines } from '../lib/categories'
 import { countdown, justLeftValue } from '../lib/countdown'
 import { useT } from '../lib/i18n'
 import { realtimeStatus } from '../lib/realtimeStatus'
-import { formatTime } from '../lib/time'
 import { useNow } from '../lib/useTimetable'
 import { ChevronIcon, LiveIcon } from './Icons'
 import RouteBadge from './RouteBadge'
@@ -127,7 +126,7 @@ function BoardRow({ list, now, stationPath, fixed }: { list: Departure[]; now: D
 /**
  * One countdown column. Fixed width, so every row lines up; nothing may overflow it:
  * - under an hour: minutes / ½ minutes / seconds at full size ("59", "2½", "-10")
- * - an hour or more either way (sparse lines, far "Earlier" rows): the clock time, set smaller to fit
+ * - an hour or more either way (sparse lines, far "Earlier" rows): "1h" with the minutes under it (clock times don't fit)
  * - the live mark sits just after the number, in the gap between columns
  */
 function Countdown({
@@ -146,25 +145,28 @@ function Countdown({
   const seconds = (at.getTime() - now.getTime()) / 1000
   const left = seconds < 0
   const live = realtimeStatus(d.realtime, d.departureDelay ?? d.arrivalDelay) !== 'scheduled'
-  const clock = Math.abs(seconds) >= 60 * 60
-  const { value, unit } = clock
-    ? { value: formatTime(at), unit: null }
+  const hours = Math.abs(seconds) >= 60 * 60
+  // Whole minutes either way, counted like the ones under an hour (down while to come, up once gone)
+  const away = left ? Math.ceil(-seconds / 60) : Math.floor(seconds / 60)
+  const { value, unit } = hours
+    ? { value: `${left ? '-' : ''}${Math.floor(away / 60)}${t('unit.hour')}`, unit: null }
     : left && fixed
       ? { value: `-${Math.ceil(-seconds / 60)}`, unit: 'unit.min' as const }
       : left
         ? { value: justLeftValue(seconds), unit: 'unit.sec' as const }
         : countdown(seconds)
-  const size = clock ? (small ? 'text-[12px]' : 'text-[15px]') : small ? 'text-[16px]' : 'text-2xl'
+  const size = small ? 'text-[16px]' : 'text-2xl'
+  const under = hours ? (away % 60 ? `${away % 60} ${t('unit.min')}` : '') : unit ? t(unit) : ''
   return (
     <div className={`text-right whitespace-nowrap ${small ? 'w-9 text-secondary' : 'w-11 text-label'} ${left ? 'opacity-45' : ''}`}>
-      {/* Same line height for clock times and countdowns, so the unit lines stay level */}
+      {/* Fixed line height, so the unit lines stay level */}
       <p className={`relative flex items-end justify-end font-bold tabular-nums ${small ? 'h-4' : 'h-6'} leading-none ${size}`}>
-        <span data-value><RollingNumber value={value} /></span>
+        <span data-value><RollingNumber value={value} fixedWidth={!hours} /></span>
         {/* Live mark right after the number, hanging into the gap between columns so it never shifts the digits */}
         {live && <LiveIcon className={`absolute top-0 -right-2.5 text-secondary ${small ? 'h-2 w-2' : 'h-2.5 w-2.5'}`} aria-hidden />}
       </p>
       <p className={`flex items-center justify-end gap-0.5 font-medium text-secondary ${small ? 'text-[10px]' : 'text-[11px]'}`}>
-        {unit ? t(unit) : '\u00a0'}
+        {under || '\u00a0'}
       </p>
     </div>
   )

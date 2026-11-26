@@ -67,6 +67,7 @@ const en = {
   // Units and relative times
   'unit.sec': 'sec',
   'unit.min': 'min',
+  'unit.hour': 'h',
   'unit.minAgo': 'min ago',
   'unit.minBefore': 'min before',
   'short.seconds': '{n}s',
@@ -375,6 +376,7 @@ const hu: Record<MessageKey, Message> = {
 
   'unit.sec': 's',
   'unit.min': 'perc',
+  'unit.hour': 'ó',
   'unit.minAgo': 'perce',
   'unit.minBefore': 'perccel előtte',
   'short.seconds': '{n}s',
