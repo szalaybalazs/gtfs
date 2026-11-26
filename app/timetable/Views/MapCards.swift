@@ -179,7 +179,8 @@ private struct ExpandButton: View {
     @Environment(\.cardExpand) private var expand
 
     var body: some View {
-        button.opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
+        // inset like the header's content, which has no card surface while the sheet is small
+        button.padding(.horizontal, 16).opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
     }
 
     private var button: some View {

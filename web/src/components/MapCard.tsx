@@ -216,7 +216,7 @@ export default function MapCard({ restored, onClose, action, children }: { resto
             e.preventDefault()
             expand()
           }}
-          className="mt-3 block w-full rounded-[14px] bg-accent py-[14px] text-center text-[17px] font-semibold text-white active:opacity-60"
+          className="mt-3 block rounded-[14px] max-md:mx-gutter bg-accent py-[14px] text-center text-[17px] font-semibold text-white active:opacity-60"
         >
           {action.label}
         </Link>
