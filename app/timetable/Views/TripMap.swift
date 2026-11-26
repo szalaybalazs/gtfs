@@ -2,7 +2,7 @@
 //  TripMap.swift
 //  timetable
 //
-//  Vehicle info card, the trip's mini map and its full-screen version (web/src/pages/TripPage.tsx).
+//  The trip's mini map and its full-screen version (web/src/pages/TripPage.tsx).
 //
 
 import SwiftUI
@@ -14,44 +14,6 @@ func vehicleName(_ model: String?) -> String? {
     let clean = model.replacingOccurrences(of: #"\s*\([^)]*\)\s*"#, with: " ", options: .regularExpression)
         .trimmingCharacters(in: .whitespaces)
     return clean.isEmpty ? nil : clean
-}
-
-/// The vehicle: what it is, big; its plate and, when accessible, the circled wheelchair under it.
-struct TripVehicleCard: View {
-    let vehicle: TripVehicle
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SectionTitle("Vehicle")
-            Card {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(vehicleName(vehicle.model) ?? vehicle.plate ?? "").font(.system(size: 20, weight: .semibold))
-                    HStack(spacing: 8) {
-                        if vehicle.model != nil, let plate = vehicle.plate { Text(plate) }
-                        if vehicle.wheelchair {
-                            Image(systemName: "figure.roll.circle").font(.system(size: 18)).accessibilityLabel(tr("Accessible"))
-                        }
-                    }
-                    .font(.system(size: 15)).foregroundStyle(Theme.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-            }
-        }
-    }
-}
-
-/// "On time" / "3 min late" / "1 min early", for the trip's top card.
-struct TripDelayText: View {
-    let minutes: Int
-    var body: some View {
-        Group {
-            if minutes == 0 { Text("On time").foregroundStyle(Theme.live) }
-            else if minutes > 0 { Text(tr("\(minutes) min late")).foregroundStyle(Theme.late) }
-            else { Text(tr("\(-minutes) min early")).foregroundStyle(Theme.early) }
-        }
-        .font(.system(size: 13, weight: .medium))
-    }
 }
 
 private func tripRegion(_ trip: Trip, vehicle: TripVehicle?, path: [CLLocationCoordinate2D]) -> MKCoordinateRegion? {
@@ -119,7 +81,13 @@ private struct TripFullMap: View {
         TripKitMap(trip: trip, vehicle: vehicle, path: path, color: color, big: true, region: region, interactive: true, selection: selection) { selection = $0 }
             .ignoresSafeArea(edges: .bottom)
             .onAppear { selection = initial }
-            .mapCardSheet(selection: $selection) { sel, _ in card(sel) }
+            .mapCardSheet(selection: $selection) { card($0) }
+    }
+
+    /// The trip's time at a stop, as its stop row shows it
+    private func time(_ s: TripStop, last: Bool) -> (at: Date, status: RealtimeStatus) {
+        let delay = last ? (s.arrivalDelay ?? s.departureDelay) : (s.departureDelay ?? s.arrivalDelay)
+        return (last ? s.arrival : s.departure, RealtimeStatus(realtime: s.realtime, delay: delay))
     }
 
     @ViewBuilder private func card(_ selection: MapSelection) -> some View {
@@ -128,11 +96,11 @@ private struct TripFullMap: View {
             if let v = vehicle, let lat = v.latitude, let lon = v.longitude {
                 VehicleCard(vehicle: Vehicle(id: trip.tripId, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), bearing: v.bearing,
                                              label: v.label, plate: v.plate, model: v.model, tripId: trip.tripId, serviceDate: trip.serviceDate,
-                                             headsign: trip.headsign, route: trip.route, updated: v.updated)) { self.selection = nil }
+                                             headsign: trip.headsign, route: trip.route, updated: v.updated))
             }
         case .station(let id, let stopId):
-            StopCard(stationId: id, stopId: stopId, fallbackName: trip.stops.first { $0.stopId == stopId }?.name) { self.selection = nil }
-                .id(stopId ?? id)
+            let i = trip.stops.firstIndex { $0.stopId == stopId }
+            StopCard(stationId: id, stopId: stopId, fallbackName: i.map { trip.stops[$0].name }, time: i.map { time(trip.stops[$0], last: $0 == trip.stops.count - 1) })
         }
     }
 }

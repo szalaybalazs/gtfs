@@ -9,12 +9,14 @@
 import SwiftUI
 import Flow
 import TimetableAPI
+import MapKit
 
 struct StationDetailView: View {
     let target: StationTarget
+    /// Inside the map's sheet: everything under the header card (the sheet holds that)
+    var embedded = false
 
     @Environment(AppSettings.self) private var settings
-    @Environment(\.cardHeaderSpace) private var headerSpace
     @State private var stationModel = StationViewModel()
     @State private var departuresModel = DeparturesViewModel()
     @State private var tracker = DepartureTracker()
@@ -30,8 +32,9 @@ struct StationDetailView: View {
     @State private var timeSheet = false
     @State private var showTimetable = false
 
-    init(target: StationTarget) {
+    init(target: StationTarget, embedded: Bool = false) {
         self.target = target
+        self.embedded = embedded
         _chooseTime = State(initialValue: target.reference != nil)
         _picked = State(initialValue: target.reference ?? Foundation.Date())
     }
@@ -80,35 +83,55 @@ struct StationDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                if let message = stationModel.state.errorMessage, station == nil {
-                    ErrorView(message: message) { retry += 1 }
-                } else if let station {
-                    header(station)
-                    AlertsSection(routeIds: multi ? target.lines : (fromPlatform?.routes ?? station.routes).map(\.routeId),
-                                  stopIds: fromPlatform.map { [$0.stopId] } ?? platforms.map(\.stopId))
-                    departuresSection
-                    platformsSection
-                } else {
-                    Card { VStack(alignment: .leading, spacing: 8) { SkeletonBar(width: 220, height: 24); SkeletonBar(width: 140) }
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(16) }.skeleton()
-                    Card { SkeletonDepartureRows(count: 6) }
-                }
+        Group {
+            if embedded {
+                sections
+            } else {
+                ScrollView { sections.padding(16) }
+                    .background(Theme.canvas)
+                    .navigationTitle(fromPlatform?.name ?? station?.name ?? "")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .topBarTrailing) { FavoriteButton(options: favoriteOptions) } }
+                    .refreshable { await departuresModel.load(request) }
             }
-            .padding(16)
         }
-        .background(Theme.canvas)
-        .navigationTitle(fromPlatform?.name ?? station?.name ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { FavoriteButton(options: favoriteOptions) } }
         .task(id: "\(target.stationId)|\(retry)") { await stationModel.load(id: target.stationId) }
         // Re-runs (and cancels the old refresh loop) whenever what is asked for changes
         .task(id: request) {
             guard station != nil || target.from != nil else { return }
             await departuresModel.run(request)
         }
-        .refreshable { await departuresModel.load(request) }
+    }
+
+    private var sections: some View {
+        VStack(spacing: 24) {
+            if let message = stationModel.state.errorMessage, station == nil {
+                ErrorView(message: message) { retry += 1 }
+            } else if let station {
+                if !embedded { header(station) }
+                AlertsSection(routeIds: multi ? target.lines : (fromPlatform?.routes ?? station.routes).map(\.routeId),
+                              stopIds: fromPlatform.map { [$0.stopId] } ?? platforms.map(\.stopId))
+                departuresSection
+                platformsSection
+                if let p = fromPlatform {
+                    VStack(spacing: 0) {
+                        SectionTitle("Stop details")
+                        Card {
+                            Text("#" + (p.code.flatMap { $0.isEmpty ? nil : $0 } ?? p.stopId))
+                                .font(.system(size: 15, weight: .medium, design: .monospaced))
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                        }
+                    }
+                }
+                PlatformMiniMap(stationId: station.stationId, platforms: platforms, current: target.from)
+            } else {
+                if !embedded {
+                    Card { VStack(alignment: .leading, spacing: 8) { SkeletonBar(width: 220, height: 24); SkeletonBar(width: 140) }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(16) }.skeleton()
+                }
+                Card { SkeletonDepartureRows(count: 6) }
+            }
+        }
     }
 
     /// What the star can save here (web: StationPage favoriteOptions).
@@ -134,35 +157,17 @@ struct StationDetailView: View {
 
     // MARK: Sections
 
-    @ViewBuilder
     private func header(_ station: Station) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 8) {
-                if let platform = fromPlatform {
-                    Text(platform.name ?? station.name).font(.system(size: 22, weight: .bold)).headerMatch("title", headerSpace)
-                    if !platform.headsigns.isEmpty {
-                        Text(tr("towards \(platform.headsigns.joined(separator: " / "))")).font(.system(size: 15)).foregroundStyle(Theme.secondary)
-                            .headerMatch("info", headerSpace)
-                    }
-                    LineBadges(lines: platform.routes.filter { !multi || target.lines.contains($0.routeId) }, recolor: timetableOn)
-                } else {
-                    Text(station.name).font(.system(size: 22, weight: .bold)).headerMatch("title", headerSpace)
-                    Text(multi ? tr("Selected lines") : tr("\(platforms.count) stops here"))
-                        .font(.system(size: 15)).foregroundStyle(Theme.secondary)
-                    if multi {
-                        LineBadges(lines: station.routes.filter { target.lines.contains($0.routeId) }, recolor: timetableOn)
-                    } else if !station.routes.isEmpty {
-                        // Whole group: kinds of transport as pictograms, not dozens of badges
-                        HStack(spacing: 6) {
-                            ForEach(LineCategory.allCases.filter { c in station.routes.contains { LineCategory.of($0) == c } }, id: \.self) { ModeIcon(category: $0, size: 24) }
-                            Text(tr("\(station.routes.count) lines"))
-                                .font(.system(size: 15)).foregroundStyle(Theme.secondary).padding(.leading, 2)
-                        }
-                    }
-                }
+        Group {
+            if let platform = fromPlatform {
+                StopHeader(name: platform.name ?? station.name, headsigns: platform.headsigns,
+                           routes: platform.routes.filter { !multi || target.lines.contains($0.routeId) }, recolor: timetableOn)
+            } else if multi {
+                StopHeader(name: station.name, note: tr("Selected lines"),
+                           routes: station.routes.filter { target.lines.contains($0.routeId) }, recolor: timetableOn)
+            } else {
+                StopHeader(name: station.name, note: tr("\(platforms.count) stops here"), routes: station.routes, compact: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
         }
     }
 
@@ -367,6 +372,37 @@ struct StationDetailView: View {
                         .buttonStyle(RowButtonStyle())
                     }
                 }
+            }
+        }
+    }
+}
+
+/// The group's platforms drawn like on the main map, the selected one highlighted
+private struct PlatformMiniMap: View {
+    let stationId: String
+    let platforms: [Platform]
+    let current: String?
+
+    var body: some View {
+        let placed = platforms.filter { $0.lat != nil && $0.lon != nil }
+        if !placed.isEmpty {
+            let lats = placed.map { $0.lat! }, lons = placed.map { $0.lon! }
+            let region = MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2, longitude: (lons.min()! + lons.max()!) / 2),
+                span: MKCoordinateSpan(latitudeDelta: lats.max()! - lats.min()! + 0.002, longitudeDelta: lons.max()! - lons.min()! + 0.002))
+            let stops = placed.map { p in
+                let routes = p.routes.sorted(by: lineOrder)
+                return MapStop(id: p.stopId, coordinate: CLLocationCoordinate2D(latitude: p.lat!, longitude: p.lon!),
+                               selection: .station(stationId, stopId: p.stopId), tint: stopPinTint(routes: routes, fallback: LineCategory.other.tint),
+                               dot: 13, routes: routes, selected: p.stopId == current, tappable: false)
+            }
+            VStack(spacing: 0) {
+                SectionTitle("Map")
+                AppMapView(initialRegion: region, regionID: "\(current ?? "")|\(placed.map(\.stopId).joined(separator: ","))",
+                           stops: stops, interactive: false)
+                    .frame(height: 220)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .allowsHitTesting(false)
             }
         }
     }

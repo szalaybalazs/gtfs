@@ -45,7 +45,14 @@ final class TripViewModel {
     func refreshVehicle(tripId: String, serviceDate: String) async {
         guard loaded else { return }
         let v = (try? await client.fetch(TripVehicleQuery(id: tripId, serviceDate: .some(serviceDate))))?.trip?.vehicle.map(TripVehicle.init)
-        if !Task.isCancelled { vehicle = v }
+        if !Task.isCancelled { vehicle = newer(v) }
+    }
+
+    /// A report older than the one held is ignored, like on the map
+    private func newer(_ v: TripVehicle?) -> TripVehicle? {
+        guard let v else { return vehicle }
+        if let o = vehicle?.updated, let n = v.updated, n < o { return vehicle }
+        return v
     }
 
     func load(tripId: String, serviceDate: String) async {
@@ -57,7 +64,7 @@ final class TripViewModel {
             loaded = true
             state = .idle
             // Vehicle is separate and non-fatal: the trip shows even if this part fails
-            vehicle = (try? await client.fetch(TripVehicleQuery(id: tripId, serviceDate: .some(serviceDate))))?.trip?.vehicle.map(TripVehicle.init)
+            vehicle = newer((try? await client.fetch(TripVehicleQuery(id: tripId, serviceDate: .some(serviceDate))))?.trip?.vehicle.map(TripVehicle.init))
             if !pathLoaded {
                 pathLoaded = true
                 if let d = try? await client.fetch(TripPathQuery(id: tripId, serviceDate: .some(serviceDate))),

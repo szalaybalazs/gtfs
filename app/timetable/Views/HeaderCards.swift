@@ -1,0 +1,246 @@
+//
+//  HeaderCards.swift
+//  timetable
+//
+//  The header cards of a trip and of a stop: the top of their pages and the map's bottom sheet
+//  (web/src/components/VehicleInfoCard.tsx, StopInfoCard.tsx).
+//
+
+import SwiftUI
+
+/// Delay (s) at the last stop with realtime data at or before the vehicle's next stop (web/src/lib/delay.ts).
+func latestDelay(_ stops: [TripStop], now: Date) -> Int? {
+    let next = stops.firstIndex { $0.departure > now } ?? stops.count - 1
+    guard next >= 0 else { return nil }
+    for s in stops[...next].reversed() where s.realtime { return s.departureDelay ?? s.arrivalDelay }
+    return nil
+}
+
+/// The via at the stop the vehicle last left: live stop times when loaded, else the schedule's (web: useScheduleVia)
+func currentVia(_ info: ScheduleVia, serviceDate: String, live: [TripStop]?, now: Date) -> String? {
+    let times: [Date]
+    if let live, !live.isEmpty {
+        times = live.map(\.departure)
+    } else {
+        guard let day = ServiceTime.dayNumber(serviceDate) else { return nil }
+        let base = ServiceTime.base(day)
+        times = info.departures.map { Date(timeIntervalSince1970: base + Double($0)) }
+    }
+    guard let next = times.firstIndex(where: { $0 > now }) else { return nil }
+    let at = max(0, next - 1)
+    var k = at
+    // Live stop lists can differ from the timetable's (skipped or added stops): match by stop id
+    if let live, at < live.count, info.stopIds.indices.contains(at) ? info.stopIds[at] != live[at].stopId : true {
+        guard let i = info.stopIds.firstIndex(of: live[at].stopId) else { return nil }
+        k = i
+    }
+    return info.vias.indices.contains(k) ? info.vias[k] : nil
+}
+
+/// Inside the map's small sheet: no surface of its own, room for the close button.
+private struct HeaderBareKey: EnvironmentKey { static let defaultValue = false }
+private struct HeaderInSheetKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var headerBare: Bool { get { self[HeaderBareKey.self] } set { self[HeaderBareKey.self] = newValue } }
+    /// In the map's sheet: room for its Close button, rows reserved
+    var headerInSheet: Bool { get { self[HeaderInSheetKey.self] } set { self[HeaderInSheetKey.self] = newValue } }
+}
+
+private struct HeaderSurface: ViewModifier {
+    @Environment(\.headerBare) private var bare
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(bare ? Color.clear : Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}
+
+/// Line, destination, via, which vehicle, delay and the age of its position.
+struct VehicleHeader<Status: View>: View {
+    let route: LineRef?
+    let headsign: String?
+    let model: String?
+    let plate: String?
+    var wheelchair = false
+    /// Outer nil while not known yet (its line is kept free), inner nil: there is none
+    let via: String??
+    let updated: Date?
+    @ViewBuilder var status: Status
+    @Environment(\.headerBare) private var bare
+    @Environment(\.headerInSheet) private var inSheet
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        let name = vehicleName(model)
+        let marked = wheelchair && settings.shows(.lowFloor)
+        let details = [headsign != nil ? name : nil, plate].compactMap { $0 }.joined(separator: " · ")
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                if let route { LineBadge(line: route) }
+                Text(headsign ?? name ?? tr("Unknown destination"))
+                    .font(.system(size: 20, weight: .bold)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.trailing, inSheet ? 56 : 0)
+            // In the sheet every row keeps its room, so switching vehicles doesn't change the height
+            if inSheet || via.map({ $0 != nil }) ?? true {
+                Text((via ?? nil) ?? " ").font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(1)
+            }
+            if inSheet || !details.isEmpty || marked {
+                HStack(spacing: 8) {
+                    Text(details.isEmpty ? " " : details).lineLimit(1)
+                    if wheelchair { MarkerIcon(marker: .lowFloor, label: tr("Accessible")) }
+                }
+                .font(.system(size: 15)).foregroundStyle(Theme.secondary)
+            }
+            HStack(spacing: 8) {
+                status.font(.system(size: 15))
+                Spacer(minLength: 0)
+                if let updated { RefreshedAge(updated: updated) }
+            }
+            .frame(minHeight: 20)
+            .padding(.top, 2)
+        }
+        .modifier(HeaderSurface())
+    }
+}
+
+/// "On time" / "3 min late" / "2 min early"; "Scheduled" without realtime.
+struct DelayStatus: View {
+    let delay: Int?
+    var body: some View {
+        if let delay {
+            let minutes = Int((Double(abs(delay)) / 60).rounded())
+            if minutes == 0 {
+                Label { Text("On time") } icon: { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)) }
+                    .labelStyle(.titleAndIcon).fontWeight(.semibold).foregroundStyle(Theme.live)
+            } else {
+                Text(delay > 0 ? tr("\(minutes) min late") : tr("\(minutes) min early"))
+                    .fontWeight(.semibold).monospacedDigit().foregroundStyle(delay > 0 ? Theme.late : Theme.early)
+            }
+        } else {
+            Text("Scheduled").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.secondary)
+                .padding(.horizontal, 10).padding(.vertical, 2).background(Theme.fill, in: Capsule())
+        }
+    }
+}
+
+/// A stop or stop group: name, direction (or a note), lines; optionally a trip's time there.
+struct StopHeader: View {
+    let name: String?
+    /// A platform's directions; nil for a group
+    var headsigns: [String]? = nil
+    var note: String? = nil
+    let routes: [LineRef]
+    /// A whole group: kinds of transport as pictograms instead of every badge
+    var compact = false
+    var recolor = false
+    var time: (at: Date, status: RealtimeStatus)? = nil
+    @Environment(\.headerInSheet) private var inSheet
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name ?? "Placeholder name").font(.system(size: 22, weight: .bold))
+                    .redacted(reason: name == nil ? .placeholder : [])
+                if let headsigns, !headsigns.isEmpty {
+                    Text(tr("towards \(headsigns.joined(separator: " / "))")).font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(2)
+                }
+                if let note { Text(note).font(.system(size: 15)).foregroundStyle(Theme.secondary) }
+            }
+            .padding(.trailing, inSheet ? 56 : 0)
+            if compact && !routes.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(LineCategory.allCases.filter { c in routes.contains { LineCategory.of($0) == c } }, id: \.self) { ModeIcon(category: $0, size: 24) }
+                    Text(tr("\(routes.count) lines")).font(.system(size: 15)).foregroundStyle(Theme.secondary).padding(.leading, 2)
+                }
+            } else if !routes.isEmpty {
+                LineBadges(lines: routes, recolor: recolor)
+            }
+            if let time {
+                HStack(spacing: 4) {
+                    Text(TimeFormat.clock(time.at))
+                    if time.status != .scheduled { LiveIcon(size: 14) }
+                }
+                .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.color(time.status))
+            }
+        }
+        .modifier(HeaderSurface())
+    }
+}
+
+/// Where the trip is: before, during or after its run (shared by its header and its stop list).
+struct TripPhase {
+    let started: Bool
+    let finished: Bool
+    let fix: (next: Int, progress: Double)?
+    let timedNext: Int
+    var nextIndex: Int { fix?.next ?? timedNext }
+
+    init(_ stops: [TripStop], vehicle: TripVehicle?, now: Date) {
+        timedNext = stops.firstIndex { $0.departure > now } ?? -1
+        finished = timedNext == -1 && !stops.isEmpty
+        // A live fix already past the first leg means it has left, even if the timetable says it hasn't yet
+        let early = timedNext == 0 && !finished ? TripView.snap(vehicle, stops, near: 1).flatMap { $0.next > 1 || $0.progress > 0.05 ? $0 : nil } : nil
+        started = (timedNext != 0 || early != nil) && !stops.isEmpty
+        fix = started && !finished ? (early ?? TripView.snap(vehicle, stops, near: timedNext)) : nil
+    }
+}
+
+/// The trip's header card from its model; before the trip has loaded, from what the map knows.
+struct TripHeader: View {
+    let model: TripViewModel
+    var route: LineRef?
+    var headsign: String?
+    var tripId: String?
+    var serviceDate: String?
+    /// The map's vehicle, until the trip's own arrives
+    var mapVehicle: Vehicle? = nil
+    /// Outer nil until looked up
+    @State private var info: ScheduleVia??
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let trip = model.trip
+            let stops = trip?.stops ?? []
+            let phase = TripPhase(stops, vehicle: model.vehicle, now: ctx.date)
+            let v = model.vehicle
+            let running = trip == nil || (phase.started && !phase.finished)
+            VehicleHeader(
+                route: trip?.route ?? route ?? mapVehicle?.route,
+                headsign: trip?.headsign ?? stops.last?.name ?? headsign ?? mapVehicle?.headsign,
+                model: v?.model ?? mapVehicle?.model, plate: v?.plate ?? mapVehicle?.plate, wheelchair: v?.wheelchair ?? false,
+                via: via(trip, now: ctx.date),
+                updated: running ? (v?.updated ?? mapVehicle?.updated) : nil
+            ) {
+                if let trip { status(trip, phase, now: ctx.date) }
+                else if !model.loaded, mapVehicle?.tripId != nil || mapVehicle == nil { Text("On time").redacted(reason: .placeholder) }
+            }
+        }
+        .task(id: tripId) {
+            info = nil
+            guard let tripId else { return }
+            info = .some(await ScheduleStore.shared.tripVia(tripId, routeId: route?.routeId ?? mapVehicle?.route?.routeId))
+        }
+    }
+
+    private func via(_ trip: Trip?, now: Date) -> String?? {
+        guard tripId != nil, let serviceDate else { return .some(nil) }
+        guard let found = info else { return nil }
+        guard let found else { return .some(nil) }
+        return .some(currentVia(found, serviceDate: serviceDate, live: trip?.stops, now: now))
+    }
+
+    @ViewBuilder private func status(_ trip: Trip, _ phase: TripPhase, now: Date) -> some View {
+        if phase.finished {
+            Text("Past trip").foregroundStyle(Theme.secondary)
+        } else if let first = trip.stops.first, !phase.started {
+            let secs = first.departure.timeIntervalSince(now)
+            (Text("Scheduled").fontWeight(.medium) + Text(" · ")
+                + Text(secs < 3600 ? tr("departing in \(max(1, Int((secs / 60).rounded(.up)))) min") : tr("departing at \(TimeFormat.clock(first.departure))")))
+                .foregroundStyle(Theme.secondary).lineLimit(1)
+        } else {
+            DelayStatus(delay: latestDelay(trip.stops, now: now))
+        }
+    }
+}

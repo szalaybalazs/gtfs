@@ -73,7 +73,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-5: Make the map's bottom sheets intuitive (iOS)
 
-- **Status:** todo
+- **Status:** doing (2026-11-26): web approved; iOS ported (shared `VehicleHeader`/`TripHeader`/`StopHeader` in `Views/HeaderCards.swift`, one sheet whose header stays while `TripBody`/embedded `StationDetailView` grow under it, `latestDelay`, newest-report age, Trip details, Stop details + platform minimap, slate unassigned vehicles). round 2 after the owner's try: Close text button that closes from any size, stable small-sheet height (reserved rows, animated), stop page prefetched hidden under the small card, layers/locate fixed bottom right (the sheet covers them), favourites runs keyed per departure, map badges grow/fade in place, low-floor marker setting respected. Round 3/4: BKK's single via from the schedule's stop headsigns (`viaOf`/`currentVia`); the sheet's page is always mounted and only the header+button set its height, against a one-frame freeze when pulling up/down (cause inferred from code, not profiled). Release build passes; round 2 not yet checked on a device
 - **Added:** 2026-11-26
 - **Area:** `app/timetable/Views/MapCards.swift` (`MapCardSheet`, `CardLayout`, `StopCard`, `VehicleCard`),
   `Views/TripView.swift` (`header`), `Views/TripMap.swift` (`TripVehicleCard`), `Views/StationDetailView.swift`,

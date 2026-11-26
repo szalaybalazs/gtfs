@@ -38,8 +38,6 @@ private struct StopMarker: Identifiable, Hashable, Sendable {
 struct MapView: View {
     private static let center = CLLocationCoordinate2D(latitude: 47.5073, longitude: 19.0236) // Széll Kálmán tér
 
-    /// Opens a trip or stop from a card in the tab's stack (full-screen), not inside the sheet.
-    var openPage: CardOpen = nil
     @State private var model = MapViewModel()
     @State private var handle = MapHandle()
     @State private var region = MKCoordinateRegion(center: MapView.center, span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012))
@@ -110,19 +108,20 @@ struct MapView: View {
                 // Only under the top: extending the map under the tab bar hid the tab bar's background
                 .ignoresSafeArea(edges: .top)
 
+            MapCompassButton(handle: handle).frame(width: 44, height: 44)
+                .padding(.trailing, 12).padding(.top, 8)
+        }
+        // Layers above locate, fixed bottom right (the sheet covers them)
+        .overlay(alignment: .bottomTrailing) {
             VStack(spacing: 10) {
-                VStack(spacing: 0) {
-                    layersMenu
-                    Divider().frame(width: 36)
-                    MapLocationButton(handle: handle).frame(width: 44, height: 44)
-                }
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                MapCompassButton(handle: handle).frame(width: 44, height: 44)
+                layersMenu.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                MapLocationButton(handle: handle).frame(width: 44, height: 44)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            .padding(.trailing, 12).padding(.top, 8)
+            .padding(.trailing, 12).padding(.bottom, 12)
         }
         // An overlay, not a safe-area inset: an inset resizes the map, which made it jump when a card opened or closed
-        .mapCardSheet(selection: $selection, open: openPage) { card(for: $0, open: $1) }
+        .mapCardSheet(selection: $selection) { card(for: $0) }
         .onChange(of: selection) { _, new in
             if case .vehicle(let id) = new { model.pinnedVehicleId = id } else { model.pinnedVehicleId = nil }
         }
@@ -206,7 +205,7 @@ struct MapView: View {
             let badges = m.stopId != nil || badgesZoom || sel
             return MapStop(id: m.id, coordinate: m.coordinate, selection: .station(m.stationId, stopId: m.stopId),
                            tint: stopPinTint(routes: m.routes, fallback: m.category.tint), dot: 13,
-                           routes: badges ? m.routes : [], selected: sel)
+                           routes: m.routes, badges: badges, selected: sel)
         }
     }
 
@@ -283,12 +282,12 @@ struct MapView: View {
     // MARK: Bottom cards
 
     @ViewBuilder
-    private func card(for selection: MapSelection, open: CardOpen) -> some View {
+    private func card(for selection: MapSelection) -> some View {
         switch selection {
         case .vehicle(let id):
-            if let v = model.vehicles.first(where: { $0.id == id }) { VehicleCard(vehicle: v, open: open) { self.selection = nil } }
+            if let v = model.vehicles.first(where: { $0.id == id }) { VehicleCard(vehicle: v) }
         case .station(let id, let stopId):
-            if let s = model.stations.first(where: { $0.stationId == id }) { StopCard(stationId: id, stopId: stopId, station: s, open: open) { self.selection = nil } }
+            if let s = model.stations.first(where: { $0.stationId == id }) { StopCard(stationId: id, stopId: stopId, station: s) }
         }
     }
 }

@@ -2,7 +2,8 @@
 //  MapCards.swift
 //  timetable
 //
-//  The bottom cards the maps share: a tapped vehicle or stop. Used by the main map and by a trip's map.
+//  The map's bottom sheet for a tapped vehicle or stop: its page's header card, then the rest of that page when pulled up.
+//  Used by the main map and by a trip's map (web/src/components/MapCard.tsx).
 //
 
 import SwiftUI
@@ -12,98 +13,27 @@ enum MapSelection: Equatable {
     case station(String, stopId: String?)
 }
 
-/// Opens a destination (a trip or a stop) outside the sheet, in the tab's own stack. Nil: push inside the sheet.
-typealias CardOpen = ((any Hashable) -> Void)?
-
-/// Namespace shared by the sheet's card and the page it opens, so matching header elements slide between the two.
-private struct CardHeaderSpaceKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
-extension EnvironmentValues {
-    var cardHeaderSpace: Namespace.ID? { get { self[CardHeaderSpaceKey.self] } set { self[CardHeaderSpaceKey.self] = newValue } }
-}
-
-extension View {
-    /// Marks a header element that the card and the page share: it moves between the two instead of fading out and back in.
-    @ViewBuilder func headerMatch(_ id: String, _ space: Namespace.ID?) -> some View {
-        if let space { matchedGeometryEffect(id: id, in: space) } else { self }
-    }
-}
-
-/// The card's contents inside the map sheet: no background of its own (the sheet is the background).
-struct CardChrome<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) { content }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// A destination value as its concrete type. `CardLayout` hands the button's value over as AnyHashable; a NavigationPath
-/// appended with an AnyHashable has no destination registered for it, which shows as a blank page with a yellow triangle.
-private func concrete(_ v: any Hashable) -> any Hashable { (AnyHashable(v).base as? any Hashable) ?? v }
-
-private struct TransitOpenKey: EnvironmentKey { static let defaultValue: CardOpen = nil }
-extension EnvironmentValues {
-    /// Set inside a map sheet: links on pages shown there open the full view in the tab instead of pushing inside the sheet.
-    var transitOpen: CardOpen { get { self[TransitOpenKey.self] } set { self[TransitOpenKey.self] = newValue } }
-}
-
-/// A stop/trip link on a page: pushes normally; inside a map sheet it opens the full view in the tab (and closes the sheet).
+/// A stop/trip link on a page (inside the map's sheet it pushes inside the sheet, so Back returns to it).
 struct TransitLink<Value: Hashable, Label: View>: View {
     let value: Value
     @ViewBuilder let label: Label
-    @Environment(\.transitOpen) private var open
-    var body: some View {
-        if let open { Button { open(value) } label: { label } }
-        else { NavigationLink(value: value) { label } }
-    }
+    var body: some View { NavigationLink(value: value) { label } }
 }
 
-/// A link inside a card: with `open`, it closes the sheet and opens the page in the tab; without, it pushes inside the sheet.
-struct CardLink<Value: Hashable, Label: View>: View {
-    let value: Value
-    let open: CardOpen
-    @ViewBuilder let label: Label
-    var body: some View {
-        if let open {
-            Button { open(concrete(value)) } label: { label }.buttonStyle(.plain)
-        } else {
-            NavigationLink(value: concrete(value)) { label }
-        }
-    }
+struct CardExpand { let run: () -> Void }
+
+private struct CardExpandedKey: EnvironmentKey { static let defaultValue = false }
+private struct CardExpandKey: EnvironmentKey { static let defaultValue = CardExpand {} }
+extension EnvironmentValues {
+    /// The sheet is pulled up: the card shows its whole page
+    var cardExpanded: Bool { get { self[CardExpandedKey.self] } set { self[CardExpandedKey.self] = newValue } }
+    var cardExpand: CardExpand { get { self[CardExpandKey.self] } set { self[CardExpandKey.self] = newValue } }
 }
 
-extension View {
-    /// Shows the tapped vehicle or stop in a bottom sheet over the map: the map stays usable behind it at the small size,
-    /// and a swipe down closes it. With `open`, the card's links close the sheet and open the page full-screen in the tab;
-    /// without it (a trip's map), they push inside the sheet, which then grows.
-    func mapCardSheet<Card: View>(selection: Binding<MapSelection?>, open: CardOpen = nil,
-                                  @ViewBuilder card: @escaping (MapSelection, CardOpen) -> Card) -> some View {
-        modifier(MapCardSheet(selection: selection, open: open, card: card))
-    }
-}
-
-/// Where the card's main button leads (a trip, a stop). The sheet uses it to open that page when swiped up, and to stay
-/// at its small size when there is none (an unassigned vehicle, a card still loading).
-private struct CardDestinationKey: PreferenceKey {
-    static var defaultValue: AnyHashable? = nil
-    static func reduce(value: inout AnyHashable?, nextValue: () -> AnyHashable?) { value = nextValue() ?? value }
-}
-
-/// Fixed height of the sheet's header bar, so it keeps its room whether or not a headline has loaded yet
-private let mapCardHeaderHeight: CGFloat = 44
-
-/// The card's headline view for the header bar. Equal when the card is the same card (the key), so the bar isn't rebuilt needlessly.
-struct CardHeadline: Equatable {
-    let key: String
-    /// Built for the header bar; `matched` is false while the expanded page shows its own matching header (one source per id)
-    let view: (Bool) -> AnyView
-    static func == (a: CardHeadline, b: CardHeadline) -> Bool { a.key == b.key }
-}
-
-private struct CardHeadlineKey: PreferenceKey {
-    static var defaultValue: CardHeadline? = nil
-    static func reduce(value: inout CardHeadline?, nextValue: () -> CardHeadline?) { value = nextValue() ?? value }
+/// The card has a page to pull up into
+private struct CardExpandableKey: PreferenceKey {
+    static var defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 private struct CardHeightKey: PreferenceKey {
@@ -111,207 +41,143 @@ private struct CardHeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-// Pulling the sheet up is the same as pressing its button: the page opens (in the tab, or pushed inside a trip's map sheet)
-// instead of the sheet growing. A card with nowhere to go can't be pulled up at all.
+extension View {
+    /// The tapped vehicle or stop in a bottom sheet over the map (usable behind it at the small size). A swipe up or the
+    /// card's button pulls it to full height, a swipe down lowers it, another closes it; the X closes it from either.
+    func mapCardSheet<Card: View>(selection: Binding<MapSelection?>, @ViewBuilder card: @escaping (MapSelection) -> Card) -> some View {
+        modifier(MapCardSheet(selection: selection, card: card))
+    }
+}
+
 private struct MapCardSheet<Card: View>: ViewModifier {
     @Binding var selection: MapSelection?
-    let open: CardOpen
-    let card: (MapSelection, CardOpen) -> Card
+    let card: (MapSelection) -> Card
+    /// The last selection, kept while the sheet slides away (an empty sheet would snap to small instead of closing)
+    @State private var shown: MapSelection?
     @State private var path = NavigationPath()
-    /// The card's own height: the small size fits the card exactly (a fixed number was always too tall or too short).
-    @State private var cardHeight: CGFloat = 178
-    @State private var detent: PresentationDetent = .height(178)
-    @State private var destination: AnyHashable?
-    @State private var headline: CardHeadline?
-    @Namespace private var headerSpace
-    /// Pulled up to the large size with somewhere to go: the page is shown (anything opened from it goes to the full view, see TransitLink)
-    private var expanded: Bool { detent == .large && destination != nil }
-    /// Space the system grab bar takes above the card (the card does not scroll at the small size, so a drag anywhere moves the sheet).
-    private static var chrome: CGFloat { mapCardHeaderHeight }
-    private var small: PresentationDetent { .height(cardHeight + Self.chrome) }
-    /// A link was tapped: the page opens once the sheet has finished dismissing (a push during the dismissal is dropped).
-    /// Opens the page and closes the sheet at the same time (the page is ready under the sheet, not after it has slid away).
-    private var openFromSheet: CardOpen {
-        guard let open else { return nil }
-        return { value in
-            open(value)
-            selection = nil
-        }
-    }
+    @State private var height: CGFloat = 200
+    @State private var detent: PresentationDetent = .height(200)
+    @State private var expandable = false
+    private var small: PresentationDetent { .height(height) }
+    private var expanded: Bool { detent == .large && expandable }
+    /// Room for the grab bar; the Close button sits beside the header at both sizes
+    private static var top: CGFloat { 18 }
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } }), onDismiss: {
-            // Reset for the next card, then open the page that was tapped
             path = NavigationPath()
-            destination = nil
             detent = small
+            shown = nil
         }) {
             NavigationStack(path: $path) {
-                // The card at the small size; pulled up, its page fades in over it (same sheet, no push, no back button) and fades
-                // back out when the sheet is pulled down again. The card stays laid out underneath so the small size keeps its height.
-                ZStack(alignment: .top) {
-                    ScrollView {
-                        if let selection {
-                            card(selection, openFromSheet)
-                                .background(GeometryReader { Color.clear.preference(key: CardHeightKey.self, value: $0.size.height) })
-                        }
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .opacity(expanded ? 0 : 1)
-                    .allowsHitTesting(!expanded)
-                    if expanded, let destination {
-                        ExpandedPage(value: destination)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(Color(.systemBackground))
-                            .transition(.opacity)
+                // One card for small and full height: the header stays the same view, the page grows under it
+                ScrollView {
+                    if let shown = selection ?? shown {
+                        card(shown)
+                            .padding(.horizontal, 16)
+                            .padding(.top, Self.top)
+                            .padding(.bottom, 16)
                     }
                 }
-                // Header bar: line and destination on the left, Close on the right. It never fades, so the page's header slides into it.
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    HStack(spacing: 8) {
-                        // Expanded: the page shows its own name, so the bar's copy is hidden (no doubled title)
-                        (headline?.view(!expanded) ?? AnyView(EmptyView())).frame(maxWidth: .infinity, alignment: .leading)
-                            .opacity(expanded ? 0 : 1)
-                        Button(tr("Close")) { selection = nil }
-                            .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
-                    }
-                    .frame(height: mapCardHeaderHeight)
-                    .padding(.horizontal, 16)
+                .scrollBounceBehavior(.basedOnSize)
+                .background(expanded ? Theme.canvas : Theme.surface)
+                .overlay(alignment: .topTrailing) {
+                    Button(tr("Close")) { selection = nil }
+                        .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
+                        .frame(minHeight: 44)
+                        .padding(.top, Self.top + 2).padding(.trailing, 20)
                 }
-                .animation(.easeInOut(duration: 0.25), value: expanded)
+                .environment(\.headerBare, !expanded)
+                .environment(\.headerInSheet, true)
                 .toolbar(.hidden, for: .navigationBar)
                 .transitDestinations()
             }
-            .environment(\.transitOpen, openFromSheet)
-            .environment(\.cardHeaderSpace, headerSpace)
+            .environment(\.cardExpanded, expanded)
+            .environment(\.cardExpand, CardExpand { detent = .large })
             .onPreferenceChange(CardHeightKey.self) { h in
-                guard h > 0 else { return }
-                cardHeight = h
-                // Only the card's own size counts: a page pushed inside the sheet is measured too, and must not shrink the sheet
-                if path.isEmpty { detent = .height(h + Self.chrome) }
+                // The header and button only (the page under them never changes it), so pulling up or down doesn't retarget the detent
+                let full = h + Self.top + 16
+                guard h > 0, detent != .large, selection != nil, abs(full - height) > 0.5 else { return }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    height = full
+                    detent = .height(full)
+                }
             }
-            .onChange(of: path.count) { _, n in if n > 0 { detent = .large } } // a link pushed from a small card needs room
-            .onPreferenceChange(CardDestinationKey.self) { destination = $0 }
-            .onPreferenceChange(CardHeadlineKey.self) { headline = $0 }
-            // Nowhere to go: only the small size (nothing to swipe up into)
-            .presentationDetents(destination == nil && path.isEmpty ? [small] : [small, .large], selection: $detent)
+            .onAppear { shown = selection }
+            .onPreferenceChange(CardExpandableKey.self) { expandable = $0 }
+            .onChange(of: selection) { old, new in
+                // Another vehicle or stop: the same sheet, back at the small size
+                if let new { shown = new }
+                guard old != nil, new != nil, old != new else { return }
+                path = NavigationPath()
+                detent = small
+            }
+            .onChange(of: detent) { _, d in if d != .large { path = NavigationPath() } }
+            .presentationDetents(expandable ? [small, .large] : [small], selection: $detent)
             .presentationDragIndicator(.visible)
+            .presentationContentInteraction(.resizes)
             .presentationBackgroundInteraction(.enabled(upThrough: small))
         }
     }
 }
 
-/// The page the card leads to, shown inside the sheet when it is pulled up: no back button, a Close button instead.
-private struct ExpandedPage: View {
-    let value: AnyHashable
-
-    var body: some View {
-        page
-            .navigationBarBackButtonHidden(true)
-            .toolbar(.hidden, for: .navigationBar)
+extension View {
+    /// What sets the small sheet's height: a card's header and button
+    func cardSmallPart() -> some View {
+        background(GeometryReader { Color.clear.preference(key: CardHeightKey.self, value: $0.size.height) })
     }
 
-    @ViewBuilder private var page: some View {
-        if let t = value.base as? StationTarget { StationDetailView(target: t) }
-        else if let t = value.base as? TripTarget { TripView(target: t) }
-        else if let t = value.base as? RouteTarget { RouteDetailsView(id: t.line.routeId, shortName: t.line.shortName, line: t.line) }
-        else { EmptyView() }
+    /// The page under a card: always mounted (loaded ahead, nothing inserted or removed while the sheet moves), zero height and hidden while small
+    func cardPage(_ expanded: Bool) -> some View {
+        frame(height: expanded ? nil : 0, alignment: .top).clipped()
+            .opacity(expanded ? 1 : 0).allowsHitTesting(expanded).accessibilityHidden(!expanded)
     }
 }
 
-/// The one layout both cards share: title row, info line, status line (height reserved), full-width button.
-struct CardLayout<Badge: View, Info: View, Status: View>: View {
+/// The small card's full-width button: pulls the sheet up.
+private struct ExpandButton: View {
     let title: String
-    let loading: Bool
-    let buttonTitle: String
-    let buttonValue: AnyHashable?
-    let open: CardOpen
-    let close: () -> Void
-    /// Without an info line, no space is reserved for it (a stop with no "towards" line).
-    var showsInfo: Bool = true
-    @ViewBuilder var badge: Badge
-    @ViewBuilder var info: Info
-    @ViewBuilder var status: Status
+    let hidden: Bool
+    @Environment(\.cardExpand) private var expand
 
     var body: some View {
-        cardBody
-            .preference(key: CardDestinationKey.self, value: loading ? nil : buttonValue)
-            .preference(key: CardHeadlineKey.self, value: CardHeadline(key: "\(loading)|\(title)|\(String(describing: buttonValue))|\(String(describing: badge))", view: headline(_:)))
+        button.opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
     }
 
-    @Environment(\.cardHeaderSpace) private var headerSpace
-
-    /// Line badge and destination: shown in the sheet's header bar (above the card), which stays put when the sheet grows.
-    private func headline(_ matched: Bool) -> AnyView {
-        AnyView(HStack(spacing: 10) {
-            badge.headerMatch("badge", matched ? headerSpace : nil)
-            Text(loading ? "Placeholder headline" : title).font(.system(size: 17, weight: .semibold)).lineLimit(1)
-                .redacted(reason: loading ? .placeholder : [])
-                .headerMatch("title", matched ? headerSpace : nil)
-        })
-    }
-
-    private var cardBody: some View {
-        CardChrome {
-            if showsInfo { info.frame(minHeight: 20, alignment: .leading) }
-            status.frame(minHeight: 20, alignment: .leading)
-            // No button (an unassigned vehicle, or a stop without a way in): no space is reserved for one
-            if let value = buttonValue {
-                CardLink(value: value, open: open) {
-                    Text(buttonTitle).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .padding(.top, 4)
-            }
+    private var button: some View {
+        Button { expand.run() } label: {
+            Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
+        .buttonStyle(.plain)
     }
 }
 
-/// Route badge, destination, vehicle model and plate, delay.
+/// A vehicle: its trip's header card; pulled up, the trip page under it.
 struct VehicleCard: View {
     let vehicle: Vehicle
-    var open: CardOpen = nil
-    let close: () -> Void
-    @State private var delay: Int?
-    @State private var delayKnown = false
+    @Environment(\.cardExpanded) private var expanded
+    @State private var model = TripViewModel()
+    @State private var modelTrip: String?
 
     var body: some View {
-        CardLayout(title: vehicle.headsign ?? tr("Unknown destination"), loading: false, buttonTitle: tr("Open trip"),
-                   buttonValue: tripTarget.map { AnyHashable($0) }, open: open, close: close) {
-            if let r = vehicle.route { LineBadge(line: r) }
-        } info: {
-            let info = [vehicle.model, vehicle.plate].compactMap { $0 }.joined(separator: " · ")
-            Text(info.isEmpty ? " " : info).font(.system(size: 15)).foregroundStyle(Theme.secondary)
-        } status: {
-            let loading = vehicle.tripId != nil && !delayKnown
-            HStack(spacing: 10) {
-                Group {
-                    if let delay, delayKnown {
-                        let minutes = Int((Double(abs(delay)) / 60).rounded())
-                        Text(minutes == 0 ? tr("On time") : delay > 0 ? tr("\(minutes) min late") : tr("\(minutes) min early"))
-                            .foregroundStyle(minutes == 0 ? Theme.live : delay > 0 ? Theme.late : Theme.early)
-                    } else if loading {
-                        Text("On time").foregroundStyle(Theme.secondary).redacted(reason: .placeholder)
-                    }
-                }
-                .font(.system(size: 15, weight: .semibold))
-                Spacer(minLength: 0)
-                if let updated = vehicle.updated {
-                    RefreshedAge(updated: updated)
-                }
+        VStack(spacing: 12) {
+            VStack(spacing: 12) {
+                TripHeader(model: model, tripId: vehicle.tripId, serviceDate: vehicle.serviceDate, mapVehicle: vehicle)
+                if tripTarget != nil { ExpandButton(title: tr("Open trip"), hidden: expanded) }
+            }
+            .cardSmallPart()
+            // The page over the hidden button's place, so neither moves the header
+            if let target = tripTarget {
+                TripBody(target: target, model: model).cardPage(expanded).padding(.top, expanded ? -50 : 0)
             }
         }
+        .preference(key: CardExpandableKey.self, value: tripTarget != nil)
         .task(id: vehicle.tripId) {
-            delay = nil; delayKnown = false
-            guard let tripId = vehicle.tripId, let date = vehicle.serviceDate else { return }
-            let m = TripViewModel()
-            await m.load(tripId: tripId, serviceDate: date)
-            // Delay at the last stop with realtime data that the vehicle has reached
-            let now = Date()
-            let reached = (m.trip?.stops ?? []).filter { $0.departure <= now || $0.arrival <= now }
-            delay = reached.last(where: { $0.realtime }).flatMap { $0.departureDelay ?? $0.arrivalDelay }
-            delayKnown = true
+            if modelTrip != vehicle.tripId { model = TripViewModel(); modelTrip = vehicle.tripId }
+            guard let target = tripTarget else { return }
+            await model.run(tripId: target.tripId, serviceDate: target.serviceDate)
         }
     }
 
@@ -321,44 +187,41 @@ struct VehicleCard: View {
     }
 }
 
-/// A stop's (or group's) next departures.
+/// A stop or stop group: its header card; pulled up, its departures page under it.
 struct StopCard: View {
     let stationId: String
     let stopId: String?
     /// Already known (the main map); otherwise loaded here (a trip's map only has the stop's id).
     var station: Station? = nil
     var fallbackName: String? = nil
-    var open: CardOpen = nil
-    let close: () -> Void
+    /// On a trip's map: when the trip is at this stop
+    var time: (at: Date, status: RealtimeStatus)? = nil
+    @Environment(\.cardExpanded) private var expanded
     @State private var loaded: Station?
     private var shown: Station? { station ?? loaded }
     private var platform: Platform? { shown?.platforms.first { $0.stopId == stopId } }
-    private var lines: [LineRef] { platform?.routes ?? shown?.routes ?? [] }
-    private var name: String? { platform?.name ?? shown?.name ?? fallbackName }
 
     var body: some View {
-        CardLayout(title: name ?? "", loading: name == nil, buttonTitle: tr("Departures"),
-                   buttonValue: AnyHashable(StationTarget(stationId: stationId, from: stopId)), open: open, close: close,
-                   showsInfo: !(platform?.headsigns.isEmpty ?? true)) {
-            EmptyView()
-        } info: {
-            if let p = platform, !p.headsigns.isEmpty {
-                Text(tr("towards \(p.headsigns.joined(separator: " / "))")).font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(1)
-            }
-        } status: {
-            // Just the lines that stop here; times are on the departures page
-            if shown == nil {
-                HStack(spacing: 6) {
-                    ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 6).fill(Theme.secondary.opacity(0.2)).frame(width: 40, height: 22) }
-                }
+        VStack(spacing: 12) {
+            VStack(spacing: 12) {
+            if let platform {
+                StopHeader(name: platform.name ?? shown?.name, headsigns: platform.headsigns, routes: platform.routes, time: time)
+            } else if let shown, stopId == nil {
+                StopHeader(name: shown.name, note: tr("\(shown.platforms.filter { !$0.routes.isEmpty }.count) stops in this group"),
+                           routes: shown.routes, compact: true, time: time)
             } else {
-                // Up to two rows, the same height as the name and direction above, with the same clean-up as on the map
-                StopBadges(routes: lines, alignment: .leading, full: true, rows: platform == nil ? 2 : 1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                StopHeader(name: shown?.name ?? fallbackName, routes: [], time: time)
             }
+                ExpandButton(title: tr("Departures"), hidden: expanded)
+            }
+            .cardSmallPart()
+            StationDetailView(target: StationTarget(stationId: stationId, from: stopId), embedded: true)
+                .cardPage(expanded).padding(.top, expanded ? -50 : 0)
         }
-        .task {
+        .preference(key: CardExpandableKey.self, value: true)
+        .task(id: stationId) {
             guard station == nil else { return }
+            loaded = nil
             let m = StationViewModel()
             await m.load(id: stationId)
             loaded = m.station

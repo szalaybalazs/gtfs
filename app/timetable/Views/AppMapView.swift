@@ -51,13 +51,15 @@ struct MapStop: Identifiable {
     var time: String?
     var realtime = false
     var routes: [LineRef] = []
+    /// The routes' badges are shown (kept laid out when not, so they grow and fade in place)
+    var badges = true
     var selected = false
     var opacity = 1.0
     var tappable = true
 
     fileprivate func sameLook(_ o: MapStop) -> Bool {
         selection == o.selection && tint == o.tint && filled == o.filled && dot == o.dot && time == o.time && realtime == o.realtime
-            && routes.map(\.routeId) == o.routes.map(\.routeId) && selected == o.selected && opacity == o.opacity && tappable == o.tappable
+            && routes.map(\.routeId) == o.routes.map(\.routeId) && badges == o.badges && selected == o.selected && opacity == o.opacity && tappable == o.tappable
     }
 }
 
@@ -414,11 +416,11 @@ final class StopView: MKAnnotationView {
     }
 
     func configure(_ s: MapStop) {
-        let content = StopDotContent(tint: s.tint, filled: s.filled, dot: s.dot, time: s.time, realtime: s.realtime, routes: s.routes, selected: s.selected)
+        let content = StopDotContent(tint: s.tint, filled: s.filled, dot: s.dot, time: s.time, realtime: s.realtime, routes: s.routes, badges: s.badges, selected: s.selected)
         if let host { host.rootView = content } else { host = hostView(content, in: self) }
         alpha = s.opacity
         targetOpacity = s.opacity
-        badgeHit = StopView.badgeRect(s.routes)
+        badgeHit = s.badges ? StopView.badgeRect(s.routes) : .zero
         zPriority = s.selected ? MKAnnotationViewZPriority(rawValue: 500) : .min
     }
 
@@ -491,6 +493,7 @@ struct StopDotContent: View {
     var time: String?
     var realtime = false
     var routes: [LineRef] = []
+    var badges = true
     var selected = false
 
     var body: some View {
@@ -509,7 +512,11 @@ struct StopDotContent: View {
             .frame(width: 32, height: 32)
             VStack(spacing: 2) {
                 // Zoom decides whether badges show: they grow in and fade out instead of appearing in one frame
-                if !routes.isEmpty { badges.transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .top))) }
+                // Same grow and fade as a marker appearing (StopView.fade: 0.22 s, from 0.6)
+                if !routes.isEmpty {
+                    badgeRows.opacity(badges ? 1 : 0).scaleEffect(badges ? 1 : 0.6, anchor: .top)
+                        .animation(.easeOut(duration: 0.22), value: badges)
+                }
                 if let time {
                     HStack(spacing: 3) {
                         Text(time).font(.system(size: 11, weight: .semibold)).monospacedDigit()
@@ -520,14 +527,13 @@ struct StopDotContent: View {
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
                 }
             }
-            .animation(.easeInOut(duration: 0.25), value: routes.isEmpty)
             // Badges start 7 pt above the bottom of the 32 pt dot box: a 4 pt gap to an unselected dot, 2.5 pt to a selected one
             .padding(.top, -7)
         }
         .frame(width: 128, height: 76, alignment: .top)
     }
 
-    private var badges: some View { StopBadges(routes: routes, size: 10) }
+    private var badgeRows: some View { StopBadges(routes: routes, size: 10) }
 }
 
 /// The lines at a stop, with the same clean-up everywhere: variants (56A, 56É…) are left out when the base line (56) is there too.

@@ -31,6 +31,19 @@ private struct ScheduleManifest: Codable {
     var files: [String] { [stops.key, calendar.key, routes.key, stations.key] + (lines.map { [$0.key] } ?? []) + shards.keys.sorted().map { shards[$0]!.key } }
 }
 
+struct ScheduleVia: Sendable {
+    let stopIds: [String]
+    let vias: [String?]
+    let departures: [Int]
+}
+
+/// BKK's via: "Alkotás utca ► Hűvösvölgy" until the vehicle has passed the via place (web/src/lib/via.ts)
+func viaOf(_ stopHeadsign: String?) -> String? {
+    guard let h = stopHeadsign, let r = h.range(of: "►") else { return nil }
+    let v = h[..<r.lowerBound].trimmingCharacters(in: .whitespaces)
+    return v.isEmpty ? nil : v
+}
+
 actor ScheduleStore {
     static let shared = ScheduleStore()
 
@@ -214,6 +227,27 @@ actor ScheduleStore {
     /// Never waits for /realtime: the deltas at hand apply (the last ones while a newer answer is out or /realtime fails,
     /// none once older than 90 s); `pending` finishes when newer ones were asked for, and the caller then asks again with
     /// `ask` false (no new request). A failing /realtime never sends the request to the API.
+    /// A trip's stops, BKK vias (stop headsign before "►") and scheduled departures (s from its service day's start);
+    /// nil when the schedule isn't loaded or doesn't know the trip
+    func tripVia(_ tripId: String, routeId: String?) -> ScheduleVia? {
+        loadFromDisk()
+        guard let data else { return nil }
+        let first = routeId.flatMap { data.routeById[$0] }
+        for route in (first.map { [$0] } ?? []) + data.routes {
+            guard let t = route.tripIds().firstIndex(of: tripId) else { continue }
+            route.ensureTrips()
+            guard t < route.tripPattern.count else { return nil }
+            let p = route.patterns[Int(route.tripPattern[t])]
+            let prof = Int(route.tripProfile[t])
+            guard prof < route.dep.count else { return nil }
+            return ScheduleVia(
+                stopIds: p.stops.map { Int($0) < data.stops.count ? data.stops[Int($0)] : "" },
+                vias: p.stopHeadsigns.map { viaOf(route.string(Int($0))) },
+                departures: route.dep[prof].map { Int(route.tripStart[t] + $0) })
+        }
+        return nil
+    }
+
     func departures(_ r: DeparturesRequest, ask: Bool = true) async -> DeparturesViewModel.OfflinePart? {
         loadFromDisk()
         // A calendar that has run out would answer "no departures": the API answers instead (small hours: the day before)

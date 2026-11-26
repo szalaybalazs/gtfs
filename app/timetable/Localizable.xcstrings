@@ -3,6 +3,7 @@
   "strings": {
     "": {},
     " ": {},
+    " · ": {},
     "-%llds": {
       "extractionState": "manual",
       "localizations": {
@@ -377,6 +378,65 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld paragens aqui"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld stops in this group": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld stop in this group"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld stops in this group"
+                }
+              }
+            }
+          }
+        },
+        "hu": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld megállóhely tartozik ide"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld megállóhely tartozik ide"
+                }
+              }
+            }
+          }
+        },
+        "pt-PT": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld paragem neste grupo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld paragens neste grupo"
                 }
               }
             }
@@ -2871,6 +2931,23 @@
         }
       }
     },
+    "Stop details": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A megálló adatai"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalhes da paragem"
+          }
+        }
+      }
+    },
     "Stop group view": {
       "extractionState": "manual",
       "localizations": {
@@ -3291,6 +3368,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elétrico"
+          }
+        }
+      }
+    },
+    "Trip details": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A járat adatai"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalhes da viagem"
           }
         }
       }
