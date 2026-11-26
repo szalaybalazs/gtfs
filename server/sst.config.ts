@@ -37,7 +37,7 @@ export default $config({
     const bkkApiKey = new sst.Secret("BkkApiKey");
     const mavAuth = new sst.Secret("MavAuth");
 
-    // Static timetable: rebuilt daily in a Fargate task (gtfs-import needs the
+    // Static timetable: rebuilt in a Fargate task (gtfs-import needs the
     // native better-sqlite3 module and can run longer than Lambda's 15 min).
     // Uses the account's default VPC with public subnets, so no NAT gateway.
     const vpc = await aws.ec2.getVpc({ default: true });
@@ -68,11 +68,11 @@ export default $config({
     });
     new sst.aws.CronV2("ImportSchedule", {
       task: importTask,
-      schedule: "cron(30 3 * * ? *)",
+      schedule: "cron(0 7 ? * MON,WED,FRI *)",
       timezone: "Europe/Budapest",
     });
-    // Every 3 hours too: BKK republishes its timetable during the day, and the job exits at once when nothing changed
-    // Checks BKK / Volán / MÁV for a new timetable every 10 minutes (headers only, so effectively free) and starts the import
+    // The schedule above is only the backup (it exits at once when nothing changed, and imports if a header can't be read).
+    // Checks BKK / Volán / MÁV for a new timetable every 30 minutes (headers only, so effectively free) and starts the import
     // when one is published: at most 5 a day.
     const checkImport = new sst.aws.Function("CheckImport", {
       handler: "src/jobs/checkImport.handler",
@@ -81,7 +81,7 @@ export default $config({
       link: [bucket, mavAuth, importTask],
       // To pause imports again: environment: { IMPORT_PAUSED: "1" } here and on the Import task (the check then only reports)
     });
-    new sst.aws.Cron("CheckImportSchedule", { schedule: "rate(10 minutes)", job: checkImport });
+    new sst.aws.Cron("CheckImportSchedule", { schedule: "rate(30 minutes)", job: checkImport });
 
     // Failure email, without CloudWatch metrics or alarms (those cost per metric and per alarm). EventBridge rules on AWS service
     // events and SNS emails are free. Set ALERT_EMAIL when deploying to turn it on; confirm the subscription email AWS sends.

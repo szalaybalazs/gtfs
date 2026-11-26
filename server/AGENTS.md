@@ -5,8 +5,8 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
 
 ## Pieces and how they connect
 - **Import** (`src/jobs/import.ts`): a Fargate task (needs better-sqlite3; can run longer than Lambda allows). Started by the
-  `CheckImport` Lambda (every 10 min it checks BKK/Volán/MÁV headers and runs the import when a new timetable is published;
-  `IMPORT_PAUSED` pauses), and a daily cron. It builds `timetable.sqlite` (gtfs package), adds helper tables
+  `CheckImport` Lambda (every 30 min it checks BKK/Volán/MÁV headers and runs the import when a new timetable is published;
+  `IMPORT_PAUSED` pauses), and a backup cron (Mon, Wed, Fri 07:00 Budapest). It builds `timetable.sqlite` (gtfs package), adds helper tables
   (`route_flags`, `stop_routes`, `stop_headsigns` via `common/stopsSnapshot.ts#stopTablesSql`, `route_lines`), then
   `publishSchedule` builds and uploads the offline files, then uploads the zstd-compressed sqlite for the API.
   A failed publish doesn't stop the sqlite upload; the task exits non-zero afterwards.

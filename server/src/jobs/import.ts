@@ -11,14 +11,14 @@ import { publishSchedule } from "./publishSchedule.ts";
 import { stopTablesSql } from "../common/stopsSnapshot.ts";
 
 // Builds the static timetable SQLite from the agency GTFS zips and uploads it
-// to S3, where the API picks it up. Runs daily as a Fargate task.
+// to S3, where the API picks it up. Runs as a Fargate task.
 
 const sqlitePath = process.env.SQLITE_PATH ?? "/tmp/timetable.sqlite";
 const KEY = "timetable.sqlite.zst";
 
 // Version check: each feed's zip gets a new ETag (or Last-Modified) whenever it republishes. We store their signatures
 // with the uploaded database; if none changed, there is nothing new to import.
-// Runs every few hours (see sst.config.ts), so this check is what keeps those runs cheap.
+// Also runs on a backup schedule (see sst.config.ts); this check is what keeps those runs cheap.
 // Set FORCE_IMPORT=1 to import anyway.
 const s3 = new S3Client({});
 const sourceSig = await currentSignature();
