@@ -306,7 +306,8 @@ const en = {
   'trip.departingAt': 'departing at {time}',
   'trip.startsAt': 'Starts at {time}',
   'trip.onItsWay': 'On its way',
-  'trip.vehicle': 'Vehicle',
+  'stop.details': 'Stop details',
+  'trip.details': 'Trip details',
   'trip.number': 'Number {n}',
   'trip.nextStop': 'Next stop',
   'trip.positionSecs': 'Position updated {n}s ago',
@@ -335,6 +336,7 @@ const en = {
   'map.refreshed': 'Frissítve',
   'card.close': 'Close',
   'card.openTrip': 'Open trip',
+  'card.stops': { one: '{n} stop in this group', other: '{n} stops in this group' },
   'card.departures': 'Departures',
 } satisfies Record<string, Message>
 
@@ -599,7 +601,8 @@ const hu: Record<MessageKey, Message> = {
   'trip.departingAt': 'indul: {time}',
   'trip.startsAt': 'Indulás: {time}',
   'trip.onItsWay': 'Úton',
-  'trip.vehicle': 'Jármű',
+  'stop.details': 'A megálló adatai',
+  'trip.details': 'A járat adatai',
   'trip.number': 'Rendszám: {n}',
   'trip.nextStop': 'Következő megálló:',
   'trip.positionSecs': 'Frissítve {n}s ezelőtt',
@@ -627,6 +630,7 @@ const hu: Record<MessageKey, Message> = {
   'map.refreshed': 'Frissítve',
   'card.close': 'Bezárás',
   'card.openTrip': 'Járat megnyitása',
+  'card.stops': '{n} megállóhely tartozik ide',
   'card.departures': 'Indulások',
 }
 

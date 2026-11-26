@@ -83,11 +83,20 @@ export default function Layout() {
     }
   }, [location.key])
 
-  const [page, setPage] = useState({ key: location.key, dir: 'none' as 'none' | 'forward' | 'back' })
-  if (navType !== 'REPLACE' && page.key !== location.key) setPage({ key: location.key, dir: navType === 'POP' ? 'back' : 'forward' })
+  // Opening a map sheet, pulling it to full screen and back push history on the same page: not a new page, so nothing remounts
+  const state = location.state as { sheet?: boolean; card?: boolean } | null
+  const sheet = !!(state?.sheet || state?.card)
+  const here = { seen: location.key, path: location.pathname, sheet }
+  const [page, setPage] = useState({ ...here, key: location.key, dir: 'none' as 'none' | 'forward' | 'back' })
+  if (navType !== 'REPLACE' && page.seen !== location.key)
+    setPage(
+      page.path === location.pathname && (sheet || page.sheet)
+        ? { ...page, ...here }
+        : { ...here, key: location.key, dir: navType === 'POP' ? 'back' : 'forward' },
+    )
   useLayoutEffect(() => {
     if (page.dir === 'forward') window.scrollTo(0, 0)
-  }, [page])
+  }, [page.key, page.dir])
 
   // Left-edge swipe: on Home it opens the menu; on every other page (Routes and Map included) it
   // goes back, like iOS, so Back and the menu never get mixed up. Only in the home

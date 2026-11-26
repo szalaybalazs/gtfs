@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { gql, STATION_QUERY, TRIP_QUERY, type RouteRef, type Station, type StationDetails, type TripDetails } from './api'
+import { gql, STATION_QUERY, TRIP_PATH_QUERY, TRIP_QUERY, type RouteRef, type Station, type StationDetails, type TripDetails, type TripPath } from './api'
 
 /**
  * Faster page changes without extra server load:
@@ -45,6 +45,14 @@ export function prefetchTrip(qc: QueryClient, tripId: string, date?: string | nu
     queryKey: tripKey(tripId, date),
     queryFn: () => gql<TripDetails>(TRIP_QUERY, { id: tripId, serviceDate: date || undefined }),
     staleTime: 15_000,
+  })
+}
+
+export function prefetchTripPath(qc: QueryClient, tripId: string, date?: string) {
+  return qc.prefetchQuery({
+    queryKey: ['tripPath', tripId, date],
+    queryFn: () => gql<TripPath>(TRIP_PATH_QUERY, { id: tripId, serviceDate: date }),
+    staleTime: Infinity,
   })
 }
 

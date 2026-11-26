@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import FavoriteSheet from '../components/FavoriteSheet'
 import { BoardIcon, StarIcon, TimeOrderIcon } from '../components/Icons'
 import { favoriteId, useFavorites, type FavoriteDraft } from '../lib/favorites'
-import { useParams, useSearchParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import AfterFilter, { useAfter } from '../components/AfterFilter'
 import Alerts from '../components/Alerts'
 import Departures, { MoreButton } from '../components/Departures'
@@ -25,10 +25,20 @@ import { towardsOf } from '../lib/favorites'
  * from the platform you arrived at (or all of them), then each platform,
  * then a small map. `:stationId` may also be any platform's stop id.
  */
-export default function StationPage() {
+export default function StationPage({ sheet: embed }: {
+  /** Inside the map's sheet: the body only (the sheet holds the header card), with its own view of the query string */
+  sheet?: { stationId: string; query?: string }
+} = {}) {
   const t = useT()
-  const { stationId = '' } = useParams()
-  const [params, setParams] = useSearchParams()
+  const routeParams = useParams()
+  const stationId = embed?.stationId ?? routeParams.stationId ?? ''
+  const [urlParams, setUrlParams] = useSearchParams()
+  const [own, setOwn] = useState(() => new URLSearchParams(embed?.query))
+  const params = embed ? own : urlParams
+  const setParams: typeof setUrlParams = embed
+    ? (next) => setOwn((p) => new URLSearchParams(typeof next === 'function' ? (next(new URLSearchParams(p)) as URLSearchParams) : (next as URLSearchParams)))
+    : setUrlParams
+  const navigate = useNavigate()
   const from = params.get('from')
   // Several lines picked together (Routes → long-press → Shared stops)
   const lineIds = (params.get('lines') ?? '').split(',').filter(Boolean)
@@ -109,7 +119,7 @@ export default function StationPage() {
   // The selected stop (from ?from=) narrows the departures; none selected = every stop in the group
   const ids = from ? [from] : platforms.map((s) => s.stopId)
   const { after, picked } = useAfter()
-  const arrivedOn = useSearchParams()[0].get('trip')
+  const arrivedOn = params.get('trip')
   // With ?from= the stop is already known, so departures load in parallel with the stop group (no waterfall)
   // A whole stop group shows more than one platform; each "Show more" adds 20
   const [more, setMore] = useState(0)
@@ -143,8 +153,8 @@ export default function StationPage() {
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
 
   return (
-    <div className="min-h-dvh">
-      <NavBar
+    <div className={embed ? '' : 'min-h-dvh'}>
+      {!embed && <NavBar
         back={{ label: t('common.back') }}
         trailing={
           <>
@@ -160,9 +170,16 @@ export default function StationPage() {
             )}
           </>
         }
-      />
-      <main className="mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        {query.isPending && (
+      />}
+      <main className={embed ? 'space-y-section pt-section' : 'mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]'}>
+        {/* The top bar's star, which a sheet has no bar for */}
+        {embed && favoriteOptions.length > 0 && (
+          <button type="button" onClick={() => setSheet(true)} className="flex items-center gap-2 px-1 text-[15px] font-medium text-accent">
+            <StarIcon filled={favorite} className="h-5 w-5" />
+            {t('common.favourites')}
+          </button>
+        )}
+        {query.isPending && !embed && (
           // Shaped like the page: info card, then the departures card
           <>
             <div className="rounded-2xl bg-surface p-gutter">
@@ -192,7 +209,7 @@ export default function StationPage() {
 
         {station && (
           <>
-            {multi && !fromPlatform ? (
+            {embed ? null : multi && !fromPlatform ? (
               <StopInfoCard
                 name={station.name}
                 note={
@@ -204,7 +221,6 @@ export default function StationPage() {
               />
             ) : fromPlatform ? (
               <StopInfoCard
-                id={fromPlatform.code && fromPlatform.code !== fromPlatform.stopId ? fromPlatform.code : fromPlatform.stopId}
                 name={fromPlatform.name ?? station.name}
                 headsigns={fromPlatform.headsigns}
                 routes={(fromPlatform.routes ?? []).filter((r): r is NonNullable<typeof r> => r != null && servesLines({ routes: [r] }))}
@@ -312,6 +328,8 @@ export default function StationPage() {
               showTerminus={!!arrivedOn}
               lines={multi ? lineIds : undefined}
               onSelect={(stopId) => {
+                // The sheet's header belongs to what was tapped on the map: another platform opens as its page
+                if (embed) return navigate(`/stations/${encodeURIComponent(station.stationId)}?from=${encodeURIComponent(stopId ?? '')}`)
                 // Opens that stop as a new view (slides in, Back returns). The chosen
                 // time (?after / ?at) is kept so checking a connection still works.
                 setParams((p) => {

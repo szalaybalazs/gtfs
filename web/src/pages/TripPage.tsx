@@ -2,34 +2,37 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { track } from '../lib/analytics'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
-import { CheckIcon, ChevronIcon, LiveIcon } from '../components/Icons'
+import { ChevronIcon, LiveIcon } from '../components/Icons'
 import Alerts from '../components/Alerts'
 import MiniMap from '../components/MiniMap'
 import TransitMap, { type TripOverlay } from '../components/TransitMap'
 import NavBar from '../components/NavBar'
 import RouteBadge from '../components/RouteBadge'
+import VehicleInfoCard, { DelayStatus } from '../components/VehicleInfoCard'
 import { gql, TRIP_PATH_QUERY, TRIP_QUERY, type TripDetails, type TripPath, type TripStop } from '../lib/api'
 import { tripKey, type TripPreview } from '../lib/prefetch'
-import { vehicleName } from '../lib/vehicle'
-import { formatPlate } from '../lib/plate'
-import { RefreshedAge } from '../components/RefreshedAge'
+import { latestDelay } from '../lib/delay'
 import { distance } from '../lib/geo'
 import { CATEGORIES, categoryOf, type Category } from '../lib/categories'
 import CategoryIcon from '../components/CategoryIcon'
-import { MarkIcon } from '../components/LineMarks'
 import { hex } from '../lib/geo'
 import { realtimeStatus, statusColor, statusLabel } from '../lib/realtimeStatus'
 import { formatNumber, useT, type TFunction } from '../lib/i18n'
 import { formatTime, formatTimeParts } from '../lib/time'
 import { REFRESH_MS, useNow } from '../lib/useTimetable'
+import { useScheduleVia } from '../lib/schedule/store'
 
 /** One vehicle's run: where it is, when it reaches each stop. */
-export default function TripPage() {
+export default function TripPage({ sheet }: {
+  /** Inside the map's sheet: the body only (the sheet holds the header card) */
+  sheet?: { tripId: string; date?: string }
+} = {}) {
   const t = useT()
-  const { tripId = '' } = useParams()
+  const route_ = useParams()
+  const tripId = sheet?.tripId ?? route_.tripId ?? ''
   const [params] = useSearchParams()
-  const date = params.get('date') || undefined
-  const from = params.get('from')
+  const date = sheet ? sheet.date : params.get('date') || undefined
+  const from = sheet ? null : params.get('from')
   const now = useNow(1_000)
   useEffect(() => track('view_trip', { id: tripId }), [tripId])
   // Stops 1…foldEnd are folded away. Decided once, when the trip first loads (the vehicle moving on doesn't fold more); one tap opens them for good
@@ -58,7 +61,7 @@ export default function TripPage() {
   const nextIndex = stops.findIndex((s) => new Date(s.departure).getTime() > now.getTime())
   const started = nextIndex !== 0 && stops.length > 0
   const finished = nextIndex === -1 && stops.length > 0
-  const delay = latestDelay(stops, nextIndex)
+  const delay = latestDelay(stops, now.getTime())
   // More than 10 greyed-out stops: keep the first and the last two before the vehicle, fold what is between (the stop you came from stays)
   const fromIndex = stops.findIndex((x) => x.stop.stopId === from)
   const currentFoldEnd = started && !finished && nextIndex > 10 ? nextIndex - 3 : null
@@ -74,6 +77,7 @@ export default function TripPage() {
     return n
   }
   const vehicle = trip?.vehicle
+  const via = useScheduleVia(tripId, date, trip?.stops)
   // Reference for the relative-minutes column: the stop you came from
   const reference = stops.find((x) => x.stop.stopId === from)
   const referenceTime = reference ? new Date(reference.departure).getTime() : null
@@ -148,11 +152,11 @@ export default function TripPage() {
   )
 
   return (
-    <div className="min-h-dvh">
-      <NavBar back={{ label: t('common.back') }} />
+    <div className={sheet ? '' : 'min-h-dvh'}>
+      {!sheet && <NavBar back={{ label: t('common.back') }} />}
 
-      <main className="mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        {query.isPending && <TripSkeleton preview={preview} />}
+      <main className={sheet ? 'space-y-section pt-section' : 'mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]'}>
+        {query.isPending && !sheet && <TripSkeleton preview={preview} />}
         {query.isError && (
           <p className="p-6 text-center text-secondary">
             {t('trip.loadError')}{' '}
@@ -167,55 +171,39 @@ export default function TripPage() {
           <>
             {route && <Alerts routeIds={[route.routeId]} />}
 
-            <section className="rounded-2xl bg-surface p-gutter">
-              <div className="flex items-center gap-2">
-                {route && <RouteBadge route={route} />}
-                <h1 className="min-w-0 flex-1 text-xl leading-tight font-bold">{t('trip.headsign', { to: trip.headsign ?? stops.at(-1)?.stop.name ?? '' })}</h1>
-                {/* Top right: on time / late / early while it runs (the page being live is obvious); "scheduled" when there is no realtime */}
-                {finished && <span className="shrink-0 text-[13px] text-secondary">{t('trip.past')}</span>}
-                {!finished && !started && (
-                  // Scheduled, not running yet: when it leaves, on two lines so it never wraps oddly
-                  <span className="shrink-0 text-right text-[13px] leading-tight whitespace-nowrap text-secondary">
-                    <span className="block font-medium">{t('trip.scheduled')}</span>
-                    <span className="block">
-                      {(() => {
-                        const secs = (new Date(stops[0].departure).getTime() - now.getTime()) / 1000
-                        return secs < 3600
-                          ? t('trip.departingIn', { n: Math.max(1, Math.ceil(secs / 60)) })
-                          : t('trip.departingAt', { time: formatTime(new Date(stops[0].departure)) })
-                      })()}
-                    </span>
+            {!sheet && <VehicleInfoCard
+              route={route}
+              headsign={trip.headsign ?? stops.at(-1)?.stop.name}
+              model={vehicle?.vehicleModel}
+              plate={vehicle?.vehicleLicensePlate}
+              wheelchair={vehicle?.vehicleWheelchairAccessible}
+              via={via}
+              // On time / late / early while it runs; "scheduled" when there is no realtime; a past or future trip gets its own note
+              status={
+                finished ? (
+                  <span className="text-secondary">{t('trip.past')}</span>
+                ) : !started ? (
+                  <span className="text-secondary">
+                    <span className="font-medium">{t('trip.scheduled')}</span> ·{' '}
+                    {(() => {
+                      const secs = (new Date(stops[0].departure).getTime() - now.getTime()) / 1000
+                      return secs < 3600
+                        ? t('trip.departingIn', { n: Math.max(1, Math.ceil(secs / 60)) })
+                        : t('trip.departingAt', { time: formatTime(new Date(stops[0].departure)) })
+                    })()}
                   </span>
-                )}
-                {started && !finished && (
-                  <span className="shrink-0 text-[15px]">
-                    {delay != null ? (
-                      <DelayIndicator delay={delay} />
-                    ) : (
-                      <span className="rounded-full bg-fill px-2.5 py-0.5 text-[13px] font-medium text-secondary">{t('trip.scheduled')}</span>
-                    )}
-                  </span>
-                )}
-              </div>
-              {viaStops(stops).length > 0 && (
-                <p className="mt-1 text-[15px] text-secondary">
-                  {t.rich('trip.via', { stops: <span className="text-label">{viaStops(stops).join(' ▸ ')}</span> })}
-                </p>
-              )}
-              {stats(trip, tripPath, t) && <p className="mt-2 text-[15px] font-medium tabular-nums">{stats(trip, tripPath, t)}</p>}
-              {/* Last update: small and quiet, but always there while the trip runs; a past or future trip gets its own note instead */}
-              {started && !finished && vehicleAge != null && (
-                <p className="mt-1 flex items-center text-[12px]">
-                  <RefreshedAge seconds={vehicleAge * 60} />
-                </p>
-              )}
-            </section>
+                ) : (
+                  <DelayStatus delay={delay} />
+                )
+              }
+              age={started && !finished && vehicleAge != null ? vehicleAge * 60 : null}
+            />}
 
             <section>
               <h2 className="px-1 pb-heading text-xl font-bold">{t('common.stops')}</h2>
               <ol className="overflow-hidden rounded-2xl bg-surface py-2">
                 {stops.map((s, i) => (isFolded(i) ? (!isFolded(i - 1) ? <li key={`fold${i}`}>
-                      <button type="button" onClick={() => setFoldEnd(null)} className={`flex w-full items-center pr-3 text-left active:bg-fill ${referenceTime != null ? 'pl-2' : ''}`}>
+                      <button type="button" onClick={() => setFoldEnd(null)} className={`flex w-full items-center pr-3 text-left active:bg-fill ${referenceTime != null ? 'pl-2' : 'pl-3'}`}>
                         {referenceTime != null && <span className="w-[3.5ch] shrink-0 font-mono text-[13px]" aria-hidden />}
                         {/* The line, dashed where stops are folded away */}
                         <span className="relative mr-1.5 flex h-11 w-7 shrink-0 justify-center">
@@ -247,19 +235,10 @@ export default function TripPage() {
               </ol>
             </section>
 
-            {vehicle && (vehicle.vehicleModel || vehicle.vehicleLicensePlate) && (
+            {stats(trip, tripPath, t) && (
               <section>
-                <h2 className="px-1 pb-heading text-xl font-bold">{t('trip.vehicle')}</h2>
-                {/* What it is, big; its plate / fleet number under it. (BKK's "label" is the destination, so it isn't shown.) */}
-                <div className="rounded-2xl bg-surface p-gutter">
-                  <p className="text-[20px] leading-snug font-semibold">{vehicleName(vehicle.vehicleModel) ?? formatPlate(vehicle.vehicleLicensePlate)}</p>
-                  {((vehicle.vehicleModel && vehicle.vehicleLicensePlate) || vehicle.vehicleWheelchairAccessible) && (
-                    <p className="mt-0.5 flex items-center gap-2 text-[15px] text-secondary">
-                      {vehicle.vehicleModel && vehicle.vehicleLicensePlate && <span>{formatPlate(vehicle.vehicleLicensePlate)}</span>}
-                      {vehicle.vehicleWheelchairAccessible && <MarkIcon mark="lowFloor" label={t('common.wheelchair')} className="h-5 w-5 shrink-0" />}
-                    </p>
-                  )}
-                </div>
+                <h2 className="px-1 pb-heading text-xl font-bold">{t('trip.details')}</h2>
+                <p className="rounded-2xl bg-surface p-gutter text-[15px] font-medium tabular-nums">{stats(trip, tripPath, t)}</p>
               </section>
             )}
 
@@ -277,16 +256,6 @@ export default function TripPage() {
       </main>
     </div>
   )
-}
-
-/** Delay at the last stop with realtime data at or before the vehicle. */
-function latestDelay(stops: TripStop[], nextIndex: number) {
-  const upto = nextIndex === -1 ? stops.length : nextIndex + 1
-  for (let i = upto - 1; i >= 0; i--) {
-    const s = stops[i]
-    if (s.realtime) return s.departureDelay ?? s.arrivalDelay
-  }
-  return null
 }
 
 function TripStopRow({
@@ -342,7 +311,7 @@ function TripStopRow({
         // (the list itself already starts a minute before, so this trip is in it)
         // The stop group's id (not the stop's), so the page reuses what lists already cached under ['station', groupId]
         to={`/stations/${encodeURIComponent(s.stop.station?.stationId ?? s.stop.stopId)}?from=${encodeURIComponent(s.stop.stopId)}&trip=${encodeURIComponent(tripId)}&at=${encodeURIComponent(new Date(s.arrival ?? s.departure).toISOString())}`}
-        className={`flex items-center pr-3 active:bg-fill ${referenceTime != null ? 'pl-2' : ''}`}
+        className={`flex items-center pr-3 active:bg-fill ${referenceTime != null ? 'pl-2' : 'pl-3'}`}
       >
         {referenceTime != null && (
           <span className={`w-[3.5ch] shrink-0 text-right font-mono text-[13px] whitespace-pre text-secondary ${passed ? 'opacity-45' : ''}`} aria-label={relative != null ? t('trip.minutes', { n: relative }) : undefined}>
@@ -388,31 +357,6 @@ function TripStopRow({
   )
 }
 
-
-/** Up to three evenly spaced intermediate stops, so the route reads "via A · B · C". */
-function viaStops(stops: TripStop[]) {
-  const middle = stops.slice(1, -1)
-  if (middle.length === 0) return []
-  const n = Math.min(3, middle.length)
-  return Array.from({ length: n }, (_, i) => middle[Math.floor(((i + 1) * middle.length) / (n + 1))]?.stop.name).filter(
-    (name): name is string => !!name,
-  )
-}
-
-/** Coloured delay on the status line: "3 min late" red, "2 min early" purple, ✓ on time. */
-function DelayIndicator({ delay }: { delay: number }) {
-  const t = useT()
-  const minutes = Math.round(Math.abs(delay) / 60)
-  if (minutes === 0)
-    return (
-      <span className="flex items-center gap-1 font-semibold text-live">
-        <CheckIcon className="h-4 w-4" />
-        {t('trip.onTime')}
-      </span>
-    )
-  const late = delay > 0
-  return <span className={`font-semibold tabular-nums ${late ? 'text-late' : 'text-early'}`}>{t(late ? 'trip.late' : 'trip.early', { n: minutes })}</span>
-}
 
 /**
  * "34 min · 12.4 km · 23 stops". Distance follows the route shape when the

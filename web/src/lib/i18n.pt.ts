@@ -238,7 +238,8 @@ export const pt: Record<MessageKey, Message> = {
   'trip.departingAt': 'parte às {time}',
   'trip.startsAt': 'Começa às {time}',
   'trip.onItsWay': 'A caminho',
-  'trip.vehicle': 'Veículo',
+  'stop.details': 'Detalhes da paragem',
+  'trip.details': 'Detalhes da viagem',
   'trip.number': 'Número {n}',
   'trip.nextStop': 'Próxima paragem',
   'trip.positionSecs': 'Atualizado há {n}s',
@@ -265,6 +266,7 @@ export const pt: Record<MessageKey, Message> = {
   'map.refreshed': 'Atualizado',
   'card.close': 'Fechar',
   'card.openTrip': 'Abrir viagem',
+  'card.stops': { one: '{n} paragem neste grupo', other: '{n} paragens neste grupo' },
   'card.departures': 'Partidas',
   'settings.language.pt': 'Português',
 }

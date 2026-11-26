@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { CATEGORIES, categoryOf } from '../lib/categories'
 import CategoryIcon from './CategoryIcon'
 import type { RouteRef } from '../lib/api'
@@ -7,19 +8,19 @@ import { lineBase } from '../lib/timetableModifier'
 import { timetableVariants, variantOf, variantPaint } from '../lib/lineVariants'
 
 /**
- * Header card for a stop or stop group: ID, name, direction, lines.
+ * Header card for a stop or stop group: name, direction, lines. The map's bottom card shows the same content (`bare`).
  * Direction matters most for telling platforms apart, so it gets its own line.
  */
 export default function StopInfoCard({
-  id,
   name,
   headsigns,
   routes,
   note,
   compact,
   recolor,
+  bare,
+  children,
 }: {
-  id?: string | null
   name: string
   headsigns?: string[]
   routes: RouteRef[]
@@ -28,12 +29,15 @@ export default function StopInfoCard({
   compact?: boolean
   /** The timetable view: with several lines, each badge takes the colour its minutes have there */
   recolor?: boolean
+  /** Inside another card (the map's bottom card): no surface of its own, room for the close button */
+  bare?: boolean
+  children?: ReactNode
 }) {
   const t = useT()
   const mixed = new Set(routes.map((r) => lineBase(r.shortName))).size > 1
   return (
-    <section className="rounded-2xl bg-surface p-gutter">
-      {id && <p className="font-mono text-[13px] font-semibold text-secondary">#{id}</p>}
+    <section className={bare ? '' : 'rounded-2xl bg-surface p-gutter'}>
+      <div className={bare ? 'pr-10' : ''}>
       <h1 className="text-2xl leading-tight font-bold">{name}</h1>
       {headsigns && headsigns.length > 0 && (
         <p className="mt-1 text-[15px] text-secondary">
@@ -43,6 +47,7 @@ export default function StopInfoCard({
       {/* A platform (headsigns given) where lines only arrive: say it's a terminus */}
       {headsigns && headsigns.length === 0 && routes.length > 0 && <p className="mt-1 text-[15px] text-secondary">{t('stop.terminus')}</p>}
       {note && <p className="mt-1 text-[13px] text-secondary">{note}</p>}
+      </div>
       {compact && routes.length > 0 ? (
         <div className="mt-3 flex items-center gap-1.5">
           {CATEGORIES.filter((c) => routes.some((r) => categoryOf(r).key === c.key)).map((c) => (
@@ -57,6 +62,7 @@ export default function StopInfoCard({
           ))}
         </div>
       )}
+      {children}
     </section>
   )
 }

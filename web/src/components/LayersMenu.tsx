@@ -5,7 +5,7 @@ import { useMapLayers } from '../lib/mapLayers'
 import CategoryIcon from './CategoryIcon'
 
 /** The map's layers card: switches for vehicles and stops, and which lines to draw. */
-export default function LayersMenu({ onClose, top }: { onClose: () => void; top: string }) {
+export default function LayersMenu({ onClose }: { onClose: () => void }) {
   const t = useT()
   const [layers, set] = useMapLayers()
   const ref = useRef<HTMLDivElement>(null)
@@ -27,7 +27,7 @@ export default function LayersMenu({ onClose, top }: { onClose: () => void; top:
     set({ lines: layers.lines.includes(key) ? layers.lines.filter((k) => k !== key) : [...layers.lines, key] })
 
   return (
-    <div ref={ref} role="dialog" aria-label={t('layers.title')} className="absolute right-3 z-30 w-64 rounded-2xl bg-surface p-3 shadow-xl ring-1 ring-separator" style={{ top }}>
+    <div ref={ref} role="dialog" aria-label={t('layers.title')} className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom)+9rem)] z-30 w-64 rounded-2xl bg-surface p-3 shadow-xl ring-1 ring-separator">
       <p className="px-1 pb-1 text-[13px] font-semibold text-secondary">{t('layers.title')}</p>
       <Switch label={t('layers.vehicles')} on={layers.vehicles} onChange={(v) => set({ vehicles: v })} />
       <Switch label={t('layers.stops')} on={layers.stops} onChange={(v) => set({ stops: v })} />

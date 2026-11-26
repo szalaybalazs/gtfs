@@ -2,9 +2,10 @@ import { comparePlatforms, isTerminusPlatform } from '../lib/categories'
 import { useQuery } from '@tanstack/react-query'
 import { gql, STATION_QUERY, type StationDetails } from '../lib/api'
 import { useT } from '../lib/i18n'
-import { mainCategory } from '../lib/mapIcons'
 import MiniMap from './MiniMap'
+import StopDetails from './StopDetails'
 import StopRow from './StopRow'
+import TransitMap from './TransitMap'
 
 /**
  * "Stops here" + map for a stop group. Shared by the stop-group page and the
@@ -38,6 +39,14 @@ export default function StationStops({
     (showTerminus || s.stopId === current || !isTerminusPlatform(s)),
   ).sort(comparePlatforms)
   if (stops.length === 0) return null
+  const selected = stops.find((s) => s.stopId === current)
+  const placed = stops.filter((s) => s.lat != null && s.lon != null)
+  const lats = placed.map((s) => s.lat!)
+  const lons = placed.map((s) => s.lon!)
+  // Some room around them, so a single stop isn't zoomed in to the pavement
+  const bounds: [[number, number], [number, number]] | null = placed.length
+    ? [[Math.min(...lons) - 0.001, Math.min(...lats) - 0.001], [Math.max(...lons) + 0.001, Math.max(...lats) + 0.001]]
+    : null
   return (
     <>
       <section>
@@ -60,14 +69,18 @@ export default function StationStops({
           ))}
         </ul>
       </section>
+      {selected && <StopDetails stop={selected} />}
       <section>
         <h2 className="px-1 pb-heading text-xl font-bold">{t('common.map')}</h2>
-        <MiniMap
-          height={220}
-          points={stops
-            .filter((s) => s.lat != null && s.lon != null)
-            .map((s) => ({ lat: s.lat!, lon: s.lon!, strong: s.stopId === current, color: mainCategory((s.routes ?? []).filter((r) => r != null)).color }))}
-        />
+        {/* The transit map itself, with only these stops: tapping opens it in full */}
+        {bounds && (
+          <MiniMap
+            key={`${current}|${placed.map((s) => s.stopId).join()}`}
+            height={220}
+            preview={<TransitMap compact bounds={bounds} only={{ stops: placed, current }} />}
+            expand={(close) => <TransitMap onClose={close} bounds={bounds} />}
+          />
+        )}
       </section>
     </>
   )

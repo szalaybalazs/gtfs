@@ -2,8 +2,9 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { API_URL } from '../api'
 import { track } from '../analytics'
 import { installStopsSnapshot, snapshotStopName } from '../stopsSnapshot'
-import { decodeShard, FORMAT, type Calendar, type ScheduleRoute } from './decode'
-import { indexSchedule, RouteBook, routeMeta, type RouteTableRow, type ScheduleData } from './engine'
+import { viaOf } from '../via'
+import { decodeShard, FORMAT, routeString, routeTripIds, routeTrips, type Calendar, type ScheduleRoute } from './decode'
+import { indexSchedule, localDate, RouteBook, routeMeta, serviceBase, type RouteTableRow, type ScheduleData } from './engine'
 
 /**
  * The offline schedule (server/docs/schedule-format.md), kept in IndexedDB.
@@ -236,6 +237,41 @@ export async function resetSchedule() {
 export function useScheduleLines(): string | null {
   const lines = useSyncExternalStore(subscribe, () => state.lines)
   return useMemo(() => (lines ? new TextDecoder().decode(lines) : null), [lines])
+}
+
+/**
+ * BKK's via for a run, as of the stop the vehicle last left: from the live stop times when given, else from the timetable.
+ * Undefined while the stored schedule isn't loaded, null when there is none (or it doesn't know the trip).
+ */
+export function useScheduleVia(tripId: string | null, date: string | null | undefined, live?: { departure: string; stop: { stopId: string } }[]): string | null | undefined {
+  const data = useSyncExternalStore(subscribe, () => state.data)
+  const found = useMemo(() => {
+    if (!data || !tripId) return null
+    for (const route of data.routes) {
+      const t = routeTripIds(route).indexOf(tripId)
+      if (t < 0) continue
+      const { trips, profiles } = routeTrips(route)
+      const pattern = route.patterns[trips.pattern[t]]
+      return {
+        stopIds: Array.from(pattern.stops, (n) => data.stops[n]),
+        vias: Array.from(pattern.stopHeadsigns, (n) => viaOf(routeString(route, n))),
+        departures: Array.from(profiles.dep[trips.profile[t]], (d) => trips.start[t] + d),
+      }
+    }
+    return null
+  }, [data, tripId])
+  if (!data) return undefined
+  if (!found) return null
+  const now = Date.now()
+  const base = serviceBase(date ?? localDate(now))
+  const times = live?.length ? live.map((s) => new Date(s.departure).getTime()) : found.departures.map((d) => base + d * 1000)
+  const next = times.findIndex((time) => time > now)
+  if (next < 0) return null
+  const at = Math.max(0, next - 1)
+  // Live stop lists can differ from the timetable's (skipped or added stops): match by stop id
+  const stopId = live?.[at]?.stop.stopId
+  const k = stopId && found.stopIds[at] !== stopId ? found.stopIds.indexOf(stopId) : at
+  return found.vias[k] ?? null
 }
 
 /** What departures need: null until a schedule and its line names are loaded (callers then use the API) */

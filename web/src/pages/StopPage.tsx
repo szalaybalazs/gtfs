@@ -9,6 +9,7 @@ import Alerts from '../components/Alerts'
 import Departures, { MoreButton } from '../components/Departures'
 import { ChevronIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
+import StopDetailsCard from '../components/StopDetails'
 import StopInfoCard from '../components/StopInfoCard'
 import Timetable from '../components/Timetable'
 import { useView, ViewSwitch } from '../components/ViewToggle'
@@ -102,7 +103,6 @@ export default function StopPage() {
           <>
             <div className="space-y-3">
               <StopInfoCard
-                id={stop.code && stop.code !== stop.stopId ? stop.code : stop.stopId}
                 name={stop.name ?? stopId}
                 headsigns={stop.headsigns}
                 routes={routes}
@@ -147,6 +147,7 @@ export default function StopPage() {
                 )}
               </>
             )}
+            <StopDetailsCard stop={stop} />
           </>
         )}
       </main>

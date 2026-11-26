@@ -43,13 +43,15 @@ export function useGlMap(container: RefObject<HTMLDivElement | null>, { center, 
       bounds,
       fitBoundsOptions: { padding, maxZoom: 16 },
       interactive,
-      attributionControl: { compact: true, customAttribution: BASEMAP_ATTRIBUTION },
+      // Added below, bottom left: the map's buttons sit bottom right
+      attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
       // Crisp on phones without rendering more than needed
       pixelRatio: Math.min(window.devicePixelRatio, 2),
     })
     m.touchZoomRotate.disableRotation()
+    m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: BASEMAP_ATTRIBUTION }), 'bottom-left')
     ref.current = m
     if (import.meta.env.DEV) (window as unknown as { __map?: GlMap }).__map = m
     m.on('load', () => {
