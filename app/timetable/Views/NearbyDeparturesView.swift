@@ -105,7 +105,7 @@ struct NearbyDeparturesView: View {
                 Button {
                     aiming.toggle()
                     if aiming { frozen = false; compass.start() } else { compass.stop() }
-                } label: { Image(systemName: aiming ? "scope" : "location.north.line") }
+                } label: { AimToggleIcon(aiming: aiming) }
                     .accessibilityLabel(aiming ? tr("Stop pointing") : tr("Point at a stop"))
                     .tint(aiming ? Theme.accent : nil)
             }
@@ -135,13 +135,7 @@ struct NearbyDeparturesView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 240)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            Button { frozen.toggle() } label: {
-                Label(frozen ? "Unfreeze" : "Freeze", systemImage: "snowflake")
-                    .font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .foregroundStyle(frozen ? Color.white : Color.primary)
-                    .background(frozen ? Theme.accent : Theme.fill, in: Capsule())
-            }
-            .buttonStyle(.plain)
+            FreezeButton(frozen: $frozen)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
@@ -202,5 +196,48 @@ private struct NearbyList: View {
         .opacity(d.time < now ? 0.5 : 1)
         .transition(.opacity)
         if !isLast { Divider().overlay(Theme.separator) }
+    }
+}
+
+/// Freeze / Unfreeze: colours and label crossfade, the snowflake turns by one arm with a small bump (web: 90°, 300 ms)
+private struct FreezeButton: View {
+    @Binding var frozen: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 0.7)) { frozen.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Image("snow").resizable().renderingMode(.template).scaledToFit().frame(width: 16, height: 16)
+                    .rotationEffect(.degrees(reduceMotion ? 0 : (frozen ? 60 : 0)))
+                    .keyframeAnimator(initialValue: 1.0, trigger: frozen) { view, s in
+                        view.scaleEffect(reduceMotion ? 1 : s)
+                    } keyframes: { _ in
+                        SpringKeyframe(1.25, duration: 0.12)
+                        SpringKeyframe(1.0, duration: 0.25)
+                    }
+                Text(frozen ? LocalizedStringKey("Unfreeze") : LocalizedStringKey("Freeze")).contentTransition(.interpolate)
+            }
+            .font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
+            .foregroundStyle(frozen ? Color.white : Color.primary)
+            .background(frozen ? Theme.accent : Theme.fill, in: Capsule())
+            .animation(.easeInOut(duration: 0.3), value: frozen)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The nav bar's pointing toggle. Before iOS 26 the two symbols have different boxes and the button shifted:
+/// both get the same fixed frame there (iOS 26 wraps it in its own container and is left as it is)
+private struct AimToggleIcon: View {
+    let aiming: Bool
+    var body: some View {
+        let icon = Image(systemName: aiming ? "scope" : "location.north.line")
+        if #available(iOS 26, *) {
+            icon
+        } else {
+            icon.font(.system(size: 17, weight: .regular)).imageScale(.medium).frame(width: 28, height: 28)
+        }
     }
 }
