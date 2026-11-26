@@ -109,10 +109,10 @@ function Pop({ leaving, delay = 0, children }: { leaving: boolean; delay?: numbe
 }
 
 /** One line in the row: its badge and its times, each time popping in (or out) with a stagger. */
-function LineGroup({ route, times, now, leaving }: { route: RouteRef; times: Departure[]; now: Date; leaving: boolean }) {
+function LineGroup({ route, times, now }: { route: RouteRef; times: Departure[]; now: Date }) {
   const timesNow = useLingering(times, departureKey)
   return (
-    <Pop leaving={leaving}>
+    <Pop leaving={false}>
       <span className="flex items-center gap-2">
         <RouteBadge route={route} fit />
         {/* Countdowns as on the Lines board, all at the small size so a row of several lines stays even */}
@@ -129,32 +129,64 @@ function LineGroup({ route, times, now, leaving }: { route: RouteRef; times: Dep
 }
 
 /**
- * When runs swap places (61 56 -> 56 61), React moves their elements at once; this slides each one from where it was
- * (FLIP with the Web Animations API, so it doesn't touch Pop's own transitions). `keys` are the children's keys in order.
+ * When runs move (they swap places, 61 56 -> 56 61, or one leaves), React moves their elements at once; this slides each one
+ * from where it was, one after the other (FLIP with the Web Animations API, so it doesn't touch Pop's own transitions).
+ * A run that has gone slides out to the left, as a copy left where it was. `keys` are the children's keys in order.
  */
-function useFlipOnReorder(ref: React.RefObject<HTMLElement | null>, keys: string[]) {
-  const last = useRef<{ order: string[]; left: Map<string, number> }>({ order: [], left: new Map() })
+function useRowMoves(ref: React.RefObject<HTMLElement | null>, keys: string[]) {
+  const last = useRef(new Map<string, { el: HTMLElement; left: number; top: number }>())
   useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const kids = Array.from(el.children) as HTMLElement[]
+    const row = ref.current
+    if (!row) return
+    const kids = Array.from(row.children).filter((c) => !c.hasAttribute('data-ghost')) as HTMLElement[]
     const prev = last.current
-    const kept = new Set(keys)
-    const before = prev.order.filter((k) => kept.has(k))
-    const after = keys.filter((k) => prev.left.has(k))
-    const reordered = before.join('|') !== after.join('|')
-    const left = new Map<string, number>()
-    keys.forEach((k, i) => kids[i] && left.set(k, kids[i].offsetLeft))
-    if (reordered && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      keys.forEach((k, i) => {
-        const was = prev.left.get(k)
-        const now = left.get(k)
-        if (was == null || now == null || was === now) return
-        kids[i].animate([{ transform: `translateX(${was - now}px)` }, { transform: 'none' }], { duration: 300, easing: 'ease-out' })
+    const next = new Map(keys.flatMap((k, i) => (kids[i] ? [[k, { el: kids[i], left: kids[i].offsetLeft, top: kids[i].offsetTop }] as const] : [])))
+    last.current = next
+    // An empty row is the placeholder, not everything leaving
+    if (keys.length === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const gone = [...prev].filter(([k]) => !next.has(k))
+    for (const [, was] of gone) {
+      const ghost = was.el.cloneNode(true) as HTMLElement
+      ghost.setAttribute('data-ghost', '')
+      ghost.setAttribute('aria-hidden', 'true')
+      Object.assign(ghost.style, { position: 'absolute', left: `${was.left}px`, top: `${was.top}px`, pointerEvents: 'none' })
+      row.appendChild(ghost)
+      ghost.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(-32px)', opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).onfinish = () => ghost.remove()
+    }
+    let moved = 0
+    for (const [k, { el, left }] of next) {
+      const was = prev.get(k)
+      if (!was || was.left === left) continue
+      // Widths also change as times tick: only a run leaving or a swap is animated
+      if (gone.length === 0 && [...prev.keys()].filter((x) => next.has(x)).join('|') === keys.filter((x) => prev.has(x)).join('|')) continue
+      el.animate([{ transform: `translateX(${was.left - left}px)` }, { transform: 'none' }], {
+        duration: 300,
+        delay: (gone.length ? 120 : 0) + moved++ * 60,
+        easing: 'ease-out',
+        fill: 'backwards',
       })
     }
-    last.current = { order: keys, left }
   })
+}
+
+/**
+ * Names each run so it stays the same element while any of its departures does: when the first run leaves, a later run of
+ * the same line keeps its own badge instead of taking over the one that left.
+ */
+function useRunKeys(groups: { times: Departure[]; route: RouteRef }[]) {
+  const known = useRef(new Map<string, string>())
+  const taken = new Set<string>()
+  const keys = groups.map((g) => {
+    const first = `${g.route.routeId}#${departureKey(g.times[0])}`
+    let k = g.times.map((d) => known.current.get(departureKey(d))).find((x) => x != null && !taken.has(x)) ?? first
+    while (taken.has(k)) k += '+'
+    taken.add(k)
+    return k
+  })
+  useEffect(() => {
+    if (groups.length) known.current = new Map(groups.flatMap((g, i) => g.times.map((d) => [departureKey(d), keys[i]] as const)))
+  })
+  return keys
 }
 
 function LineTimesRow({ departures, pending, onlyRoute, fallback }: { departures: Departure[]; pending: boolean; onlyRoute?: string | string[]; fallback: RouteRef[] }) {
@@ -165,16 +197,11 @@ function LineTimesRow({ departures, pending, onlyRoute, fallback }: { departures
   useEffect(() => {
     shown.current = new Set(groups.flatMap((g) => g.times.map(departureKey)))
   })
-  // Keyed by route and occurrence (1#0, 1#1), not by the first departure: its trip ageing out must not look like a new line
-  const keyed = groups.map((g, i) => ({
-    ...g,
-    k: `${g.route.routeId}#${groups.slice(0, i).filter((x) => x.route.routeId === g.route.routeId).length}`,
-  }))
-  const lines = useLingering(keyed, (x) => x.k)
+  const keys = useRunKeys(groups)
   const rowRef = useRef<HTMLDivElement>(null)
-  useFlipOnReorder(rowRef, pending || groups.length === 0 ? [] : lines.map((l) => l.k))
+  useRowMoves(rowRef, pending ? [] : keys)
   return (
-    <div ref={rowRef} className="-mx-gutter flex items-center gap-2.5 overflow-x-auto px-gutter pb-0.5 [scrollbar-width:none]">
+    <div ref={rowRef} className="relative -mx-gutter flex items-center gap-2.5 overflow-x-auto px-gutter pb-0.5 [scrollbar-width:none]">
       {pending || groups.length === 0
         ? fallback.map((r) => (
             <span key={r.routeId} className="flex shrink-0 items-center gap-2">
@@ -182,9 +209,7 @@ function LineTimesRow({ departures, pending, onlyRoute, fallback }: { departures
               <span className="text-[15px] text-secondary">{pending ? '…' : '–'}</span>
             </span>
           ))
-        : lines.map(({ item: { route, times }, leaving, k }) => (
-            <LineGroup key={k} route={route} times={times} now={now} leaving={leaving} />
-          ))}
+        : groups.map(({ route, times }, i) => <LineGroup key={keys[i]} route={route} times={times} now={now} />)}
     </div>
   )
 }
