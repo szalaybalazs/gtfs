@@ -4,11 +4,13 @@ import { GearIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import NearbyList from '../components/NearbyList'
 import RouteTile from '../components/RouteTile'
+import { TAB_SWITCH, useTabLink } from '../lib/tabNav'
 import { useFavorites } from '../lib/favorites'
 import { useT } from '../lib/i18n'
 
 export default function HomePage() {
   const t = useT()
+  const tabLink = useTabLink()
   const { favorites, lines, lineStops, stops, multiLines, stations } = useFavorites()
   return (
     <div className="min-h-dvh">
@@ -84,7 +86,7 @@ export default function HomePage() {
             limit={5}
             title={t('home.nearbyStops')}
             trailing={
-              <Link to="/stops" className="text-[15px] font-medium text-accent">
+              <Link to="/stops" state={TAB_SWITCH} onClick={(e) => tabLink(e, '/stops')} className="text-[15px] font-medium text-accent">
                 {t('home.seeAll')}
               </Link>
             }

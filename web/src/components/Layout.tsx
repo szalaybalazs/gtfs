@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigationType } fr
 import { CATEGORIES } from '../lib/categories'
 import { useT, type MessageKey } from '../lib/i18n'
 import { preloadMap } from '../lib/lazyPages'
+import { standalone, TAB_SWITCH, useTabLink } from '../lib/tabNav'
 import CategoryIcon from './CategoryIcon'
 import { BusIcon, CloseIcon, GearIcon, HomeIcon, LocationIcon, MapIcon, PinIcon } from './Icons'
 
@@ -28,17 +29,13 @@ const TABS: { to: string; label: MessageKey; icon: ReactNode; also?: string[] }[
   { to: '/departures', label: 'tab.nearby', icon: <LocationIcon className="h-6 w-6" /> },
 ]
 
-/** History state of the tab bar's and the menu's links */
-const TAB_SWITCH = { tab: true }
-
 export const TOP_LEVEL = new Set(LINKS.map((l) => l.to))
-const standalone = () =>
-  window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
 
 /** App shell: page content plus a slide-in side menu. */
 export default function Layout() {
   const t = useT()
   const [open, setOpen] = useState(false)
+  const tabLink = useTabLink()
   const location = useLocation()
   const activeType = location.pathname === '/routes' ? new URLSearchParams(location.search).get('type') : null
   // Lock page scroll while the menu is open (html and body both, for iOS standalone)
@@ -90,14 +87,14 @@ export default function Layout() {
   const sheet = !!(state?.sheet || state?.card)
   const here = { seen: location.key, path: location.pathname, sheet, tab: !!(location.state as { tab?: boolean } | null)?.tab, idx: historyIdx() }
   const [page, setPage] = useState({ ...here, key: location.key, dir: 'none' as 'none' | 'forward' | 'back', top: false })
-  if (navType !== 'REPLACE' && page.seen !== location.key) {
+  if ((navType !== 'REPLACE' || here.tab) && page.seen !== location.key) {
     const back = navType === 'POP' && here.idx < page.idx
     // Was the step being taken, or undone, a tab switch?
     const switched = back ? page.tab : here.tab
     setPage(
       page.path === location.pathname && (sheet || page.sheet)
         ? { ...page, ...here }
-        : { ...here, key: location.key, dir: switched ? 'none' : back ? 'back' : 'forward', top: navType === 'PUSH' },
+        : { ...here, key: location.key, dir: switched ? 'none' : back ? 'back' : 'forward', top: navType !== 'POP' },
     )
   }
   useLayoutEffect(() => {
@@ -130,6 +127,8 @@ export default function Layout() {
       if (Math.abs(dy) > 30 && Math.abs(dy) > Math.abs(dx)) swipe.current = null
       else if (s.opening && dx > 50) {
         if (isHome) { if (window.matchMedia('(min-width: 768px)').matches) setOpen(true) }
+        // A main page has nothing to go back to
+        else if (TABS.some((tab) => tab.to === location.pathname)) return
         else if (historyIdx() > 0) navigate(-1)
         else navigate('/')
         swipe.current = null
@@ -149,7 +148,7 @@ export default function Layout() {
       window.removeEventListener('touchmove', onMove)
       window.removeEventListener('touchend', onEnd)
     }
-  }, [open, isHome, navigate])
+  }, [open, isHome, navigate, location.pathname])
 
   return (
     <MenuContext.Provider value={() => setOpen(true)}>
@@ -173,6 +172,7 @@ export default function Layout() {
                 to={tab.to}
                 state={TAB_SWITCH}
                 end={tab.to === '/'}
+                onClick={(e) => tabLink(e, tab.to)}
                 onPointerDown={tab.to === '/map' ? preloadMap : undefined}
                 onPointerEnter={tab.to === '/map' ? preloadMap : undefined}
                 className={({ isActive }) => {
@@ -221,7 +221,10 @@ export default function Layout() {
                 to={link.to}
                 state={TAB_SWITCH}
                 end={link.to === '/' || link.to === '/routes'}
-                onClick={() => setOpen(false)}
+                onClick={(e) => {
+                  setOpen(false)
+                  tabLink(e, link.to)
+                }}
                 onPointerDown={link.to === '/map' ? preloadMap : undefined}
                 onPointerEnter={link.to === '/map' ? preloadMap : undefined}
                 className={({ isActive }) =>
@@ -241,7 +244,10 @@ export default function Layout() {
                       <Link
                         to={`/routes?type=${c.key}`}
                         state={TAB_SWITCH}
-                        onClick={() => setOpen(false)}
+                        onClick={(e) => {
+                          setOpen(false)
+                          tabLink(e, `/routes?type=${c.key}`)
+                        }}
                         className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[15px] active:bg-fill ${
                           activeType === c.key ? 'bg-fill font-semibold' : ''
                         }`}
