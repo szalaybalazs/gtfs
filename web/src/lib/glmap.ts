@@ -52,11 +52,14 @@ export function useGlMap(container: RefObject<HTMLDivElement | null>, { center, 
     })
     m.touchZoomRotate.disableRotation()
     m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: BASEMAP_ATTRIBUTION }), 'bottom-left')
+    // Credits start behind the small ⓘ button: MapLibre opens them only when it first makes them compact, so do that here, closed
+    const credits = m.getContainer().querySelector('.maplibregl-ctrl-attrib')
+    credits?.classList.add('maplibregl-compact')
+    credits?.classList.remove('maplibregl-compact-show')
+    credits?.removeAttribute('open')
     ref.current = m
     if (import.meta.env.DEV) (window as unknown as { __map?: GlMap }).__map = m
     m.on('load', () => {
-      // Credits stay behind the small ⓘ button instead of a strip that flickers while moving
-      m.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
       setMap(m)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps

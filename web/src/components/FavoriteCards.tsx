@@ -91,10 +91,10 @@ function useLingering<T>(items: T[], key: (t: T) => string, ms = 420): { item: T
 
 /**
  * A piece of the row that fades in from the left (or out to the left) and opens or closes its width,
- * so the pieces after it slide over. Mounts closed and opens on the next frame, so new ones animate too.
+ * so the pieces after it slide over. With `appear`, mounts closed and opens on the next frame, so new ones animate too.
  */
-function Pop({ leaving, delay = 0, gap = '', children }: { leaving: boolean; delay?: number; gap?: string; children: ReactNode }) {
-  const [mounted, setMounted] = useState(false)
+function Pop({ leaving, appear, delay = 0, gap = '', children }: { leaving: boolean; appear: boolean; delay?: number; gap?: string; children: ReactNode }) {
+  const [mounted, setMounted] = useState(!appear)
   useEffect(() => {
     const frame = requestAnimationFrame(() => setMounted(true))
     return () => cancelAnimationFrame(frame)
@@ -113,17 +113,17 @@ function Pop({ leaving, delay = 0, gap = '', children }: { leaving: boolean; del
 }
 
 /** One line in the row: its badge and its times, each time popping in (or out) with a stagger. */
-function LineGroup({ route, times, now }: { route: RouteRef; times: Departure[]; now: Date }) {
+function LineGroup({ route, times, now, appear }: { route: RouteRef; times: Departure[]; now: Date; appear: boolean }) {
   const timesNow = useLingering(times, departureKey)
   return (
-    <Pop leaving={false}>
+    <Pop leaving={false} appear={appear}>
       <span className="flex items-center gap-2">
         <RouteBadge route={route} fit />
         {/* Countdowns as on the Lines board, all at the small size so a row of several lines stays even */}
         <span className="flex items-baseline gap-2 text-[17px] font-semibold whitespace-nowrap tabular-nums">
           {/* Closed, a time also takes back the gap after it, so nothing jumps when it is removed or added */}
           {timesNow.map(({ item: d, leaving: gone, k }) => (
-            <Pop key={k} leaving={gone} gap="-mr-2">
+            <Pop key={k} leaving={gone} appear={appear} gap="-mr-2">
               <ShortTime d={d} now={now} />
             </Pop>
           ))}
@@ -203,6 +203,11 @@ function LineTimesRow({ departures, pending, onlyRoute, fallback }: { departures
     shown.current = new Set(groups.flatMap((g) => g.times.map(departureKey)))
   })
   const keys = useRunKeys(groups)
+  // What the row opens with is just there; only what arrives later pops in
+  const [appear, setAppear] = useState(false)
+  useEffect(() => {
+    if (!pending) setAppear(true)
+  }, [pending])
   const rowRef = useRef<HTMLDivElement>(null)
   useRowMoves(rowRef, pending ? [] : keys)
   return (
@@ -214,7 +219,7 @@ function LineTimesRow({ departures, pending, onlyRoute, fallback }: { departures
               <span className="text-[15px] text-secondary">{pending ? '…' : '–'}</span>
             </span>
           ))
-        : groups.map(({ route, times }, i) => <LineGroup key={keys[i]} route={route} times={times} now={now} />)}
+        : groups.map(({ route, times }, i) => <LineGroup key={keys[i]} route={route} times={times} now={now} appear={appear} />)}
     </div>
   )
 }
