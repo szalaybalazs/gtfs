@@ -12,6 +12,7 @@ export default function Menu<T extends string>({
   value,
   options,
   onChange,
+  more,
 }: {
   icon: ReactNode
   label: string
@@ -20,6 +21,8 @@ export default function Menu<T extends string>({
   value: T
   options: { value: T; title: string; detail?: ReactNode; example?: ReactNode }[]
   onChange: (value: T) => void
+  /** A second, separate choice under the first */
+  more?: { label: string; value: string; options: { value: string; title: string }[]; onChange: (value: string) => void }
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -48,7 +51,7 @@ export default function Menu<T extends string>({
         {icon}
       </button>
       {open && (
-        <div role="menu" className="absolute top-full right-0 z-[1200] mt-1 w-64 overflow-hidden rounded-2xl bg-surface shadow-xl ring-1 ring-separator">
+        <div role="menu" className="absolute top-full right-0 z-[1200] mt-1 w-64 max-h-[70dvh] overflow-y-auto rounded-2xl bg-surface shadow-xl ring-1 ring-separator">
           <p className="px-gutter pt-3 text-[12px] font-semibold text-secondary uppercase">{label}</p>
           {hint && <p className="px-gutter pb-1 text-[13px] text-secondary">{hint}</p>}
           {options.map((o) => (
@@ -73,6 +76,27 @@ export default function Menu<T extends string>({
               <CheckIcon className={`h-5 w-5 shrink-0 text-accent ${o.value === value ? '' : 'invisible'}`} />
             </button>
           ))}
+          {more && (
+            <div role="group" aria-label={more.label} className="border-t border-separator">
+              <p className="px-gutter pt-3 text-[12px] font-semibold text-secondary uppercase">{more.label}</p>
+              {more.options.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={o.value === more.value}
+                  onClick={() => {
+                    more.onChange(o.value)
+                    setOpen(false)
+                  }}
+                  className="flex w-full items-center gap-3 px-gutter py-2.5 text-left active:bg-fill"
+                >
+                  <span className="min-w-0 flex-1 text-[17px] font-medium">{o.title}</span>
+                  <CheckIcon className={`h-5 w-5 shrink-0 text-accent ${o.value === more.value ? '' : 'invisible'}`} />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

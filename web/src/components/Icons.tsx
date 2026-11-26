@@ -32,6 +32,14 @@ import type { SVGProps } from 'react'
 type P = SVGProps<SVGSVGElement>
 const a = (props: P) => ({ 'aria-hidden': true as const, ...props })
 
+export const RangeIcon = (props: P) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="5" />
+    <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+  </svg>
+)
+
 export const CompassIcon = (props: P) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden {...props}>
     <circle cx="12" cy="12" r="9" />

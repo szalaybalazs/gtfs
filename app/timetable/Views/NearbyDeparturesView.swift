@@ -21,26 +21,27 @@ final class NearbyDeparturesModel {
     /// Where you are, and every platform within reach (for the aim map and its filter).
     private(set) var here: CLLocationCoordinate2D?
     private(set) var spots: [AimSpot] = []
-    /// Platforms this close count as "here".
-    static let hereMetres = 500.0
+    /// Platforms this close count as "here"; also the cone's length (the Range setting)
+    var radius = 500.0
+    static let ranges: [Double] = [100, 200, 300, 500, 750, 1000]
 
     /// The platforms to list: those right here, or (aiming) those inside the cone.
     func refreshStops(aim: AimCone?) {
         guard let here else { return }
         let next: [String]
         if let aim { next = spots.filter { aim.contains($0.coordinate, from: here) }.map(\.stopId) }
-        else { next = spots.filter { Geo.distance(here, $0.coordinate) <= Self.hereMetres }.map(\.stopId) }
+        else { next = spots.filter { Geo.distance(here, $0.coordinate) <= radius }.map(\.stopId) }
         if next != stopIds { stopIds = next }
     }
 
     func locate() async {
         phase = .locating
-        let located = await LocationManager().currentLocation()
+        let located = await LocationManager.shared.currentLocation()
         guard let here = located else { phase = .noLocation; return }
         self.here = here
         phase = .loading
         // The local snapshot has every platform position: no round trip when it is ready
-        if let local = await StopsSnapshotStore.shared.spots(near: here, radius: AimCone.range + 100) {
+        if let local = await StopsSnapshotStore.shared.spots(near: here, radius: radius + 100) {
             spots = local
             names = Dictionary(spots.map { ($0.stopId, $0.name) }, uniquingKeysWith: { a, _ in a })
             refreshStops(aim: nil)
@@ -48,7 +49,7 @@ final class NearbyDeparturesModel {
             return
         }
         do {
-            let data = try await Network.shared.fetch(NearbyStationsQuery(lat: here.latitude, lon: here.longitude, radius: AimCone.range + 100))
+            let data = try await Network.shared.fetch(NearbyStationsQuery(lat: here.latitude, lon: here.longitude, radius: radius + 100))
             let stations = data.stationsByRadius.map(Station.init)
             spots = stations.flatMap { st in
                 st.platforms.compactMap { p -> AimSpot? in
@@ -74,6 +75,8 @@ struct NearbyDeparturesView: View {
     /// Frozen: the cone stays where it is, so you can lower the phone and read the list.
     @State private var frozen = false
     @State private var compass = HeadingTracker()
+    @AppStorage("nearbyRange") private var range = 500.0
+    @AppStorage("nearbyWidth") private var width = 70.0
 
     var body: some View {
         ScrollView {
@@ -88,11 +91,13 @@ struct NearbyDeparturesView: View {
                 case .ready:
                     if aiming, let at = here.here { aimPanel(at) }
                     if here.stopIds.isEmpty {
-                        message(aiming ? tr("No stops in this direction. Turn your phone towards a stop to see its departures.") : tr("No stops with departures within \(Int(NearbyDeparturesModel.hereMetres)) m."))
+                        message(aiming ? tr("No stops in this direction. Turn your phone towards a stop to see its departures.") : tr("No stops with departures within \(Int(range)) m."))
                     } else if !departures.loaded {
                         Card { SkeletonDepartureRows(count: 6) }
                     } else {
-                        NearbyList(departures: departures.departures, names: here.names, spots: here.spots, at: aiming ? here.here : nil)
+                        // Only stops in the current set: rows kept from the last load may belong to stops that just left it
+                        let current = Set(here.stopIds)
+                        NearbyList(departures: departures.departures.filter { current.contains($0.stopId) }, names: here.names, spots: here.spots, at: aiming ? here.here : nil)
                     }
                 }
             }
@@ -101,6 +106,21 @@ struct NearbyDeparturesView: View {
         .background(Theme.canvas)
         .navigationTitle("Nearby")
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker(selection: $range) {
+                        ForEach(NearbyDeparturesModel.ranges, id: \.self) { m in
+                            Text(m >= 1000 ? "1 km" : "\(Int(m)) m").tag(m)
+                        }
+                    } label: { Text("Range") }
+                    .pickerStyle(.inline)
+                    Picker(selection: $width) {
+                        ForEach(AimCone.widths, id: \.degrees) { w in Text(w.name).tag(w.degrees) }
+                    } label: { Text("Width") }
+                    .pickerStyle(.inline)
+                } label: { NavIcon(systemName: "circle.circle") }
+                    .accessibilityLabel(tr("Range"))
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     aiming.toggle()
@@ -111,6 +131,13 @@ struct NearbyDeparturesView: View {
             }
         }
         .onChange(of: aiming) { _, _ in here.refreshStops(aim: aiming ? cone : nil) }
+        // A longer range may need stops further out: fetched again (the snapshot makes it cheap)
+        .onChange(of: range) { _, r in
+            cone.range = r; here.radius = r
+            Task { await here.locate() }
+        }
+        .onAppear { cone.range = range; cone.angle = width; here.radius = range }
+        .onChange(of: width) { _, w in cone.angle = w }
         .onChange(of: cone) { _, new in if aiming { here.refreshStops(aim: new) } }
         // Follow the compass unless frozen; small wobbles are ignored
         .onChange(of: compass.heading) { _, h in
@@ -120,7 +147,11 @@ struct NearbyDeparturesView: View {
         .onDisappear { compass.stop() }
         .onChange(of: here.spots) { _, _ in here.refreshStops(aim: aiming ? cone : nil) }
         .transitDestinations()
-        .refreshable { await here.locate() }
+        .refreshable {
+            await here.locate()
+            guard !here.stopIds.isEmpty else { return }
+            await FreshRequest.$on.withValue(true) { await departures.load(DeparturesRequest(stopIds: here.stopIds, limit: 40, hours: 2)) }
+        }
         .task { await here.locate() }
         .task(id: here.stopIds) {
             guard !here.stopIds.isEmpty else { return }
@@ -131,7 +162,7 @@ struct NearbyDeparturesView: View {
     /// The map at full width, the Freeze toggle full width under it.
     @ViewBuilder private func aimPanel(_ at: CLLocationCoordinate2D) -> some View {
         VStack(spacing: 10) {
-            AimMap(here: at, spots: here.spots, cone: cone)
+            AimMap(here: at, spots: here.spots, cone: cone, heading: frozen ? cone.heading : (compass.heading ?? cone.heading), live: !frozen)
                 .frame(maxWidth: .infinity)
                 .frame(height: 240)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -233,7 +264,15 @@ private struct FreezeButton: View {
 private struct AimToggleIcon: View {
     let aiming: Bool
     var body: some View {
-        let icon = Image(systemName: aiming ? "scope" : "location.north.line")
+        NavIcon(systemName: aiming ? "scope" : "location.north.line")
+    }
+}
+
+/// A nav bar icon; before iOS 26 every one gets the same fixed box so they line up and don't shift when swapped
+private struct NavIcon: View {
+    let systemName: String
+    var body: some View {
+        let icon = Image(systemName: systemName)
         if #available(iOS 26, *) {
             icon
         } else {

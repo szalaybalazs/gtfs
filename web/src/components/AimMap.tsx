@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { CONE_ANGLE, CONE_RANGE_M, inCone } from '../lib/aim'
+import { inCone } from '../lib/aim'
 import { useGlMap, useMarkers } from '../lib/glmap'
 import type { Coords } from '../lib/useGeolocation'
 
@@ -12,10 +12,10 @@ const BANDS = 18
 const opacity = (i: number) => 0.5 * (1 - i / BANDS) ** 1.6 + 0.03
 
 /** A small map turned so the way you point is up: you near the bottom, the cone fading away from you. */
-export default function AimMap({ here, spots, heading }: { here: Coords; spots: (Coords & { stopId: string })[]; heading: number }) {
+export default function AimMap({ here, spots, heading, range, angle }: { here: Coords; spots: (Coords & { stopId: string })[]; heading: number; range: number; angle: number }) {
   const container = useRef<HTMLDivElement>(null)
   // The zoom at which the cone's range is REACH pixels long
-  const zoom = Math.log2((78271.517 * Math.cos((here.lat * Math.PI) / 180) * REACH) / CONE_RANGE_M)
+  const zoom = Math.log2((78271.517 * Math.cos((here.lat * Math.PI) / 180) * REACH) / range)
   const map = useGlMap(container, { center: [here.lon, here.lat], zoom, interactive: false })
 
   useEffect(() => {
@@ -25,7 +25,7 @@ export default function AimMap({ here, spots, heading }: { here: Coords; spots: 
   const markers = useMemo(
     () =>
       spots.map((s) => {
-        const inside = inCone(here, s, heading)
+        const inside = inCone(here, s, heading, range, angle)
         const d = inside ? 10 : 7
         return {
           key: `aim:${s.stopId}`,
@@ -35,11 +35,11 @@ export default function AimMap({ here, spots, heading }: { here: Coords; spots: 
           instant: true,
         }
       }),
-    [spots, here, heading],
+    [spots, here, heading, range, angle],
   )
   useMarkers(map, markers)
 
-  const half = (CONE_ANGLE / 2) * (Math.PI / 180)
+  const half = (angle / 2) * (Math.PI / 180)
   /** A point on the cone's left (-1) or right (1) edge, `r` from you */
   const edge = (r: number, side: -1 | 1) => `${side * r * Math.sin(half)} ${-r * Math.cos(half)}`
   const band = (i: number) => {

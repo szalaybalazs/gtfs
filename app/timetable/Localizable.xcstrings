@@ -496,6 +496,7 @@
       }
     },
     "00": {},
+    "1 km": {},
     "Accessible": {
       "extractionState": "manual",
       "localizations": {
@@ -1765,6 +1766,23 @@
         }
       }
     },
+    "Narrow": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keskeny"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estreito"
+          }
+        }
+      }
+    },
     "Nearby": {
       "localizations": {
         "hu": {
@@ -2045,6 +2063,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Linha inexistente"
+          }
+        }
+      }
+    },
+    "Normal": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normál"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
           }
         }
       }
@@ -2469,6 +2504,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Raio"
+          }
+        }
+      }
+    },
+    "Range": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hatótáv"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcance"
           }
         }
       }
@@ -3668,6 +3720,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Acessível a cadeira de rodas"
+          }
+        }
+      }
+    },
+    "Wide": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Széles"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largo"
+          }
+        }
+      }
+    },
+    "Width": {
+      "extractionState": "manual",
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szélesség"
+          }
+        },
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largura"
           }
         }
       }
