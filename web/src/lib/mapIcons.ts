@@ -74,9 +74,11 @@ export function groupIcon(station: Pick<Station, 'name' | 'routes'>, withBadges:
  * disc and fades the number and arrow, in place, so zooming animates instead of swapping one marker for another.
  */
 export const VEHICLE_DOT = 18
+const UNASSIGNED = '#6b727e'
 export function vehicleIcon(route: RouteRef | null, bearing: number | null): Icon {
   const c = route ? categoryOf(route) : CATEGORIES[CATEGORIES.length - 1]
-  const bg = hex(route?.color, c.color)
+  // No line assigned: a grey-slate of its own, so it doesn't read as one of the line colours
+  const bg = route ? hex(route.color, c.color) : UNASSIGNED
   const fg = hex(route?.textColor, '#ffffff')
   const label = esc(withoutSnow(route?.shortName ?? ''))
   const snow = hasSnow(route?.shortName)
