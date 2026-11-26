@@ -84,7 +84,7 @@ export default function HomePage() {
             limit={5}
             title={t('home.nearbyStops')}
             trailing={
-              <Link to="/nearby" className="text-[15px] font-medium text-accent">
+              <Link to="/stops" className="text-[15px] font-medium text-accent">
                 {t('home.seeAll')}
               </Link>
             }

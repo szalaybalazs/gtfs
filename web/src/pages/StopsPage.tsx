@@ -7,12 +7,13 @@ import StationRow from '../components/StationRow'
 import { gql, STATIONS_QUERY, type Station, type StationsPage } from '../lib/api'
 import { useT } from '../lib/i18n'
 import { score } from '../lib/search'
-import { searchStations, useStopsSnapshot } from '../lib/stopsSnapshot'
+import { searchStations, stationsNear, useStopsSnapshot } from '../lib/stopsSnapshot'
+import { useGeolocation } from '../lib/useGeolocation'
 import { rank } from '../lib/usage'
 
 const PAGE_SIZE = 20
 
-/** Every stop group, searchable by name, loaded page by page. */
+/** Every stop group, nearest first (as stored when there's no position), searchable by name, loaded page by page. */
 export default function StopsPage() {
   const t = useT()
   const [params, setParams] = useSearchParams()
@@ -26,7 +27,15 @@ export default function StopsPage() {
 
   const snapshot = useStopsSnapshot()
   const local = snapshot.ready
-  const localList = useMemo(() => (local ? searchStations(debounced) : []), [local, debounced])
+  const location = useGeolocation(true)
+  const here = location.coords
+  const localList = useMemo((): { station: Station; distance?: number }[] => {
+    if (!local) return []
+    if (!debounced && here) return stationsNear(here.lat, here.lon, Infinity)
+    return searchStations(debounced).map((station) => ({ station }))
+  }, [local, debounced, here])
+  // Not listed alphabetically first only to jump to nearest once you're found
+  const locating = local && !debounced && !here && location.loading
   const [shown, setShown] = useState(PAGE_SIZE)
   useEffect(() => setShown(PAGE_SIZE), [debounced])
 
@@ -49,7 +58,7 @@ export default function StopsPage() {
     [query.data, debounced],
   )
   // The snapshot holds every stop group: render it a screenful at a time
-  const stations: Station[] = local ? localList.slice(0, shown) : apiStations
+  const stations: { station: Station; distance?: number }[] = locating ? [] : local ? localList.slice(0, shown) : apiStations.map((station) => ({ station }))
   const hasNextPage = local ? shown < localList.length : query.hasNextPage
   const isFetchingNextPage = !local && query.isFetchingNextPage
   const fetchNextPage = () => (local ? setShown((n) => n + PAGE_SIZE) : void query.fetchNextPage())
@@ -64,11 +73,11 @@ export default function StopsPage() {
     observer.observe(el)
     return () => observer.disconnect()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasNextPage, isFetchingNextPage, local, localList, shown])
+  }, [hasNextPage, isFetchingNextPage, local, localList, shown, locating])
 
   return (
     <div className="min-h-dvh">
-      <NavBar title={t('nav.allStops')} menu>
+      <NavBar title={t('tab.stops')} menu>
         <div className="pb-2">
           <SearchInput
             scope="stops"
@@ -98,15 +107,16 @@ export default function StopsPage() {
         )}
         {stations.length > 0 && (
           <ul className="overflow-hidden rounded-2xl bg-surface">
-            {stations.map((station) => (
-              <StationRow key={station.stationId} station={station} />
+            {stations.map(({ station, distance }) => (
+              <StationRow key={station.stationId} station={station} distance={distance} />
             ))}
           </ul>
         )}
-        {(local || (!query.isPending && !query.isError)) && stations.length === 0 && !hasNextPage && (
+        {!locating && (local || (!query.isPending && !query.isError)) && stations.length === 0 && !hasNextPage && (
           <p className="p-6 text-center text-secondary">{t('search.noStopMatch', { q: debounced })}</p>
         )}
         {((!local && query.isPending) || isFetchingNextPage) && <p className="p-6 text-center text-sm text-secondary">{t('common.loading')}</p>}
+        {locating && <p className="p-6 text-center text-sm text-secondary">{t('nearby.finding')}</p>}
         <div ref={sentinel} />
       </main>
     </div>

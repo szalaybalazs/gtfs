@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useEffect } from 'react'
 import AlertsPage from '../pages/AlertsPage'
 import HomePage from '../pages/HomePage'
-import NearbyPage from '../pages/NearbyPage'
 import RoutesPage from '../pages/RoutesPage'
 import StationPage from '../pages/StationPage'
 import StopPage from '../pages/StopPage'
@@ -72,8 +71,4 @@ export const Trip: Story = {
 
 export const Alerts: Story = {
   render: () => <Page path="/alerts" entry={`/alerts?routes=${alertRouteIds().join(',')}`} element={<AlertsPage />} seed={seeds.alerts} />,
-}
-
-export const Nearby: Story = {
-  render: () => <Page path="/nearby" entry="/nearby" element={<NearbyPage />} seed={seeds.nearby} />,
 }

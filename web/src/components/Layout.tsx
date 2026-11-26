@@ -13,8 +13,7 @@ export const useOpenMenu = () => useContext(MenuContext)
 const LINKS: { to: string; label: MessageKey; icon: ReactNode }[] = [
   { to: '/', label: 'nav.home', icon: <HomeIcon className="h-5 w-5" /> },
   { to: '/routes', label: 'nav.routes', icon: <BusIcon className="h-5 w-5" /> },
-  { to: '/stops', label: 'nav.allStops', icon: <PinIcon className="h-5 w-5" /> },
-  { to: '/nearby', label: 'nav.nearby', icon: <PinIcon className="h-5 w-5" /> },
+  { to: '/stops', label: 'tab.stops', icon: <PinIcon className="h-5 w-5" /> },
   { to: '/departures', label: 'tab.nearby', icon: <LocationIcon className="h-5 w-5" /> },
   { to: '/map', label: 'nav.map', icon: <MapIcon className="h-5 w-5" /> },
   { to: '/settings', label: 'nav.settings', icon: <GearIcon className="h-5 w-5" /> },
@@ -23,11 +22,14 @@ const LINKS: { to: string; label: MessageKey; icon: ReactNode }[] = [
 /** The five tabs along the bottom on phones. `also` are other paths that belong to the same tab. */
 const TABS: { to: string; label: MessageKey; icon: ReactNode; also?: string[] }[] = [
   { to: '/', label: 'nav.home', icon: <HomeIcon className="h-6 w-6" /> },
-  { to: '/stops', label: 'tab.stops', icon: <PinIcon className="h-6 w-6" />, also: ['/stations', '/nearby'] },
+  { to: '/stops', label: 'tab.stops', icon: <PinIcon className="h-6 w-6" />, also: ['/stations'] },
   { to: '/routes', label: 'nav.routes', icon: <BusIcon className="h-6 w-6" />, also: ['/lines'] },
   { to: '/map', label: 'nav.map', icon: <MapIcon className="h-6 w-6" /> },
   { to: '/departures', label: 'tab.nearby', icon: <LocationIcon className="h-6 w-6" /> },
 ]
+
+/** History state of the tab bar's and the menu's links */
+const TAB_SWITCH = { tab: true }
 
 export const TOP_LEVEL = new Set(LINKS.map((l) => l.to))
 const standalone = () =>
@@ -59,7 +61,7 @@ export default function Layout() {
   }, [open])
 
   // Pages slide in from the right when opened and from the left when going
-  // back. Replace-navigations (search typing, filters, time picker) keep the
+  // back; switching tabs (tab bar, side menu) doesn't slide either way. Replace-navigations (search typing, filters, time picker) keep the
   // page as is, so inputs keep focus.
   const navType = useNavigationType()
   const slides = standalone()
@@ -86,17 +88,21 @@ export default function Layout() {
   // Opening a map sheet, pulling it to full screen and back push history on the same page: not a new page, so nothing remounts
   const state = location.state as { sheet?: boolean; card?: boolean } | null
   const sheet = !!(state?.sheet || state?.card)
-  const here = { seen: location.key, path: location.pathname, sheet }
-  const [page, setPage] = useState({ ...here, key: location.key, dir: 'none' as 'none' | 'forward' | 'back' })
-  if (navType !== 'REPLACE' && page.seen !== location.key)
+  const here = { seen: location.key, path: location.pathname, sheet, tab: !!(location.state as { tab?: boolean } | null)?.tab, idx: historyIdx() }
+  const [page, setPage] = useState({ ...here, key: location.key, dir: 'none' as 'none' | 'forward' | 'back', top: false })
+  if (navType !== 'REPLACE' && page.seen !== location.key) {
+    const back = navType === 'POP' && here.idx < page.idx
+    // Was the step being taken, or undone, a tab switch?
+    const switched = back ? page.tab : here.tab
     setPage(
       page.path === location.pathname && (sheet || page.sheet)
         ? { ...page, ...here }
-        : { ...here, key: location.key, dir: navType === 'POP' ? 'back' : 'forward' },
+        : { ...here, key: location.key, dir: switched ? 'none' : back ? 'back' : 'forward', top: navType === 'PUSH' },
     )
+  }
   useLayoutEffect(() => {
-    if (page.dir === 'forward') window.scrollTo(0, 0)
-  }, [page.key, page.dir])
+    if (page.top) window.scrollTo(0, 0)
+  }, [page.key, page.top])
 
   // Left-edge swipe: on Home it opens the menu; on every other page (Routes and Map included) it
   // goes back, like iOS, so Back and the menu never get mixed up. Only in the home
@@ -165,6 +171,7 @@ export default function Layout() {
             <li key={tab.to} className="flex-1">
               <NavLink
                 to={tab.to}
+                state={TAB_SWITCH}
                 end={tab.to === '/'}
                 onPointerDown={tab.to === '/map' ? preloadMap : undefined}
                 onPointerEnter={tab.to === '/map' ? preloadMap : undefined}
@@ -212,6 +219,7 @@ export default function Layout() {
             <li key={link.to}>
               <NavLink
                 to={link.to}
+                state={TAB_SWITCH}
                 end={link.to === '/' || link.to === '/routes'}
                 onClick={() => setOpen(false)}
                 onPointerDown={link.to === '/map' ? preloadMap : undefined}
@@ -232,6 +240,7 @@ export default function Layout() {
                     <li key={c.key}>
                       <Link
                         to={`/routes?type=${c.key}`}
+                        state={TAB_SWITCH}
                         onClick={() => setOpen(false)}
                         className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[15px] active:bg-fill ${
                           activeType === c.key ? 'bg-fill font-semibold' : ''

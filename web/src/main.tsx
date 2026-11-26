@@ -10,7 +10,6 @@ import { applyTheme } from './lib/theme'
 import { initInstallTracking } from './lib/analytics'
 import { startSchedule } from './lib/schedule/store'
 import HomePage from './pages/HomePage'
-import NearbyPage from './pages/NearbyPage'
 import NearbyDeparturesPage from './pages/NearbyDeparturesPage'
 import AlertsPage from './pages/AlertsPage'
 import LinesPage from './pages/LinesPage'
@@ -49,7 +48,6 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/stops/:stopId" element={<StopPage />} />
             <Route path="/stations/:stationId" element={<StationPage />} />
             <Route path="/trips/:tripId" element={<TripPage />} />
-            <Route path="/nearby" element={<NearbyPage />} />
             <Route path="/departures" element={<NearbyDeparturesPage />} />
             <Route path="/map" element={<MapPage />} />
             <Route path="/settings" element={<SettingsPage />} />

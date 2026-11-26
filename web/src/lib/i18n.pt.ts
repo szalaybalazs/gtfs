@@ -8,7 +8,6 @@ export const pt: Record<MessageKey, Message> = {
   'app.city': 'Budapeste',
   'nav.home': 'Início',
   'nav.routes': 'Linhas',
-  'nav.allStops': 'Todas as paragens',
   'nav.nearby': 'Próximas',
   'nav.map': 'Mapa',
   'nav.settings': 'Definições',
