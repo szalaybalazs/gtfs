@@ -1,6 +1,6 @@
 # web/
 
-React 19 + Vite 8 + TanStack Query + Tailwind 4 PWA, pnpm. No test runner; Storybook exists (`pnpm storybook`).
+React 19 + Vite 8 + TanStack Query + Tailwind 4 PWA, pnpm. No test runner; Storybook exists (`pnpm storybook`, always on port 5890, reserved for it; never run it on 6006).
 
 ## Commands (run from web/)
 - Type-check: `npx tsc -b` (what `pnpm build` runs first). Lint: `npx oxlint <paths>` (a few existing warnings in

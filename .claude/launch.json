@@ -26,7 +26,7 @@
         "-c",
         "cd web && pnpm storybook --no-open"
       ],
-      "port": 6006
+      "port": 5890
     },
     {
       "name": "web-schedule",
