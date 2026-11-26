@@ -68,6 +68,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     private static var bottom: CGFloat { 6 }
     /// The enlarged sheet's header bar (with Close); the small sheet has none
     private static var bar: CGFloat { 44 }
+    private static var topID: String { "cardTop" }
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } }), onDismiss: {
@@ -77,9 +78,11 @@ private struct MapCardSheet<Card: View>: ViewModifier {
         }) {
             NavigationStack(path: $path) {
                 // One card for small and full height: the header stays the same view, the page grows under it
+                ScrollViewReader { proxy in
                 ScrollView {
                     if let shown = selection ?? shown {
                         card(shown)
+                            .id(Self.topID)
                             .padding(.horizontal, 16)
                             .padding(.top, Self.top)
                             // Room for the shift below, so the end of the page isn't cut off
@@ -90,6 +93,12 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDisabled(!expanded)
+                // Lowered from full height by any path: back to the top card, sliding with the sheet
+                .onChange(of: detent) { _, d in
+                    guard d != .large else { return }
+                    withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(Self.topID, anchor: .top) }
+                }
+                }
                 .background(expanded ? Theme.canvas : Theme.surface)
                 // Enlarged only: a header bar with Close over the content, faded in (it takes no layout space)
                 .overlay(alignment: .top) {
