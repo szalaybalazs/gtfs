@@ -19,7 +19,8 @@ enum Countdown {
 
     /// Seconds under a minute, half minutes under 3 minutes, whole minutes under an hour.
     static func upcoming(_ seconds: Double) -> CountdownText {
-        let s = Int(max(0, seconds).rounded())
+        // Rounded up, so "0" belongs only to justLeft (to nearest, two ticks could both read 0)
+        let s = Int(max(0, seconds).rounded(.up))
         if s < 60 { return CountdownText(value: String(s), unit: tr("sec")) }
         if s < 180 {
             let halves = s / 30

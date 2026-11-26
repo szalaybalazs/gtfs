@@ -45,7 +45,7 @@ private struct ShortTime: View {
         let gone = Int((-s).rounded(.down))
         let text = s < 0 ? (gone <= 0 ? "0s" : tr("-\(gone)s"))
             : s >= 3600 ? TimeFormat.clock(departure.departure)
-            : s < 60 ? tr("\(min(59, Int(s.rounded())))s")
+            : s <= 59 ? tr("\(Int(max(0, s).rounded(.up)))s")
             : "\(Countdown.upcoming(s).value)'"
         HStack(alignment: .top, spacing: 2) {
             Text(text).font(.system(size: 17, weight: .semibold)).monospacedDigit().lineLimit(1).fixedSize()
