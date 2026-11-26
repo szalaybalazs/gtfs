@@ -39,11 +39,8 @@ func currentVia(_ info: ScheduleVia, serviceDate: String, live: [TripStop]?, now
 
 /// Inside the map's small sheet: no surface of its own, room for the close button.
 private struct HeaderBareKey: EnvironmentKey { static let defaultValue = false }
-private struct HeaderInSheetKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     var headerBare: Bool { get { self[HeaderBareKey.self] } set { self[HeaderBareKey.self] = newValue } }
-    /// In the map's sheet: room for its Close button, rows reserved
-    var headerInSheet: Bool { get { self[HeaderInSheetKey.self] } set { self[HeaderInSheetKey.self] = newValue } }
 }
 
 private struct HeaderSurface: ViewModifier {
@@ -51,7 +48,7 @@ private struct HeaderSurface: ViewModifier {
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
+            .padding(.horizontal, 16).padding(.vertical, bare ? 8 : 16)
             .background(bare ? Color.clear : Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
@@ -66,9 +63,10 @@ struct VehicleHeader<Status: View>: View {
     /// Outer nil while not known yet (its line is kept free), inner nil: there is none
     let via: String??
     let updated: Date?
+    /// A trip's status row (an unassigned vehicle has none)
+    var hasStatus = true
     @ViewBuilder var status: Status
     @Environment(\.headerBare) private var bare
-    @Environment(\.headerInSheet) private var inSheet
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
@@ -81,25 +79,26 @@ struct VehicleHeader<Status: View>: View {
                 Text(headsign ?? name ?? tr("Unknown destination"))
                     .font(.system(size: 20, weight: .bold)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.trailing, inSheet ? 56 : 0)
-            // In the sheet every row keeps its room, so switching vehicles doesn't change the height
-            if inSheet || via.map({ $0 != nil }) ?? true {
-                Text((via ?? nil) ?? " ").font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(1)
+            // Only rows with something in them (the sheet animates its height when that changes)
+            if let v = via ?? nil {
+                Text(v).font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(1)
             }
-            if inSheet || !details.isEmpty || marked {
+            if !details.isEmpty || marked {
                 HStack(spacing: 8) {
                     Text(details.isEmpty ? " " : details).lineLimit(1)
                     if wheelchair { MarkerIcon(marker: .lowFloor, label: tr("Accessible")) }
                 }
                 .font(.system(size: 15)).foregroundStyle(Theme.secondary)
             }
-            HStack(spacing: 8) {
-                status.font(.system(size: 15))
-                Spacer(minLength: 0)
-                if let updated { RefreshedAge(updated: updated) }
+            if hasStatus || updated != nil {
+                HStack(spacing: 8) {
+                    status.font(.system(size: 15))
+                    Spacer(minLength: 0)
+                    if let updated { RefreshedAge(updated: updated) }
+                }
+                .frame(minHeight: 20)
+                .padding(.top, 2)
             }
-            .frame(minHeight: 20)
-            .padding(.top, 2)
         }
         .modifier(HeaderSurface())
     }
@@ -136,7 +135,6 @@ struct StopHeader: View {
     var compact = false
     var recolor = false
     var time: (at: Date, status: RealtimeStatus)? = nil
-    @Environment(\.headerInSheet) private var inSheet
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -148,7 +146,6 @@ struct StopHeader: View {
                 }
                 if let note { Text(note).font(.system(size: 15)).foregroundStyle(Theme.secondary) }
             }
-            .padding(.trailing, inSheet ? 56 : 0)
             if compact && !routes.isEmpty {
                 HStack(spacing: 6) {
                     ForEach(LineCategory.allCases.filter { c in routes.contains { LineCategory.of($0) == c } }, id: \.self) { ModeIcon(category: $0, size: 24) }
@@ -211,7 +208,8 @@ struct TripHeader: View {
                 headsign: trip?.headsign ?? stops.last?.name ?? headsign ?? mapVehicle?.headsign,
                 model: v?.model ?? mapVehicle?.model, plate: v?.plate ?? mapVehicle?.plate, wheelchair: v?.wheelchair ?? false,
                 via: via(trip, now: ctx.date),
-                updated: running ? (v?.updated ?? mapVehicle?.updated) : nil
+                updated: running ? (v?.updated ?? mapVehicle?.updated) : nil,
+                hasStatus: tripId != nil
             ) {
                 if let trip { status(trip, phase, now: ctx.date) }
                 else if !model.loaded, mapVehicle?.tripId != nil || mapVehicle == nil { Text("On time").redacted(reason: .placeholder) }

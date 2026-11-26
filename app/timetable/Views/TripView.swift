@@ -78,13 +78,14 @@ struct TripBody: View {
     /// Stops 1...foldEnd are folded away. Decided once, when the trip first loads (the vehicle moving on doesn't fold more); a tap opens them for good.
     @State private var foldEnd: Int?
     @State private var foldChecked = false
+    @Environment(\.cardPageHidden) private var pageHidden
 
     var body: some View {
         Group {
             if let message = model.state.errorMessage, model.trip == nil {
                 ErrorView(message: message) { await model.load(tripId: target.tripId, serviceDate: target.serviceDate) }
             } else if let trip = model.trip {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
+                TimelineView(.periodic(from: .now, by: pageHidden ? 3600 : 1)) { context in
                     content(trip, now: context.date)
                 }
             } else if model.loaded {
@@ -126,8 +127,8 @@ struct TripBody: View {
         }
         func run(_ i: Int) -> Int { var n = 0; while isFolded(i + n) { n += 1 }; return n }
         return VStack(spacing: 24) {
-            if let r = trip.route { AlertsSection(routeIds: [r.routeId]) }
             VStack(spacing: 0) {
+                if let r = trip.route { AlertsSection(routeIds: [r.routeId], gapBelow: 24) }
                 SectionTitle("Stops")
                 Card {
                     VStack(spacing: 0) {
@@ -245,6 +246,8 @@ private struct TripStopRow: View {
                 Chevron().opacity(passed ? 0.45 : 1)
             }
             .padding(.trailing, 12)
+            // Without the minutes column the line keeps off the card's edge (web: pl-3)
+            .padding(.leading, referenceTime == nil ? 12 : 0)
             .background(highlighted ? Theme.accent.opacity(0.08) : Color.clear)
         }
         .buttonStyle(RowButtonStyle())
@@ -260,7 +263,7 @@ struct VehicleMark: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Theme.surface).shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+            Circle().fill(Theme.surface)
             if let line { ModeIcon(category: LineCategory.of(line), size: 22, flat: color) }
         }
         .frame(width: 28, height: 28)
@@ -290,6 +293,7 @@ private struct FoldRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.trailing, 12)
+            .padding(.leading, indented ? 0 : 12)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowButtonStyle())

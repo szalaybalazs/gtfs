@@ -158,6 +158,9 @@ struct FlowLayout: Layout {
 struct AlertsSection: View {
     let routeIds: [String]
     var stopIds: [String] = []
+    /// Set where the section sits first in a spacing-0 stack: its own gap below it, nothing at all while empty
+    /// (a zero-height first child still got the parent's spacing, since negative padding can't take it back)
+    var gapBelow: CGFloat? = nil
     @State private var alerts: [ServiceAlert] = []
     @State private var open: ServiceAlert?
 
@@ -194,7 +197,8 @@ struct AlertsSection: View {
             }
         }
         // Empty, the stack is zero height but the parent's spacing still applies: take it back
-        .padding(.vertical, alerts.isEmpty ? -12 : 0)
+        .padding(.vertical, gapBelow == nil && alerts.isEmpty ? -12 : 0)
+        .padding(.bottom, gapBelow != nil && !alerts.isEmpty ? gapBelow! : 0)
         .task(id: routeIds + ["|"] + stopIds) { alerts = await ServiceAlert.fetch(routeIds: routeIds, stopIds: stopIds) }
         .sheet(item: $open) { AlertSheet(alert: $0) }
     }

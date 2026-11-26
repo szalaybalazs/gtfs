@@ -23,10 +23,13 @@ struct TransitLink<Value: Hashable, Label: View>: View {
 struct CardExpand { let run: () -> Void }
 
 private struct CardExpandedKey: EnvironmentKey { static let defaultValue = false }
+private struct CardPageHiddenKey: EnvironmentKey { static let defaultValue = false }
 private struct CardExpandKey: EnvironmentKey { static let defaultValue = CardExpand {} }
 extension EnvironmentValues {
     /// The sheet is pulled up: the card shows its whole page
     var cardExpanded: Bool { get { self[CardExpandedKey.self] } set { self[CardExpandedKey.self] = newValue } }
+    /// The page is mounted under a small card but not shown: its once-a-second clocks pause
+    var cardPageHidden: Bool { get { self[CardPageHiddenKey.self] } set { self[CardPageHiddenKey.self] = newValue } }
     var cardExpand: CardExpand { get { self[CardExpandKey.self] } set { self[CardExpandKey.self] = newValue } }
 }
 
@@ -60,8 +63,11 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     @State private var expandable = false
     private var small: PresentationDetent { .height(height) }
     private var expanded: Bool { detent == .large && expandable }
-    /// Room for the grab bar; the Close button sits beside the header at both sizes
-    private static var top: CGFloat { 18 }
+    /// Above the card: clear of the grabber when small
+    private static var top: CGFloat { 14 }
+    private static var bottom: CGFloat { 6 }
+    /// The enlarged sheet's header bar (with Close); the small sheet has none
+    private static var bar: CGFloat { 44 }
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } }), onDismiss: {
@@ -76,19 +82,31 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                         card(shown)
                             .padding(.horizontal, 16)
                             .padding(.top, Self.top)
-                            .padding(.bottom, 16)
+                            // Room for the shift below, so the end of the page isn't cut off
+                            .padding(.bottom, Self.bottom + Self.bar)
+                            // Enlarged, the content moves below the header bar: an offset, not a relayout
+                            .offset(y: expanded ? Self.bar - Self.top + 4 : 0)
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .scrollDisabled(!expanded)
                 .background(expanded ? Theme.canvas : Theme.surface)
-                .overlay(alignment: .topTrailing) {
-                    Button(tr("Close")) { selection = nil }
-                        .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
-                        .frame(minHeight: 44)
-                        .padding(.top, Self.top + 2).padding(.trailing, 20)
+                // Enlarged only: a header bar with Close over the content, faded in (it takes no layout space)
+                .overlay(alignment: .top) {
+                    HStack {
+                        Spacer()
+                        Button(tr("Close")) { selection = nil }
+                            .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
+                    }
+                    .frame(height: Self.bar)
+                    .padding(.horizontal, 16)
+                    .background(Theme.canvas)
+                    .opacity(expanded ? 1 : 0)
+                    .allowsHitTesting(expanded)
+                    .accessibilityHidden(!expanded)
+                    .animation(.easeInOut(duration: 0.2), value: expanded)
                 }
                 .environment(\.headerBare, !expanded)
-                .environment(\.headerInSheet, true)
                 .toolbar(.hidden, for: .navigationBar)
                 .transitDestinations()
             }
@@ -96,7 +114,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
             .environment(\.cardExpand, CardExpand { detent = .large })
             .onPreferenceChange(CardHeightKey.self) { h in
                 // The header and button only (the page under them never changes it), so pulling up or down doesn't retarget the detent
-                let full = h + Self.top + 16
+                let full = h + Self.top + Self.bottom
                 guard h > 0, detent != .large, selection != nil, abs(full - height) > 0.5 else { return }
                 withAnimation(.easeInOut(duration: 0.25)) {
                     height = full
@@ -127,9 +145,10 @@ extension View {
         background(GeometryReader { Color.clear.preference(key: CardHeightKey.self, value: $0.size.height) })
     }
 
-    /// The page under a card: always mounted (loaded ahead, nothing inserted or removed while the sheet moves), zero height and hidden while small
+    /// The page under a card: always mounted and laid out at its full size, only hidden while small, so pulling up or down
+    /// changes no layout (a height from zero made the trip map and every row lay out and draw mid-animation: 200-600 ms stalls)
     func cardPage(_ expanded: Bool) -> some View {
-        frame(height: expanded ? nil : 0, alignment: .top).clipped()
+        environment(\.cardPageHidden, !expanded)
             .opacity(expanded ? 1 : 0).allowsHitTesting(expanded).accessibilityHidden(!expanded)
     }
 }
@@ -163,14 +182,14 @@ struct VehicleCard: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
                 TripHeader(model: model, tripId: vehicle.tripId, serviceDate: vehicle.serviceDate, mapVehicle: vehicle)
                 if tripTarget != nil { ExpandButton(title: tr("Open trip"), hidden: expanded) }
             }
             .cardSmallPart()
             // The page over the hidden button's place, so neither moves the header
             if let target = tripTarget {
-                TripBody(target: target, model: model).cardPage(expanded).padding(.top, expanded ? -50 : 0)
+                TripBody(target: target, model: model).cardPage(expanded).padding(.top, -50)
             }
         }
         .preference(key: CardExpandableKey.self, value: tripTarget != nil)
@@ -203,7 +222,7 @@ struct StopCard: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
             if let platform {
                 StopHeader(name: platform.name ?? shown?.name, headsigns: platform.headsigns, routes: platform.routes, time: time)
             } else if let shown, stopId == nil {
@@ -216,7 +235,7 @@ struct StopCard: View {
             }
             .cardSmallPart()
             StationDetailView(target: StationTarget(stationId: stationId, from: stopId), embedded: true)
-                .cardPage(expanded).padding(.top, expanded ? -50 : 0)
+                .cardPage(expanded).padding(.top, -50)
         }
         .preference(key: CardExpandableKey.self, value: true)
         .task(id: stationId) {

@@ -17,6 +17,7 @@ struct StationDetailView: View {
     var embedded = false
 
     @Environment(AppSettings.self) private var settings
+    @Environment(\.cardPageHidden) private var pageHidden
     @State private var stationModel = StationViewModel()
     @State private var departuresModel = DeparturesViewModel()
     @State private var tracker = DepartureTracker()
@@ -109,9 +110,11 @@ struct StationDetailView: View {
                 ErrorView(message: message) { retry += 1 }
             } else if let station {
                 if !embedded { header(station) }
-                AlertsSection(routeIds: multi ? target.lines : (fromPlatform?.routes ?? station.routes).map(\.routeId),
-                              stopIds: fromPlatform.map { [$0.stopId] } ?? platforms.map(\.stopId))
-                departuresSection
+                VStack(spacing: 0) {
+                    AlertsSection(routeIds: multi ? target.lines : (fromPlatform?.routes ?? station.routes).map(\.routeId),
+                                  stopIds: fromPlatform.map { [$0.stopId] } ?? platforms.map(\.stopId), gapBelow: 24)
+                    departuresSection
+                }
                 platformsSection
                 if let p = fromPlatform {
                     VStack(spacing: 0) {
@@ -188,7 +191,7 @@ struct StationDetailView: View {
                     ErrorView(message: message) { await departuresModel.load(request) }
                 } else {
                     // A second-resolution clock drives the countdowns; a chosen time stays fixed
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                    TimelineView(.periodic(from: .now, by: pageHidden ? 3600 : 1)) { context in
                         departureRows(now: reference ?? context.date)
                     }
                 }
@@ -318,7 +321,8 @@ struct StationDetailView: View {
             Text("No departures").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
         } else if board {
             let rows = LineBoardGrouping.rows(visible)
-            RowList(data: rows, id: \.key) { row in
+            // In the map's sheet only rows near the screen are built: hundreds of them stalled pulling it up
+            RowList(data: rows, id: \.key, lazy: embedded) { row in
                 TransitLink(value: StationTarget(
                     stationId: target.stationId, from: row.list[0].stopId,
                     lines: row.list[0].route.map { [$0.routeId] } ?? [], reference: reference
@@ -330,7 +334,7 @@ struct StationDetailView: View {
         } else {
             // Rows still counting down after leaving don't use up a slot
             let leaving = fixed ? 0 : visible.filter { $0.time < now }.count
-            RowList(data: Array(visible.prefix(shown + leaving)), id: \.id) { d in
+            RowList(data: Array(visible.prefix(shown + leaving)), id: \.id, lazy: embedded) { d in
                 TransitLink(value: TripTarget(tripId: d.tripId, serviceDate: d.serviceDate, from: d.stopId, route: d.route, headsign: d.headsign)) {
                     DepartureRow(departure: d, now: now, fixed: fixed, mine: d.tripId == target.trip)
                 }
