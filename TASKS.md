@@ -78,9 +78,13 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Area:** `app/timetable/Views/MapCards.swift` (`MapCardSheet`, `CardLayout`, `StopCard`, `VehicleCard`),
   `Views/TripView.swift` (`header`), `Views/TripMap.swift` (`TripVehicleCard`), `Views/StationDetailView.swift`,
   `Views/RefreshedAge.swift`
-- **Key thing to fix:** it must be clear which "last updated" is which: the vehicle's position or the trip's realtime data.
-  - In the code today, the age on both the small vehicle card and the trip's top card is `vehicle.updated` (the position).
-    The delay ("on time" / "3 min late") comes from the trip's realtime stop times and shows no age of its own.
+- **Key thing to fix:** the update age on the small vehicle sheet and on the pulled-up trip page must match: it is one value
+  (the time of the vehicle's last position report, `vehicle.updated`), fetched twice.
+  - The small sheet takes it from the map's vehicles query, the trip page from its own vehicle query (`TripViewModel`).
+    Both refresh every 10 s, each on its own timer.
+  - The map ignores a report older than the one it holds; the trip page accepts it, so its age can jump up.
+  - The delay ("on time" / "3 min late") comes from the trip's realtime stop times and shows no age.
+  - Not measured: how far the two ages differ on a device.
 - **Problem, stops and stations:** the small sheet shows the name and line badges, then pulling it up shows a different layout
   with the name again. The badges are already on the map; the bigger ones in the sheet do not fit many more.
 - **Idea, stops and stations:** the small sheet *is* the top of the station page: its info card (name, number of stops and
@@ -90,4 +94,4 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   stops, duration, length and stop count, with the vehicle's own card further down.
 - **Idea, vehicles (not decided):** move the vehicle info into the trip's top card, so the top card matches the small sheet,
   and move the trip figures (duration, length, stops) to where the vehicle card is now.
-- **Done when:** pulling a sheet up continues what the small sheet showed, and each update age says what it belongs to.
+- **Done when:** pulling a sheet up continues what the small sheet showed, and the small sheet and the trip page show the same update age.

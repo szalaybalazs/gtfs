@@ -56,7 +56,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		708E0E4A30B22B4D00993AD1 /* BudapestGONE copy-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "BudapestGONE copy-Info.plist"; path = "/Users/akos/Developer/gtfs/app/BudapestGONE copy-Info.plist"; sourceTree = "<absolute>"; };
 		B92D01402D57CE5D00296AF9 /* BudapestGONE.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BudapestGONE.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0DEA11C0DE0000000000002 /* BudapestGONEWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BudapestGONEWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0DEA11C0DE0000000000012 /* Network.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Network.swift; path = timetable/Network.swift; sourceTree = SOURCE_ROOT; };
@@ -154,7 +153,6 @@
 				B92D01422D57CE5D00296AF9 /* timetable */,
 				B92D01602D57CFC500296AF9 /* Frameworks */,
 				C0DEA11C0DE0000000000003 /* BudapestGONEWidgets */,
-				708E0E4A30B22B4D00993AD1 /* BudapestGONE copy-Info.plist */,
 				B92D01412D57CE5D00296AF9 /* Products */,
 				70AA32F430B246D5002B9CF1 /* Recovered References */,
 			);
