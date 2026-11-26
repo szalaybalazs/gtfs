@@ -134,7 +134,7 @@ export default function SettingsPage() {
             <input type="checkbox" className="h-6 w-11 accent-accent" checked={animateNumbers} onChange={(e) => setAnimateNumbers(e.target.checked)} aria-label={t('settings.animateNumbers')} />
           </div>
           {/* How far "Nearby stops" looks; wider helps where stops are sparse */}
-          <div className="flex items-center justify-between rounded-2xl bg-surface py-1 pr-1 pl-4">
+          <div className="mt-2 flex items-center justify-between rounded-2xl bg-surface py-1 pr-1 pl-4">
             <span className="text-[17px]">{t('settings.radius')}</span>
             <Menu
               label={t('settings.radius')}
