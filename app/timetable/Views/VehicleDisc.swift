@@ -35,7 +35,8 @@ struct VehicleDisc: View {
     }
 
     var body: some View {
-        let bg = Color(hex: line?.color ?? "#6b7280")
+        // No line assigned: a slate grey of its own, so it does not read as one of the line colours
+        let bg = line.map { l in l.color.map { Color(hex: $0) } ?? LineCategory.of(l).tint } ?? Color(hex: "#6b727e")
         let fg = Color(hex: line?.textColor ?? "#ffffff")
         let label = line?.shortName ?? ""
         let long = label.count > 3
