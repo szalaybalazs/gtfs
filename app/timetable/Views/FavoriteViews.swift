@@ -61,17 +61,19 @@ private struct ShortTime: View {
 
 /// The one favourites layout, in time order. Side-scrollable when it doesn't fit; times coloured by realtime status.
 /// What was on screen last tick (kept outside SwiftUI state, so updating it doesn't redraw anything).
-private final class OnScreen { var ids = Set<String>() }
+private final class OnScreen { var ids = Set<String>(); var runOf: [String: String] = [:] }
 
 private struct KeyedRun { let key: String; let route: LineRef; let times: [Departure] }
 
-/// Runs keyed "routeId#n", n = how many runs of that line come before it.
-private func keyed(_ groups: [(route: LineRef, times: [Departure])]) -> [KeyedRun] {
-    var seen: [String: Int] = [:]
+/// A run keeps the key it had while any of its departures is still in it (so its badge stays when the next time is
+/// the same line); otherwise it is keyed by its first departure, so a run that leaves goes and the next is a new item.
+private func keyed(_ groups: [(route: LineRef, times: [Departure])], before: [String: String]) -> [KeyedRun] {
+    var used = Set<String>()
     return groups.map { g in
-        let n = seen[g.route.routeId, default: 0]
-        seen[g.route.routeId] = n + 1
-        return KeyedRun(key: "\(g.route.routeId)#\(n)", route: g.route, times: g.times)
+        let kept = g.times.lazy.compactMap { before[$0.id] }.first { !used.contains($0) && $0.hasPrefix(g.route.routeId + "|") }
+        let key = kept ?? "\(g.route.routeId)|\(g.times.first?.id ?? "")"
+        used.insert(key)
+        return KeyedRun(key: key, route: g.route, times: g.times)
     }
 }
 
@@ -84,7 +86,11 @@ private struct LineTimesRow: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let groups = runs(departures, now: context.date, shownBefore: onScreen.ids)
-            let _ = { onScreen.ids = Set(groups.flatMap { $0.times.map(\.id) }) }()
+            let runs = keyed(groups, before: onScreen.runOf)
+            let _ = {
+                onScreen.ids = Set(groups.flatMap { $0.times.map(\.id) })
+                onScreen.runOf = Dictionary(runs.flatMap { r in r.times.map { ($0.id, r.key) } }, uniquingKeysWith: { a, _ in a })
+            }()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     if pending || groups.isEmpty {
@@ -97,7 +103,7 @@ private struct LineTimesRow: View {
                     } else {
                         // A line can appear in several runs (61, 56, 61): key a run by line and occurrence (61#0, 56#0, 61#1), as on the web.
                         // Not by its first departure: that one leaving must not look like a new run (the row would jump).
-                        ForEach(keyed(groups), id: \.key) { g in
+                        ForEach(Array(runs.enumerated()), id: \.element.key) { i, g in
                             HStack(spacing: 8) {
                                 LineBadge(line: g.route, fit: true)
                                 // One-line times with the live mark after them; full colour
@@ -110,13 +116,14 @@ private struct LineTimesRow: View {
                                 }
                                 .animation(.easeInOut(duration: 0.35), value: g.times.map(\.id))
                             }
-                            // A run that comes fades in from the left, one that goes fades out; the others slide over (web: Pop)
-                            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: -12)), removal: .opacity))
+                            // One that goes slides out to the left and fades; the rest slide over to fill the gap, one after another
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 24)), removal: .opacity.combined(with: .offset(x: -32))))
+                            .animation(.easeInOut(duration: 0.35).delay(Double(i) * 0.05), value: runs.map(\.key))
                         }
                     }
                 }
                 // Runs coming, going and swapping places animate instead of jumping
-                .animation(.easeInOut(duration: 0.35), value: pending || groups.isEmpty ? [] : keyed(groups).map(\.key))
+                .animation(.easeInOut(duration: 0.35), value: pending || groups.isEmpty ? [] : runs.map(\.key))
                 .padding(.horizontal, 16)
             }
             .padding(.horizontal, -16)
