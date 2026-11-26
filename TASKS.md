@@ -95,3 +95,15 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Idea, vehicles (not decided):** move the vehicle info into the trip's top card, so the top card matches the small sheet,
   and move the trip figures (duration, length, stops) to where the vehicle card is now.
 - **Done when:** pulling a sheet up continues what the small sheet showed, and the small sheet and the trip page show the same update age.
+
+## T-6: Decide where the via line belongs
+
+- **Status:** todo
+- **Added:** 2026-11-26
+- **Area:** `web/` (`components/VehicleInfoCard.tsx`, `pages/TripPage.tsx`), `app/` (`Views/HeaderCards.swift`, `Views/TripView.swift`)
+- **Problem:** BKK's via ("heading ▸ via") sits in the top card of a vehicle, but it is rarely relevant there. Moving it to Trip
+  details is the obvious alternative, yet by the time the user reaches the details they have already read the stop list, which
+  shows the same thing.
+- **Options:** keep it in the card; move it to Trip details; show it only where there is no stop list (the map's small sheet);
+  drop it.
+- **Done when:** a place is chosen (or it is removed) and web and iOS match.
