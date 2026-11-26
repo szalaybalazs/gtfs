@@ -26,8 +26,7 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   fetching/decoding with the GraphQL path (`src/realtimeFeed.ts`). Responses cache 5 s in CloudFront, keyed by query string.
   Clients batch all their stops into one request per refresh cycle.
 - Shared logic, one copy each (keep it that way): line variants + train labels `common/routeVariants.ts` (resolver + route
-  table), stop groups `common/stations.ts` (API + snapshot), stops snapshot `common/stopsSnapshot.ts` (publisher + the
-  GraphQL `stopsSnapshot` field, which no client uses any more).
+  table), stop groups `common/stations.ts` (API + snapshot), stops snapshot `common/stopsSnapshot.ts` (publisher).
 
 ## Commands (run from server/)
 - Type-check: `npx tsc --noEmit -p .` and filter out `.sst/` lines (the SST platform sources fail `noUnusedLocals`). As of

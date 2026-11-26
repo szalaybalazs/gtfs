@@ -263,13 +263,3 @@ type Query {
   shapes: FeatureCollection!
   timetable(stopId: ID!, routeId: ID!, range: RangeInput): [TimetableEntry!]!
 }
-
-type StopsSnapshot {
-  version: String!
-  hasRoutes: Boolean!
-  json: String!
-}
-
-extend type Query {
-  stopsSnapshot: StopsSnapshot!
-}

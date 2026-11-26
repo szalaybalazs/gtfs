@@ -60,7 +60,7 @@ use); `shortName` as the API's (`trainLabel`); `type` the API's RouteType name (
 name, type and colour. A live route the realtime feed names counts as known when it is in this table.
 
 ## Stations (stops snapshot)
-Built at import by `src/common/stopsSnapshot.ts` (also behind the GraphQL `stopsSnapshot` field), covering every operator,
+Built at import by `src/common/stopsSnapshot.ts`, covering every operator,
 not only the schedule's. `{v: 3, routes: [[lineId, shortName, color, textColor, type]], headsigns: [text…], stations:
 [[stationId, name, lat, lon, [route index…], [[stopId, code, dLat, dLon, [headsign index…], [route index…]]…]]]}`; stop
 positions are offsets from the station in 1e-5°. Deterministic (ordered queries, no version or time inside), so its key changes

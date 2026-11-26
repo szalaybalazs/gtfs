@@ -98,14 +98,6 @@ export const typeDefs = `#graphql
     headsign: String
   }
 
-  "Every stop group with its stops and lines, as one JSON document the apps keep until its version changes"
-  type StopsSnapshot {
-    version: String!
-    "false on a timetable imported before line lists were precomputed: stations then carry no lines"
-    hasRoutes: Boolean!
-    json: String!
-  }
-
   "Stops grouped by name and proximity (the feed has no parent stations)"
   type Station {
     stationId: ID!
@@ -363,7 +355,6 @@ export const typeDefs = `#graphql
     stop(id: ID!): Stop
 
     vehiclePositions(bbox: BboxInput): [VehiclePosition]!
-    stopsSnapshot: StopsSnapshot!
 
     shapes: FeatureCollection!
     "BKK lines as a GeoJSON FeatureCollection (JSON string): one simplified path per line and direction, for the map's Lines layer"

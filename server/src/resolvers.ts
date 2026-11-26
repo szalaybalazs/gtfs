@@ -5,7 +5,7 @@ import {
   routeTypeName,
   WHEELCHAIR_BOARDING,
 } from "./constants";
-import { db, generation, timetableVersion } from "./db";
+import { db, generation } from "./db";
 import { ensureRealtime, vehicleModel } from "./realtime";
 import {
   Feature,
@@ -19,7 +19,6 @@ import { snakeToCamel } from "./common/camel";
 import { distanceM, stationIndex, type Station } from "./stations";
 import { buildRouteLines } from "./common/routeLines";
 import { routeVariantIndex, trainLabel, type VariantIndex } from "./common/routeVariants";
-import { buildStopsSnapshot } from "./common/stopsSnapshot";
 import { score } from "./search";
 import { getAlerts } from "./alerts";
 
@@ -343,16 +342,6 @@ const liveOnlyTrip = (id: string) => {
     })),
   };
 };
-
-/**
- * The stops snapshot (common/stopsSnapshot.ts). The apps get it from the published schedule files now; the GraphQL field
- * stays for tools. Built once per loaded timetable.
- */
-export const stopsSnapshot = () =>
-  memo("stopsSnapshot", () => {
-    const { hasRoutes, doc } = buildStopsSnapshot((sql, ...p) => db.query(sql).all(...(p as any[])) as any[]);
-    return { version: timetableVersion(), hasRoutes, json: JSON.stringify(doc) };
-  });
 
 /** For departure lookups: the lines asked for, their variants and the combined services they take part in */
 const expandForDepartures = (ids: string[]): string[] => {
@@ -1128,7 +1117,6 @@ export const resolvers = {
         }));
     },
     // Optional bbox: the map only asks for the visible area
-    stopsSnapshot: () => stopsSnapshot(),
     vehiclePositions: async (_: any, { bbox }: { bbox?: { minLat: number; minLon: number; maxLat: number; maxLon: number } }) => {
       await ensureRealtime();
       if (bbox) {

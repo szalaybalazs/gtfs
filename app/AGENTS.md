@@ -12,7 +12,7 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   it needs must be in those files, or the pbxproj must change. That's why the offline schedule reaches `DeparturesViewModel`
   through the `DeparturesViewModel.offline` hook (set in `timetableApp.init`); widgets leave it nil and use the API (ticket T-1).
 - GraphQL: operations in `timetable/gql/*.graphql`, generated Swift in `TimetableAPI/` (`apollo-ios-cli`, config
-  `apollo-codegen-config.json`). `StopsSnapshotQuery`/`StopsSnapshotVersionQuery` are now unused.
+  `apollo-codegen-config.json`).
 
 ## Offline schedule (Models/Schedule/)
 - `ScheduleStore` (actor): files in Application Support/schedule (named by content key, `/` -> `_`), `manifest.json` written
