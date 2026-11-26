@@ -54,11 +54,16 @@ export function buildStations(rows: StopRow[]): Station[] {
   for (const group of byName.values()) {
     const clusters: (typeof rows)[] = [];
     for (const row of group) {
-      const cluster = clusters.find((c) =>
+      // A stop can be near several clusters: it joins them into one, so the grouping doesn't depend on the order
+      const near = clusters.filter((c) =>
         c.some((s) => distanceM(s.stop_lat, s.stop_lon, row.stop_lat, row.stop_lon) <= CLUSTER_RADIUS_M)
       );
-      if (cluster) cluster.push(row);
-      else clusters.push([row]);
+      if (near.length === 0) clusters.push([row]);
+      else {
+        const [first, ...rest] = near;
+        first.push(row, ...rest.flat());
+        for (const c of rest) clusters.splice(clusters.indexOf(c), 1);
+      }
     }
     for (const cluster of clusters) {
       const ids = cluster.map((s) => s.stop_id).sort();
