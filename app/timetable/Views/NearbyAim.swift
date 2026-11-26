@@ -14,7 +14,7 @@ import CoreLocation
 struct AimCone: Equatable {
     var heading: Double = 0      // degrees clockwise from north
     static let angle = 70.0      // full width in degrees
-    static let range = 300.0     // metres
+    static let range = 500.0     // metres
 
     func contains(_ point: CLLocationCoordinate2D, from here: CLLocationCoordinate2D) -> Bool {
         let d = Geo.distance(here, point)

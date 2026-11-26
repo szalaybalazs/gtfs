@@ -22,7 +22,7 @@ final class NearbyDeparturesModel {
     private(set) var here: CLLocationCoordinate2D?
     private(set) var spots: [AimSpot] = []
     /// Platforms this close count as "here".
-    static let hereMetres = 200.0
+    static let hereMetres = 500.0
 
     /// The platforms to list: those right here, or (aiming) those inside the cone.
     func refreshStops(aim: AimCone?) {
