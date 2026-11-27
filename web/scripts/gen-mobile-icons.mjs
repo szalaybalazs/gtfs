@@ -18,9 +18,16 @@ const CUSTOM = {
 }
 const clean = (x) => x.replace(' width="24" height="24"', '').replace(/><\/(path|circle|rect)>/g, '/>')
 const draw = (C, p = {}) => clean(renderToStaticMarkup(h(C, { width: 24, height: 24, ...p })))
-// web/src/components/LineMarks.tsx MarkIcon: Mynaui's Circle with a Mynaui icon inside (x7 y7 10x10, stroke 2)
-const ICON = { x: 7, y: 7, width: 10, height: 10, strokeWidth: 2 }
-const ring = (inner) => clean(renderToStaticMarkup(h('svg', { viewBox: '0 0 24 24', fill: 'none', xmlns: 'http://www.w3.org/2000/svg' }, h(M.Circle, { x: 0, y: 0, width: 24, height: 24 }), h(inner, ICON))))
+// web/src/components/LineMarks.tsx MarkIcon: Mynaui's Circle with a Mynaui icon inside (x7 y7 10x10, stroke 2). Drawn flat,
+// as groups: react-native-svg places nested <svg x y width height> wrongly (the icon ended up small in a corner).
+const body = (C) => renderToStaticMarkup(h(C, {})).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')
+const ring = (inner) =>
+  clean(
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">' +
+      `<g stroke-width="1.5">${body(M.Circle)}</g>` +
+      `<g transform="translate(7 7) scale(${10 / 24})" stroke-width="2">${body(inner)}</g>` +
+      '</svg>',
+  )
 const MARKS = { frontDoor: draw(M.OneCircle), replacement: draw(M.LetterPCircle), lowFloor: ring(M.Wheelchair), demand: ring(M.Telephone), circular: ring(M.Refresh), bikes: ring(M.Bike) }
 
 const out = [

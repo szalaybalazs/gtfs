@@ -2,11 +2,10 @@
 import '../platform'
 import type { RouteRef } from '@gone/shared/api'
 import { favoritesNow, type Favorite } from '@gone/shared/favorites'
-import { initLocale, translate, getLocale } from '@gone/shared/i18n'
+import { translate, getLocale } from '@gone/shared/i18n'
 import { fetchDepartures } from '@gone/shared/schedule/departures'
 import { startSchedule, storedScheduleLoaded } from '@gone/shared/schedule/store'
 import { snapshotStation } from '@gone/shared/stopsSnapshot'
-import { Appearance } from 'react-native'
 import { requestWidgetUpdate, type WidgetTaskHandlerProps } from 'react-native-android-widget'
 import { DeparturesWidget, type WidgetRow } from './DeparturesWidget'
 
@@ -55,16 +54,10 @@ async function rows(): Promise<WidgetRow[]> {
   )
 }
 
+/** Both themes: the headless task can't tell the home screen's theme reliably, so Android picks the variant */
 async function render() {
-  initLocale()
-  return (
-    <DeparturesWidget
-      rows={await rows()}
-      updated={new Date()}
-      dark={Appearance.getColorScheme() === 'dark'}
-      empty={translate(getLocale(), 'home.empty')}
-    />
-  )
+  const data = { rows: await rows(), updated: new Date(), empty: translate(getLocale(), 'home.empty') }
+  return { light: <DeparturesWidget {...data} dark={false} />, dark: <DeparturesWidget {...data} dark /> }
 }
 
 export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
