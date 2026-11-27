@@ -51,23 +51,24 @@ export function groupIcon(station: Pick<Station, 'name' | 'routes'>, withBadges:
  * disc and fades the number and arrow, in place, so zooming animates instead of swapping one marker for another.
  */
 export const VEHICLE_DOT = 18
-export function vehicleIcon(route: RouteRef | null, bearing: number | null): Icon {
+/** `full`: always at full size with its number and heading arrow (a trip's own vehicle), whatever the zoom */
+export function vehicleIcon(route: RouteRef | null, bearing: number | null, full = false): Icon {
   // No line assigned: a grey-slate of its own, so it doesn't read as one of the line colours
   const { bg, fg, label, snow } = vehicleLook(route)
   const size = label.length > 3 ? 34 : 28
   // The halo is always here (hidden); selecting it only changes its style (glmap), so it grows in instead of appearing
-  return {
-    html:
+  const html =
       // Only the disc takes taps (pointer-events), so of overlapping vehicles the one drawn on top gets the tap, not one whose
       // invisible box (or arrow) reaches over it; glmap turns the marker's own box off for markers with a data-disc
       `<div style="position:relative;width:${size}px;height:${size}px;pointer-events:none">` +
-      // The heading arrow on the rim: only at full size; fades and scales in like a stop's badges
+      // The heading arrow on the rim: only at full size; fades and scales in like a stop's badges. A white edge (a larger
+      // white triangle behind) like the disc's rim: it points along the trip's own line, in the same colour
       (bearing != null
-        ? `<div data-arrow="1" style="position:absolute;inset:-7px;transform:rotate(${Math.round(bearing)}deg) scale(calc(.6 + .4 * var(--vl,1)));opacity:var(--vl,1);transition:opacity .2s ease,transform .2s ease"><div style="margin:0 auto;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:7px solid ${bg}"></div></div>`
+        ? `<div data-arrow="1" style="position:absolute;inset:-7px;transform:rotate(${Math.round(bearing)}deg) scale(calc(.6 + .4 * var(--vl,1)));opacity:var(--vl,1);transition:opacity .2s ease,transform .2s ease"><div style="position:relative;margin:0 auto;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:10px solid #fff;top:-2px"><div style="position:absolute;left:-5px;top:2.5px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:7px solid ${bg}"></div></div></div>`
         : '') +
       `<div data-halo="1" style="position:absolute;inset:-7px;border-radius:50%;background:${bg};opacity:0;transform:scale(0.6);transition:transform .25s cubic-bezier(.34,1.56,.64,1),opacity .2s ease;pointer-events:none"></div>` +
       `<div data-disc="1" style="position:absolute;inset:calc((${size} - var(--vd,28) - ${size - 28} * (var(--vd,28) - 14) / 14) / 2 * 1px);box-sizing:border-box;border-radius:50%;background:${bg};color:${fg};border:2px solid #fff;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:auto;font:700 ${label.length > 3 ? 9 : 11}px system-ui;transition:inset .25s cubic-bezier(.4,0,.2,1)">` +
-      `<span data-label="1" style="display:block;transform:scale(calc(.6 + .4 * var(--vl,1)));opacity:var(--vl,1);transition:opacity .2s ease,transform .2s ease">${label}${snow ? snowSvg(0.9) : ''}</span></div></div>`,
-    size: [size, size],
-  }
+      `<span data-label="1" style="display:block;transform:scale(calc(.6 + .4 * var(--vl,1)));opacity:var(--vl,1);transition:opacity .2s ease,transform .2s ease">${label}${snow ? snowSvg(0.9) : ''}</span></div></div>`
+  // The zoom-driven size (--vd, --vl) pinned at full: zoomed out a trip's vehicle would otherwise be a dot like its stops
+  return { html: full ? html.replace(/var\(--vd,28\)/g, '28').replace(/var\(--vl,1\)/g, '1') : html, size: [size, size] }
 }

@@ -69,12 +69,13 @@ export function stopFeatures(groups: Station[], selected: string | null) {
 }
 
 /** Vehicle discs: colour, number, heading; `at` overrides the position (gliding) */
-export function vehicleFeatures(vehicles: PlacedVehicle[], selected: string | null, at?: Map<string, [number, number]>) {
+/** `full`: the trip's own vehicle, drawn at full size (disc, number, heading) at any zoom, as on web */
+export function vehicleFeatures(vehicles: PlacedVehicle[], selected: string | null, at?: Map<string, [number, number]>, tripId?: string | null) {
   return collection(
     vehicles.map((v) => {
       const look = vehicleLook(v.trip?.route)
       const [lon, lat] = at?.get(v.id) ?? [v.longitude, v.latitude]
-      return point(lon, lat, { id: v.id, bg: look.bg, fg: look.fg, label: look.label, long: look.long, bearing: v.bearing ?? 0, heading: v.bearing != null, sel: v.id === selected }, v.id)
+      return point(lon, lat, { id: v.id, bg: look.bg, fg: look.fg, label: look.label, long: look.long, bearing: v.bearing ?? 0, heading: v.bearing != null, sel: v.id === selected, full: !!tripId && v.trip?.tripId === tripId }, v.id)
     }),
   )
 }

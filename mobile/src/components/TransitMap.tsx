@@ -245,10 +245,12 @@ export default function TransitMap({ trip, bounds, onClose, compact = false }: {
   }, [fresh])
   // The tapped vehicle's card stays when it leaves the view
   const selectedVehicle = selected ? (fresh ?? (lastSelected?.id === selected ? lastSelected : null)) : null
+  const fitted = useMemo(() => (bounds ? { west: bounds[0][0], south: bounds[0][1], east: bounds[1][0], north: bounds[1][1] } : null), [bounds])
   const zoomedOut = (view?.zoom ?? 0) < VEHICLES_MIN_ZOOM
   const vehicles = useMemo(() => {
     const list = shownVehicles(newestFixes(vehicleQuery.data?.vehiclePositions ?? [], newest.current), {
-      bounds: view?.bounds ?? null,
+      // Until the map reports its area (only after the camera moves: never in the compact preview), the area it was fitted to
+      bounds: view?.bounds ?? fitted,
       showAll,
       layerOn: layers.vehicles,
       tripId: trip?.tripId,
@@ -259,9 +261,9 @@ export default function TransitMap({ trip, bounds, onClose, compact = false }: {
     if (sv && sv.latitude != null && sv.longitude != null && !list.some((v) => v.id === sv.id)) list.push(sv as PlacedVehicle)
     // Further out than the minimum zoom only the selected one (and the trip's) is drawn
     return zoomedOut ? list.filter((v) => v.id === selected || (!!trip && v.trip?.tripId === trip.tripId)) : list
-  }, [vehicleQuery.data, view, showAll, layers.vehicles, trip, selected, selectedVehicle, zoomedOut])
+  }, [vehicleQuery.data, view, fitted, showAll, layers.vehicles, trip, selected, selectedVehicle, zoomedOut])
   const glide = useGlide(vehicles)
-  const vehicleData = useMemo(() => vehicleFeatures(vehicles, selected, glide), [vehicles, selected, glide])
+  const vehicleData = useMemo(() => vehicleFeatures(vehicles, selected, glide, trip?.tripId), [vehicles, selected, glide, trip?.tripId])
 
   // ---- Lines layer: every line of the chosen types, under everything else, from the offline schedule (the API while there is none)
   const lineTypes = lineTypesOf(layers.lines)
@@ -467,7 +469,7 @@ export default function TransitMap({ trip, bounds, onClose, compact = false }: {
               id="vehicle-arrows"
               type="symbol"
               minzoom={VEHICLES_FULL_ZOOM}
-              filter={['==', ['get', 'heading'], true]}
+              filter={['all', ['==', ['get', 'heading'], true], ['!=', ['get', 'full'], true]]}
               layout={{
                 'icon-image': 'vehicle-arrow',
                 'icon-size': ['case', ['get', 'long'], 48 / 42, 1],
@@ -476,14 +478,33 @@ export default function TransitMap({ trip, bounds, onClose, compact = false }: {
                 'icon-allow-overlap': true,
                 'icon-ignore-placement': true,
               }}
-              paint={{ 'icon-color': ['get', 'bg'] }}
+              // A white edge like the disc's rim: the arrow points along the trip's own line, in the same colour
+              paint={{ 'icon-color': ['get', 'bg'], 'icon-halo-color': '#ffffff', 'icon-halo-width': 1.5 }}
+            />
+            {/* The trip's own vehicle: its arrow (and number, below) at any zoom */}
+            <Layer
+              key="vehicle-arrows-full"
+              id="vehicle-arrows-full"
+              type="symbol"
+              filter={['all', ['==', ['get', 'heading'], true], ['==', ['get', 'full'], true]]}
+              layout={{
+                'icon-image': 'vehicle-arrow',
+                'icon-size': ['case', ['get', 'long'], 48 / 42, 1],
+                'icon-rotate': ['get', 'bearing'],
+                'icon-rotation-alignment': 'map',
+                'icon-allow-overlap': true,
+                'icon-ignore-placement': true,
+              }}
+              // A white edge like the disc's rim: the arrow points along the trip's own line, in the same colour
+              paint={{ 'icon-color': ['get', 'bg'], 'icon-halo-color': '#ffffff', 'icon-halo-width': 1.5 }}
             />
             <Layer
               key="vehicle-discs"
               id="vehicle-discs"
               type="circle"
               paint={{
-                'circle-radius': ['step', ['zoom'], 5, VEHICLES_FULL_ZOOM, ['case', ['get', 'long'], 15, 12]],
+                // Zoomed out a dot, except the trip's own vehicle (full size at any zoom, so it stands out from the stop dots)
+                'circle-radius': ['step', ['zoom'], ['case', ['get', 'full'], ['case', ['get', 'long'], 15, 12], 5], VEHICLES_FULL_ZOOM, ['case', ['get', 'long'], 15, 12]],
                 'circle-color': ['get', 'bg'],
                 'circle-stroke-color': '#ffffff',
                 'circle-stroke-width': 2,
@@ -494,6 +515,21 @@ export default function TransitMap({ trip, bounds, onClose, compact = false }: {
               id="vehicle-numbers"
               type="symbol"
               minzoom={VEHICLES_FULL_ZOOM}
+              filter={['!=', ['get', 'full'], true]}
+              layout={{
+                'text-field': ['get', 'label'],
+                'text-font': [BASEMAP_FONT_BOLD],
+                'text-size': ['case', ['get', 'long'], 9, 11],
+                'text-allow-overlap': true,
+                'text-ignore-placement': true,
+              }}
+              paint={{ 'text-color': ['get', 'fg'] }}
+            />
+            <Layer
+              key="vehicle-numbers-full"
+              id="vehicle-numbers-full"
+              type="symbol"
+              filter={['==', ['get', 'full'], true]}
               layout={{
                 'text-field': ['get', 'label'],
                 'text-font': [BASEMAP_FONT_BOLD],

@@ -350,7 +350,8 @@ export default function TransitMap({
       shownVehicles.filter((v) => vehHtml || v.id === selected || (!!trip && v.trip?.tripId === trip.tripId)).map((v) => ({
         key: `veh:${v.id}`,
         at: [v.longitude, v.latitude],
-        ...vehicleIcon(v.trip?.route ?? null, v.bearing),
+        // The trip's own vehicle at full size at any zoom, so it stands out from the trip's stop dots
+        ...vehicleIcon(v.trip?.route ?? null, v.bearing, !!trip && v.trip?.tripId === trip.tripId),
         selected: selected === v.id,
         // Above every stop and label (a selected stop and a trip's stops included), so a vehicle fully covers what it's over
         z: selected === v.id ? 5000 : 4000,
