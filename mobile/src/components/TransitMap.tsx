@@ -1,6 +1,6 @@
 import LiveIcon from './LiveIcon'
 import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, type NearbyStations, type TripDetails, type VehiclePosition, type Vehicles } from '@gone/shared/api'
-import { BASEMAP_FONT_BOLD, tripCasingOpacity } from '@gone/shared/basemapStyle'
+import { BASEMAP_FONT_BOLD } from '@gone/shared/basemapStyle'
 import { latestDelay } from '@gone/shared/delay'
 import { useT } from '@gone/shared/i18n'
 import {
@@ -392,13 +392,6 @@ export default function TransitMap({ trip, bounds, onClose, compact = false }: {
 
           {pathData && (
             <GeoJSONSource id="trip-path" data={pathData}>
-              <Layer
-                key="trip-path-casing"
-                id="trip-path-casing"
-                type="line"
-                layout={{ 'line-join': 'round', 'line-cap': 'round' }}
-                paint={{ 'line-color': '#ffffff', 'line-width': 9, 'line-opacity': tripCasingOpacity(dark, trip?.color) }}
-              />
               <Layer key="trip-path" id="trip-path" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': trip?.color ?? '#2563eb', 'line-width': 5 }} />
             </GeoJSONSource>
           )}
@@ -426,8 +419,7 @@ export default function TransitMap({ trip, bounds, onClose, compact = false }: {
                   'circle-color': ['get', 'color'],
                   'circle-stroke-color': '#ffffff',
                   'circle-stroke-width': 2,
-                  'circle-opacity': ['case', ['get', 'faded'], 0.5, 1],
-                  'circle-stroke-opacity': ['case', ['get', 'faded'], 0.5, 1],
+                  // Solid even when passed (only its time label fades), as on web
                 }}
               />
               {/* A time label only where it fits: MapLibre's collision leaves off one that would cover another (selected first) */}

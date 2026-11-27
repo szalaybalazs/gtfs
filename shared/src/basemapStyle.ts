@@ -121,5 +121,3 @@ export function recolourStyle<S extends StyleLike>(style: S, dark: boolean): S {
   return { ...style, layers }
 }
 
-/** A trip's path gets a white casing, except a pure black line (night buses) in dark mode: there it would read as an outline */
-export const tripCasingOpacity = (dark: boolean, color: string | null | undefined) => (dark && /^#?0{3}(0{3})?$/.test(color ?? '') ? 0 : 1)

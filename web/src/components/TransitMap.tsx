@@ -36,12 +36,10 @@ import {
   type StopSelection as SharedStopSelection,
   type TripMapStop,
 } from '@gone/shared/mapData'
-import { tripCasingOpacity } from '@gone/shared/basemapStyle'
 import { formatTime } from '@gone/shared/time'
 import { LIVE_ICON_HTML, statusCss } from '@gone/shared/realtimeStatus'
 import { useMapLayers } from '@gone/shared/mapLayers'
 import LayersMenu from './LayersMenu'
-import { isDark } from '../lib/basemap'
 import { tappedMarker, useGeoJson, useGlMap, useMarkers, VEHICLES_MIN_ZOOM, VEHICLES_FULL_ZOOM, type GlMap, type HtmlMarker } from '../lib/glmap'
 import { useGeolocation } from '../lib/useGeolocation'
 import { useT } from '@gone/shared/i18n'
@@ -373,8 +371,7 @@ export default function TransitMap({
     'trip-path',
     tripPathData,
     [
-      // The white casing lifts the line off the map; in dark mode a pure black line (night buses) keeps none, or it reads as a white outline
-      { id: 'trip-path-casing', type: 'line', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 9, 'line-opacity': tripCasingOpacity(isDark(), trip?.color) } },
+      // The line alone, no white casing: the owner wants no outline round the trip's line
       { id: 'trip-path', type: 'line', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': trip?.color ?? '#2563eb', 'line-width': 5 } },
     ],
   )
@@ -408,6 +405,7 @@ export default function TransitMap({
       (trip?.stops ?? []).flatMap((s) => {
         const sel = selectedStop === s.stopId
         const id = `${s.stopId}:${s.time.getTime()}`
+        // Passed stops: the time label fades, the dot stays solid (a see-through dot over the line read as a hole)
         const faded = `opacity:${s.passed && !sel ? 0.5 : 1}`
         // Like any stop: the tap selects it, the card at the bottom opens it
         const onClick = compact ? undefined : () => (setSelectedStop(s.stopId), setSelected(null))
@@ -419,7 +417,7 @@ export default function TransitMap({
         const live = s.status !== 'scheduled'
         const label = `<div style="position:absolute;left:10px;top:-9px;width:max-content;display:flex;align-items:center;gap:2px;font:600 11px/18px system-ui;padding:0 5px;border-radius:5px;background:rgb(255 255 255/.92);color:${statusCss[s.status] === 'inherit' ? '#111' : statusCss[s.status]}">${formatTime(s.time)}${live ? LIVE_ICON_HTML : ''}</div>`
         const markers: HtmlMarker[] = [
-          { key: `tripstop:${id}`, at: [s.lon, s.lat], html: `<div style="${faded}">${dot}</div>`, selected: sel, z: sel ? 3000 : 800, onClick },
+          { key: `tripstop:${id}`, at: [s.lon, s.lat], html: dot, selected: sel, z: sel ? 3000 : 800, onClick },
         ]
         // The label is its own marker, above every stop dot (vehicles stay above both)
         if (fittingLabels.has(id)) markers.push({ key: `triplabel:${id}`, at: [s.lon, s.lat], html: `<div style="${faded}">${label}</div>`, z: sel ? 3100 : 900, onClick })
