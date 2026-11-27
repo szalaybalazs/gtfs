@@ -15,14 +15,25 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
       "predictiveBackGestureEnabled": true
     },
     "plugins": [
       "expo-router",
       "expo-sqlite",
-      ["expo-location", { "locationWhenInUsePermission": "Shows the stops and departures around you." }]
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Shows the stops and departures around you."
+        }
+      ],
+      "@maplibre/maplibre-react-native"
     ],
-    "experiments": { "typedRoutes": false }
+    "experiments": {
+      "typedRoutes": false
+    }
   }
 }

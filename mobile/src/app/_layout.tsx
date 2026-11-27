@@ -7,6 +7,7 @@ import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 
 initLocale()
 startSchedule()
@@ -22,11 +23,14 @@ export default function RootLayout() {
     return () => sub.remove()
   }, [])
   return (
-    <QueryClientProvider client={queryClient}>
-      <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-      </Stack>
-    </QueryClientProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <QueryClientProvider client={queryClient}>
+        <StatusBar style="auto" />
+        {/* Pages open over the tabs: station/[id], stop/[id], route/[id], trip/[id], lines, alerts, settings, favorites */}
+        <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+          <Stack.Screen name="(tabs)" />
+        </Stack>
+      </QueryClientProvider>
+    </GestureHandlerRootView>
   )
 }
