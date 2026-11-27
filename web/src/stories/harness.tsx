@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import Layout from '../components/Layout'
-import { stationKey, tripKey } from '../lib/prefetch'
+import { stationKey, tripKey } from '@gone/shared/prefetch'
 import { fresh, HERE, NEARBY_RADIUS, STATION_ID, STOP_ID, type Fixtures } from './fixtures'
 
 type Seed = (qc: QueryClient, f: Fixtures) => void

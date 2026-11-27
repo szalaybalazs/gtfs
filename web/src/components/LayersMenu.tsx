@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { CATEGORIES } from '../lib/categories'
-import { useT } from '../lib/i18n'
-import { useMapLayers } from '../lib/mapLayers'
+import { CATEGORIES } from '@gone/shared/categories'
+import { useT } from '@gone/shared/i18n'
+import { useMapLayers } from '@gone/shared/mapLayers'
 import CategoryIcon from './CategoryIcon'
 
 /** The map's layers card: switches for vehicles and stops, and which lines to draw. */

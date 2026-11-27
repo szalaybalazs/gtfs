@@ -1,0 +1,23 @@
+{
+  "name": "@gone/shared",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Code shared by the web app and the mobile app: offline schedule engine, API, i18n, settings, favourites",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.104.5",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "^5.104.5",
+    "@types/react": "^19.3.0",
+    "react": "^19.3.1",
+    "typescript": "~6.0.3"
+  }
+}

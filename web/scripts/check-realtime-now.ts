@@ -1,6 +1,9 @@
-// Run from web/: npx esbuild scripts/check-realtime-now.ts --bundle --platform=node --format=esm --define:import.meta.env='{}' --outfile=/tmp/rt.mjs && node /tmp/rt.mjs
+// Run from web/: npx esbuild scripts/check-realtime-now.ts --bundle --platform=node --format=esm --outfile=/tmp/rt.mjs && node /tmp/rt.mjs
 // Data-level test of "departures never wait for /realtime" (web): realtimeNow with a slow, a failing and a recovering /realtime.
-import { realtimeNow, resetRealtime, STALE_MS } from '../src/lib/schedule/realtime'
+import { installPlatform } from '@gone/shared/platform'
+import { realtimeNow, resetRealtime, STALE_MS } from '@gone/shared/schedule/realtime'
+
+installPlatform({ origin: 'http://test', wantsFresh: () => false, track: () => {} } as any)
 
 let mode: 'slow' | 'fail' | 'ok' = 'slow'
 let calls = 0

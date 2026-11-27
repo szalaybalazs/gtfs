@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router'
 import { AlertCard, splitAlerts, useAlerts, useAlertSheet } from '../components/Alerts'
 import NavBar from '../components/NavBar'
-import { useT } from '../lib/i18n'
+import { useT } from '@gone/shared/i18n'
 
 /**
  * Every service change for a line / stop: what's happening now under

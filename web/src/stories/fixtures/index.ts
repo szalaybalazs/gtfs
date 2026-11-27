@@ -1,4 +1,4 @@
-import type { Alert, Departures, NearbyStations, RouteDetails, RoutesPage, StationDetails, StopDetails, TripDetails, TripPath } from '../../lib/api'
+import type { Alert, Departures, NearbyStations, RouteDetails, RoutesPage, StationDetails, StopDetails, TripDetails, TripPath } from '@gone/shared/api'
 import alertsRaw from './alerts.json'
 import boardRaw from './departures-board.json'
 import stopDeparturesRaw from './departures-stop.json'

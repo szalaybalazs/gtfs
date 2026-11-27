@@ -1,8 +1,8 @@
 import { useRef } from 'react'
 import { Link } from 'react-router'
-import type { RouteSummary } from '../lib/api'
-import { hex } from '../lib/geo'
-import { hasSnow, SNOW_PATH, withoutSnow } from '../lib/snow'
+import type { RouteSummary } from '@gone/shared/api'
+import { hex } from '@gone/shared/geo'
+import { hasSnow, SNOW_PATH, withoutSnow } from '@gone/shared/snow'
 
 type TileRoute = Pick<RouteSummary, 'routeId' | 'shortName' | 'color' | 'textColor'> &
   Partial<Pick<RouteSummary, 'desc' | 'longName'>>

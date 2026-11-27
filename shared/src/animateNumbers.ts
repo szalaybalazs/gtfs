@@ -1,3 +1,4 @@
+import { storage } from './platform'
 import { useCallback, useSyncExternalStore } from 'react'
 
 /** Countdowns and "updated … ago" roll their digits when they change (a setting; on by default). */
@@ -6,7 +7,7 @@ const listeners = new Set<() => void>()
 
 function read(): boolean {
   try {
-    return localStorage.getItem(KEY) !== 'off'
+    return storage.getItem(KEY) !== 'off'
   } catch {
     return true
   }
@@ -23,7 +24,7 @@ export function useAnimateNumbers() {
   )
   const set = useCallback((v: boolean) => {
     try {
-      localStorage.setItem(KEY, v ? 'on' : 'off')
+      storage.setItem(KEY, v ? 'on' : 'off')
     } catch {
       // Storage unavailable: nothing to remember
     }

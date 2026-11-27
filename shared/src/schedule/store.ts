@@ -1,17 +1,17 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { API_URL } from '../api'
-import { track } from '../analytics'
+import { platform, track } from '../platform'
 import { installStopsSnapshot, snapshotStopName } from '../stopsSnapshot'
 import { viaOf } from '../via'
 import { decodeShard, FORMAT, routeString, routeTripIds, routeTrips, type Calendar, type ScheduleRoute } from './decode'
 import { indexSchedule, localDate, RouteBook, routeMeta, serviceBase, type RouteTableRow, type ScheduleData } from './engine'
 
 /**
- * The offline schedule (server/docs/schedule-format.md), kept in IndexedDB.
+ * The offline schedule (server/docs/schedule-format.md), kept by the platform (`ScheduleFiles`: IndexedDB on web, files on
+ * mobile).
  * - On start the stored copy is used at once; then `schedule/manifest.json` (~6 KB, cached 30 s) is checked, and again when
- *   the tab comes back, at most every 30 min.
- * - Only files whose content key we don't hold are downloaded; everything of a version is written in one transaction
- *   (old files dropped in the same one), so a half-downloaded version is never used.
+ *   the app comes back to the foreground, at most every 30 min.
+ * - Only files whose content key we don't hold are downloaded; everything of a version is committed together
+ *   (old files dropped with it), so a half-downloaded version is never used.
  * - A version that failed to decode is remembered and never downloaded again; a failed download waits for the next check.
  */
 
@@ -28,10 +28,7 @@ type Manifest = {
   shards: Record<string, { key: string; bytes: number }>
 }
 
-const DB = 'offline-schedule'
 const CHECK_EVERY = 30 * 60_000
-/** Same origin as the API (VITE_API_URL may point the dev build at another host) */
-const ORIGIN = new URL(API_URL, typeof location === 'undefined' ? 'http://localhost' : location.href).origin
 
 type State = {
   data: ScheduleData | null
@@ -50,43 +47,17 @@ const set = (patch: Partial<State>) => {
   listeners.forEach((l) => l())
 }
 
-// ---- IndexedDB: 'files' holds file key -> ArrayBuffer, 'kv' the installed manifest, rejected version and route names
-
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1)
-    req.onupgradeneeded = () => {
-      req.result.createObjectStore('files')
-      req.result.createObjectStore('kv')
-    }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
-}
-let dbPromise: Promise<IDBDatabase> | null = null
-const db = () => (dbPromise ??= openDb())
-const done = (tx: IDBTransaction) =>
-  new Promise<void>((resolve, reject) => {
-    tx.oncomplete = () => resolve()
-    tx.onerror = tx.onabort = () => reject(tx.error)
-  })
-const req = <T>(r: IDBRequest<T>) =>
-  new Promise<T>((resolve, reject) => {
-    r.onsuccess = () => resolve(r.result)
-    r.onerror = () => reject(r.error)
-  })
+const files = () => platform().scheduleFiles
 async function kvGet<T>(key: string): Promise<T | undefined> {
   try {
-    return await req((await db()).transaction('kv').objectStore('kv').get(key))
+    return await files()?.kvGet<T>(key)
   } catch {
     return undefined
   }
 }
 async function kvPut(key: string, value: unknown) {
   try {
-    const tx = (await db()).transaction('kv', 'readwrite')
-    tx.objectStore('kv').put(value, key)
-    await done(tx)
+    await files()?.kvPut(key, value)
   } catch {
     // Storage unavailable: it just won't be remembered
   }
@@ -120,9 +91,9 @@ async function check() {
   lastCheck = Date.now()
   let m: Manifest
   try {
-    const res = await fetch(`${ORIGIN}/schedule/manifest.json`)
+    const res = await platform().fetchBytes(`${platform().origin}/schedule/manifest.json`)
     if (!res.ok) return
-    m = await res.json()
+    m = json<Manifest>(res.bytes)
   } catch {
     return // offline: keep what we have
   }
@@ -133,41 +104,36 @@ async function check() {
   if (tries >= MAX_TRIES) return
   set({ busy: true })
   try {
-    const store = await db()
-    const have = new Set((await req(store.transaction('files').objectStore('files').getAllKeys())).map(String))
-    const files = new Map<string, ArrayBuffer>()
-    // Files we already hold (same content key) are read back, the rest downloaded (the browser undoes the brotli encoding)
+    const store = files()!
+    const have = new Set(await store.keys())
+    const got = new Map<string, ArrayBuffer>()
+    // Files we already hold (same content key) are read back, the rest downloaded (fetchBytes undoes the brotli encoding)
     let downloaded = 0
     for (const key of filesOf(m)) {
       if (have.has(key) && !tries) {
-        const b = await req(store.transaction('files').objectStore('files').get(key))
-        if (b instanceof ArrayBuffer) {
-          files.set(key, b)
+        const b = await store.get(key)
+        if (b) {
+          got.set(key, b)
           continue
         }
       }
-      const res = await fetch(`${ORIGIN}/${key}`)
+      const res = await platform().fetchBytes(`${platform().origin}/${key}`)
       // (An HTML page with status 200 is the web app answering for a missing file)
-      if (!res.ok || res.headers.get('content-type')?.startsWith('text/html')) throw new Error(`schedule: ${key} HTTP ${res.status}`)
-      const b = await res.arrayBuffer()
-      downloaded += b.byteLength
-      files.set(key, b)
+      if (!res.ok || res.html) throw new Error(`schedule: ${key} HTTP ${res.status}`)
+      downloaded += res.bytes.byteLength
+      got.set(key, res.bytes)
     }
     let built: ReturnType<typeof build>
     try {
-      built = build(m, files)
+      built = build(m, got)
     } catch (err) {
       void kvPut('rejected', { version: m.version, tries: tries + 1 })
       throw err
     }
-    // One transaction: the new files, the manifest, and dropping files no longer referenced
-    const tx = store.transaction(['files', 'kv'], 'readwrite')
-    const fileStore = tx.objectStore('files')
-    for (const [key, b] of files) if (!have.has(key) || tries) fileStore.put(b, key)
-    for (const key of have) if (!files.has(key)) fileStore.delete(key)
-    tx.objectStore('kv').put(m, 'manifest')
-    await done(tx)
-    set({ ...built, bytes: sizeOf(files), builtAt: m.builtAt })
+    // Together: the new files, dropping files no longer referenced, and the manifest
+    const put = new Map([...got].filter(([key]) => !have.has(key) || tries))
+    await store.commit(put, [...have].filter((key) => !got.has(key)), m)
+    set({ ...built, bytes: sizeOf(got), builtAt: m.builtAt })
     track('schedule_downloaded', { version: m.version, kb: Math.round(downloaded / 1024) })
   } catch {
     // A failed download is retried at the next check (at most every 30 min)
@@ -186,14 +152,14 @@ async function loadStored() {
   try {
     const m = await kvGet<Manifest>('manifest')
     if (!m || m.format !== FORMAT) return
-    const store = (await db()).transaction('files').objectStore('files')
-    const files = new Map<string, ArrayBuffer>()
+    const store = files()!
+    const got = new Map<string, ArrayBuffer>()
     for (const key of filesOf(m)) {
-      const b = await req(store.get(key))
-      if (!(b instanceof ArrayBuffer)) return // incomplete: the check downloads it again
-      files.set(key, b)
+      const b = await store.get(key)
+      if (!b) return // incomplete: the check downloads it again
+      got.set(key, b)
     }
-    set({ ...build(m, files), bytes: sizeOf(files), builtAt: m.builtAt })
+    set({ ...build(m, got), bytes: sizeOf(got), builtAt: m.builtAt })
   } catch {
     // corrupt copy: the check below replaces it
   }
@@ -209,13 +175,13 @@ export const storedScheduleLoaded = () => stored
 const STORED_WAIT = 3_000
 /** Load the stored schedule, then check for a newer one. Safe to call repeatedly. */
 export function startSchedule() {
-  if (started || typeof window === 'undefined' || typeof indexedDB === 'undefined') return
+  if (started || !files()) return
   started = true
   const loading = loadStored()
   stored = Promise.race([loading, new Promise((r) => setTimeout(r, STORED_WAIT))])
   void loading.then(checkVersion)
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && Date.now() - lastCheck > CHECK_EVERY) void checkVersion()
+  platform().onForeground(() => {
+    if (Date.now() - lastCheck > CHECK_EVERY) void checkVersion()
   })
 }
 
@@ -223,10 +189,7 @@ export function startSchedule() {
 export async function resetSchedule() {
   set({ data: null, book: null, bytes: 0, builtAt: null, lines: null })
   try {
-    const tx = (await db()).transaction(['files', 'kv'], 'readwrite')
-    tx.objectStore('files').clear()
-    tx.objectStore('kv').clear()
-    await done(tx)
+    await files()?.clear()
   } catch {
     // nothing stored
   }

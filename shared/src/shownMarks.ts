@@ -1,5 +1,7 @@
+import { storage } from './platform'
 import { useCallback, useSyncExternalStore } from 'react'
-import type { Mark } from '../components/LineMarks'
+/** BKK's legend markers (drawn by the apps' LineMarks) */
+export type Mark = 'frontDoor' | 'replacement' | 'lowFloor' | 'demand' | 'circular'
 
 /**
  * Which markers to show on departures and lines (a setting): someone who never
@@ -15,7 +17,7 @@ let cache: { raw: string | null; set: Set<ShownMark> } = { raw: null, set: new S
 function read(): Set<ShownMark> {
   let raw: string | null = null
   try {
-    raw = localStorage.getItem(KEY)
+    raw = storage.getItem(KEY)
   } catch {
     // Storage unavailable: show everything
   }
@@ -47,7 +49,7 @@ export function useShownMarks() {
     if (next.has(m)) next.delete(m)
     else next.add(m)
     try {
-      localStorage.setItem(KEY, JSON.stringify([...next]))
+      storage.setItem(KEY, JSON.stringify([...next]))
     } catch {
       // Storage unavailable: nothing to remember
     }

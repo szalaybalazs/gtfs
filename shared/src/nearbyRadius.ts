@@ -1,3 +1,4 @@
+import { storage } from './platform'
 import { useCallback, useSyncExternalStore } from 'react'
 
 /** How far "Nearby stops" looks, in metres (a setting; wider helps where stops are sparse). */
@@ -10,7 +11,7 @@ const listeners = new Set<() => void>()
 
 function read(): Radius {
   try {
-    const v = Number(localStorage.getItem(KEY))
+    const v = Number(storage.getItem(KEY))
     return (RADII as readonly number[]).includes(v) ? (v as Radius) : DEFAULT
   } catch {
     return DEFAULT
@@ -28,7 +29,7 @@ export function useNearbyRadius() {
   )
   const set = useCallback((r: Radius) => {
     try {
-      localStorage.setItem(KEY, String(r))
+      storage.setItem(KEY, String(r))
     } catch {
       // Storage unavailable: nothing to remember
     }

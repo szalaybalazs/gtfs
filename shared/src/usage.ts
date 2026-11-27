@@ -1,4 +1,4 @@
-import { track } from './analytics'
+import { storage, track } from './platform'
 /**
  * What this user opens, for ranking search results ("frecency": frequency
  * weighted by recency, as in Firefox's address bar). Kept in localStorage only.
@@ -12,7 +12,7 @@ const MAX_ENTRIES = 300
 
 function load(): Store {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Store
+    return JSON.parse(storage.getItem(KEY) ?? '{}') as Store
   } catch {
     return {}
   }
@@ -33,7 +33,7 @@ export function recordVisit(key: string) {
     if (keys.length > MAX_ENTRIES) {
       keys.sort((a, b) => store[a].last - store[b].last).slice(0, keys.length - MAX_ENTRIES).forEach((k) => delete store[k])
     }
-    localStorage.setItem(KEY, JSON.stringify(store))
+    storage.setItem(KEY, JSON.stringify(store))
   } catch {
     // storage unavailable: just don't learn
   }

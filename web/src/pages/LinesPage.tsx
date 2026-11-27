@@ -3,9 +3,9 @@ import { Link, useSearchParams } from 'react-router'
 import { ChevronIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import RouteBadge from '../components/RouteBadge'
-import { gql, ROUTE_QUERY, SHARED_STATIONS_QUERY, type RouteDetails, type RouteRef, type SharedStation, type SharedStations } from '../lib/api'
-import { formatDistance } from '../lib/geo'
-import { useT, type TFunction } from '../lib/i18n'
+import { gql, ROUTE_QUERY, SHARED_STATIONS_QUERY, type RouteDetails, type RouteRef, type SharedStation, type SharedStations } from '@gone/shared/api'
+import { formatDistance } from '@gone/shared/geo'
+import { useT, type TFunction } from '@gone/shared/i18n'
 import { useGeolocation } from '../lib/useGeolocation'
 
 export const linesUrl = (routeIds: string[]) => `/lines?ids=${routeIds.map(encodeURIComponent).join(',')}`

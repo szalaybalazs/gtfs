@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { RouteRef, RouteType, Station } from './api'
-import { track } from './analytics'
+import { track } from './platform'
 import { distance } from './geo'
 import { score } from './search'
 import { rank } from './usage'

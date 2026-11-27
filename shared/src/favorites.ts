@@ -1,4 +1,4 @@
-import { track } from './analytics'
+import { storage, track } from './platform'
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { RouteRef } from './api'
 
@@ -37,11 +37,11 @@ let cache: Favorite[] | null = null
 function read(): Favorite[] {
   if (cache) return cache
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = storage.getItem(KEY)
     if (raw) cache = JSON.parse(raw) as Favorite[]
     else {
       // One-time move of the old "favourite routes" list into line favourites
-      const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) ?? '[]') as RouteRef[]
+      const legacy = JSON.parse(storage.getItem(LEGACY_KEY) ?? '[]') as RouteRef[]
       cache = legacy.map((route) => ({ kind: 'line' as const, id: `line:${route.routeId}`, route }))
       if (legacy.length) write(cache)
     }
@@ -54,8 +54,8 @@ function read(): Favorite[] {
 function write(next: Favorite[]) {
   cache = next
   try {
-    localStorage.setItem(KEY, JSON.stringify(next))
-    localStorage.removeItem(LEGACY_KEY)
+    storage.setItem(KEY, JSON.stringify(next))
+    storage.removeItem(LEGACY_KEY)
   } catch {
     // Storage unavailable (private mode): keep the in-memory copy for this session
   }

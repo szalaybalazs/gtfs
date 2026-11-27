@@ -1,3 +1,4 @@
+import { storage } from './platform'
 import { useCallback, useSyncExternalStore } from 'react'
 import type { Category } from './categories'
 
@@ -15,7 +16,7 @@ let cache: MapLayers | null = null
 function read(): MapLayers {
   if (cache) return cache
   try {
-    cache = { ...DEFAULT, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<MapLayers>) }
+    cache = { ...DEFAULT, ...(JSON.parse(storage.getItem(KEY) ?? '{}') as Partial<MapLayers>) }
   } catch {
     cache = DEFAULT
   }
@@ -34,7 +35,7 @@ export function useMapLayers() {
   const set = useCallback((next: Partial<MapLayers>) => {
     cache = { ...read(), ...next }
     try {
-      localStorage.setItem(KEY, JSON.stringify(cache))
+      storage.setItem(KEY, JSON.stringify(cache))
     } catch {
       // Storage unavailable: keep it for this session
     }

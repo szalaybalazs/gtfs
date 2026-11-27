@@ -1,15 +1,34 @@
-import type { Category } from '../lib/categories'
+import type { Category } from '@gone/shared/categories'
+import busIcon from '../assets/bkk/bus_full.svg'
+import boatIcon from '../assets/bkk/duna_full.svg'
+import otherIcon from '../assets/bkk/funicular_full.svg'
+import metroIcon from '../assets/bkk/metro_full.svg'
+import nightIcon from '../assets/bkk/suburbanbus_outer.svg'
+import tramIcon from '../assets/bkk/tram_outer.svg'
+import trolleyIcon from '../assets/bkk/trolley_full.svg'
+
+/** Official BKK pictograms (BKK-Icon-Pack, bkk.hu) per category */
+export const CATEGORY_ICONS: Record<Category['key'], string> = {
+  metro: metroIcon,
+  tram: tramIcon,
+  trolley: trolleyIcon,
+  bus: busIcon,
+  night: nightIcon,
+  boat: boatIcon,
+  other: otherIcon,
+}
 
 /** A BKK pictogram tinted with its category colour (the SVG is used as a mask). */
 export default function CategoryIcon({ category, className = 'h-6 w-6', color }: { category: Category; className?: string; color?: string }) {
+  const icon = CATEGORY_ICONS[category.key]
   return (
     <span
       aria-hidden
       className={`inline-block shrink-0 ${className}`}
       style={{
         backgroundColor: color ?? category.color,
-        maskImage: `url("${category.icon}")`,
-        WebkitMaskImage: `url("${category.icon}")`,
+        maskImage: `url("${icon}")`,
+        WebkitMaskImage: `url("${icon}")`,
         maskSize: 'contain',
         WebkitMaskSize: 'contain',
         maskRepeat: 'no-repeat',

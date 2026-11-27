@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router'
-import { useT } from '../lib/i18n'
+import { useT } from '@gone/shared/i18n'
 import { historyIdx, pageTitle } from '../lib/pageTitles'
 
 /**

@@ -6,8 +6,8 @@ import zlib from "node:zlib";
 import { buildSchedule } from "../src/common/schedule.ts";
 import { openLocal } from "../src/db.ts";
 import { resolvers } from "../src/resolvers.ts";
-// The web engine lives outside this project (loaded at run time, so server type-checking doesn't pull the web sources in)
-const web = new URL("../../web/src/lib/schedule/", import.meta.url).href;
+// The web/mobile engine (shared/) lives outside this project (loaded at run time, so server type-checking doesn't pull the web sources in)
+const web = new URL("../../shared/src/schedule/", import.meta.url).href;
 const { decodeShard } = await import(web + "decode.ts");
 const { EMPTY_REALTIME, RouteBook, indexSchedule, parseRealtime, routeMeta, scheduleDepartures }: Record<string, any> = await import(web + "engine.ts");
 type DeparturesQuery = { stopIds: string[]; routeIds?: string[]; limit?: number; hours?: number; after?: string; arrivals?: boolean; perLine?: number };

@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
-import type { RouteSummary } from '../lib/api'
-import { hex } from '../lib/geo'
-import { hasSnow, SNOW_PATH, withoutSnow } from '../lib/snow'
+import type { RouteSummary } from '@gone/shared/api'
+import { hex } from '@gone/shared/geo'
+import { hasSnow, SNOW_PATH, withoutSnow } from '@gone/shared/snow'
 
 /** Badge height in px; BKK's "vh-size". */
 const SIZES = { sm: 24, lg: 32 } as const

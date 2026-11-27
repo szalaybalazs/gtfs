@@ -1,5 +1,5 @@
 import RollingNumber from './RollingNumber'
-import { useT } from '../lib/i18n'
+import { useT } from '@gone/shared/i18n'
 
 /** A small clock icon, for "last refreshed". */
 export function ClockIcon({ className = 'shrink-0' }: { className?: string }) {

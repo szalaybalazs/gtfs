@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { useT } from '../lib/i18n'
+import { useT } from '@gone/shared/i18n'
 import { HomeIcon, MenuIcon } from './Icons'
 import { useOpenMenu } from './Layout'
 import BackButton from './BackButton'

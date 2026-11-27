@@ -1,7 +1,7 @@
 import TransitMap from '../components/TransitMap'
 import { useOpenMenu } from '../components/Layout'
 import { MenuIcon } from '../components/Icons'
-import { useT } from '../lib/i18n'
+import { useT } from '@gone/shared/i18n'
 
 /** The Map page: the transit map full screen, no header. Wide screens get a menu button (phones have the tab bar). */
 export default function MapPage() {

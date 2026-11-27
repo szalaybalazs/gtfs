@@ -6,7 +6,7 @@ import RoutesPage from '../pages/RoutesPage'
 import StationPage from '../pages/StationPage'
 import StopPage from '../pages/StopPage'
 import TripPage from '../pages/TripPage'
-import { useFavorites } from '../lib/favorites'
+import { useFavorites } from '@gone/shared/favorites'
 import { fresh, STATION_ID, STOP_ID } from './fixtures'
 import { alertRouteIds, Page, seeds } from './harness'
 

@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import RouteBadge from '../components/RouteBadge'
-import { lineBase } from '../lib/timetableModifier'
-import { timetableVariants, variantOf, variantPaint } from '../lib/lineVariants'
+import { lineBase } from '@gone/shared/timetableModifier'
+import { timetableVariants, variantOf, variantPaint } from '@gone/shared/lineVariants'
 import Timetable from '../components/Timetable'
 import { ViewSwitch, type View } from '../components/ViewToggle'
-import type { RouteRef, TimetableEntry } from '../lib/api'
+import type { RouteRef, TimetableEntry } from '@gone/shared/api'
 import { useState } from 'react'
 import { Providers } from './harness'
 

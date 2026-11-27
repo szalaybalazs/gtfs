@@ -1,4 +1,4 @@
-import type { Departure } from '../../lib/api'
+import type { Departure } from '@gone/shared/api'
 import { fresh } from '../fixtures'
 import { BackI, Card, ChevronI, ClockI, Cta, FloatingNav, Headline, HintCard, InspoPage, PASTEL, Pill, RoundButton, StarI, TopBar, minutesAway } from './kit'
 

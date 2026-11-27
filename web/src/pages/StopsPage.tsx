@@ -4,12 +4,12 @@ import { useSearchParams } from 'react-router'
 import NavBar from '../components/NavBar'
 import SearchInput from '../components/SearchInput'
 import StationRow from '../components/StationRow'
-import { gql, STATIONS_QUERY, type Station, type StationsPage } from '../lib/api'
-import { useT } from '../lib/i18n'
-import { score } from '../lib/search'
-import { searchStations, stationsNear, useStopsSnapshot } from '../lib/stopsSnapshot'
+import { gql, STATIONS_QUERY, type Station, type StationsPage } from '@gone/shared/api'
+import { useT } from '@gone/shared/i18n'
+import { score } from '@gone/shared/search'
+import { searchStations, stationsNear, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { useGeolocation } from '../lib/useGeolocation'
-import { rank } from '../lib/usage'
+import { rank } from '@gone/shared/usage'
 
 const PAGE_SIZE = 20
 

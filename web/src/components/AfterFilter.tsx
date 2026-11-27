@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router'
-import { fetchDepartures } from '../lib/schedule/departures'
-import { intlLocale, useT } from '../lib/i18n'
+import { fetchDepartures } from '@gone/shared/schedule/departures'
+import { intlLocale, useT } from '@gone/shared/i18n'
 import Wheel, { WHEEL_HEIGHT } from './Wheel'
-import { formatTime, localParts, TIME_ZONE } from '../lib/time'
+import { formatTime, localParts, TIME_ZONE } from '@gone/shared/time'
 import { ClockIcon } from './Icons'
 
 /**

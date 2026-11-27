@@ -5,8 +5,8 @@ import NavBar from '../components/NavBar'
 import NearbyList from '../components/NearbyList'
 import RouteTile from '../components/RouteTile'
 import { TAB_SWITCH, useTabLink } from '../lib/tabNav'
-import { useFavorites } from '../lib/favorites'
-import { useT } from '../lib/i18n'
+import { useFavorites } from '@gone/shared/favorites'
+import { useT } from '@gone/shared/i18n'
 
 export default function HomePage() {
   const t = useT()

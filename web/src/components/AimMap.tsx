@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { inCone } from '../lib/aim'
+import { inCone } from '@gone/shared/aim'
 import { useGlMap, useMarkers } from '../lib/glmap'
 import type { Coords } from '../lib/useGeolocation'
 

@@ -1,3 +1,4 @@
+import { platform, storage } from './platform'
 import { pt } from './i18n.pt'
 import { createElement, Fragment, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 
@@ -663,7 +664,7 @@ const listeners = new Set<() => void>()
 
 function readSetting(): LocaleSetting {
   try {
-    const v = localStorage.getItem(KEY)
+    const v = storage.getItem(KEY)
     return v === 'en' || v === 'hu' || v === 'pt' ? v : 'auto'
   } catch {
     return 'auto'
@@ -672,7 +673,7 @@ function readSetting(): LocaleSetting {
 
 function browserLocale(): Locale {
   try {
-    const l = (navigator.language ?? '').toLowerCase()
+    const l = (platform().deviceLanguage() ?? '').toLowerCase()
     return l.startsWith('hu') ? 'hu' : l.startsWith('pt') ? 'pt' : 'en'
   } catch {
     return 'en'
@@ -690,20 +691,20 @@ export function intlLocale(locale: Locale = getLocale()) {
   return locale === 'hu' ? 'hu-HU' : locale === 'pt' ? 'pt-PT' : 'en-GB'
 }
 
-/** Sets <html lang>; call once at startup. Also follows browser language changes in 'auto'. */
-export function initLocale() {
-  const apply = () => {
-    document.documentElement.lang = getLocale()
+/** Call once at startup: follows device language changes in 'auto', and calls  with the language shown now and on each change. */
+export function initLocale(apply?: (locale: Locale) => void) {
+  if (apply) {
+    const run = () => apply(getLocale())
+    run()
+    listeners.add(run)
   }
-  apply()
-  listeners.add(apply)
-  window.addEventListener('languagechange', () => listeners.forEach((l) => l()))
+  platform().onDeviceLanguageChange(() => listeners.forEach((l) => l()))
 }
 
 export function setLocaleSetting(s: LocaleSetting) {
   try {
-    if (s === 'auto') localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, s)
+    if (s === 'auto') storage.removeItem(KEY)
+    else storage.setItem(KEY, s)
   } catch {
     // Storage blocked: nothing persists, the default (auto) stays
   }

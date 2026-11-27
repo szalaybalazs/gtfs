@@ -1,4 +1,4 @@
-import type { VehiclePosition } from './api'
+import type { VehiclePosition } from '@gone/shared/api'
 import type { StopSelection } from '../components/TransitMap'
 
 /** Where the Map page was in a history entry, so Back from a page opened on it finds the same view and sheet. */

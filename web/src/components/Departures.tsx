@@ -1,20 +1,20 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { Departure } from '../lib/api'
-import { countdown, justLeftValue } from '../lib/countdown'
-import { useT } from '../lib/i18n'
-import { formatTime } from '../lib/time'
-import { prefetchTrip, type TripPreview } from '../lib/prefetch'
-import { realtimeStatus, statusColor, statusLabel } from '../lib/realtimeStatus'
-import { useNow } from '../lib/useTimetable'
+import type { Departure } from '@gone/shared/api'
+import { countdown, justLeftValue } from '@gone/shared/countdown'
+import { useT } from '@gone/shared/i18n'
+import { formatTime } from '@gone/shared/time'
+import { prefetchTrip, type TripPreview } from '@gone/shared/prefetch'
+import { realtimeStatus, statusColor, statusLabel } from '@gone/shared/realtimeStatus'
+import { useNow } from '@gone/shared/useTimetable'
 import { ChevronIcon, LiveIcon } from './Icons'
 import RouteBadge from './RouteBadge'
 
 /** How long a departed row stays (seconds) before it collapses away */
 const LINGER_S = 10
 import { MarkIcon } from './LineMarks'
-import { useShownMarks } from '../lib/shownMarks'
+import { useShownMarks } from '@gone/shared/shownMarks'
 import RollingNumber from './RollingNumber'
 
 /**

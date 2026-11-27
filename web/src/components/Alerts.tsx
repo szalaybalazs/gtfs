@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import AlertDescription from './AlertDescription'
 import { useDragDown } from '../lib/useDragDown'
-import { ALERTS_QUERY, gql, type Alert } from '../lib/api'
-import { useT, type TFunction } from '../lib/i18n'
-import { formatShortDate, formatTime, localParts } from '../lib/time'
+import { ALERTS_QUERY, gql, type Alert } from '@gone/shared/api'
+import { useT, type TFunction } from '@gone/shared/i18n'
+import { formatShortDate, formatTime, localParts } from '@gone/shared/time'
 import { ChevronIcon, CloseIcon } from './Icons'
 import RouteBadge from './RouteBadge'
-import { alertPageUrl } from '../lib/alertUrl'
+import { alertPageUrl } from '@gone/shared/alertUrl'
 
 /** Alerts (works, diversions, replacement buses) for these lines/stops, from BKK. */
 export function useAlerts(routeIds: string[], stopIds: string[] = []) {

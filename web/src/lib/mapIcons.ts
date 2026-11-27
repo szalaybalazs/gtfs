@@ -1,7 +1,7 @@
-import type { RouteRef, Station } from './api'
-import { CATEGORIES, categoryOf, type Category } from './categories'
-import { hex } from './geo'
-import { hasSnow, snowSvg, withoutSnow } from './snow'
+import type { RouteRef, Station } from '@gone/shared/api'
+import { CATEGORIES, categoryOf, type Category } from '@gone/shared/categories'
+import { hex } from '@gone/shared/geo'
+import { hasSnow, snowSvg, withoutSnow } from '@gone/shared/snow'
 import type { HtmlMarker } from './glmap'
 
 /** Zoom levels (MapLibre, 512 px tiles): stop groups from GROUPS_ZOOM, single stops + outline from STOPS_ZOOM. */

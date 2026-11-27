@@ -1,3 +1,5 @@
+// First: the shared code's browser platform (storage, IndexedDB, fetch origin) must be in place before any shared module runs
+import './platform'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -5,10 +7,10 @@ import { BrowserRouter, Route, Routes } from 'react-router'
 import './index.css'
 import Layout from './components/Layout'
 import { MapPage, PhonePreviewPage, RouteDetailsPage, StationPage, TripPage, UxMapPage, preloadMapWhenIdle } from './lib/lazyPages'
-import { initLocale } from './lib/i18n'
+import { initLocale } from '@gone/shared/i18n'
 import { applyTheme } from './lib/theme'
 import { initInstallTracking } from './lib/analytics'
-import { startSchedule } from './lib/schedule/store'
+import { startSchedule } from '@gone/shared/schedule/store'
 import HomePage from './pages/HomePage'
 import NearbyDeparturesPage from './pages/NearbyDeparturesPage'
 import AlertsPage from './pages/AlertsPage'
@@ -19,7 +21,7 @@ import StopPage from './pages/StopPage'
 import StopsPage from './pages/StopsPage'
 
 applyTheme()
-initLocale()
+initLocale((locale) => (document.documentElement.lang = locale))
 preloadMapWhenIdle()
 initInstallTracking()
 startSchedule()

@@ -1,6 +1,6 @@
-import { RADII, useNearbyRadius, type Radius } from '../lib/nearbyRadius'
-import { useAnimateNumbers } from '../lib/animateNumbers'
-import { formatDistance } from '../lib/geo'
+import { RADII, useNearbyRadius, type Radius } from '@gone/shared/nearbyRadius'
+import { useAnimateNumbers } from '@gone/shared/animateNumbers'
+import { formatDistance } from '@gone/shared/geo'
 import { CircleHalf, Moon, Sun } from '@mynaui/icons-react'
 import type { ReactNode } from 'react'
 import Menu from '../components/Menu'
@@ -8,10 +8,10 @@ import { UpDownIcon } from '../components/Icons'
 import { Legend } from '../components/LineMarks'
 import { useState } from 'react'
 import NavBar from '../components/NavBar'
-import { useFavorites } from '../lib/favorites'
-import { intlLocale, useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '../lib/i18n'
+import { useFavorites } from '@gone/shared/favorites'
+import { intlLocale, useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '@gone/shared/i18n'
 import { getTheme, setTheme, type Theme } from '../lib/theme'
-import { resetSchedule, useSchedule } from '../lib/schedule/store'
+import { resetSchedule, useSchedule } from '@gone/shared/schedule/store'
 
 const THEMES: { value: Theme; label: MessageKey; icon: ReactNode }[] = [
   { value: 'system', label: 'settings.theme.system', icon: <CircleHalf className="h-5 w-5" /> },

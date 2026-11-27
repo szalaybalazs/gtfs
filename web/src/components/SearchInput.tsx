@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchTracking } from '../lib/analytics'
-import { useT } from '../lib/i18n'
+import { useT } from '@gone/shared/i18n'
 import { SearchIcon } from './Icons'
 
 /**

@@ -1,9 +1,8 @@
-import { wantsFresh } from './freshRequest'
-
-export const API_URL = import.meta.env.VITE_API_URL ?? '/graphql'
+import { platform } from './platform'
 
 export async function gql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
-  const res = await fetch(wantsFresh('graphql') ? `${API_URL}?fresh=1` : API_URL, {
+  const { apiUrl, wantsFresh } = platform()
+  const res = await fetch(wantsFresh('graphql') ? `${apiUrl}?fresh=1` : apiUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, variables }),

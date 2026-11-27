@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { favoriteId, useFavorites, type FavoriteDraft } from '../lib/favorites'
-import { useT, type MessageKey } from '../lib/i18n'
+import { favoriteId, useFavorites, type FavoriteDraft } from '@gone/shared/favorites'
+import { useT, type MessageKey } from '@gone/shared/i18n'
 import { FavoritePreview } from './FavoriteCards'
 import { StarIcon } from './Icons'
 

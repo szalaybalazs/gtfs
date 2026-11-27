@@ -1,0 +1,4 @@
+# web and mobile share shared/. server/ is its own pnpm project (own lockfile).
+packages:
+  - web
+  - shared

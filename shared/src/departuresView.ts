@@ -1,3 +1,4 @@
+import { storage } from './platform'
 import { useCallback, useSyncExternalStore } from 'react'
 
 /**
@@ -13,7 +14,7 @@ const listeners = new Set<() => void>()
 
 function read(): DeparturesView {
   try {
-    return localStorage.getItem(KEY) === 'timeline' ? 'timeline' : 'lines'
+    return storage.getItem(KEY) === 'timeline' ? 'timeline' : 'lines'
   } catch {
     return 'lines'
   }
@@ -30,7 +31,7 @@ export function useDeparturesView() {
   )
   const set = useCallback((v: DeparturesView) => {
     try {
-      localStorage.setItem(KEY, v)
+      storage.setItem(KEY, v)
     } catch {
       // Storage unavailable: it just won't be remembered
     }

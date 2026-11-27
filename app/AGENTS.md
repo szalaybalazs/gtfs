@@ -19,7 +19,7 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   last as the switch; check at launch and on becoming active, at most every 30 min. Builds the data and `RouteBook` from the
   route table, installs the stops snapshot into `StopsSnapshotStore` (which reads the stored file itself at launch), batches
   `/realtime` (same rules as web), returns the offline part of a request plus the stops it doesn't cover.
-- `ScheduleEngine` mirrors `web/src/lib/schedule/engine.ts` line by line; keep them in step. There is no test target for it:
+- `ScheduleEngine` mirrors `shared/src/schedule/engine.ts` line by line; keep them in step. There is no test target for it:
   parity with web was checked by compiling `ScheduleDecode.swift` + `ScheduleEngine.swift` on macOS with small stubs (`LineRef`,
   `Departure`, `DeparturesRequest`, `TimeFormat`) against cases dumped from the web engine (331/331 identical, 2026-11-26). The
   harness lived in a scratch folder; recreate it if the engine changes.

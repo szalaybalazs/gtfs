@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
-import { useAnimateNumbers } from '../lib/animateNumbers'
+import { useAnimateNumbers } from '@gone/shared/animateNumbers'
 
 interface RollingNumberProps {
   value: string

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { useT } from '../lib/i18n'
+import { useT } from '@gone/shared/i18n'
 import { TimeOrderIcon, TimetableViewIcon } from './Icons'
 
 export type View = 'departures' | 'timetable'

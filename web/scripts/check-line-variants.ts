@@ -5,7 +5,7 @@
  * Run: node --experimental-strip-types scripts/check-line-variants.ts [--dump]
  * --dump prints base -> variants as JSON lines, for comparing with the iOS port.
  */
-import { colorVariants, contrast, hexToRgb, MIN_CONTRAST, rgbToOklab, SURFACE } from '../src/lib/lineVariants.ts'
+import { colorVariants, contrast, hexToRgb, MIN_CONTRAST, rgbToOklab, SURFACE } from '@gone/shared/lineVariants'
 
 type RGB = [number, number, number]
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))

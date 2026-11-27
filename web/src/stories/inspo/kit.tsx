@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import type { Departure, RouteRef } from '../../lib/api'
-import { hex } from '../../lib/geo'
+import type { Departure, RouteRef } from '@gone/shared/api'
+import { hex } from '@gone/shared/geo'
 
 /** Story-only design kit: soft pastels, big type, white rounded cards, a floating dark nav. Not used by the app. */
 

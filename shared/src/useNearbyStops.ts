@@ -3,11 +3,11 @@ import { useMemo } from 'react'
 import { stationsNear, useStopsSnapshot } from './stopsSnapshot'
 import { gql, NEARBY_STATIONS_QUERY, type NearbyStations } from './api'
 import { distance } from './geo'
-import { useGeolocation } from './useGeolocation'
+import { platform } from './platform'
 
 /** Stop groups within `radius` metres of the user that something stops at, closest first. */
 export function useNearbyStations(radius: number) {
-  const location = useGeolocation(true)
+  const location = platform().useGeolocation(true)
   const local = useStopsSnapshot().ready
   const query = useQuery({
     queryKey: ['nearbyStations', location.coords, radius],

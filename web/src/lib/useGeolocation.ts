@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useT } from './i18n'
+import { useT } from '@gone/shared/i18n'
 
-export type Coords = { lat: number; lon: number }
+export type { Coords } from '@gone/shared/platform'
+import type { Coords } from '@gone/shared/platform'
 
 type Failure = { code: 'unsupported' | 'denied' | 'timeout' | 'unavailable'; detail?: string }
 

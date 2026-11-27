@@ -1,0 +1,2 @@
+# server/ is its own pnpm project, outside the web/shared workspace at the repo root (its own lockfile)
+packages: []

@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { useT } from '../lib/i18n'
+import { useT } from '@gone/shared/i18n'
 import { CloseIcon } from './Icons'
 
 const phone = () => window.matchMedia('(max-width: 767px)').matches

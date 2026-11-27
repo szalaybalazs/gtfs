@@ -1,7 +1,7 @@
-import { useT } from '../lib/i18n'
+import { useT } from '@gone/shared/i18n'
 import { LocationIcon } from './Icons'
-import { useNearbyStations } from '../lib/useNearbyStops'
-import { useNearbyRadius } from '../lib/nearbyRadius'
+import { useNearbyStations } from '@gone/shared/useNearbyStops'
+import { useNearbyRadius } from '@gone/shared/nearbyRadius'
 import StationRow from './StationRow'
 
 /** Nearby stops, or a clear message about why there are none. */

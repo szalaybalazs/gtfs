@@ -1,4 +1,4 @@
-import { useT } from '../lib/i18n'
+import { useT } from '@gone/shared/i18n'
 
 /** A platform's own card, below what you came for: the number on its sign. */
 export default function StopDetails({ stop }: { stop: { stopId: string; code?: string | null } }) {

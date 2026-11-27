@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
-import type { StopSummary } from '../lib/api'
-import { formatDistance } from '../lib/geo'
-import { useT } from '../lib/i18n'
+import type { StopSummary } from '@gone/shared/api'
+import { formatDistance } from '@gone/shared/geo'
+import { useT } from '@gone/shared/i18n'
 import { ChevronIcon } from './Icons'
 import RouteBadge from './RouteBadge'
 

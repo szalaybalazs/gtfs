@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Stop } from '../lib/api'
+import type { Stop } from '@gone/shared/api'
 import { useSearchTracking } from '../lib/analytics'
-import { useT } from '../lib/i18n'
-import { score } from '../lib/search'
+import { useT } from '@gone/shared/i18n'
+import { score } from '@gone/shared/search'
 import { CheckIcon, SearchIcon, UpDownIcon } from './Icons'
 
 /**

@@ -1,5 +1,5 @@
 import { distance } from './geo'
-import type { Coords } from './useGeolocation'
+import type { Coords } from './platform'
 
 // "Point at the stop you want": a cone from where you stand (app/timetable/Views/NearbyAim.swift)
 

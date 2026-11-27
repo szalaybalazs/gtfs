@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { angleDiff } from './aim'
+import { angleDiff } from '@gone/shared/aim'
 
 type CompassEvent = DeviceOrientationEvent & { webkitCompassHeading?: number }
 type Permission = { requestPermission?: () => Promise<'granted' | 'denied'> }

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
-import type { RouteRef } from '../lib/api'
-import { CATEGORIES, categoryOf, replacesCategory } from '../lib/categories'
-import { useT } from '../lib/i18n'
+import type { RouteRef } from '@gone/shared/api'
+import { CATEGORIES, categoryOf, replacesCategory } from '@gone/shared/categories'
+import { useT } from '@gone/shared/i18n'
 import CategoryIcon from './CategoryIcon'
 
 type Key = (typeof CATEGORIES)[number]['key']

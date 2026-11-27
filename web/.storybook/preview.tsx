@@ -1,11 +1,12 @@
+import '../src/platform'
 import type { Preview } from '@storybook/react-vite'
 import '../src/index.css'
-import { initLocale } from '../src/lib/i18n'
+import { initLocale } from '@gone/shared/i18n'
 import { applyTheme } from '../src/lib/theme'
 import { installMocks } from '../src/stories/mocks'
 
 applyTheme()
-initLocale()
+initLocale((locale) => (document.documentElement.lang = locale))
 installMocks()
 
 const preview: Preview = {

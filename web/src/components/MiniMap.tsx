@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useT } from '../lib/i18n'
+import { useT } from '@gone/shared/i18n'
 
 type Props = {
   /** The transit map in its compact form */

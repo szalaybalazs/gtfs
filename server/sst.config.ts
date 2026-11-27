@@ -21,7 +21,7 @@ export default $config({
       router.route("/schedule", "https://gtfs.szalay.me");
       const web = new sst.aws.StaticSite("Web", {
         path: "../web",
-        build: { command: "pnpm install && pnpm run build", output: "dist" },
+        build: { command: "pnpm install --filter web... && pnpm run build", output: "dist" },
         router: { instance: router },
       });
       return { url: web.url };
@@ -190,7 +190,7 @@ export default $config({
     });
     const web = new sst.aws.StaticSite("Web", {
       path: "../web",
-      build: { command: "pnpm install && pnpm run build", output: "dist" },
+      build: { command: "pnpm install --filter web... && pnpm run build", output: "dist" },
       router: { instance: router },
     });
 

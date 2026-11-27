@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
-import { CATEGORIES, categoryOf } from '../lib/categories'
+import { CATEGORIES, categoryOf } from '@gone/shared/categories'
 import CategoryIcon from './CategoryIcon'
-import type { RouteRef } from '../lib/api'
-import { useT } from '../lib/i18n'
+import type { RouteRef } from '@gone/shared/api'
+import { useT } from '@gone/shared/i18n'
 import RouteBadge from './RouteBadge'
-import { lineBase } from '../lib/timetableModifier'
-import { timetableVariants, variantOf, variantPaint } from '../lib/lineVariants'
+import { lineBase } from '@gone/shared/timetableModifier'
+import { timetableVariants, variantOf, variantPaint } from '@gone/shared/lineVariants'
 
 /**
  * Header card for a stop or stop group: name, direction, lines. The map's bottom card shows the same content (`bare`).

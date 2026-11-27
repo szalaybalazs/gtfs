@@ -40,11 +40,11 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Read first:** root and per-folder `AGENTS.md`, then `server/docs/schedule-format.md`.
 - **Where to look:**
   - Data: `server/src/common/schedule.ts` (encoder), `server/src/common/stopsSnapshot.ts` (names, positions).
-  - Engines to extend: `web/src/lib/schedule/` (`decode.ts`, `engine.ts`, `store.ts`);
+  - Engines to extend: `shared/src/schedule/` (`decode.ts`, `engine.ts`, `store.ts`);
     `app/timetable/Models/Schedule/` and `Models/StopsSnapshotStore.swift`.
   - iOS callers of the API: `ViewModels/RouteDetailsViewModel.swift` (`RouteByIdQuery`), `ViewModels/TripViewModel.swift`
     (`TripQuery`, `TripPathQuery`, `TripVehicleQuery`), `Views/StopTimetable.swift` (`TimetableQuery`; `ViewModels/TimetableViewModel.swift`).
-  - Web: `web/src/pages/RouteDetailsPage.tsx`, `web/src/components/Timetable.tsx`, `web/src/lib/useTimetable.ts`, the trip page.
+  - Web: `web/src/pages/RouteDetailsPage.tsx`, `web/src/components/Timetable.tsx`, `shared/src/useTimetable.ts`, the trip page.
   - Server semantics to match: the `route`, `trip` and `timetable` resolvers in `server/src/resolvers.ts`.
 - **Watch for:** keep realtime behaviour (`/realtime` deltas; vehicles stay online-only); a trip can call at a stop twice;
   an expired calendar must fall back to the API; extend `server/scripts/check-schedule-parity.ts` to the new queries.
@@ -157,7 +157,10 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-10: Move portable web code into `shared/`
 
-- **Status:** todo
+- **Status:** done (2026-11-27): 37 modules moved; web builds, Home and a station page checked in the browser (offline
+  schedule from IndexedDB, nearby departures), parity 612/612, `check-realtime-now` and `check-line-variants` pass, the SST
+  build command runs. `server/` stays its own pnpm project (`server/pnpm-workspace.yaml`). The pure logic inside components
+  (favourite runs, line board grouping, timetable grouping, alert text) moves when the mobile screens need it (T-12).
 - **Added:** 2026-11-27
 - **Area:** `web/src/lib`, new `shared/`, root `pnpm-workspace.yaml`, `server/scripts/check-schedule-parity.ts`,
   `web/scripts/*`, `server/sst.config.ts` (web build), `app/AGENTS.md` (engine path)

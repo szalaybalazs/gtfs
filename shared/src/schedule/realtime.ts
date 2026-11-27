@@ -1,5 +1,4 @@
-import { wantsFresh } from '../freshRequest'
-import { API_URL } from '../api'
+import { platform } from '../platform'
 import type { Realtime, RealtimeResponse, RtTrip, RtUpdate } from './engine'
 
 /**
@@ -9,7 +8,6 @@ import type { Realtime, RealtimeResponse, RtTrip, RtUpdate } from './engine'
  * - Stops whose deltas are younger than FRESH_MS are answered from memory.
  * - Stop lists are sorted and cut into chunks of 60 (the server's limit), so the same set gives the same URLs (CloudFront).
  */
-const ORIGIN = new URL(API_URL, typeof location === 'undefined' ? 'http://localhost' : location.href).origin
 const BATCH_MS = 40
 const FRESH_MS = 8_000
 const REFRESH_AFTER_MS = 4_000
@@ -27,7 +25,7 @@ let pending: { stops: Set<string>; done: Promise<void> } | null = null
 const inFlight = new Map<string, Promise<void>>()
 
 async function fetchChunk(stops: string[]) {
-  const res = await fetch(`${ORIGIN}/realtime?stops=${stops.map(encodeURIComponent).join(',')}${wantsFresh('realtime') ? '&fresh=1' : ''}`)
+  const res = await fetch(`${platform().origin}/realtime?stops=${stops.map(encodeURIComponent).join(',')}${platform().wantsFresh('realtime') ? '&fresh=1' : ''}`)
   if (!res.ok) throw new Error(`realtime: HTTP ${res.status}`)
   const body = (await res.json()) as RealtimeResponse
   if (body.v !== 1) throw new Error('realtime: unsupported response')

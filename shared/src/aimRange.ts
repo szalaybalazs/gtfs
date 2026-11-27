@@ -1,3 +1,4 @@
+import { storage } from './platform'
 import { useCallback, useSyncExternalStore } from 'react'
 
 /** How far the Nearby tab looks, in metres: the platforms around you, and the length of the compass cone. */
@@ -19,7 +20,7 @@ function useStored<T extends string | number>(key: string, values: readonly T[],
     },
     () => {
       try {
-        const stored = localStorage.getItem(key)
+        const stored = storage.getItem(key)
         return values.find((v) => String(v) === stored) ?? fallback
       } catch {
         return fallback
@@ -30,7 +31,7 @@ function useStored<T extends string | number>(key: string, values: readonly T[],
   const set = useCallback(
     (v: T) => {
       try {
-        localStorage.setItem(key, String(v))
+        storage.setItem(key, String(v))
       } catch {
         // Storage unavailable: nothing to remember
       }

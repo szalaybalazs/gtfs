@@ -1,5 +1,5 @@
 import { formatNumber } from './i18n'
-import type { Coords } from './useGeolocation'
+import type { Coords } from './platform'
 
 /** Great-circle distance in metres. */
 export function distance(a: Coords, b: Coords) {

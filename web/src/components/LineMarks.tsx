@@ -1,15 +1,16 @@
 import { Bike, Circle, LetterPCircle, OneCircle, Refresh, Telephone, Wheelchair } from '@mynaui/icons-react'
 import type { ReactNode } from 'react'
-import type { RouteFlags } from '../lib/api'
-import { useT, type MessageKey } from '../lib/i18n'
-import { useShownMarks, type ShownMark } from '../lib/shownMarks'
+import type { RouteFlags } from '@gone/shared/api'
+import { useT, type MessageKey } from '@gone/shared/i18n'
+import { useShownMarks, type ShownMark } from '@gone/shared/shownMarks'
 
 /**
  * BKK's legend markers (Jelmagyarázat), drawn like theirs: a small circled
  * glyph. ① front-door boarding, Ⓟ replacement bus, ♿ accessible (every vehicle low-floor),
  * ☎ on request / demand-responsive, ⟲ circular line.
  */
-export type Mark = 'frontDoor' | 'replacement' | 'lowFloor' | 'demand' | 'circular'
+export type { Mark } from '@gone/shared/shownMarks'
+import type { Mark } from '@gone/shared/shownMarks'
 
 export const MARKS: { mark: Mark; label: MessageKey }[] = [
   { mark: 'frontDoor', label: 'legend.frontDoor' },
