@@ -161,6 +161,7 @@ export const pt: Record<MessageKey, Message> = {
   'alerts.moreOngoing': { one: 'mais 1 em curso', other: 'mais {n} em curso' },
   'alerts.morePlanned': { one: '1 agendado', other: '{n} agendados' },
   'alerts.seeAll': 'Ver tudo',
+  'alerts.showLess': 'Mostrar menos',
   'alerts.title': 'Alterações de serviço',
   'alerts.sectionOngoing': 'Em curso',
   'alerts.sectionPlanned': 'Agendados',

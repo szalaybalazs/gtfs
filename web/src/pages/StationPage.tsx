@@ -11,6 +11,8 @@ import LineBoard from '../components/LineBoard'
 import NavBar from '../components/NavBar'
 import StationStops from '../components/StationStops'
 import StopInfoCard from '../components/StopInfoCard'
+import Timetable from '../components/Timetable'
+import { ViewSwitch } from '../components/ViewToggle'
 import { gql, STATION_QUERY, type StationDetails } from '../lib/api'
 import { recordVisit } from '../lib/usage'
 import { findCachedStation, stationKey } from '../lib/prefetch'
@@ -64,6 +66,21 @@ export default function StationPage({ sheet: embed }: {
   const platforms = (station?.stops ?? []).filter((s) => (s.routes ?? []).some(Boolean) && servesLines(s))
   const selectedLines = multi ? (station?.routes ?? []).filter((r): r is NonNullable<typeof r> => !!r && lineSet.has(r.routeId)) : []
   const fromPlatform = platforms.find((s) => s.stopId === from) ?? station?.stops?.find((s) => s.stopId === from)
+
+  // As on iOS: one platform, or picked lines, can also be read as a timetable (?view=timetable)
+  const timetableLines = (fromPlatform ? [fromPlatform] : multi ? platforms : []).flatMap((s) =>
+    (s.routes ?? []).filter((r): r is NonNullable<typeof r> => !!r && (!multi || lineSet.has(r.routeId))).map((route) => ({ route, stopId: s.stopId })),
+  )
+  const canTimetable = timetableLines.length > 0
+  const timetable = canTimetable && params.get('view') === 'timetable'
+  const viewSwitch = (
+    <span className="ml-auto">
+      <ViewSwitch
+        value={timetable ? 'timetable' : 'departures'}
+        onChange={(v) => setParams((p) => (v === 'timetable' ? p.set('view', v) : p.delete('view'), p), { replace: true })}
+      />
+    </span>
+  )
 
   const { has } = useFavorites()
   const [sheet, setSheet] = useState(false)
@@ -218,12 +235,14 @@ export default function StationPage({ sheet: embed }: {
                     : t('station.samePlatform')
                 }
                 routes={selectedLines}
+                recolor={timetable}
               />
             ) : fromPlatform ? (
               <StopInfoCard
                 name={fromPlatform.name ?? station.name}
                 headsigns={fromPlatform.headsigns}
                 routes={(fromPlatform.routes ?? []).filter((r): r is NonNullable<typeof r> => r != null && servesLines({ routes: [r] }))}
+                recolor={timetable}
               />
             ) : (
               <StopInfoCard
@@ -241,6 +260,15 @@ export default function StationPage({ sheet: embed }: {
             />
 
             <section className="space-y-2">
+              {timetable ? (
+                <>
+                  <h2 className="flex items-center gap-2 px-1 pb-heading text-xl font-bold">
+                    {t('departures.title')}
+                    {viewSwitch}
+                  </h2>
+                  <Timetable lines={timetableLines} />
+                </>
+              ) : (
               <Departures
                 reference={picked}
                 toolbar={
@@ -313,13 +341,19 @@ export default function StationPage({ sheet: embed }: {
                         />
                       </span>
                     </>
-                  ) : null
+                  ) : canTimetable ? (
+                    <>
+                      {t('departures.title')}
+                      {viewSwitch}
+                    </>
+                  ) : undefined
                 }
                 departures={shownDepartures}
                 isPending={departures.isPending}
                 error={departures.isError}
                 onRetry={() => departures.refetch()}
               />
+              )}
             </section>
 
             <StationStops

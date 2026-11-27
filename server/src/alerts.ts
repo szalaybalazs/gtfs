@@ -61,7 +61,17 @@ export const translations = (t: any, text = false) =>
 
 // BKK sends why a service changes only as the GTFS-realtime `cause` code; its description is then just the list of changes
 // (bkkinfo.hu writes the "Due to …" sentence from the code itself). Add that sentence.
+//
+// Findings, 2026-11-26 (TASKS.md T-8):
+// - The raw feed entry has no reason text, BKK's extension (field 1006) included: only the `cause` code.
+// - BKK Info's pages do print one, in Hungarian (m.bkkinfo.hu/zavarok/<id>) and English (/en/zavarok/<id>).
+//   154088 (OTHER_CAUSE) reads "forgalmi ok miatt" / "Due to traffic-related cause".
+// - Page wording is finer than the code: CONSTRUCTION pages say "felújítás" or "építkezés".
+// - Most notices carry no cause code (66 of 104). Some of their pages still give a reason (148130: "közműjavítás").
+// Decision: keep the code wording for now; no page reading.
 const CAUSES: Record<string, { en: string; hu: string }> = {
+  // BKK Info words this code "forgalmi ok miatt" (checked on notice 154088)
+  OTHER_CAUSE: { en: "traffic reasons", hu: "Forgalmi ok" },
   ACCIDENT: { en: "an accident", hu: "Baleset" },
   CONSTRUCTION: { en: "construction works", hu: "Építési munkák" },
   MAINTENANCE: { en: "maintenance works", hu: "Karbantartás" },

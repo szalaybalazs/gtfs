@@ -111,8 +111,7 @@ struct DelayStatus: View {
         if let delay {
             let minutes = Int((Double(abs(delay)) / 60).rounded())
             if minutes == 0 {
-                Label { Text("On time") } icon: { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)) }
-                    .labelStyle(.titleAndIcon).fontWeight(.semibold).foregroundStyle(Theme.live)
+                Text("On time").fontWeight(.semibold).foregroundStyle(Theme.live)
             } else {
                 Text(delay > 0 ? tr("\(minutes) min late") : tr("\(minutes) min early"))
                     .fontWeight(.semibold).monospacedDigit().foregroundStyle(delay > 0 ? Theme.late : Theme.early)

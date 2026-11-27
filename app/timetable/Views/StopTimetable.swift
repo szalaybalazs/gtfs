@@ -180,12 +180,14 @@ struct StopTimetable: View {
         }
         // Live mark after the minute, coloured by timeliness: green on time, red late, purple early
         let status = RealtimeStatus(realtime: chip.realtime, delay: chip.delay)
-        return HStack(alignment: .top, spacing: 1) {
-            label
-            if chip.realtime {
-                LiveIcon(size: 9).foregroundStyle(Theme.color(status).opacity(chip.isPast ? 0.5 : 1)).padding(.top, 2)
+        // The live mark sits over the top-right corner, outside the layout, so it never squeezes the digits
+        return label
+            .fixedSize()
+            .overlay(alignment: .topTrailing) {
+                if chip.realtime {
+                    LiveIcon(size: 8).foregroundStyle(Theme.color(status).opacity(chip.isPast ? 0.5 : 1)).offset(x: 3, y: -3)
+                }
             }
-        }
             // Past the variants of one colour they repeat: bold minutes tell those lines apart
             .font(.system(size: 17, weight: (chipVariant(chip)?.cycle ?? 0) > 0 ? .bold : .regular)).monospacedDigit()
             // Wheelchair accessible: a plain underline (explained in the legend)

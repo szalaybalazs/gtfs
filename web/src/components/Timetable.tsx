@@ -138,14 +138,14 @@ export default function Timetable({ lines }: { lines: Line[] }) {
                                   {live && (
                                     <LiveIcon
                                       aria-label="live"
-                                      className={`absolute -right-1.5 -top-2 h-2.5 w-2.5 ${timeliness(e)}`}
+                                      className={`absolute -right-1.5 -top-2 h-2 w-2 ${timeliness(e)}`}
                                     />
                                   )}
                                 </span>
                               )
                             return live ? (
                               <sup className={`ml-px inline-flex ${timeliness(e)}`} aria-label="live">
-                                <LiveIcon className="h-2.5 w-2.5" />
+                                <LiveIcon className="h-2 w-2" />
                               </sup>
                             ) : null
                           })()}

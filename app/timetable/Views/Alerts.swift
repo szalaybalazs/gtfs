@@ -33,7 +33,8 @@ struct ServiceAlert: Identifiable, Hashable {
     var pageURL: URL? {
         guard let url else { return nil }
         if let m = url.firstMatch(of: /bkkinfo(\d+)/) ?? url.firstMatch(of: /[?&#!]i=(\d+)/) {
-            return URL(string: "https://m.bkkinfo.hu/zavarok/\(m.1)")
+            let lang = L10n.locale.language.languageCode?.identifier == "hu" ? "" : "en/"
+            return URL(string: "https://m.bkkinfo.hu/\(lang)zavarok/\(m.1)")
         }
         return url.hasPrefix("https://") ? URL(string: url) : nil
     }
@@ -90,6 +91,13 @@ struct ServiceAlert: Identifiable, Hashable {
         return (alerts.filter { !$0.planned }.sorted { t($0) > t($1) }, alerts.filter(\.planned).sorted { t($0) < t($1) })
     }
 
+    /// Which alerts show on a page, the rest behind the collapsed bar (same rule as web `shownAlerts`): ongoing ones
+    /// come first: two show if they are all there is, otherwise only the first. Only planned ones: up to two show.
+    static func shown(ongoing: [ServiceAlert], planned: [ServiceAlert]) -> [ServiceAlert] {
+        if ongoing.isEmpty { return planned.count <= 2 ? planned : [] }
+        return ongoing.count == 2 && planned.isEmpty ? ongoing : Array(ongoing.prefix(1))
+    }
+
     static func fetch(routeIds: [String], stopIds: [String]) async -> [ServiceAlert] {
         guard !routeIds.isEmpty || !stopIds.isEmpty else { return [] }
         let lang: GraphQLNullable<String> = .some(L10n.locale.language.languageCode?.identifier == "hu" ? "hu" : "en")
@@ -116,10 +124,10 @@ struct AlertCard: View {
                     HFlowBadges(lines: Array(alert.routes.prefix(6)))
                 }
                 Text(alert.header).font(.system(size: 15, weight: .semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                Text((alert.planned ? tr("Planned (one)") + " · " : "") + alert.period).font(.system(size: 13)).opacity(0.7)
-                // Counts up while on screen
+                // Counts up while on screen; one line with the period, wrapping only when it doesn't fit
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    if let text = alert.updatedText(now: context.date) { Text(text).font(.system(size: 13)).opacity(0.7) }
+                    Text([alert.planned ? tr("Planned (one)") : nil, alert.period, alert.updatedText(now: context.date)].compactMap { $0 }.joined(separator: " · "))
+                        .font(.system(size: 13)).opacity(0.7)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -135,8 +143,9 @@ struct AlertCard: View {
 /// Line badges that wrap onto more lines instead of widening the card or sheet (web: `flex flex-wrap gap-1`).
 private struct HFlowBadges: View {
     let lines: [LineRef]
+    var large = false
     var body: some View {
-        FlowLayout(spacing: 4) { ForEach(lines, id: \.routeId) { LineBadge(line: $0, fit: true) } }
+        FlowLayout(spacing: large ? 6 : 4) { ForEach(lines, id: \.routeId) { LineBadge(line: $0, large: large, fit: true) } }
     }
 }
 
@@ -178,7 +187,7 @@ struct FlowLayout: Layout {
     }
 }
 
-/// Alerts on a page: the two most relevant (ongoing first); more of them go to the full list.
+/// Alerts on a page: the ones `ServiceAlert.shown` picks; the rest go to the full list.
 struct AlertsSection: View {
     let routeIds: [String]
     var stopIds: [String] = []
@@ -187,33 +196,35 @@ struct AlertsSection: View {
     var gapBelow: CGFloat? = nil
     @State private var alerts: [ServiceAlert] = []
     @State private var open: ServiceAlert?
+    /// The collapsed bar opens to every alert in place (not the full list)
+    @State private var expanded = false
 
     var body: some View {
         // A stack, not a Group: with nothing to show a Group has no view for `.task` to hang on, so alerts would never load
         VStack(spacing: 8) {
             if !alerts.isEmpty {
                 let (ongoing, planned) = ServiceAlert.split(alerts)
-                let ordered = ongoing + planned
-                let shown = ordered.count > 2 ? Array(ordered.prefix(2)) : ordered
+                let shown = ServiceAlert.shown(ongoing: ongoing, planned: planned)
                 let shownIds = Set(shown.map(\.id))
                 let moreOngoing = ongoing.filter { !shownIds.contains($0.id) }.count
                 let morePlanned = planned.filter { !shownIds.contains($0.id) }.count
+                let visible = expanded ? ongoing + planned : shown
                 Group {
-                    ForEach(shown) { a in
+                    ForEach(visible) { a in
                         Button { open = a } label: { AlertCard(alert: a) }.buttonStyle(.plain)
                     }
                     if moreOngoing + morePlanned > 0 {
-                        NavigationLink { AlertsListView(routeIds: routeIds, stopIds: stopIds) } label: {
+                        Button { withAnimation(.smooth(duration: 0.3)) { expanded.toggle() } } label: {
                             HStack(spacing: 12) {
-                                Text([moreOngoing > 0 ? tr("\(moreOngoing) more ongoing") : nil, morePlanned > 0 ? tr("\(morePlanned) planned") : nil]
+                                Text(expanded ? tr("Show less") : [moreOngoing > 0 ? tr("\(moreOngoing) more ongoing") : nil, morePlanned > 0 ? tr("\(morePlanned) planned") : nil]
                                     .compactMap { $0 }.joined(separator: " · "))
-                                    .font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
-                                Text("See all").font(.system(size: 13, weight: .medium)).opacity(0.7)
-                                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).opacity(0.5)
+                                    .font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 14, weight: .semibold)).opacity(0.6)
                             }
                             .foregroundStyle(AlertStyle.text)
-                            .padding(.horizontal, 16).padding(.vertical, 12)
+                            .padding(.horizontal, 16).padding(.vertical, 14)
                             .background(AlertStyle.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -279,13 +290,17 @@ struct AlertSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    if !alert.routes.isEmpty { HFlowBadges(lines: Array(alert.routes.prefix(10))) }
-                    Text(alert.header).font(.system(size: 20, weight: .bold))
-                    Text(alert.period).font(.system(size: 14)).foregroundStyle(Theme.secondary)
-                    if let text = alert.updatedText() { Text(text).font(.system(size: 14)).foregroundStyle(Theme.secondary) }
-                    Text(alert.description ?? tr("No details.")).font(.system(size: 16)).padding(.top, 4)
+                    if !alert.routes.isEmpty { HFlowBadges(lines: Array(alert.routes.prefix(10)), large: true) }
+                    Text(alert.header).font(.system(size: 24, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                    Text([alert.period, alert.updatedText()].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 15)).foregroundStyle(Theme.secondary)
+                    Divider().padding(.vertical, 6)
+                    if let description = alert.description, !description.isEmpty {
+                        AlertDescription(text: description)
+                    } else {
+                        Text(tr("No details.")).font(.system(size: 17)).foregroundStyle(Theme.secondary)
+                    }
                     if let url = alert.pageURL {
-                        Link(destination: url) { Text("Open in browser").font(.system(size: 16, weight: .medium)) }.padding(.top, 8)
+                        Link(destination: url) { Text("Open in browser").font(.system(size: 17, weight: .semibold)) }.padding(.top, 12)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
