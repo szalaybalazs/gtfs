@@ -5,7 +5,9 @@ import { useSchedule } from '@gone/shared/schedule/store'
 import { useNearbyStations } from '@gone/shared/useNearbyStops'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Pressable, Text } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
+import { FavoriteCard } from '../../components/FavoriteCards'
+import RouteBadge from '../../components/RouteBadge'
 import { Message, Screen, Section } from '../../components/Screen'
 import StationRow from '../../components/StationRow'
 import { markFresh } from '../../platform'
@@ -16,7 +18,9 @@ export default function Home() {
   const t = useT()
   const c = useColors()
   const qc = useQueryClient()
-  const { favorites } = useFavorites()
+  const { favorites, lines, lineStops, stops, multiLines, stations: favStations } = useFavorites()
+  const fromStops = [...lineStops, ...multiLines]
+  const stopFavs = [...favStations, ...stops]
   const [radius] = useNearbyRadius()
   const { location, stations } = useNearbyStations(radius)
   const schedule = useSchedule()
@@ -42,6 +46,29 @@ export default function Home() {
       {favorites.length === 0 && (
         <Section>
           <Text style={{ padding: 16, color: c.secondary, fontSize: 15 }}>{t('home.empty')}</Text>
+        </Section>
+      )}
+      {lines.length > 0 && (
+        <Section title={t('home.lines')} style={{}}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 12 }}>
+            {lines.map((f) => (
+              <RouteBadge key={f.id} route={f.route} size="lg" />
+            ))}
+          </View>
+        </Section>
+      )}
+      {fromStops.length > 0 && (
+        <Section title={t('home.linesFromStops')}>
+          {fromStops.map((f, i) => (
+            <FavoriteCard key={f.id} fav={f} last={i === fromStops.length - 1} />
+          ))}
+        </Section>
+      )}
+      {stopFavs.length > 0 && (
+        <Section title={t('home.stops')}>
+          {stopFavs.map((f, i) => (
+            <FavoriteCard key={f.id} fav={f} last={i === stopFavs.length - 1} />
+          ))}
         </Section>
       )}
       <Section

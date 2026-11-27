@@ -9,42 +9,10 @@ import { useNow } from '@gone/shared/useTimetable'
 import { ChevronIcon, LiveIcon } from './Icons'
 import { useAlerts } from './Alerts'
 import RouteBadge from './RouteBadge'
-import { countdown, justLeftValue } from '@gone/shared/countdown'
 import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import { snapshotStation, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
-import { formatTime } from '@gone/shared/time'
 
-/** How many upcoming departures a favourite row shows. */
-const MAX_TIMES = 8
-
-/**
- * Upcoming departures in time order, with back-to-back departures of the same
- * line merged: [1] 1', 5'  [2] 7'  [1] 10'.
- */
-// A departure that has left stays for LEAVE_S seconds, but only if it was on screen before it left:
-// a later update that still has it in the past doesn't bring it back.
-const LEAVE_S = 10
-const departureKey = (d: Departure) => `${d.tripId}-${d.serviceDate}-${d.stopId}`
-
-function runs(departures: Departure[], now: Date, onlyRoute?: string | string[], shownBefore?: Set<string>) {
-  const only = onlyRoute == null ? null : new Set(Array.isArray(onlyRoute) ? onlyRoute : [onlyRoute])
-  const out: { route: RouteRef; times: Departure[] }[] = []
-  const upcoming = departures
-    .filter((d) => {
-      if (!d.route || (only && !only.has(d.route.routeId))) return false
-      const t = new Date(d.departure).getTime()
-      if (t >= now.getTime()) return true
-      return !!shownBefore?.has(departureKey(d)) && t >= now.getTime() - LEAVE_S * 1000
-    })
-    .sort((a, b) => a.departure.localeCompare(b.departure))
-    .slice(0, MAX_TIMES)
-  for (const d of upcoming) {
-    const last = out[out.length - 1]
-    if (last && last.route.routeId === d.route!.routeId) last.times.push(d)
-    else out.push({ route: d.route!, times: [d] })
-  }
-  return out
-}
+import { departureKey, favoriteRuns as runs, shortTime } from '@gone/shared/favoriteRuns'
 
 /**
  * The one favourites layout, in time order: [1] 1', 5'  [2] 7'  [1] 10' …
@@ -290,11 +258,8 @@ function Card({
  * mark right after it when tracked live. Full colour.
  */
 function ShortTime({ d, now }: { d: Departure; now: Date }) {
-  const at = new Date(d.departure)
-  const s = (at.getTime() - now.getTime()) / 1000
+  const { text, seconds: s } = shortTime(d, now)
   const live = realtimeStatus(d.realtime, d.departureDelay ?? d.arrivalDelay) !== 'scheduled'
-  const { value, unit } = countdown(s)
-  const text = s < 0 ? `${justLeftValue(s)}s` : s >= 3600 ? formatTime(at) : `${value}${unit === 'unit.sec' ? 's' : "'"}`
   return (
     <span className={`inline-flex items-start whitespace-nowrap ${s >= 3600 ? 'px-1' : ''} ${s < 0 ? 'opacity-45' : ''}`}>
       {/* No fixed-width core here: the sign and the digits stay together, and the times sit tight in their row */}

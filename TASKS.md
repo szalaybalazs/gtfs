@@ -175,11 +175,10 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-11: Mobile skeleton with the offline schedule and Home
 
-- **Status:** doing (2026-11-27): on the emulator (debug build) the schedule downloads (brotli undone in JS) and is stored as
-  files; Home lists nearby stop groups from the stops snapshot; Nearby lists live departures; times are Budapest time on
-  Hermes (checked with the device in London time); with the server unreachable Nearby still shows departures (schedule only).
-  Left: favourites cards with departures on Home; a real airplane-mode check needs a release build (the debug build loads
-  its JS from Metro); disk space for that.
+- **Status:** done (2026-11-27): on the emulator the schedule downloads (brotli undone in JS) and is stored as files; Home
+  shows favourites (cards with their next departures, line tiles) and nearby stop groups from the stops snapshot; Nearby
+  lists live departures; Budapest times on Hermes (checked with the device in London time); a release APK (33 MB, arm64)
+  in airplane mode shows departures from the stored schedule. Adding favourites comes with the star sheet (T-12).
 - **Added:** 2026-11-27
 - **Area:** `mobile/`
 - **Do:** Expo app (package `com.budapestgone.app`, scheme `budapestgone`), tabs Home / Stops / Routes / Map / Nearby, theme,
@@ -189,7 +188,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-12: Stops, lines, stop group, platform and line pages
 
-- **Status:** todo
+- **Status:** doing (2026-11-27): Stops tab done (search, nearest first, endless list; shared `useStationList`, also used by
+  web).
 - **Added:** 2026-11-27
 - **Area:** `mobile/`
 - **Do:** Stops (search, nearby, frecency), Routes (category chips, search, multi-select → Lines), StationPage (line board /
