@@ -188,6 +188,20 @@ export default $config({
       link: [bkkApiKey],
       url: { router: { instance: router, path: "/realtime" } },
     });
+    // The Android app for the owner (GET /apk): the password checked in a Lambda, the file a presigned redirect to
+    // apk/budapestgone.apk in the bucket (never public). Upload a new build with:
+    //   AWS_PROFILE=akos aws s3 cp app-release.apk s3://<bucket>/apk/budapestgone.apk
+    // Change the password with: npx sst secret set ApkPassword <password> --stage production
+    const apkPassword = new sst.Secret("ApkPassword");
+    new sst.aws.Function("Apk", {
+      handler: "src/apkHandler.handler",
+      architecture: "arm64",
+      memory: "256 MB",
+      timeout: "10 seconds",
+      concurrency: { reserved: 2 },
+      link: [bucket, apkPassword],
+      url: { router: { instance: router, path: "/apk" } },
+    });
     const web = new sst.aws.StaticSite("Web", {
       path: "../web",
       build: { command: "pnpm install --filter web... && pnpm run build", output: "dist" },
@@ -195,6 +209,7 @@ export default $config({
     });
 
     return {
+      bucket: bucket.name,
       url: web.url,
       api: api.url,
       importTask: importTask.taskDefinition,

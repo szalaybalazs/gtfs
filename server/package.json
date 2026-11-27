@@ -29,6 +29,7 @@
     "@as-integrations/aws-lambda": "^4.1.0",
     "@aws-sdk/client-s3": "^3.1156.0",
     "@aws-sdk/lib-storage": "^3.1156.0",
+    "@aws-sdk/s3-request-presigner": "^3.1156.0",
     "dayjs": "^1.11.13",
     "graphql": "^16.10.0",
     "graphql-geojson-scalar-types": "^0.1.0",
