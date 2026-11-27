@@ -73,7 +73,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-5: Make the map's bottom sheets intuitive (iOS)
 
-- **Status:** doing (2026-11-26): web approved; iOS ported (shared `VehicleHeader`/`TripHeader`/`StopHeader` in `Views/HeaderCards.swift`, one sheet whose header stays while `TripBody`/embedded `StationDetailView` grow under it, `latestDelay`, newest-report age, Trip details, Stop details + platform minimap, slate unassigned vehicles). round 2 after the owner's try: Close text button that closes from any size, stable small-sheet height (reserved rows, animated), stop page prefetched hidden under the small card, layers/locate fixed bottom right (the sheet covers them), favourites runs keyed per departure, map badges grow/fade in place, low-floor marker setting respected. Round 3/4: BKK's single via from the schedule's stop headsigns (`viaOf`/`currentVia`); the sheet's page is always mounted and only the header+button set its height, against a one-frame freeze when pulling up/down (cause inferred from code, not profiled). Round 5 (measured in the simulator with a frame logger): a hidden page ticking every second cost 33-50 ms per second; pulling up laid out the page from zero height (trip: 250-600 ms incl. its mini map, stop: ~385 ms). Now the page is laid out at full size and only hidden, its clocks pause while hidden, sheet lists are lazy: pulling up the trip sheet ~110 ms in the simulator; the stop sheet not re-measured. Release build passes; round 2 not yet checked on a device
+- **Status:** done (2026-11-27, tested and deployed by the owner): web approved; iOS ported (shared `VehicleHeader`/`TripHeader`/`StopHeader` in `Views/HeaderCards.swift`, one sheet whose header stays while `TripBody`/embedded `StationDetailView` grow under it, `latestDelay`, newest-report age, Trip details, Stop details + platform minimap, slate unassigned vehicles). round 2 after the owner's try: Close text button that closes from any size, stable small-sheet height (reserved rows, animated), stop page prefetched hidden under the small card, layers/locate fixed bottom right (the sheet covers them), favourites runs keyed per departure, map badges grow/fade in place, low-floor marker setting respected. Round 3/4: BKK's single via from the schedule's stop headsigns (`viaOf`/`currentVia`); the sheet's page is always mounted and only the header+button set its height, against a one-frame freeze when pulling up/down (cause inferred from code, not profiled). Round 5 (measured in the simulator with a frame logger): a hidden page ticking every second cost 33-50 ms per second; pulling up laid out the page from zero height (trip: 250-600 ms incl. its mini map, stop: ~385 ms). Now the page is laid out at full size and only hidden, its clocks pause while hidden, sheet lists are lazy: pulling up the trip sheet ~110 ms in the simulator; the stop sheet not re-measured. Release build passes; round 2 not yet checked on a device
 - **Added:** 2026-11-26
 - **Area:** `app/timetable/Views/MapCards.swift` (`MapCardSheet`, `CardLayout`, `StopCard`, `VehicleCard`),
   `Views/TripView.swift` (`header`), `Views/TripMap.swift` (`TripVehicleCard`), `Views/StationDetailView.swift`,
@@ -119,3 +119,104 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Options:** keep both and say in Settings that it applies to Home; make Home use the Nearby range; drop the Settings one,
   since Home shows only the nearest few anyway.
 - **Done when:** a choice is made, and it is clear in the app what each radius affects.
+
+## T-8: Show BKK's exact reason on service alerts
+
+- **Status:** todo (on hold: code wording kept for now)
+- **Added:** 2026-11-26
+- **Area:** `server/src/alerts.ts`
+- **Problem:** the alerts feed carries no reason text, only a `cause` code, and most notices have none (66 of 104). We write a
+  generic sentence per code, so some notices show no reason, or a vaguer one than BKK's page.
+- **Idea:** read the reason from `m.bkkinfo.hu/zavarok/<id>` and `/en/zavarok/<id>`, cached per notice. Costs extra requests
+  and depends on the page layout; weigh that first. Findings are in the comment above `CAUSES`.
+- **Done when:** notices 154088 and 148130 (or current equivalents) show the same reason as BKK's page.
+
+
+## T-9: Android app (React Native + Expo): plan
+
+- **Status:** doing
+- **Added:** 2026-11-27
+- **Area:** new `shared/` and `mobile/`, `web/src/lib`
+- **Decision:** React Native with Expo, sharing logic with the web app. Measured on the Android emulator (release builds,
+  40-row departures list): React Native 156 ms to content, Kotlin Compose 154 ms; React Native uses 55 MB vs 27 MB memory and a
+  21 MB vs 1.2 MB APK. The departures engine takes 6 ms to index the whole schedule and 1-3 ms per stop, so speed did not decide
+  it. React Native wins because the engine and most of `web/src/lib` are shared (one engine, no third parity target).
+- **Shape:**
+  - `shared/`: TypeScript used by web and mobile. The schedule engine, GraphQL strings and types, i18n tables, favourites and
+    settings stores, search, time/countdown/geo, `useDepartures`, and the pure parts now inside components (favourite runs,
+    line board grouping, timetable grouping, alert text parsing). Browser APIs go behind a small platform interface set at
+    start-up: sync key-value storage, schedule file storage, API origin, app foreground events.
+  - `web/`: keeps its own UI (DOM, Tailwind, maplibre-gl) and supplies the web platform (localStorage, IndexedDB).
+  - `mobile/`: Expo Router (native stack + bottom tabs), `@maplibre/maplibre-react-native`, `expo-location` (position and
+    compass heading), `expo-file-system` for the schedule, `expo-sqlite/kv-store` for settings, TanStack Query as on web.
+  - UI is written twice (DOM vs native views). react-native-web was rejected: it would mean rewriting a working web UI and
+    loses its Tailwind/maplibre-gl layer.
+- **Risks to check early:** brotli `.br` schedule files (Android's HTTP stack doesn't undo `Content-Encoding: br` the way
+  browsers do), `TextDecoder` and `Intl.DateTimeFormat` with a time zone on Hermes, disk space for native builds (~3 GB).
+- **Order:** T-10 → T-11 → T-12 … T-16. Each ends with a check on the emulator (`emulator -avd gone`).
+
+## T-10: Move portable web code into `shared/`
+
+- **Status:** todo
+- **Added:** 2026-11-27
+- **Area:** `web/src/lib`, new `shared/`, root `pnpm-workspace.yaml`, `server/scripts/check-schedule-parity.ts`,
+  `web/scripts/*`, `server/sst.config.ts` (web build), `app/AGENTS.md` (engine path)
+- **Do:** pnpm workspace with `web`, `shared`, `mobile`. Move pure modules first, then put localStorage/IndexedDB/fetch/
+  `import.meta.env`/`document` behind a platform interface that web installs in `main.tsx`. Pull the pure logic out of
+  `FavoriteCards`, `LineBoard`, `Timetable`, `AlertDescription`, `Departures`, `AfterFilter` (`budapestTime`, `nextDays`).
+- **Done when:** web builds and behaves the same (dev server + a click through Home, a station, a trip, the map), the parity
+  check prints 612/612, `check-realtime-now` and `check-line-variants` pass, and the SST web build still works.
+
+## T-11: Mobile skeleton with the offline schedule and Home
+
+- **Status:** todo
+- **Added:** 2026-11-27
+- **Area:** `mobile/`
+- **Do:** Expo app (package `com.budapestgone.app`, scheme `budapestgone`), tabs Home / Stops / Routes / Map / Nearby, theme,
+  i18n (en/hu/pt), schedule download into files with realtime, favourites and nearby stops on Home.
+- **Done when:** on the emulator a fresh install downloads the schedule and Home shows nearby departures from it, also in
+  airplane mode.
+
+## T-12: Stops, lines, stop group, platform and line pages
+
+- **Status:** todo
+- **Added:** 2026-11-27
+- **Area:** `mobile/`
+- **Do:** Stops (search, nearby, frecency), Routes (category chips, search, multi-select → Lines), StationPage (line board /
+  timeline, `?lines=`), StopPage, RouteDetails (stop picker, swap direction), time picker, timetable, favourite sheet, alerts.
+  Pull-to-refresh with `fresh=1` (as iOS).
+
+## T-13: Map and trip page
+
+- **Status:** todo
+- **Added:** 2026-11-27
+- **Area:** `mobile/`
+- **Do:** MapLibre with the recoloured OpenFreeMap basemap, stop groups/platforms by zoom, vehicles gliding along paths,
+  line shapes from the schedule, layers menu, bottom sheet with station/trip. Trip page with live stop times and mini map.
+  From iOS: map rotation with a compass button and a follow-me button.
+
+## T-14: Nearby with compass aim
+
+- **Status:** todo
+- **Added:** 2026-11-27
+- **Area:** `mobile/`
+- **Do:** Nearby departures, aim cone from `expo-location` heading, range/width settings, aim map.
+
+## T-15: Settings and favourites editing
+
+- **Status:** todo
+- **Added:** 2026-11-27
+- **Area:** `mobile/`, maybe `web/`
+- **Do:** all web settings plus iOS's default stop-group view; favourites export/import via clipboard; drag-to-reorder and
+  delete favourites (iOS has it, web doesn't: add to web too if cheap).
+
+## T-16: Android home-screen widget and deep links
+
+- **Status:** todo
+- **Added:** 2026-11-27
+- **Area:** `mobile/`
+- **Do:** a widget like iOS "Departures" (two favourites, countdowns), configured by picking favourites. Prefer
+  `react-native-android-widget` (widget UI in JS, renders from a headless task, so it can use the shared engine and the stored
+  schedule: what T-1 wants on iOS). Deep link `budapestgone://station?id=&from=&lines=` as on iOS.
+- **Check:** Android limits widget updates (≥30 min periodic); countdowns may need a minute-tick alarm or text that doesn't
+  need ticking. Measure battery/network cost first.
