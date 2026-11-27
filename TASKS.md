@@ -188,8 +188,10 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-12: Stops, lines, stop group, platform and line pages
 
-- **Status:** doing (2026-11-27): Stops tab done (search, nearest first, endless list; shared `useStationList`, also used by
-  web).
+- **Status:** done (2026-11-27): Stops, Routes (chips, search, multi-select → Lines), stop group and platform pages (line board /
+  timeline, time picker, Earlier, arrivals, timetable, star sheet), line page (stop picker, swap), alerts banner/sheet/page,
+  pull to refresh, rolling digits on Reanimated. Logic shared with web: alerts, afterTime, lineBoard, timetableGrid, stationPage.
+  Stop group pages (web too) load from the stored stops snapshot.
 - **Added:** 2026-11-27
 - **Area:** `mobile/`
 - **Do:** Stops (search, nearby, frecency), Routes (category chips, search, multi-select → Lines), StationPage (line board /
@@ -201,7 +203,9 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-13: Map and trip page
 
-- **Status:** todo
+- **Status:** done (2026-11-27): Map tab (recoloured basemap, groups/platforms by zoom, gliding vehicles, line shapes, layers,
+  locate/follow, rotation + compass), trip page with mini map and full trip map. Shared: basemapStyle, mapData, trip. Not yet:
+  pulling the map's bottom card up into the full page (it has a button instead).
 - **Added:** 2026-11-27
 - **Area:** `mobile/`
 - **Do:** MapLibre with the recoloured OpenFreeMap basemap, stop groups/platforms by zoom, vehicles gliding along paths,
@@ -210,14 +214,16 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-14: Nearby with compass aim
 
-- **Status:** todo
+- **Status:** done (2026-11-27): compass aim on Nearby (expo-location heading, cone, freeze, range/width, aim drawing). Not checked
+  with a real compass (emulator only).
 - **Added:** 2026-11-27
 - **Area:** `mobile/`
 - **Do:** Nearby departures, aim cone from `expo-location` heading, range/width settings, aim map.
 
 ## T-15: Settings and favourites editing
 
-- **Status:** todo
+- **Status:** done (2026-11-27): Settings (theme, language, radius, animate numbers, default stop group view, legend, favourites
+  copy/paste/clear, offline schedule size and re-download, add widget), favourites reorder and delete (web still has neither).
 - **Added:** 2026-11-27
 - **Area:** `mobile/`, maybe `web/`
 - **Do:** all web settings plus iOS's default stop-group view; favourites export/import via clipboard; drag-to-reorder and
@@ -225,7 +231,9 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-16: Android home-screen widget and deep links
 
-- **Status:** todo
+- **Status:** doing (2026-11-27): the widget shows the first two favourites with clock times from the stored schedule + realtime,
+  redraws when the app goes to the background and on ↻, added from Settings; deep links budapestgone://station?id=… work.
+  Left: picking which favourites (configuration screen); checked only on the emulator.
 - **Added:** 2026-11-27
 - **Area:** `mobile/`
 - **Do:** a widget like iOS "Departures" (two favourites, countdowns), configured by picking favourites. Prefer
