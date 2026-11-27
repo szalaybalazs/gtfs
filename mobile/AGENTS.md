@@ -1,0 +1,36 @@
+# mobile/
+
+Android app "BudapestGONE" (React Native 0.88, Expo SDK 58, Expo Router, Hermes). Logic comes from `../shared` (`@gone/shared/…`,
+see `shared/AGENTS.md`); this folder holds the native UI and the Android platform (`src/platform.ts`). Plan and status:
+TASKS.md T-9 … T-16.
+
+## Expo changes fast: check the docs, not memory
+Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.expo.dev/versions/v58.0.0/`, index at
+`https://docs.expo.dev/llms.txt`). Add packages with `npx expo install <pkg>` (picks SDK-compatible versions).
+
+## Layout
+- `src/app/`: routes (Expo Router). `(tabs)/` has Home, Stops, Routes, Map, Nearby (JS tabs).
+- `src/platform.ts`: imported first by `src/app/_layout.tsx`. Settings in `expo-sqlite/kv-store` (sync, same keys as web's
+  localStorage), the offline schedule as files in `Documents/schedule` (+ `schedule-kv/manifest.json`, written last),
+  `fetchBytes` undoes brotli itself (Android's HTTP stack keeps `Content-Encoding: br` bytes as they are), `markFresh()` for
+  pull to refresh (`fresh=1` for 5 s).
+- `src/polyfills.ts`: a UTF-8 `TextDecoder` if Hermes lacks one.
+- `metro.config.js`: forces one copy of react / @tanstack/react-query (shared/ has its own dev copies for type-checking).
+- `android/` is generated (`npx expo prebuild -p android`), not committed: change `app.json` or a config plugin instead.
+
+## Build and run (Mac, no Android Studio)
+- Tools: `brew` `openjdk@17`, `android-commandlinetools` (SDK at `/opt/homebrew/share/android-commandlinetools`, with the NDK),
+  `android-platform-tools` (adb). Env: `JAVA_HOME=/opt/homebrew/opt/openjdk@17`, `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`.
+- Emulator: AVD `gone` (Pixel-sized, Android 14 with Play/Chrome, 2 GB data):
+  `$ANDROID_HOME/emulator/emulator -avd gone -no-snapshot-save -no-boot-anim -no-audio` (run in the background).
+- Debug app: `cd android && ./gradlew app:installDebug` (first build ~10 min; `reactNativeArchitectures=arm64-v8a` in
+  `android/gradle.properties` after each prebuild saves time and disk). Then Metro: launch config `mobile-metro` (port 8081,
+  `adb reverse tcp:8081 tcp:8081`), and open the app on the emulator.
+- Check without screenshots first: `adb logcat -d | grep ReactNativeJS`, `adb shell uiautomator dump /sdcard/ui.xml && adb pull`
+  (the text on screen). Screenshots: `adb exec-out screencap -p > shot.png`.
+- Type-check: `npx tsc --noEmit` (also covers the shared files it imports).
+
+## Traps
+- Disk is tight on this Mac (a debug build + NDK + Gradle caches is several GB). Watch `df -h /` before native builds.
+- The owner's real phone is a Xiaomi on Android 10 / MIUI 12; its USB data connection didn't work yet (2026-11-27). Never
+  update MIUI or delete personal data on it.

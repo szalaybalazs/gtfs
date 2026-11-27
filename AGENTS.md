@@ -4,10 +4,11 @@ A Budapest public-transport timetable app. It has to show departures as soon as 
 
 ## Folders
 - `server/`: AWS (SST). A scheduled import builds the timetable and publishes files to S3; Lambdas serve what can't be static. See `server/AGENTS.md`.
-- `shared/`: TypeScript shared by `web/` and the Android app (`mobile/`, coming): offline schedule engine, API, i18n,
-  favourites, settings. See `shared/AGENTS.md`.
+- `shared/`: TypeScript shared by `web/` and `mobile/`: offline schedule engine, API, i18n, favourites, settings.
+  See `shared/AGENTS.md`.
 - `web/`: React PWA. See `web/AGENTS.md`.
 - `app/`: iOS app and widgets (SwiftUI). See `app/AGENTS.md`.
+- `mobile/`: Android app (React Native + Expo), being ported from the web app (TASKS.md T-9 …). See `mobile/AGENTS.md`.
 
 ## How departures work
 Scheduled times come from static files on CloudFront (`/schedule/…`), and each client computes departures itself

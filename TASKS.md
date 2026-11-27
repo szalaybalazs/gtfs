@@ -153,6 +153,9 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
     loses its Tailwind/maplibre-gl layer.
 - **Risks to check early:** brotli `.br` schedule files (Android's HTTP stack doesn't undo `Content-Encoding: br` the way
   browsers do), `TextDecoder` and `Intl.DateTimeFormat` with a time zone on Hermes, disk space for native builds (~3 GB).
+- **Shipping:** Expo is only the build tooling. The result is a normal signed APK (`./gradlew assembleRelease` with a
+  personal keystore kept outside the repo), installed by hand; the phone needs no Expo app. Keep the keystore safe: an
+  update must be signed with the same key.
 - **Order:** T-10 → T-11 → T-12 … T-16. Each ends with a check on the emulator (`emulator -avd gone`).
 
 ## T-10: Move portable web code into `shared/`
@@ -172,7 +175,11 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-11: Mobile skeleton with the offline schedule and Home
 
-- **Status:** todo
+- **Status:** doing (2026-11-27): on the emulator (debug build) the schedule downloads (brotli undone in JS) and is stored as
+  files; Home lists nearby stop groups from the stops snapshot; Nearby lists live departures; times are Budapest time on
+  Hermes (checked with the device in London time); with the server unreachable Nearby still shows departures (schedule only).
+  Left: favourites cards with departures on Home; a real airplane-mode check needs a release build (the debug build loads
+  its JS from Metro); disk space for that.
 - **Added:** 2026-11-27
 - **Area:** `mobile/`
 - **Do:** Expo app (package `com.budapestgone.app`, scheme `budapestgone`), tabs Home / Stops / Routes / Map / Nearby, theme,
@@ -188,6 +195,9 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Do:** Stops (search, nearby, frecency), Routes (category chips, search, multi-select → Lines), StationPage (line board /
   timeline, `?lines=`), StopPage, RouteDetails (stop picker, swap direction), time picker, timetable, favourite sheet, alerts.
   Pull-to-refresh with `fresh=1` (as iOS).
+  Rolling countdown digits (web `RollingNumber`, iOS `.contentTransition(.numericText())`): build on Reanimated so the
+  digits roll on the UI thread, not with JS timers; the owner worries the web version could be janky. Respect the
+  "Animate numbers" setting and reduced motion.
 
 ## T-13: Map and trip page
 

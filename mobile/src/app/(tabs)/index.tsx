@@ -1,0 +1,65 @@
+import { useFavorites } from '@gone/shared/favorites'
+import { useT } from '@gone/shared/i18n'
+import { useNearbyRadius } from '@gone/shared/nearbyRadius'
+import { useSchedule } from '@gone/shared/schedule/store'
+import { useNearbyStations } from '@gone/shared/useNearbyStops'
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Pressable, Text } from 'react-native'
+import { Message, Screen, Section } from '../../components/Screen'
+import StationRow from '../../components/StationRow'
+import { markFresh } from '../../platform'
+import { useColors } from '../../theme'
+
+/** Home: favourites, then the stops around you (web's HomePage) */
+export default function Home() {
+  const t = useT()
+  const c = useColors()
+  const qc = useQueryClient()
+  const { favorites } = useFavorites()
+  const [radius] = useNearbyRadius()
+  const { location, stations } = useNearbyStations(radius)
+  const schedule = useSchedule()
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = async () => {
+    setRefreshing(true)
+    markFresh()
+    location.request()
+    await qc.refetchQueries({ type: 'active' })
+    setRefreshing(false)
+  }
+  const message = location.error
+    ? location.error
+    : !location.coords
+      ? t('nearby.finding')
+      : stations.length === 0
+        ? schedule.ready
+          ? t('nearby.none', { n: radius })
+          : t('nearby.loadingStops')
+        : null
+  return (
+    <Screen title={t('nav.home')} refreshing={refreshing} onRefresh={refresh}>
+      {favorites.length === 0 && (
+        <Section>
+          <Text style={{ padding: 16, color: c.secondary, fontSize: 15 }}>{t('home.empty')}</Text>
+        </Section>
+      )}
+      <Section
+        title={t('home.nearbyStops')}
+        trailing={
+          !location.coords && !location.loading ? (
+            <Pressable onPress={location.request}>
+              <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{t('nearby.useMyLocation')}</Text>
+            </Pressable>
+          ) : undefined
+        }
+      >
+        {message ? (
+          <Message>{message}</Message>
+        ) : (
+          stations.slice(0, 5).map(({ station, distance }, i, all) => <StationRow key={station.stationId} station={station} distance={distance} last={i === all.length - 1} />)
+        )}
+      </Section>
+    </Screen>
+  )
+}
