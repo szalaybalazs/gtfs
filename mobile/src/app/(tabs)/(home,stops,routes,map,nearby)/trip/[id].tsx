@@ -38,7 +38,6 @@ import { AlertsBanner } from '../../../../components/Alerts'
 import CategoryIcon from '../../../../components/CategoryIcon'
 import Header from '../../../../components/Header'
 import { ChevronIcon } from '../../../../components/Icons'
-import MiniMap from '../../../../components/MiniMap'
 import TransitMap, { type TripOverlay } from '../../../../components/TransitMap'
 import VehicleInfoCard, { DelayStatus } from '../../../../components/VehicleInfoCard'
 import { markFresh } from '../../../../platform'
@@ -118,7 +117,6 @@ export default function TripScreen() {
     [trip, tripPath, color, nextIndex, from, tripId, stops],
   )
   const bounds = useMemo(() => tripBounds(stops), [stops])
-  const miniStops = useMemo(() => (overlay?.stops ?? []).map((s) => ({ stopId: s.stopId, lat: s.lat, lon: s.lon, name: s.name })), [overlay])
   const stats = trip ? tripStats(trip, tripPath, t) : null
 
   const refresh = () => {
@@ -221,16 +219,15 @@ export default function TripScreen() {
 
             <View>
               <Text style={{ paddingHorizontal: 4, paddingBottom: 8, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('common.map')}</Text>
-              {/* A small map of this trip; tapping opens the full map with only this trip on it */}
-              <MiniMap
-                stops={miniStops}
-                path={tripPath?.coordinates ?? null}
-                color={color}
-                height={260}
-                current={from}
-                vehicle={live && vehicle?.latitude != null && vehicle?.longitude != null ? { lat: vehicle.latitude, lon: vehicle.longitude, color } : null}
-                onPress={() => setMapOpen(true)}
-              />
+              {/* As on web: the trip's map in compact form (its vehicle, heading and stops as on the full map); tapping opens it */}
+              <View style={{ height: 260, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface }}>
+                {overlay && <TransitMap compact trip={overlay} bounds={bounds} />}
+                <Pressable onPress={() => setMapOpen(true)} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
+                  <View style={{ position: 'absolute', right: 8, bottom: 8, borderRadius: 999, backgroundColor: c.surface, opacity: 0.92, paddingHorizontal: 12, paddingVertical: 4, elevation: 2 }}>
+                    <Text style={{ color: c.label, fontSize: 13, fontWeight: '600' }}>{t('map.tapToExplore')}</Text>
+                  </View>
+                </Pressable>
+              </View>
             </View>
           </>
         )}

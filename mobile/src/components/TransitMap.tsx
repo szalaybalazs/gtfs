@@ -79,6 +79,8 @@ const IMAGES = {
   'live-late': { source: require('../../assets/map/live-late.png') },
   'live-early': { source: require('../../assets/map/live-early.png') },
   'live-none': { source: require('../../assets/map/live-none.png') },
+  // Transparent, 18 px: a stop dot and a little air, short of its own label (which starts 9.3 px out); only for collision
+  'stop-box': { source: require('../../assets/map/stop-box.png') },
 }
 
 const round5 = (n: number) => Math.round(n * 1e5) / 1e5
@@ -139,7 +141,11 @@ function useGlide(vehicles: PlacedVehicle[]) {
  * location; rotates, with a compass and a follow-me button (as on iOS). With a `trip`: only that trip (path, stops with times,
  * its vehicle) until you ask for everything else too. Tapping a stop or vehicle opens a card at the bottom.
  */
-export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverlay; bounds?: [[number, number], [number, number]]; onClose?: () => void }) {
+/**
+ * `compact`: the small preview in a page (web's compact TransitMap): fitted to `bounds` with a 24 px margin, no gestures, no
+ * taps, no buttons or cards. The vehicle and stops look exactly as on the full map.
+ */
+export default function TransitMap({ trip, bounds, onClose, compact = false }: { trip?: TripOverlay; bounds?: [[number, number], [number, number]]; onClose?: () => void; compact?: boolean }) {
   const t = useT()
   const c = useColors()
   const dark = useDark()
@@ -330,7 +336,10 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
   }
 
   const initial = bounds
-    ? { bounds: [bounds[0][0], bounds[0][1], bounds[1][0], bounds[1][1]] as LngLatBounds, padding: { top: 64, right: 48, bottom: 48, left: 48 } }
+    ? {
+        bounds: [bounds[0][0], bounds[0][1], bounds[1][0], bounds[1][1]] as LngLatBounds,
+        padding: compact ? { top: 24, right: 24, bottom: 24, left: 24 } : { top: 64, right: 48, bottom: 48, left: 48 },
+      }
     : { center: DEFAULT_CENTER, zoom: 15 }
   const north = Math.abs(((bearing % 360) + 360) % 360) < 1 || Math.abs(((bearing % 360) + 360) % 360) > 359
 
@@ -344,6 +353,10 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
           compass={false}
           attributionPosition={{ bottom: 8, left: 8 }}
           touchPitch={false}
+          dragPan={!compact}
+          touchZoom={!compact}
+          doubleTapZoom={!compact}
+          touchRotate={!compact}
           onPress={() => {
             // Tapping empty map clears a selected stop (and closes the layers card); a vehicle's card stays until its ✕
             setSelectedStop(null)
@@ -363,6 +376,7 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
           {lines && (
             <GeoJSONSource id="route-lines" data={lines as GeoJSON.FeatureCollection}>
               <Layer
+                key="route-lines"
                 id="route-lines"
                 type="line"
                 layout={{ 'line-join': 'round', 'line-cap': 'round' }}
@@ -379,30 +393,32 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
           {pathData && (
             <GeoJSONSource id="trip-path" data={pathData}>
               <Layer
+                key="trip-path-casing"
                 id="trip-path-casing"
                 type="line"
                 layout={{ 'line-join': 'round', 'line-cap': 'round' }}
                 paint={{ 'line-color': '#ffffff', 'line-width': 9, 'line-opacity': tripCasingOpacity(dark, trip?.color) }}
               />
-              <Layer id="trip-path" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': trip?.color ?? '#2563eb', 'line-width': 5 }} />
+              <Layer key="trip-path" id="trip-path" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': trip?.color ?? '#2563eb', 'line-width': 5 }} />
             </GeoJSONSource>
           )}
 
           {/* Stop groups when zoomed out, single platforms (small dots with their lines) when zoomed in; the switch is the layers' zoom range */}
-          <GeoJSONSource id="stops" data={stopData.dots} onPress={tapStop}>
-            <Layer id="stop-groups" type="circle" minzoom={GROUPS_ZOOM} maxzoom={STOPS_ZOOM} filter={['in', ['get', 'band'], ['literal', ['group', 'lone']]]} paint={DOT_PAINT} />
-            <Layer id="stop-platforms" type="circle" minzoom={STOPS_ZOOM} filter={['in', ['get', 'band'], ['literal', ['stop', 'lone']]]} paint={DOT_PAINT} />
+          <GeoJSONSource id="stops" data={stopData.dots} onPress={compact ? undefined : tapStop}>
+            <Layer key="stop-groups" id="stop-groups" type="circle" minzoom={GROUPS_ZOOM} maxzoom={STOPS_ZOOM} filter={['in', ['get', 'band'], ['literal', ['group', 'lone']]]} paint={DOT_PAINT} />
+            <Layer key="stop-platforms" id="stop-platforms" type="circle" minzoom={STOPS_ZOOM} filter={['in', ['get', 'band'], ['literal', ['stop', 'lone']]]} paint={DOT_PAINT} />
           </GeoJSONSource>
           <GeoJSONSource id="stop-badges" data={stopData.badges}>
             {/* Zoomed out only the selected group's badges; from BADGES_ZOOM every group's; from STOPS_ZOOM the platforms' */}
-            <Layer id="badges-selected" type="symbol" minzoom={GROUPS_ZOOM} maxzoom={BADGES_ZOOM} filter={['all', ['==', ['get', 'sel'], true], ['in', ['get', 'band'], ['literal', ['group', 'lone']]]]} layout={BADGE_LAYOUT} paint={BADGE_PAINT} />
-            <Layer id="badges-groups" type="symbol" minzoom={BADGES_ZOOM} maxzoom={STOPS_ZOOM} filter={['in', ['get', 'band'], ['literal', ['group', 'lone']]]} layout={BADGE_LAYOUT} paint={BADGE_PAINT} />
-            <Layer id="badges-platforms" type="symbol" minzoom={STOPS_ZOOM} filter={['in', ['get', 'band'], ['literal', ['stop', 'lone']]]} layout={BADGE_LAYOUT} paint={BADGE_PAINT} />
+            <Layer key="badges-selected" id="badges-selected" type="symbol" minzoom={GROUPS_ZOOM} maxzoom={BADGES_ZOOM} filter={['all', ['==', ['get', 'sel'], true], ['in', ['get', 'band'], ['literal', ['group', 'lone']]]]} layout={BADGE_LAYOUT} paint={BADGE_PAINT} />
+            <Layer key="badges-groups" id="badges-groups" type="symbol" minzoom={BADGES_ZOOM} maxzoom={STOPS_ZOOM} filter={['in', ['get', 'band'], ['literal', ['group', 'lone']]]} layout={BADGE_LAYOUT} paint={BADGE_PAINT} />
+            <Layer key="badges-platforms" id="badges-platforms" type="symbol" minzoom={STOPS_ZOOM} filter={['in', ['get', 'band'], ['literal', ['stop', 'lone']]]} layout={BADGE_LAYOUT} paint={BADGE_PAINT} />
           </GeoJSONSource>
 
           {tripStops && (
-            <GeoJSONSource id="trip-stops" data={tripStops} onPress={tapTripStop}>
+            <GeoJSONSource id="trip-stops" data={tripStops} onPress={compact ? undefined : tapTripStop}>
               <Layer
+                key="trip-stop-dots"
                 id="trip-stop-dots"
                 type="circle"
                 paint={{
@@ -416,6 +432,7 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
               />
               {/* A time label only where it fits: MapLibre's collision leaves off one that would cover another (selected first) */}
               <Layer
+                key="trip-stop-times"
                 id="trip-stop-times"
                 type="symbol"
                 layout={{
@@ -429,6 +446,8 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
                   'icon-text-fit-padding': [2, 5, 2, 5],
                   'symbol-sort-key': ['get', 'rank'],
                   'text-padding': 1,
+                  // No extra margin round the label's background, so it doesn't clip its own dot's box (it starts 9.3 px out)
+                  'icon-padding': [0],
                 }}
                 paint={{
                   'text-color': ['get', 'tone'],
@@ -437,13 +456,22 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
                   'icon-opacity': ['case', ['get', 'faded'], 0.5, 1],
                 }}
               />
+              {/* Invisible boxes over the stop dots, above the labels (MapLibre places the top layer first): as on web, a time label that would cover any stop dot is left
+                  off, not only one that would cover another label (circle layers don't take part in label collision) */}
+              <Layer
+                key="trip-stop-boxes"
+                id="trip-stop-boxes"
+                type="symbol"
+                layout={{ 'icon-image': 'stop-box', 'icon-allow-overlap': true, 'icon-ignore-placement': false, 'icon-padding': [0] }}
+              />
             </GeoJSONSource>
           )}
 
           {/* Vehicles above everything: a disc in the line's colour with its number and a heading arrow on the rim (full size from VEHICLES_FULL_ZOOM) */}
-          <GeoJSONSource id="vehicles" data={vehicleData} onPress={tapVehicle}>
-            <Layer id="vehicle-halo" type="circle" filter={['==', ['get', 'sel'], true]} paint={{ 'circle-radius': ['case', ['get', 'long'], 24, 21], 'circle-color': ['get', 'bg'], 'circle-opacity': 0.3 }} />
+          <GeoJSONSource id="vehicles" data={vehicleData} onPress={compact ? undefined : tapVehicle}>
+            <Layer key="vehicle-halo" id="vehicle-halo" type="circle" filter={['==', ['get', 'sel'], true]} paint={{ 'circle-radius': ['case', ['get', 'long'], 24, 21], 'circle-color': ['get', 'bg'], 'circle-opacity': 0.3 }} />
             <Layer
+              key="vehicle-arrows"
               id="vehicle-arrows"
               type="symbol"
               minzoom={VEHICLES_FULL_ZOOM}
@@ -459,6 +487,7 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
               paint={{ 'icon-color': ['get', 'bg'] }}
             />
             <Layer
+              key="vehicle-discs"
               id="vehicle-discs"
               type="circle"
               paint={{
@@ -469,6 +498,7 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
               }}
             />
             <Layer
+              key="vehicle-numbers"
               id="vehicle-numbers"
               type="symbol"
               minzoom={VEHICLES_FULL_ZOOM}
@@ -487,13 +517,13 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
         </Map>
       )}
 
-      {/* Top: ✕ for a map opened over a page, and a trip's "show everything" */}
-      {onClose && (
+      {/* Top: ✕ for a map opened over a page, and a trip's "show everything" (none in the compact preview) */}
+      {!compact && onClose && (
         <RoundButton onPress={onClose} label={t('map.close')} style={{ position: 'absolute', top: insets.top + 12, right: 12 }} c={c}>
           <CloseIcon size={20} color={c.label} />
         </RoundButton>
       )}
-      {trip && (
+      {trip && !compact && (
         <Pressable
           onPress={() => setShowAll((v) => !v)}
           accessibilityRole="button"
@@ -515,7 +545,7 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
       )}
 
       {/* Right: compass (when turned), layers, follow, locate; above the card when one is open */}
-      <View style={{ position: 'absolute', right: 16, bottom: (cardOpen ? cardHeight : 0) + 16 + (onClose ? insets.bottom : 0), gap: 12, alignItems: 'center' }}>
+      {!compact && <View style={{ position: 'absolute', right: 16, bottom: (cardOpen ? cardHeight : 0) + 16 + (onClose ? insets.bottom : 0), gap: 12, alignItems: 'center' }}>
         {!north && (
           <RoundButton onPress={resetNorth} label={t('map.resetNorth')} c={c}>
             <View style={{ transform: [{ rotate: `${-bearing}deg` }] }}>
@@ -536,10 +566,10 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
         <RoundButton onPress={locate} label={t('map.showMyLocation')} c={c}>
           <LocationIcon filled={!!geo.coords} size={20} color={c.accent} style={{ opacity: geo.loading ? 0.5 : 1 }} />
         </RoundButton>
-      </View>
-      {layersOpen && showAll && <LayersMenu style={{ position: 'absolute', right: 76, bottom: (cardOpen ? cardHeight : 0) + 16 }} />}
+      </View>}
+      {layersOpen && showAll && !compact && <LayersMenu style={{ position: 'absolute', right: 76, bottom: (cardOpen ? cardHeight : 0) + 16 }} />}
 
-      {(selectedVehicle || stopInfo) && (
+      {!compact && (selectedVehicle || stopInfo) && (
         <View onLayout={(e) => setCardHeight(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           {selectedVehicle ? (
             <VehicleCard v={selectedVehicle} onClose={closeCard} go={go} qc={qc} bottom={onClose ? insets.bottom : 0} />
