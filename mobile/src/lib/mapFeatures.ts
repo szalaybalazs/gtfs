@@ -92,8 +92,9 @@ export function tripStopFeatures(stops: TripMapStop[], color: string, selected: 
           color: s.strong ? '#111111' : color,
           faded: s.passed && !sel,
           sel,
-          // The live mark as a dot after the time (web draws its arcs icon)
-          label: `${formatTime(s.time)}${s.status !== 'scheduled' ? ' •' : ''}`,
+          // The time, then web's live mark (arcs) in the label's colour: an image in the label (assets/map/live-*.png)
+          label: `${formatTime(s.time)}${s.status !== 'scheduled' ? '\u2009' : ''}`,
+          liveIcon: s.status !== 'scheduled' ? `live-${s.status}` : 'live-none',
           tone: tones[s.status],
           // The selected stop's label goes first, then in stop order
           rank: sel ? -1 : i,

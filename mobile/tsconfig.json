@@ -9,6 +9,7 @@
     }
   },
   "include": [
-    "src"
+    "src",
+    "svg.d.ts"
   ]
 }

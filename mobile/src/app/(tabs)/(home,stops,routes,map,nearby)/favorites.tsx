@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { useFavorites, type Favorite } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
 import * as Haptics from 'expo-haptics'
@@ -8,10 +7,11 @@ import { GestureDetector, ScrollView, usePanGesture } from 'react-native-gesture
 import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
-import Header from '../components/Header'
-import { Message } from '../components/Screen'
-import RouteBadge from '../components/RouteBadge'
-import { SPACE, useColors } from '../theme'
+import Header from '../../../components/Header'
+import { MenuIcon, TrashIcon } from '../../../components/Icons'
+import { Message } from '../../../components/Screen'
+import RouteBadge from '../../../components/RouteBadge'
+import { SPACE, useColors } from '../../../theme'
 
 const ROW = 60
 
@@ -163,7 +163,7 @@ function EditRow({
     <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: ROW, backgroundColor: c.surface, borderBottomWidth: 0.5, borderBottomColor: c.separator }, style]}>
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 4, paddingRight: SPACE.gutter }}>
         <Pressable onPress={onRemove} hitSlop={6} accessibilityRole="button" accessibilityLabel={removeLabel} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
-          <MaterialIcons name="remove-circle" size={24} color={c.late} />
+          <TrashIcon size={24} color={c.late} />
         </Pressable>
         {badge && <RouteBadge route={badge} fit />}
         <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 17 }}>
@@ -176,7 +176,7 @@ function EditRow({
         </View>
         <GestureDetector gesture={pan}>
           <View hitSlop={8} style={{ paddingVertical: 12, paddingLeft: 8 }} accessibilityLabel="Drag">
-            <MaterialIcons name="drag-handle" size={24} color={c.secondary} />
+            <MenuIcon size={24} color={c.secondary} />
           </View>
         </GestureDetector>
       </View>

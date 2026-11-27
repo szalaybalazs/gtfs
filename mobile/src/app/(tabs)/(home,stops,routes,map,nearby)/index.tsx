@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { useFavorites } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
 import { useNearbyRadius } from '@gone/shared/nearbyRadius'
@@ -8,12 +7,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { FavoriteCard } from '../../components/FavoriteCards'
-import RouteBadge from '../../components/RouteBadge'
-import { Message, Screen, Section } from '../../components/Screen'
-import StationRow from '../../components/StationRow'
-import { markFresh } from '../../platform'
-import { useColors } from '../../theme'
+import { FavoriteCard } from '../../../components/FavoriteCards'
+import { GearIcon } from '../../../components/Icons'
+import RouteBadge from '../../../components/RouteBadge'
+import { Message, Screen, Section } from '../../../components/Screen'
+import StationRow from '../../../components/StationRow'
+import { markFresh } from '../../../platform'
+import { useColors } from '../../../theme'
 
 /** Home: favourites, then the stops around you (web's HomePage) */
 export default function Home() {
@@ -56,7 +56,7 @@ export default function Home() {
             </Pressable>
           )}
           <Pressable onPress={() => router.push('/settings')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('nav.settings')} style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
-            <MaterialIcons name="settings" size={26} color={c.label} />
+            <GearIcon size={24} color={c.label} />
           </Pressable>
         </View>
       }

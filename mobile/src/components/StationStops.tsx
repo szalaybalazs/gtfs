@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import type { Station } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { stationStopsList } from '@gone/shared/stationPage'

@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import type { Station } from '@gone/shared/api'
 import { comparePlatforms, isTerminusPlatform } from '@gone/shared/categories'
 import { formatDistance } from '@gone/shared/geo'

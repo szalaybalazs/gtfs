@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { snapshotStation } from './stopsSnapshot'
 import { gql, STATION_QUERY, TRIP_PATH_QUERY, TRIP_QUERY, type RouteRef, type Station, type StationDetails, type TripDetails, type TripPath } from './api'
 
 /**
@@ -36,8 +37,17 @@ export function findCachedStation(qc: QueryClient, id: string): Station | undefi
   return found
 }
 
+/**
+ * A stop group's page data: from the stored stops snapshot when it has the group (instant, offline, no Lambda), else the
+ * API. Both come from the same import, with the same fields.
+ */
+export async function fetchStation(id: string): Promise<StationDetails> {
+  const stored = snapshotStation(id)
+  return stored ? { station: stored } : gql<StationDetails>(STATION_QUERY, { id })
+}
+
 export function prefetchStation(qc: QueryClient, id: string) {
-  return qc.prefetchQuery({ queryKey: stationKey(id), queryFn: () => gql<StationDetails>(STATION_QUERY, { id }), staleTime: 60 * 60_000 })
+  return qc.prefetchQuery({ queryKey: stationKey(id), queryFn: () => fetchStation(id), staleTime: 60 * 60_000 })
 }
 
 export function prefetchTrip(qc: QueryClient, tripId: string, date?: string | null) {

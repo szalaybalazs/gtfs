@@ -1,4 +1,4 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
+import LiveIcon from './LiveIcon'
 import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, type NearbyStations, type TripDetails, type VehiclePosition, type Vehicles } from '@gone/shared/api'
 import { BASEMAP_FONT_BOLD, tripCasingOpacity } from '@gone/shared/basemapStyle'
 import { latestDelay } from '@gone/shared/delay'
@@ -57,6 +57,7 @@ import { useBasemapStyle, useDark } from '../lib/basemap'
 import { stopFeatures, tripStopFeatures, vehicleFeatures, BADGE_TEXT } from '../lib/mapFeatures'
 import { useGeolocation } from '../lib/useGeolocation'
 import { SPACE, useColors, type Colors } from '../theme'
+import { CloseIcon, CompassIcon, Icon, LayersIcon, LocationIcon } from './Icons'
 import LayersMenu from './LayersMenu'
 import StopInfoCard from './StopInfoCard'
 import VehicleInfoCard, { DelayStatus } from './VehicleInfoCard'
@@ -73,6 +74,11 @@ export type TripOverlay = {
 const IMAGES = {
   'vehicle-arrow': { source: require('../../assets/map/vehicle-arrow.png'), sdf: true },
   badge: { source: require('../../assets/map/badge.png'), sdf: true },
+  // Web's live mark for trip time labels, one per label colour (the tones below); live-none is an empty pixel
+  'live-onTime': { source: require('../../assets/map/live-onTime.png') },
+  'live-late': { source: require('../../assets/map/live-late.png') },
+  'live-early': { source: require('../../assets/map/live-early.png') },
+  'live-none': { source: require('../../assets/map/live-none.png') },
 }
 
 const round5 = (n: number) => Math.round(n * 1e5) / 1e5
@@ -413,7 +419,7 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
                 id="trip-stop-times"
                 type="symbol"
                 layout={{
-                  'text-field': ['get', 'label'],
+                  'text-field': ['format', ['get', 'label'], {}, ['image', ['get', 'liveIcon']], {}],
                   'text-font': [BASEMAP_FONT_BOLD],
                   'text-size': 11,
                   'text-anchor': 'left',
@@ -484,7 +490,7 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
       {/* Top: ✕ for a map opened over a page, and a trip's "show everything" */}
       {onClose && (
         <RoundButton onPress={onClose} label={t('map.close')} style={{ position: 'absolute', top: insets.top + 12, right: 12 }} c={c}>
-          <MaterialIcons name="close" size={22} color={c.label} />
+          <CloseIcon size={20} color={c.label} />
         </RoundButton>
       )}
       {trip && (
@@ -513,20 +519,22 @@ export default function TransitMap({ trip, bounds, onClose }: { trip?: TripOverl
         {!north && (
           <RoundButton onPress={resetNorth} label={t('map.resetNorth')} c={c}>
             <View style={{ transform: [{ rotate: `${-bearing}deg` }] }}>
-              <MaterialIcons name="navigation" size={22} color={c.late} />
+              {/* Android only: a north arrow (Mynaui navigation, solid) */}
+              <LocationIcon filled size={20} color={c.late} />
             </View>
           </RoundButton>
         )}
         {showAll && (
           <RoundButton onPress={() => setLayersOpen((v) => !v)} label={t('layers.title')} c={c}>
-            <MaterialIcons name="layers" size={22} color={layersOpen ? c.accent : c.label} />
+            <LayersIcon size={20} color={layersOpen ? c.accent : c.label} />
           </RoundButton>
         )}
         <RoundButton onPress={toggleFollow} label={t('map.followMe')} c={c}>
-          <MaterialIcons name={follow === 'heading' ? 'explore' : 'navigation'} size={22} color={follow ? c.accent : c.label} />
+          {/* Android only: crosshair to follow, compass while the map turns with you */}
+          {follow === 'heading' ? <CompassIcon size={20} color={c.accent} /> : <Icon name="Crosshair" size={20} color={follow ? c.accent : c.label} />}
         </RoundButton>
         <RoundButton onPress={locate} label={t('map.showMyLocation')} c={c}>
-          <MaterialIcons name={geo.coords ? 'my-location' : 'location-searching'} size={22} color={c.accent} style={{ opacity: geo.loading ? 0.5 : 1 }} />
+          <LocationIcon filled={!!geo.coords} size={20} color={c.accent} style={{ opacity: geo.loading ? 0.5 : 1 }} />
         </RoundButton>
       </View>
       {layersOpen && showAll && <LayersMenu style={{ position: 'absolute', right: 76, bottom: (cardOpen ? cardHeight : 0) + 16 }} />}
@@ -599,7 +607,7 @@ function Card({ onClose, action, children, bottom }: { onClose: () => void; acti
           hitSlop={8}
           style={({ pressed }) => ({ position: 'absolute', top: 8, right: 12, borderRadius: 999, backgroundColor: c.fill, padding: 6, opacity: pressed ? 0.6 : 1 })}
         >
-          <MaterialIcons name="close" size={16} color={c.label} />
+          <CloseIcon size={16} color={c.label} />
         </Pressable>
       </View>
       {children}
@@ -629,10 +637,10 @@ function StopCard({ stop: s, onClose, go, qc, bottom }: CardProps & { stop: Stop
     <Card onClose={onClose} bottom={bottom} action={{ label: t('card.departures'), onPress: () => go(stationPath(s.link)) }}>
       <StopInfoCard name={s.name} headsigns={s.headsigns} routes={s.routes} note={s.platforms != null ? t('card.stops', { n: s.platforms }) : undefined} compact={s.platforms != null}>
         {s.time && (
-          <Text style={{ marginTop: 6, color: tone, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
-            {formatTime(s.time.time)}
-            {s.time.status !== 'scheduled' ? '  ●' : ''}
-          </Text>
+          <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+            <Text style={{ color: tone, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{formatTime(s.time.time)}</Text>
+            {s.time.status !== 'scheduled' && <LiveIcon size={14} color={tone} />}
+          </View>
         )}
       </StopInfoCard>
     </Card>

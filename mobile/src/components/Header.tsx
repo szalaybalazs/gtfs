@@ -1,9 +1,9 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { router } from 'expo-router'
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useColors } from '../theme'
+import { BackIcon } from './Icons'
 
 /** Top bar of a pushed page: back arrow, title, trailing actions (web's NavBar) */
 export default function Header({ title, trailing }: { title?: string; trailing?: ReactNode }) {
@@ -18,7 +18,7 @@ export default function Header({ title, trailing }: { title?: string; trailing?:
         accessibilityRole="button"
         accessibilityLabel="Back"
       >
-        <MaterialIcons name="arrow-back" size={24} color={c.label} />
+        <BackIcon size={24} color={c.label} />
       </Pressable>
       <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 18, fontWeight: '600', marginLeft: 4 }}>
         {title ?? ''}

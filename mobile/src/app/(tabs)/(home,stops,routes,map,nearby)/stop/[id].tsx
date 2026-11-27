@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { gql, STOP_QUERY, type Departure, type StopDetails } from '@gone/shared/api'
 import { favoriteId, useFavorites } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
@@ -10,19 +9,20 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import AfterFilter, { useAfter } from '../../components/AfterFilter'
-import { AlertsBanner } from '../../components/Alerts'
-import DeparturesCard, { MoreButton } from '../../components/DeparturesCard'
-import FavoriteSheet from '../../components/FavoriteSheet'
-import Header from '../../components/Header'
-import { Message, Section } from '../../components/Screen'
-import { StopDetailsCard } from '../../components/StationStops'
-import StopInfoCard from '../../components/StopInfoCard'
-import Timetable from '../../components/Timetable'
-import { TimetableSwitch } from '../../components/ViewSwitch'
-import { markFresh } from '../../platform'
-import { SPACE, useColors } from '../../theme'
-import Chevron from '../../components/Chevron'
+import AfterFilter, { useAfter } from '../../../../components/AfterFilter'
+import { AlertsBanner } from '../../../../components/Alerts'
+import DeparturesCard, { MoreButton } from '../../../../components/DeparturesCard'
+import FavoriteSheet from '../../../../components/FavoriteSheet'
+import Header from '../../../../components/Header'
+import { StarIcon } from '../../../../components/Icons'
+import { Message, Section } from '../../../../components/Screen'
+import { StopDetailsCard } from '../../../../components/StationStops'
+import StopInfoCard from '../../../../components/StopInfoCard'
+import Timetable from '../../../../components/Timetable'
+import { TimetableSwitch } from '../../../../components/ViewSwitch'
+import { markFresh } from '../../../../platform'
+import { SPACE, useColors } from '../../../../theme'
+import Chevron from '../../../../components/Chevron'
 
 /** One platform (web's StopPage): its lines, then departures or the combined timetable (view=timetable). */
 export default function StopPage() {
@@ -70,7 +70,7 @@ export default function StopPage() {
   const star =
     favoriteOptions.length > 0 ? (
       <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('common.favourites')} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
-        <MaterialIcons name={favorite ? 'star' : 'star-border'} size={26} color={favorite ? c.accent : c.label} />
+        <StarIcon filled={favorite} size={24} color={favorite ? c.accent : c.label} />
       </Pressable>
     ) : null
 

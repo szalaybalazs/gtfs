@@ -14,9 +14,9 @@ import StationStops from '../components/StationStops'
 import StopInfoCard from '../components/StopInfoCard'
 import Timetable from '../components/Timetable'
 import { ViewSwitch } from '../components/ViewToggle'
-import { gql, STATION_QUERY, type StationDetails } from '@gone/shared/api'
+import type { StationDetails } from '@gone/shared/api'
 import { recordVisit } from '@gone/shared/usage'
-import { findCachedStation, stationKey } from '@gone/shared/prefetch'
+import { fetchStation, findCachedStation, stationKey } from '@gone/shared/prefetch'
 import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
 import { useDeparturesView } from '@gone/shared/departuresView'
 import type { Departure } from '@gone/shared/api'
@@ -48,7 +48,7 @@ export default function StationPage({ sheet: embed }: {
   const qc = useQueryClient()
   const query = useQuery({
     queryKey: stationKey(stationId),
-    queryFn: () => gql<StationDetails>(STATION_QUERY, { id: stationId }),
+    queryFn: () => fetchStation(stationId),
     staleTime: 60 * 60_000,
     // Name and lines from whichever list you tapped it in, so the header is there at once
     placeholderData: () => {

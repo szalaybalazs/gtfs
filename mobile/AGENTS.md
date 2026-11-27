@@ -30,7 +30,20 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   (the text on screen). Screenshots: `adb exec-out screencap -p > shot.png`.
 - Type-check: `npx tsc --noEmit` (also covers the shared files it imports).
 
+## Icons (same as web, no stand-ins)
+- UI icons: `src/components/Icons.tsx` over `iconXml.ts`, generated from the web's Mynaui set and its own drawings by
+  `web/scripts/gen-mobile-icons.mjs` (run from web/). Don't use @expo/vector-icons; add a name to the generator instead.
+- Realtime mark: `LiveIcon` (web's arcs). On the map's time labels it is an image (`assets/map/live-*.png`, one per tone).
+- Line categories: `CategoryIcon` draws BKK's pictograms from `shared/assets/bkk/*.svg` (the files web uses), loaded as
+  components by react-native-svg-transformer (`metro.config.js`).
+
 ## Traps
+- Hermes has no `Intl.PluralRules` (shared i18n falls back to "one is 1", right for en/hu/pt). `Intl.DateTimeFormat` with
+  `timeZone` works (checked with the device in another zone).
+- One `react-native-worklets` version for the whole workspace (`overrides` in pnpm-workspace.yaml): Reanimated fails at
+  start if its JS and native parts differ.
+- `predictiveBackGestureEnabled` must stay false: with it on, Back skipped the app's navigation and closed the app.
+- Android doesn't break "Újpest-központ" at its hyphen: wrap place names with `breakable()` (src/lib/breakable.ts).
 - Disk is tight on this Mac (a debug build + NDK + Gradle caches is several GB). Watch `df -h /` before native builds.
 - The owner's real phone is a Xiaomi on Android 10 / MIUI 12; its USB data connection didn't work yet (2026-11-27). Never
   update MIUI or delete personal data on it.

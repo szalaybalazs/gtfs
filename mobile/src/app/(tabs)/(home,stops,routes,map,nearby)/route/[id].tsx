@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { gql, ROUTE_QUERY, STATION_QUERY, type Direction, type RouteDetails, type RouteFlags, type StationDetails, type Stop } from '@gone/shared/api'
 import { favoriteId, useFavorites, type FavoriteDraft } from '@gone/shared/favorites'
 import { distance, formatDistance, hex } from '@gone/shared/geo'
@@ -13,20 +12,21 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import AfterFilter, { useAfter } from '../../components/AfterFilter'
-import { AlertsBanner } from '../../components/Alerts'
-import DeparturesCard from '../../components/DeparturesCard'
-import FavoriteSheet from '../../components/FavoriteSheet'
-import Header from '../../components/Header'
-import RouteBadge from '../../components/RouteBadge'
-import { Message } from '../../components/Screen'
-import StationStops from '../../components/StationStops'
-import StopPicker from '../../components/StopPicker'
-import Timetable from '../../components/Timetable'
-import { TimetableSwitch, type PageView } from '../../components/ViewSwitch'
-import { useGeolocation } from '../../lib/useGeolocation'
-import { markFresh } from '../../platform'
-import { SPACE, useColors } from '../../theme'
+import AfterFilter, { useAfter } from '../../../../components/AfterFilter'
+import { AlertsBanner } from '../../../../components/Alerts'
+import DeparturesCard from '../../../../components/DeparturesCard'
+import FavoriteSheet from '../../../../components/FavoriteSheet'
+import Header from '../../../../components/Header'
+import { LocationIcon, MarkIcon, StarIcon, SwapIcon } from '../../../../components/Icons'
+import RouteBadge from '../../../../components/RouteBadge'
+import { Message } from '../../../../components/Screen'
+import StationStops from '../../../../components/StationStops'
+import StopPicker from '../../../../components/StopPicker'
+import Timetable from '../../../../components/Timetable'
+import { TimetableSwitch, type PageView } from '../../../../components/ViewSwitch'
+import { useGeolocation } from '../../../../lib/useGeolocation'
+import { markFresh } from '../../../../platform'
+import { SPACE, useColors } from '../../../../theme'
 
 /** A stop further than this doesn't count as "near you". */
 const NEAR_M = 1000
@@ -68,13 +68,13 @@ function choose(directions: Direction[], dirParam: number | null, stopParam: str
   return direction.stops[0] ? { direction, stop: direction.stops[0], reason: 'first' } : null
 }
 
-// BKK's legend marks for a line, with the Material icons the Settings legend uses
-const LINE_MARKS: { mark: Mark; label: MessageKey; icon: 'looks-one' | 'local-parking' | 'accessible' | 'phone' | 'loop'; on: (f: RouteFlags) => boolean }[] = [
-  { mark: 'frontDoor', label: 'legend.frontDoor', icon: 'looks-one', on: (f) => f.frontDoor },
-  { mark: 'replacement', label: 'legend.replacement', icon: 'local-parking', on: (f) => f.replacement },
-  { mark: 'lowFloor', label: 'legend.lowFloor', icon: 'accessible', on: (f) => f.lowFloor },
-  { mark: 'demand', label: 'legend.demand', icon: 'phone', on: (f) => f.demandResponsive },
-  { mark: 'circular', label: 'legend.circular', icon: 'loop', on: (f) => f.circular },
+// BKK's legend marks for a line, in legend order (web's lineMarks)
+const LINE_MARKS: { mark: Mark; label: MessageKey; on: (f: RouteFlags) => boolean }[] = [
+  { mark: 'frontDoor', label: 'legend.frontDoor', on: (f) => f.frontDoor },
+  { mark: 'replacement', label: 'legend.replacement', on: (f) => f.replacement },
+  { mark: 'lowFloor', label: 'legend.lowFloor', on: (f) => f.lowFloor },
+  { mark: 'demand', label: 'legend.demand', on: (f) => f.demandResponsive },
+  { mark: 'circular', label: 'legend.circular', on: (f) => f.circular },
 ]
 
 function LineMarks({ flags }: { flags: RouteFlags | null | undefined }) {
@@ -84,9 +84,10 @@ function LineMarks({ flags }: { flags: RouteFlags | null | undefined }) {
   const marks = flags ? LINE_MARKS.filter((m) => m.on(flags) && shows(m.mark)) : []
   if (marks.length === 0) return null
   return (
-    <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+    // web: LineMarks mt-1.5 gap-1, MarkIcon 1.1em of 18 px (20 px), text-secondary
+    <View style={{ flexDirection: 'row', gap: 4, marginTop: 6 }}>
       {marks.map((m) => (
-        <MaterialIcons key={m.mark} name={m.icon} size={20} color={c.secondary} accessibilityLabel={t(m.label)} />
+        <MarkIcon key={m.mark} mark={m.mark} size={20} color={c.secondary} label={t(m.label)} />
       ))}
     </View>
   )
@@ -189,7 +190,7 @@ export default function RoutePage() {
         trailing={
           route && (
             <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityLabel={t('common.favourites')} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
-              <MaterialIcons name={favorite ? 'star' : 'star-border'} size={26} color={favorite ? c.accent : c.label} />
+              <StarIcon filled={favorite} size={24} color={favorite ? c.accent : c.label} />
             </Pressable>
           )
         }
@@ -240,7 +241,7 @@ export default function RoutePage() {
                   accessibilityLabel={t('route.nearestStop')}
                   style={({ pressed }) => ({ width: 48, borderRadius: 16, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}
                 >
-                  <MaterialIcons name="my-location" size={20} color={c.accent} />
+                  <LocationIcon size={20} color={c.accent} />
                 </Pressable>
               )}
             </View>
@@ -256,7 +257,7 @@ export default function RoutePage() {
               <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 17, fontWeight: '500' }}>
                 {direction.headsign}
               </Text>
-              {otherDirection && <MaterialIcons name="swap-vert" size={22} color={c.label} />}
+              {otherDirection && <SwapIcon size={20} color={c.label} />}
             </Pressable>
           </View>
         )}

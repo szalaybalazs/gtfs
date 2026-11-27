@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { favoriteId, useFavorites, type Favorite, type FavoriteDraft } from '@gone/shared/favorites'
 import { useT, type MessageKey } from '@gone/shared/i18n'
 import * as Haptics from 'expo-haptics'
@@ -6,6 +5,7 @@ import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
 import { FavoriteCard } from './FavoriteCards'
+import { StarIcon } from './Icons'
 import RouteBadge from './RouteBadge'
 
 const TITLES: Record<FavoriteDraft['kind'], MessageKey> = {
@@ -73,7 +73,7 @@ export default function FavoriteSheet({ options, onClose }: { options: FavoriteD
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.gutter, paddingTop: 12 }}>
                     <Text style={{ flex: 1, color: c.secondary, fontSize: 13, fontWeight: '600', textTransform: 'uppercase' }}>{t(TITLES[option.kind])}</Text>
-                    <MaterialIcons name={saved ? 'star' : 'star-border'} size={16} color={saved ? c.accent : c.secondary} />
+                    <StarIcon filled={saved} size={16} color={saved ? c.accent : c.secondary} />
                     <Text style={{ color: saved ? c.accent : c.secondary, fontSize: 13, fontWeight: '600', marginLeft: 4 }}>{saved ? t('fav.saved') : t('fav.addShort')}</Text>
                   </View>
                   {/* The preview is just a picture here: taps go to the whole option */}

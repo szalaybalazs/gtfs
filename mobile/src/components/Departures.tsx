@@ -1,4 +1,4 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
+import LiveIcon from './LiveIcon'
 import type { Departure } from '@gone/shared/api'
 import { countdown, justLeftValue } from '@gone/shared/countdown'
 import { useT } from '@gone/shared/i18n'
@@ -16,6 +16,8 @@ import { SPACE, useColors, type Colors } from '../theme'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
 import Chevron from './Chevron'
+import { MarkIcon } from './Icons'
+import { breakable } from '../lib/breakable'
 
 /** How long a departed row stays (seconds), counting -1, -2…, before it goes */
 const LINGER_S = 10
@@ -152,8 +154,7 @@ export function DepartureRow({ departure: d, now, last, fixed = false, mine }: {
           ? { value: justLeftValue(seconds), unit: 'unit.sec' as const }
           : countdown(seconds)
   const tone = toneOf(c, status)
-  // The same Material icons as the legend in Settings
-  const mark = (name: 'looks-one' | 'phone' | 'accessible' | 'directions-bike') => <MaterialIcons name={name} size={15} color={c.secondary} />
+  // BKK's legend marks, as on web: h-4 w-4 text-secondary (the wheelchair one h-3.5)
   return (
     <Pressable
       onPressIn={() => void prefetchTrip(qc, d.tripId, d.serviceDate)}
@@ -175,8 +176,8 @@ export function DepartureRow({ departure: d, now, last, fixed = false, mine }: {
         {d.route && <RouteBadge route={d.route} />}
         <View style={{ flex: 1, minWidth: 0 }}>
           {mine && <Text style={{ color: c.accent, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>{t('departures.yourTrip')}</Text>}
-          <Text numberOfLines={2} style={{ color: c.label, fontSize: 17, fontWeight: '500' }}>
-            {d.headsign ?? '—'}
+          <Text numberOfLines={2} textBreakStrategy="simple" style={{ color: c.label, fontSize: 17, fontWeight: '500' }}>
+            {breakable(d.headsign) ?? '—'}
           </Text>
           {/* The trip's marks, then the time: the scheduled one struck through when it differs, the real one coloured + live */}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, marginTop: 2 }}>
@@ -185,10 +186,10 @@ export function DepartureRow({ departure: d, now, last, fixed = false, mine }: {
                 {t('departures.arrives')}
               </Text>
             )}
-            {d.frontDoor && shows('frontDoor') && mark('looks-one')}
-            {d.onRequest && shows('demand') && mark('phone')}
-            {d.wheelchairAccessible === 'AVAILABLE' && shows('lowFloor') && mark('accessible')}
-            {d.bikesAllowed === 'ALLOWED' && shows('bikes') && mark('directions-bike')}
+            {d.frontDoor && shows('frontDoor') && <MarkIcon mark="frontDoor" size={16} color={c.secondary} label={t('legend.frontDoor')} />}
+            {d.onRequest && shows('demand') && <MarkIcon mark="demand" size={16} color={c.secondary} label={t('legend.demand')} />}
+            {d.wheelchairAccessible === 'AVAILABLE' && shows('lowFloor') && <MarkIcon mark="lowFloor" size={14} color={c.secondary} label={t('common.wheelchair')} />}
+            {d.bikesAllowed === 'ALLOWED' && shows('bikes') && <MarkIcon mark="bikes" size={16} color={c.secondary} label={t('common.bikes')} />}
             {(status === 'late' || status === 'early') && (
               <Text style={{ color: c.secondary, fontSize: 15, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>
                 {formatTime(new Date(time.getTime() - delay! * 1000))}
@@ -197,13 +198,13 @@ export function DepartureRow({ departure: d, now, last, fixed = false, mine }: {
             <Text style={{ color: status === 'scheduled' ? c.secondary : tone, fontSize: 15, fontVariant: ['tabular-nums'] }} accessibilityLabel={`${formatTime(time)} ${t(statusLabel[status])}`}>
               {formatTime(time)}
             </Text>
-            {status !== 'scheduled' && <MaterialIcons name="rss-feed" size={13} color={tone} />}
+            {status !== 'scheduled' && <LiveIcon size={14} color={tone} label={t(statusLabel[status])} />}
           </View>
         </View>
         {/* Countdown stays plain (grey once gone); colour lives on the time line. As on web: at least 56 wide, with a
             14 px gutter on its right that holds the live mark, so live and scheduled numbers line up */}
         <View style={{ alignItems: 'flex-end', minWidth: 56, paddingRight: 14 }}>
-          {status !== 'scheduled' && <MaterialIcons name="rss-feed" size={12} color={c.secondary} style={{ position: 'absolute', top: 0, right: 0 }} />}
+          {status !== 'scheduled' && <LiveIcon size={12} color={c.secondary} style={{ position: 'absolute', top: 0, right: 0 }} />}
           <RollingNumber value={value} still={justLeft && seconds < -LINGER_S} style={{ color: left ? c.secondary : c.label, fontSize: 24, fontWeight: '700' }} />
           <Text style={{ color: c.secondary, fontSize: 11, fontWeight: '500' }}>{t(unit)}</Text>
         </View>

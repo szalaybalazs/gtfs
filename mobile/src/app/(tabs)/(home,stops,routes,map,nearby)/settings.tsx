@@ -1,4 +1,5 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
+import { requestPinWidget } from 'react-native-android-widget'
+import { WIDGET_NAME } from '../../../widget/taskHandler'
 import { useAnimateNumbers } from '@gone/shared/animateNumbers'
 import { useDeparturesView, type DeparturesView } from '@gone/shared/departuresView'
 import { useFavorites } from '@gone/shared/favorites'
@@ -10,20 +11,20 @@ import { useShownMarks, type ShownMark } from '@gone/shared/shownMarks'
 import { useThemeSetting, type Theme } from '@gone/shared/themeSetting'
 import * as Clipboard from 'expo-clipboard'
 import { router } from 'expo-router'
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useState, type ComponentType, type ReactNode } from 'react'
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Header from '../components/Header'
-import PickerSheet, { type PickerGroup } from '../components/PickerSheet'
-import { SPACE, useColors } from '../theme'
-import Chevron from '../components/Chevron'
+import Header from '../../../components/Header'
+import PickerSheet, { type PickerGroup } from '../../../components/PickerSheet'
+import { SPACE, useColors } from '../../../theme'
+import Chevron from '../../../components/Chevron'
+import { MarkIcon, MoonIcon, SunIcon, SystemThemeIcon, UpDownIcon, type IconProps } from '../../../components/Icons'
 
-type IconName = ComponentProps<typeof MaterialIcons>['name']
-
-const THEMES: { value: Theme; label: MessageKey; icon: IconName }[] = [
-  { value: 'system', label: 'settings.theme.system', icon: 'brightness-medium' },
-  { value: 'light', label: 'settings.theme.light', icon: 'light-mode' },
-  { value: 'dark', label: 'settings.theme.dark', icon: 'dark-mode' },
+// web SettingsPage THEMES: Mynaui CircleHalf / Sun / Moon, h-5 w-5
+const THEMES: { value: Theme; label: MessageKey; icon: ComponentType<IconProps> }[] = [
+  { value: 'system', label: 'settings.theme.system', icon: SystemThemeIcon },
+  { value: 'light', label: 'settings.theme.light', icon: SunIcon },
+  { value: 'dark', label: 'settings.theme.dark', icon: MoonIcon },
 ]
 
 const LANGUAGES: { value: LocaleSetting; label: MessageKey }[] = [
@@ -34,13 +35,14 @@ const LANGUAGES: { value: LocaleSetting; label: MessageKey }[] = [
 ]
 
 // BKK's legend markers; Material icons stand in for web's circled glyphs
-const MARKS: { key: ShownMark; label: MessageKey; icon: IconName }[] = [
-  { key: 'frontDoor', label: 'legend.frontDoor', icon: 'looks-one' },
-  { key: 'replacement', label: 'legend.replacement', icon: 'local-parking' },
-  { key: 'lowFloor', label: 'legend.lowFloor', icon: 'accessible' },
-  { key: 'demand', label: 'legend.demand', icon: 'phone' },
-  { key: 'circular', label: 'legend.circular', icon: 'loop' },
-  { key: 'bikes', label: 'common.bikes', icon: 'directions-bike' },
+// web LineMarks Legend: MarkIcon at 1.1em of 20 px (22 px), secondary (secondary/40 when hidden)
+const MARKS: { key: ShownMark; label: MessageKey }[] = [
+  { key: 'frontDoor', label: 'legend.frontDoor' },
+  { key: 'replacement', label: 'legend.replacement' },
+  { key: 'lowFloor', label: 'legend.lowFloor' },
+  { key: 'demand', label: 'legend.demand' },
+  { key: 'circular', label: 'legend.circular' },
+  { key: 'bikes', label: 'common.bikes' },
 ]
 
 /** Settings (web's SettingsPage, plus iOS's default stop group view) */
@@ -73,7 +75,7 @@ export default function Settings() {
   const selectRow = (label: string, value: string, group: Omit<PickerGroup, 'label'>) => (
     <Row label={label} onPress={() => setPicker({ ...group, label })}>
       <Text style={{ color: c.secondary, fontSize: 17 }}>{value}</Text>
-      <MaterialIcons name="unfold-more" size={18} color={c.secondary} />
+      <UpDownIcon size={16} color={c.secondary} />
     </Row>
   )
 
@@ -93,7 +95,7 @@ export default function Settings() {
                   accessibilityState={{ checked: on }}
                   style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 12, backgroundColor: on ? c.fill : undefined, opacity: pressed ? 0.6 : 1 })}
                 >
-                  <MaterialIcons name={o.icon} size={22} color={on ? c.accent : c.label} />
+                  <o.icon size={20} color={on ? c.accent : c.label} />
                   <Text style={{ color: on ? c.accent : c.label, fontSize: 15, fontWeight: '500' }}>{t(o.label)}</Text>
                 </Pressable>
               )
@@ -111,7 +113,7 @@ export default function Settings() {
 
         <Group title={t('nav.nearby')}>
           <Row label={t('settings.animateNumbers')}>
-            <Switch value={animateNumbers} onValueChange={setAnimateNumbers} trackColor={{ true: c.accent }} accessibilityLabel={t('settings.animateNumbers')} />
+            <Switch value={animateNumbers} onValueChange={setAnimateNumbers} trackColor={{ true: c.accent, false: c.fill }} thumbColor="#ffffff" accessibilityLabel={t('settings.animateNumbers')} />
           </Row>
           {/* How far "Nearby stops" looks; wider helps where stops are sparse */}
           {selectRow(t('settings.radius'), formatDistance(radius), {
@@ -141,6 +143,10 @@ export default function Settings() {
               </Pressable>
             </Row>
             <Row label={t('fav.editTitle')} onPress={() => router.push('/favorites')} disabled={favorites.length === 0}>
+              <Chevron />
+            </Row>
+            {/* The "Departures" widget (src/widget): Android's own dialog asks where to put it */}
+            <Row label={t('fav.addWidget')} onPress={() => void requestPinWidget({ widgetName: WIDGET_NAME }).catch(() => {})}>
               <Chevron />
             </Row>
           </Group>
@@ -184,9 +190,11 @@ export default function Settings() {
               const on = shows(m.key)
               return (
                 <View key={m.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: 8, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}>
-                  <MaterialIcons name={m.icon} size={20} color={c.secondary} style={{ opacity: on ? 1 : 0.4, width: 24, textAlign: 'center' }} />
+                  <View style={{ width: 24, alignItems: 'center' }}>
+                    <MarkIcon mark={m.key} size={22} color={c.secondary} style={{ opacity: on ? 1 : 0.4 }} />
+                  </View>
                   <Text style={{ flex: 1, color: on ? c.label : c.secondary, fontSize: 17 }}>{t(m.label)}</Text>
-                  <Switch value={on} onValueChange={() => toggle(m.key)} trackColor={{ true: c.accent }} accessibilityLabel={t(m.label)} />
+                  <Switch value={on} onValueChange={() => toggle(m.key)} trackColor={{ true: c.accent, false: c.fill }} thumbColor="#ffffff" accessibilityLabel={t(m.label)} />
                 </View>
               )
             })}

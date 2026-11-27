@@ -1,12 +1,12 @@
 import { useT } from '@gone/shared/i18n'
 import { useStationList } from '@gone/shared/useStationList'
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { useState } from 'react'
 import { ActivityIndicator, FlatList, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Message } from '../../components/Screen'
-import StationRow from '../../components/StationRow'
-import { SPACE, useColors } from '../../theme'
+import { SearchIcon } from '../../../components/Icons'
+import { Message } from '../../../components/Screen'
+import StationRow from '../../../components/StationRow'
+import { SPACE, useColors } from '../../../theme'
 
 /** Stops tab: every stop group, nearest first, searchable (web's StopsPage, same hook) */
 export default function Stops() {
@@ -19,7 +19,7 @@ export default function Stops() {
     <View style={{ paddingTop: insets.top + 8, paddingBottom: 12, gap: 12 }}>
       <Text style={{ color: c.label, fontSize: 34, fontWeight: '700', paddingHorizontal: 4 }}>{t('tab.stops')}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: 10, paddingHorizontal: 10, gap: 6 }}>
-        <MaterialIcons name="search" size={20} color={c.secondary} />
+        <SearchIcon size={16} color={c.secondary} />
         <TextInput
           value={search}
           onChangeText={setSearch}

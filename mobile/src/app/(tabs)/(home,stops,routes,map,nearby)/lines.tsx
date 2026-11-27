@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { gql, ROUTE_QUERY, SHARED_STATIONS_QUERY, type RouteDetails, type RouteRef, type SharedStation, type SharedStations } from '@gone/shared/api'
 import { formatDistance } from '@gone/shared/geo'
 import { useT, type TFunction } from '@gone/shared/i18n'
@@ -6,12 +5,12 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Header from '../components/Header'
-import RouteBadge from '../components/RouteBadge'
-import { Message, Section } from '../components/Screen'
-import { useGeolocation } from '../lib/useGeolocation'
-import { SPACE, useColors } from '../theme'
-import Chevron from '../components/Chevron'
+import Header from '../../../components/Header'
+import RouteBadge from '../../../components/RouteBadge'
+import { Message, Section } from '../../../components/Screen'
+import { useGeolocation } from '../../../lib/useGeolocation'
+import { SPACE, useColors } from '../../../theme'
+import Chevron from '../../../components/Chevron'
 
 /** Departures for several lines at one stop group: `/station/:id?lines=a,b` */
 const stationLinesUrl = (stationId: string, routeIds: string[]) =>

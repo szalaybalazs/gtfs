@@ -1,9 +1,8 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
-import { gql, STATION_QUERY, type Departure, type StationDetails } from '@gone/shared/api'
+import type { Departure, StationDetails } from '@gone/shared/api'
 import { useDeparturesView } from '@gone/shared/departuresView'
 import { favoriteId, useFavorites } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
-import { findCachedStation, stationKey } from '@gone/shared/prefetch'
+import { fetchStation, findCachedStation, stationKey } from '@gone/shared/prefetch'
 import { shownStationDepartures, stationModel } from '@gone/shared/stationPage'
 import { recordVisit } from '@gone/shared/usage'
 import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
@@ -12,19 +11,20 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import AfterFilter, { ToolbarChip, useAfter } from '../../components/AfterFilter'
-import { AlertsBanner } from '../../components/Alerts'
-import DeparturesCard, { MoreButton } from '../../components/DeparturesCard'
-import FavoriteSheet from '../../components/FavoriteSheet'
-import Header from '../../components/Header'
-import LineBoard from '../../components/LineBoard'
-import { Message, Section } from '../../components/Screen'
-import StationStops from '../../components/StationStops'
-import StopInfoCard from '../../components/StopInfoCard'
-import Timetable from '../../components/Timetable'
-import ViewSwitch, { TimetableSwitch } from '../../components/ViewSwitch'
-import { markFresh } from '../../platform'
-import { SPACE, useColors } from '../../theme'
+import AfterFilter, { ToolbarChip, useAfter } from '../../../../components/AfterFilter'
+import { AlertsBanner } from '../../../../components/Alerts'
+import DeparturesCard, { MoreButton } from '../../../../components/DeparturesCard'
+import FavoriteSheet from '../../../../components/FavoriteSheet'
+import Header from '../../../../components/Header'
+import { BoardIcon, StarIcon, TimeOrderIcon } from '../../../../components/Icons'
+import LineBoard from '../../../../components/LineBoard'
+import { Message, Section } from '../../../../components/Screen'
+import StationStops from '../../../../components/StationStops'
+import StopInfoCard from '../../../../components/StopInfoCard'
+import Timetable from '../../../../components/Timetable'
+import ViewSwitch, { TimetableSwitch } from '../../../../components/ViewSwitch'
+import { markFresh } from '../../../../platform'
+import { SPACE, useColors } from '../../../../theme'
 
 type Params = { id: string; from?: string; lines?: string; view?: string; arrivals?: string; trip?: string; after?: string; at?: string; earlier?: string }
 
@@ -47,7 +47,7 @@ export default function StationPage() {
   const qc = useQueryClient()
   const query = useQuery({
     queryKey: stationKey(stationId),
-    queryFn: () => gql<StationDetails>(STATION_QUERY, { id: stationId }),
+    queryFn: () => fetchStation(stationId),
     staleTime: 60 * 60_000,
     // Name and lines from whichever list you tapped it in, so the header is there at once
     placeholderData: () => {
@@ -110,8 +110,8 @@ export default function StationPage() {
       value={board ? 'lines' : 'timeline'}
       options={[
         // Left to right as on iOS and web: time order, lines board
-        { value: 'timeline', icon: 'format-list-bulleted', label: t('departures.viewTime') },
-        { value: 'lines', icon: 'view-module', label: t('departures.viewLines') },
+        { value: 'timeline', icon: TimeOrderIcon, label: t('departures.viewTime') },
+        { value: 'lines', icon: BoardIcon, label: t('departures.viewLines') },
       ]}
       onChange={(v) => {
         saveView(v)
@@ -124,7 +124,7 @@ export default function StationPage() {
   const star =
     favoriteOptions.length > 0 ? (
       <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('common.favourites')} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
-        <MaterialIcons name={favorite ? 'star' : 'star-border'} size={26} color={favorite ? c.accent : c.label} />
+        <StarIcon filled={favorite} size={24} color={favorite ? c.accent : c.label} />
       </Pressable>
     ) : null
 

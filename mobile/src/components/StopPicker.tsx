@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import type { Stop } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { score } from '@gone/shared/search'
@@ -6,6 +5,7 @@ import { useState } from 'react'
 import { FlatList, Modal, Pressable, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
+import { CheckIcon, SearchIcon, UpDownIcon } from './Icons'
 
 const ROW = 44
 
@@ -50,7 +50,7 @@ export default function StopPicker({ stops, value, color, onChange }: { stops: S
         <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 17, fontWeight: '500' }}>
           {value.name}
         </Text>
-        <MaterialIcons name="unfold-more" size={18} color={c.secondary} />
+        <UpDownIcon size={16} color={c.secondary} />
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)} statusBarTranslucent navigationBarTranslucent>
@@ -66,7 +66,7 @@ export default function StopPicker({ stops, value, color, onChange }: { stops: S
                 </Pressable>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: 10, paddingHorizontal: 8, gap: 6 }}>
-                <MaterialIcons name="search" size={18} color={c.secondary} />
+                <SearchIcon size={16} color={c.secondary} />
                 <TextInput
                   value={q}
                   onChangeText={setQ}
@@ -105,7 +105,7 @@ export default function StopPicker({ stops, value, color, onChange }: { stops: S
                       <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 17, fontWeight: selected ? '600' : '400' }}>
                         {s.name ?? s.stopId}
                       </Text>
-                      {selected && <MaterialIcons name="check" size={20} color={c.accent} />}
+                      {selected && <CheckIcon size={20} color={c.accent} />}
                     </Pressable>
                   )
                 }}

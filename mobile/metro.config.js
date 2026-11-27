@@ -5,6 +5,12 @@ const { getDefaultConfig } = require('expo/metro-config')
 const path = require('path')
 
 const config = getDefaultConfig(__dirname)
+
+// .svg files load as components (react-native-svg-transformer): the BKK pictograms in shared/assets/bkk, the same files
+// the web app uses
+config.transformer.babelTransformerPath = require.resolve('react-native-svg-transformer/expo')
+config.resolver.assetExts = config.resolver.assetExts.filter((ext) => ext !== 'svg')
+config.resolver.sourceExts = [...config.resolver.sourceExts, 'svg']
 const singletons = ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', '@tanstack/react-query']
 const upstream = config.resolver.resolveRequest
 config.resolver.resolveRequest = (context, moduleName, platform) => {

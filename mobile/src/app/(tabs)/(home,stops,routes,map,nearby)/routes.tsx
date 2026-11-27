@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { gql, ROUTES_QUERY, type RouteSummary, type RoutesPage as RoutesData } from '@gone/shared/api'
 import { CATEGORIES, categoryOf, replacesCategory, type Category } from '@gone/shared/categories'
 import { useT } from '@gone/shared/i18n'
@@ -9,12 +8,13 @@ import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import CategoryChips, { type CategoryKey } from '../../components/CategoryChips'
-import CategoryIcon from '../../components/CategoryIcon'
-import RouteBadge from '../../components/RouteBadge'
-import RouteTile from '../../components/RouteTile'
-import { Message } from '../../components/Screen'
-import { SPACE, useColors } from '../../theme'
+import CategoryChips, { type CategoryKey } from '../../../components/CategoryChips'
+import CategoryIcon from '../../../components/CategoryIcon'
+import { CloseIcon, SearchIcon } from '../../../components/Icons'
+import RouteBadge from '../../../components/RouteBadge'
+import RouteTile from '../../../components/RouteTile'
+import { Message } from '../../../components/Screen'
+import { SPACE, useColors } from '../../../theme'
 
 const GAP = 8
 /** Tiles at least this wide, as many per row as fit (web: minmax(4.5rem, 1fr)) */
@@ -95,7 +95,7 @@ export default function Routes() {
     <View style={{ paddingTop: insets.top + 8, gap: 12 }}>
       <Text style={{ color: c.label, fontSize: 34, fontWeight: '700', paddingHorizontal: 4 }}>{t('nav.routes')}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: 10, paddingHorizontal: 10, gap: 6 }}>
-        <MaterialIcons name="search" size={20} color={c.secondary} />
+        <SearchIcon size={16} color={c.secondary} />
         <TextInput
           value={search}
           onChangeText={setSearch}
@@ -107,7 +107,7 @@ export default function Routes() {
         />
         {search !== '' && (
           <Pressable onPress={() => setSearch('')} hitSlop={8} accessibilityLabel={t('common.clear')}>
-            <MaterialIcons name="cancel" size={18} color={c.secondary} />
+            <CloseIcon size={16} color={c.secondary} />
           </Pressable>
         )}
       </View>

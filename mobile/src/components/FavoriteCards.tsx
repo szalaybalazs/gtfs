@@ -1,4 +1,5 @@
 import type { Departure, RouteRef } from '@gone/shared/api'
+import LiveIcon from './LiveIcon'
 import { departureKey, favoriteRuns, shortTime } from '@gone/shared/favoriteRuns'
 import type { Favorite } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
@@ -39,7 +40,7 @@ function LineTimesRow({ departures, pending, fallback }: { departures: Departure
                 return (
                   <View key={departureKey(d)} style={{ flexDirection: 'row', alignItems: 'flex-start', opacity: seconds < 0 ? 0.45 : 1 }}>
                     <RollingNumber value={text} style={{ color: c.label, fontSize: 17, fontWeight: '600' }} />
-                    {live && seconds >= 0 ? <Text style={{ color: c.secondary, fontSize: 9, marginLeft: 2 }}>●</Text> : null}
+                    {live && seconds >= 0 ? <LiveIcon size={10} color={c.secondary} style={{ marginLeft: 2, marginTop: 2 }} /> : null}
                   </View>
                 )
               })}

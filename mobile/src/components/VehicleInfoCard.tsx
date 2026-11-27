@@ -1,5 +1,3 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons'
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import type { RouteRef } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { formatPlate } from '@gone/shared/plate'
@@ -7,7 +5,9 @@ import { useShownMarks } from '@gone/shared/shownMarks'
 import { vehicleName } from '@gone/shared/vehicle'
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
+import { SvgXml } from 'react-native-svg'
 import { SPACE, useColors } from '../theme'
+import { MarkIcon } from './Icons'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
 
@@ -66,7 +66,8 @@ export default function VehicleInfoCard({
               {details}
             </Text>
           ) : null}
-          {accessible && <MaterialCommunityIcons name="wheelchair-accessibility" size={18} color={c.realtime} accessibilityLabel={t('common.wheelchair')} />}
+          {/* web: MarkIcon lowFloor at 1.1em of 15 px, text-secondary */}
+          {accessible && <MarkIcon mark="lowFloor" size={16.5} color={c.secondary} label={t('common.wheelchair')} />}
         </View>
       )}
       {(status || age != null) && (
@@ -80,6 +81,10 @@ export default function VehicleInfoCard({
   )
 }
 
+// web RefreshedAge's own small clock (not Mynaui's): 14 px, stroke 2
+const AGE_CLOCK =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+
 /** How old a live position is: a stopwatch and the age ("40s", "3'"), right aligned */
 export function RefreshedAge({ seconds }: { seconds: number }) {
   const t = useT()
@@ -87,7 +92,7 @@ export function RefreshedAge({ seconds }: { seconds: number }) {
   const s = Math.max(0, Math.floor(seconds))
   return (
     <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <MaterialIcons name="schedule" size={14} color={c.secondary} />
+      <SvgXml xml={AGE_CLOCK} width={14} height={14} color={c.secondary} />
       <RollingNumber value={s < 60 ? t('short.seconds', { n: s }) : t('short.minutes', { n: Math.floor(s / 60) })} style={{ color: c.secondary, fontSize: 15 }} />
     </View>
   )

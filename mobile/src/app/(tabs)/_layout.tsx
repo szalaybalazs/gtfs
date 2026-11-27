@@ -1,14 +1,14 @@
 import { useT } from '@gone/shared/i18n'
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { Tabs } from 'expo-router'
-import type { ComponentProps } from 'react'
+import type { ComponentType } from 'react'
 import type { ColorValue } from 'react-native'
+import { BusIcon, HomeIcon, LocationIcon, MapIcon, PinIcon, type IconProps } from '../../components/Icons'
 import { useColors } from '../../theme'
 
-type Icon = ComponentProps<typeof MaterialIcons>['name']
-const icon = (name: Icon) => ({ color, size }: { color: ColorValue; size: number }) => <MaterialIcons name={name} color={color as string} size={size} />
+// web Layout TABS: h-6 w-6 (24 px), tinted by the tab's active colour
+const icon = (Glyph: ComponentType<IconProps>) => ({ color }: { color: ColorValue; size: number }) => <Glyph color={color as string} size={24} />
 
-/** The web app's and iOS's five tabs: Home, Stops, Routes, Map, Nearby */
+/** The web app's and iOS's five tabs: Home, Stops, Routes, Map, Nearby; each its own stack ((home,stops,…)/_layout.tsx) */
 export default function TabLayout() {
   const t = useT()
   const c = useColors()
@@ -21,11 +21,11 @@ export default function TabLayout() {
         tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.separator },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: t('nav.home'), tabBarIcon: icon('home') }} />
-      <Tabs.Screen name="stops" options={{ title: t('tab.stops'), tabBarIcon: icon('place') }} />
-      <Tabs.Screen name="routes" options={{ title: t('nav.routes'), tabBarIcon: icon('directions-bus') }} />
-      <Tabs.Screen name="map" options={{ title: t('nav.map'), tabBarIcon: icon('map') }} />
-      <Tabs.Screen name="nearby" options={{ title: t('nav.nearby'), tabBarIcon: icon('near-me') }} />
+      <Tabs.Screen name="(home)" options={{ title: t('nav.home'), tabBarIcon: icon(HomeIcon) }} />
+      <Tabs.Screen name="(stops)" options={{ title: t('tab.stops'), tabBarIcon: icon(PinIcon) }} />
+      <Tabs.Screen name="(routes)" options={{ title: t('nav.routes'), tabBarIcon: icon(BusIcon) }} />
+      <Tabs.Screen name="(map)" options={{ title: t('nav.map'), tabBarIcon: icon(MapIcon) }} />
+      <Tabs.Screen name="(nearby)" options={{ title: t('nav.nearby'), tabBarIcon: icon(LocationIcon) }} />
     </Tabs>
   )
 }

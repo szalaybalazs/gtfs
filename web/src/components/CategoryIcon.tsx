@@ -1,11 +1,11 @@
 import type { Category } from '@gone/shared/categories'
-import busIcon from '../assets/bkk/bus_full.svg'
-import boatIcon from '../assets/bkk/duna_full.svg'
-import otherIcon from '../assets/bkk/funicular_full.svg'
-import metroIcon from '../assets/bkk/metro_full.svg'
-import nightIcon from '../assets/bkk/suburbanbus_outer.svg'
-import tramIcon from '../assets/bkk/tram_outer.svg'
-import trolleyIcon from '../assets/bkk/trolley_full.svg'
+import busIcon from '../../../shared/assets/bkk/bus_full.svg'
+import boatIcon from '../../../shared/assets/bkk/duna_full.svg'
+import otherIcon from '../../../shared/assets/bkk/funicular_full.svg'
+import metroIcon from '../../../shared/assets/bkk/metro_full.svg'
+import nightIcon from '../../../shared/assets/bkk/suburbanbus_outer.svg'
+import tramIcon from '../../../shared/assets/bkk/tram_outer.svg'
+import trolleyIcon from '../../../shared/assets/bkk/trolley_full.svg'
 
 /** Official BKK pictograms (BKK-Icon-Pack, bkk.hu) per category */
 export const CATEGORY_ICONS: Record<Category['key'], string> = {

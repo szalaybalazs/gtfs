@@ -1,5 +1,3 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons'
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import type { Alert } from '@gone/shared/api'
 import { alertBlocks, alertCardMeta, alertsSummary, alertSheetMeta, useAlerts } from '@gone/shared/alerts'
 import { alertPageUrl } from '@gone/shared/alertUrl'
@@ -10,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
 import RouteBadge from './RouteBadge'
 import Chevron from './Chevron'
+import { ChevronIcon, CloseIcon, DangerIcon } from './Icons'
 
 /** One alert as a yellow card; tap opens it (web's AlertCard) */
 export function AlertCard({ alert: a, onOpen }: { alert: Alert; onOpen: () => void }) {
@@ -30,7 +29,8 @@ export function AlertCard({ alert: a, onOpen }: { alert: Alert; onOpen: () => vo
         opacity: pressed ? 0.8 : 1,
       })}
     >
-      <MaterialCommunityIcons name="alert-outline" size={20} color={c.alertText} style={{ marginTop: 1 }} />
+      {/* web: a ⚠︎ glyph, text-lg (18 px) */}
+      <DangerIcon size={18} color={c.alertText} style={{ marginTop: 2 }} />
       <View style={{ flex: 1, minWidth: 0 }}>
         {a.routes.length > 0 && (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 4 }}>
@@ -95,7 +95,8 @@ export function AlertsBanner({ routeIds, stopIds = [] }: { routeIds: string[]; s
               ? t('alerts.showLess')
               : [moreOngoing > 0 && t('alerts.moreOngoing', { n: moreOngoing }), morePlanned > 0 && t('alerts.morePlanned', { n: morePlanned })].filter(Boolean).join(' · ')}
           </Text>
-          <MaterialIcons name={expanded ? 'expand-less' : 'expand-more'} size={22} color={c.alertText} style={{ opacity: 0.5 }} />
+          {/* web: ChevronIcon h-4 w-4 opacity-50, turned down (up when open) */}
+          <ChevronIcon size={16} color={c.alertText} style={{ opacity: 0.5, transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }} />
         </Pressable>
       )}
       {sheet}
@@ -157,7 +158,7 @@ function AlertSheet({ alert: a, onClose }: { alert: Alert | null; onClose: () =>
                 hitSlop={8}
                 style={({ pressed }) => ({ backgroundColor: c.fill, borderRadius: 999, padding: 8, opacity: pressed ? 0.6 : 1 })}
               >
-                <MaterialIcons name="close" size={20} color={c.label} />
+                <CloseIcon size={20} color={c.label} />
               </Pressable>
             </View>
             <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 16, paddingBottom: insets.bottom + 16 }}>

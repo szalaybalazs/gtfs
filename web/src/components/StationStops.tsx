@@ -1,6 +1,6 @@
 import { comparePlatforms, isTerminusPlatform } from '@gone/shared/categories'
 import { useQuery } from '@tanstack/react-query'
-import { gql, STATION_QUERY, type StationDetails } from '@gone/shared/api'
+import { fetchStation } from '@gone/shared/prefetch'
 import { useT } from '@gone/shared/i18n'
 import MiniMap from './MiniMap'
 import StopDetails from './StopDetails'
@@ -31,7 +31,7 @@ export default function StationStops({
   const t = useT()
   const query = useQuery({
     queryKey: ['station', id],
-    queryFn: () => gql<StationDetails>(STATION_QUERY, { id }),
+    queryFn: () => fetchStation(id),
     staleTime: 60 * 60_000,
   })
   const stops = (query.data?.station?.stops ?? []).filter((s) =>

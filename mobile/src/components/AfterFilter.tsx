@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { afterLabel, afterValue, dayLabel, earlierKey, findEarlier, nextDays, pad2, parseAfter } from '@gone/shared/afterTime'
 import { useT } from '@gone/shared/i18n'
 import { localParts } from '@gone/shared/time'
@@ -8,6 +7,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
+import { ClockIcon } from './Icons'
 
 /**
  * The departures window, kept in the route params so it survives back and forward (web: the query string):
@@ -165,7 +165,7 @@ export function TimeControl() {
         hitSlop={6}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.5 : 1, flexShrink: 1 })}
       >
-        <MaterialIcons name="schedule" size={20} color={tone} />
+        <ClockIcon size={20} color={tone} />
         <Text numberOfLines={1} style={{ color: tone, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'], flexShrink: 1 }}>
           {label}
         </Text>
@@ -246,7 +246,7 @@ export default function AfterFilter({ stopIds, routeIds = null, extra, hideEarli
           hitSlop={6}
           style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: busy ? 0.5 : pressed ? 0.6 : 1 })}
         >
-          {busy ? <ActivityIndicator size="small" color={c.accent} /> : <MaterialIcons name="more-horiz" size={18} color={c.accent} />}
+          {busy ? <ActivityIndicator size="small" color={c.accent} /> : /* web: a text ⋯ (text-lg leading-none), not an icon */ <Text style={{ color: c.accent, fontSize: 18, lineHeight: 18 }}>⋯</Text>}
           <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{t('after.earlier')}</Text>
         </Pressable>
       )}

@@ -1,4 +1,5 @@
 import { gql, TIMETABLE_QUERY, type Timetable as TimetableData } from '@gone/shared/api'
+import LiveIcon from './LiveIcon'
 import { useT } from '@gone/shared/i18n'
 import { timetableVariants, variantOf } from '@gone/shared/lineVariants'
 import { hasSnow } from '@gone/shared/snow'
@@ -86,11 +87,14 @@ export default function Timetable({ lines }: { lines: TimetableLine[] }) {
                       accessibilityLabel={`${e.route.shortName ?? ''} ${hour}:${minute}`}
                       style={({ pressed }) => ({ width: cell, paddingVertical: 2, paddingHorizontal: 2, borderRadius: 6, backgroundColor: pressed ? c.fill : 'transparent', opacity: e.isPast ? 0.5 : 1 })}
                     >
-                      <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontVariant: ['tabular-nums'], ...style }}>
-                        {minute}
-                        {mod ? <Text style={{ fontSize: 13, fontWeight: '600', ...style }}>{hasSnow(mod) ? '❄' : mod}</Text> : null}
-                        {live ? <Text style={{ fontSize: 8, color: toneColor[timeliness(e)] }}>{' ●'}</Text> : null}
-                      </Text>
+                      {/* As on web: the live mark sits over the top-right corner, outside the layout, so it never moves the digits */}
+                      <View style={{ alignSelf: 'flex-start' }}>
+                        <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontVariant: ['tabular-nums'], ...style }}>
+                          {minute}
+                          {mod ? <Text style={{ fontSize: 13, fontWeight: '600', ...style }}>{hasSnow(mod) ? '❄' : mod}</Text> : null}
+                        </Text>
+                        {live ? <LiveIcon size={8} color={toneColor[timeliness(e)]} style={{ position: 'absolute', top: -2, right: -6 }} /> : null}
+                      </View>
                     </Pressable>
                   )
                 })}

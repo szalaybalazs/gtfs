@@ -1,4 +1,4 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
+import LiveIcon from './LiveIcon'
 import type { Departure } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { boardCountdown, boardRowTarget, lineBoardRows } from '@gone/shared/lineBoard'
@@ -11,6 +11,7 @@ import { SPACE, useColors } from '../theme'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
 import Chevron from './Chevron'
+import { breakable } from '../lib/breakable'
 
 /** Times per row on a phone: the next one big, two more beside it (web shows a fourth from 640 px) */
 const SHOWN = 3
@@ -78,8 +79,8 @@ function BoardRow({
     >
       {d.route && <RouteBadge route={d.route} />}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={2} style={{ color: c.label, fontSize: 17, fontWeight: '500', lineHeight: 22 }}>
-          {d.headsign ?? '—'}
+        <Text numberOfLines={2} textBreakStrategy="simple" style={{ color: c.label, fontSize: 17, fontWeight: '500', lineHeight: 22 }}>
+          {breakable(d.headsign) ?? '—'}
         </Text>
         {d.terminates && (
           <View style={{ alignSelf: 'flex-start', marginTop: 2, borderRadius: 6, backgroundColor: c.fill, paddingHorizontal: 6 }}>
@@ -116,7 +117,7 @@ function Countdown({ d, now, small, fixed }: { d: Departure; now: Date; small: b
           value={value}
           style={{ color: small ? c.secondary : c.label, fontSize: small ? 16 : 24, fontWeight: '700', fontVariant: ['tabular-nums'], lineHeight: small ? 18 : 28 }}
         />
-        {live && <Text style={{ position: 'absolute', top: -2, right: -9, color: c.secondary, fontSize: small ? 7 : 9 }}>●</Text>}
+        {live && <LiveIcon size={small ? 8 : 10} color={c.secondary} style={{ position: 'absolute', top: 0, right: -10 }} />}
       </View>
       <Text numberOfLines={1} style={{ color: c.secondary, fontSize: small ? 10 : 11, fontWeight: '500' }}>
         {under || ' '}

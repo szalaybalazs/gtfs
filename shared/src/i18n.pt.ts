@@ -97,6 +97,7 @@ export const pt: Record<MessageKey, Message> = {
   'settings.storedOnDevice': 'Guardado apenas neste dispositivo',
   'fav.edit': 'Editar',
   'fav.editTitle': 'Editar favoritos',
+  'fav.addWidget': 'Adicionar widget ao ecrã principal',
   'fav.reorderHint': 'Arraste as pegas para reordenar. O Início mantém esta ordem em cada grupo.',
   'settings.offline': 'Horários offline',
   'settings.offlineSize': '{size} guardados',

@@ -1,4 +1,4 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
+import LiveIcon from '../../../../components/LiveIcon'
 import { gql, TRIP_PATH_QUERY, TRIP_QUERY, type TripDetails, type TripPath, type TripStop } from '@gone/shared/api'
 import { CATEGORIES, categoryOf, type Category } from '@gone/shared/categories'
 import { latestDelay } from '@gone/shared/delay'
@@ -34,14 +34,15 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { AlertsBanner } from '../../components/Alerts'
-import CategoryIcon from '../../components/CategoryIcon'
-import Header from '../../components/Header'
-import MiniMap from '../../components/MiniMap'
-import TransitMap, { type TripOverlay } from '../../components/TransitMap'
-import VehicleInfoCard, { DelayStatus } from '../../components/VehicleInfoCard'
-import { markFresh } from '../../platform'
-import { SPACE, useColors, type Colors } from '../../theme'
+import { AlertsBanner } from '../../../../components/Alerts'
+import CategoryIcon from '../../../../components/CategoryIcon'
+import Header from '../../../../components/Header'
+import { ChevronIcon } from '../../../../components/Icons'
+import MiniMap from '../../../../components/MiniMap'
+import TransitMap, { type TripOverlay } from '../../../../components/TransitMap'
+import VehicleInfoCard, { DelayStatus } from '../../../../components/VehicleInfoCard'
+import { markFresh } from '../../../../platform'
+import { SPACE, useColors, type Colors } from '../../../../theme'
 
 /** Each stop row's height; the line and the vehicle's place are worked out in it */
 const ROW = 48
@@ -340,9 +341,10 @@ function TripStopRow({
           {parts.hm}
           {showSeconds && <Text style={{ fontSize: 11, opacity: 0.7 }}>:{parts.s}</Text>}
         </Text>
-        {status !== 'scheduled' && <MaterialIcons name="rss-feed" size={13} color={tone} accessibilityLabel={t('trip.realtime')} />}
+        {status !== 'scheduled' && <LiveIcon size={14} color={tone} label={t('trip.realtime')} />}
       </View>
-      <MaterialIcons name="chevron-right" size={18} color={c.secondary} style={{ marginLeft: 2, opacity: passed ? 0.3 : 0.6 }} />
+      {/* web: h-4 w-4 text-secondary/60, opacity-45 once passed */}
+      <ChevronIcon size={16} color={c.secondary} style={{ marginLeft: 2, opacity: passed ? 0.27 : 0.6 }} />
     </Pressable>
   )
 }

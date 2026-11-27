@@ -1,7 +1,7 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
+import { CheckIcon } from './Icons'
 
 export type PickerGroup = { label?: string; value: string; options: { value: string; title: string }[]; onChange: (value: string) => void }
 
@@ -41,7 +41,7 @@ export default function PickerSheet({ visible, onClose, groups }: { visible: boo
                       })}
                     >
                       <Text style={{ flex: 1, color: c.label, fontSize: 17 }}>{o.title}</Text>
-                      {o.value === g.value && <MaterialIcons name="check" size={22} color={c.accent} />}
+                      {o.value === g.value && <CheckIcon size={20} color={c.accent} />}
                     </Pressable>
                   ))}
                 </View>

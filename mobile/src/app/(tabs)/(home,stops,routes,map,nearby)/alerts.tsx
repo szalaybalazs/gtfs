@@ -6,10 +6,10 @@ import { useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { RefreshControl, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { AlertCard, useAlertSheet } from '../components/Alerts'
-import Header from '../components/Header'
-import { Message } from '../components/Screen'
-import { SPACE, useColors } from '../theme'
+import { AlertCard, useAlertSheet } from '../../../components/Alerts'
+import Header from '../../../components/Header'
+import { Message } from '../../../components/Screen'
+import { SPACE, useColors } from '../../../theme'
 
 /**
  * Every service change for some lines / stops (`/alerts?routes=a,b&stops=c`), as web's AlertsPage: what's happening now

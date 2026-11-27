@@ -129,6 +129,7 @@ const en = {
   'settings.storedOnDevice': 'Stored on this device only',
   'fav.edit': 'Edit',
   'fav.editTitle': 'Edit favourites',
+  'fav.addWidget': 'Add widget to home screen',
   'fav.reorderHint': 'Drag the handles to reorder. Home keeps this order within each group.',
   'settings.offline': 'Offline timetable',
   'settings.offlineSize': '{size} stored',
@@ -460,6 +461,7 @@ const hu: Record<MessageKey, Message> = {
   'settings.storedOnDevice': 'Csak ezen az eszközön tárolva',
   'fav.edit': 'Szerkesztés',
   'fav.editTitle': 'Kedvencek szerkesztése',
+  'fav.addWidget': 'Widget a kezdőképernyőre',
   'fav.reorderHint': 'Húzd a fogantyúkat az átrendezéshez. A kezdőlap csoportonként ezt a sorrendet követi.',
   'settings.offline': 'Offline menetrend',
   'settings.offlineSize': '{size} tárolva',
@@ -744,11 +746,13 @@ export function useLocale(): Locale {
 
 type Params = Record<string, string | number>
 
-const pluralRules = new Map<Locale, Intl.PluralRules>()
+const pluralRules = new Map<Locale, { select(n: number): string }>()
+// Hermes (Android) has no Intl.PluralRules. For en, hu and pt-PT "one" is exactly 1 (CLDR), so that is the fallback.
+const ONE_IS_ONE = { select: (n: number) => (n === 1 ? 'one' : 'other') }
 function pick(locale: Locale, msg: Message, n: number | undefined): string {
   if (typeof msg === 'string') return msg
   let rules = pluralRules.get(locale)
-  if (!rules) pluralRules.set(locale, (rules = new Intl.PluralRules(intlLocale(locale))))
+  if (!rules) pluralRules.set(locale, (rules = typeof Intl.PluralRules === 'function' ? new Intl.PluralRules(intlLocale(locale)) : ONE_IS_ONE))
   return rules.select(n ?? 0) === 'one' ? msg.one : msg.other
 }
 

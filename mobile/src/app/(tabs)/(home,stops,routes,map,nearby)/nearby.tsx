@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { inCone } from '@gone/shared/aim'
 import { ANGLES, RANGES, WIDTHS, useAimRange, useAimWidth, type Range, type Width } from '@gone/shared/aimRange'
 import { distance, formatDistance } from '@gone/shared/geo'
@@ -6,15 +5,16 @@ import { useT } from '@gone/shared/i18n'
 import { useDepartures } from '@gone/shared/useDepartures'
 import { useNearbyStations } from '@gone/shared/useNearbyStops'
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ComponentType } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import AimMap from '../../components/AimMap'
-import Departures from '../../components/Departures'
-import PickerSheet from '../../components/PickerSheet'
-import { Message, Screen, Section } from '../../components/Screen'
-import { useCompass } from '../../lib/useCompass'
-import { markFresh } from '../../platform'
-import { useColors } from '../../theme'
+import AimMap from '../../../components/AimMap'
+import Departures from '../../../components/Departures'
+import { CompassIcon, LocationIcon, RangeIcon, SnowIcon, type IconProps } from '../../../components/Icons'
+import PickerSheet from '../../../components/PickerSheet'
+import { Message, Screen, Section } from '../../../components/Screen'
+import { useCompass } from '../../../lib/useCompass'
+import { markFresh } from '../../../platform'
+import { useColors } from '../../../theme'
 
 /**
  * Nearby tab: the platforms right around you and what leaves from them next, soonest first (web's NearbyDeparturesPage).
@@ -83,9 +83,9 @@ export default function Nearby() {
           ? t('nearbyDep.noneAim')
           : t('nearbyDep.none', { n: range })
         : null
-  const iconButton = (name: 'radar' | 'explore', label: string, onPress: () => void, on = false) => (
+  const iconButton = (Glyph: ComponentType<IconProps>, label: string, onPress: () => void, on = false) => (
     <Pressable onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
-      <MaterialIcons name={name} size={26} color={on ? c.accent : c.label} />
+      <Glyph size={24} color={on ? c.accent : c.label} />
     </Pressable>
   )
 
@@ -97,8 +97,8 @@ export default function Nearby() {
         onRefresh={refresh}
         trailing={
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            {iconButton('radar', t('nearbyDep.range'), () => setMenu(true))}
-            {iconButton('explore', t(aiming ? 'nearbyDep.stopAim' : 'nearbyDep.aim'), toggleAim, aiming)}
+            {iconButton(RangeIcon, t('nearbyDep.range'), () => setMenu(true))}
+            {iconButton(CompassIcon, t(aiming ? 'nearbyDep.stopAim' : 'nearbyDep.aim'), toggleAim, aiming)}
           </View>
         }
       >
@@ -125,7 +125,7 @@ export default function Nearby() {
                 opacity: pressed ? 0.6 : 1,
               })}
             >
-              <MaterialIcons name="ac-unit" size={20} color={frozen != null ? '#fff' : c.label} style={{ transform: [{ rotate: frozen != null ? '90deg' : '0deg' }, { scale: frozen != null ? 1.1 : 1 }] }} />
+              <SnowIcon size={20} color={frozen != null ? '#fff' : c.label} style={{ transform: [{ rotate: frozen != null ? '90deg' : '0deg' }, { scale: frozen != null ? 1.1 : 1 }] }} />
               <Text style={{ color: frozen != null ? '#fff' : c.label, fontSize: 15, fontWeight: '600' }}>{t(frozen != null ? 'nearbyDep.unfreeze' : 'nearbyDep.freeze')}</Text>
             </Pressable>
           </View>
@@ -134,7 +134,7 @@ export default function Nearby() {
           title={t('nearbyDep.title')}
           trailing={
             <Pressable onPress={location.request} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('nearby.update')} style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.5 : 1 })}>
-              <MaterialIcons name={here ? 'my-location' : 'location-searching'} size={22} color={c.accent} style={{ opacity: location.loading ? 0.5 : 1 }} />
+              <LocationIcon filled={!!here} size={20} color={c.accent} style={{ opacity: location.loading ? 0.5 : 1 }} />
             </Pressable>
           }
         >
