@@ -1,44 +1,23 @@
 import type { RouteRef, Station } from '@gone/shared/api'
-import { CATEGORIES, categoryOf, type Category } from '@gone/shared/categories'
 import { hex } from '@gone/shared/geo'
+import { badgeRows, stopColor, vehicleLook } from '@gone/shared/mapData'
 import { hasSnow, snowSvg, withoutSnow } from '@gone/shared/snow'
 import type { HtmlMarker } from './glmap'
 
-/** Zoom levels (MapLibre, 512 px tiles): stop groups from GROUPS_ZOOM, single stops + outline from STOPS_ZOOM. */
-export const GROUPS_ZOOM = 14
-export const BADGES_ZOOM = 15
-export const STOPS_ZOOM = 16
+// Zoom levels and the pure marker logic (colours, badge rows) are shared with the Android map
+export { BADGES_ZOOM, GROUPS_ZOOM, STOPS_ZOOM, baseLines, mainCategory } from '@gone/shared/mapData'
 
 /** HTML for map markers: stop groups, single stops, vehicles. Shared by every map. */
-/** The most prominent vehicle type at a stop decides its colour and pictogram. */
-export function mainCategory(routes: RouteRef[]): Category {
-  const keys = new Set(routes.map((r) => categoryOf(r).key))
-  return CATEGORIES.find((c) => keys.has(c.key)) ?? CATEGORIES[CATEGORIES.length - 1]
-}
-
 const esc = (s: string) => s.replace(/[<>&"]/g, '')
-
-/** Variants (56A, 56É…) are left out when the base line (56) is there too. */
-export function baseLines(routes: RouteRef[]): RouteRef[] {
-  const names = new Set(routes.map((r) => r.shortName))
-  return routes.filter((r) => {
-    const m = /^(\d+)\p{L}$/u.exec(r.shortName ?? '')
-    return !(m && names.has(m[1]))
-  })
-}
 
 /** Tiny badges (HTML, for map markers): one row up to four, else two even rows; a grey "…" badge when there are more than fit. */
 function badgesHtml(allRoutes: RouteRef[], max = 8, justify = 'center') {
-  const routes = baseLines(allRoutes)
-  const shown = routes.slice(0, max)
-  const more = routes.length - shown.length
+  const { rows: badgeRowsOf, more } = badgeRows(allRoutes, max)
   const badge = (r: RouteRef) =>
     `<span style="background:${hex(r.color, '#000')};color:${hex(r.textColor, '#fff')};font:700 10px/14px system-ui;padding:0 4px;min-width:14px;text-align:center;border-radius:3px">${esc(withoutSnow(r.shortName ?? ''))}${hasSnow(r.shortName) ? snowSvg(0.9) : ''}</span>`
   const ellipsis = `<span style="background:#6b7280;color:#fff;font:700 10px/14px system-ui;padding:0 4px;min-width:14px;text-align:center;border-radius:3px">…</span>`
-  const perRow = shown.length > 4 ? Math.ceil(shown.length / 2) : Math.max(shown.length, 1)
-  const rows: string[][] = []
-  for (let i = 0; i < shown.length; i += perRow) rows.push(shown.slice(i, i + perRow).map(badge))
-  if (more > 0 && rows.length) rows[rows.length - 1].push(ellipsis)
+  const rows = badgeRowsOf.map((r) => r.map(badge))
+  if (more) rows[rows.length - 1].push(ellipsis)
   return `<div style="display:flex;flex-direction:column;gap:2px;align-items:${justify === 'center' ? 'center' : 'flex-start'};white-space:nowrap">${rows
     .map((r) => `<div style="display:flex;gap:2px">${r.join('')}</div>`)
     .join('')}</div>`
@@ -51,10 +30,8 @@ export type Icon = Pick<HtmlMarker, 'html' | 'size' | 'anchor' | 'badges'>
  * line badges under it (the name and direction are on the card once tapped). Coloured by the main kind of vehicle there.
  */
 export function groupIcon(station: Pick<Station, 'name' | 'routes'>, withBadges: boolean, selected = false): Icon {
-  const c = mainCategory(station.routes)
   // Coloured by the stop's first line (a metro platform is metro-coloured), else by the main kind of vehicle there
-  const first = baseLines(station.routes)[0]
-  const color = first ? hex(first.color, c.color) : c.color
+  const color = stopColor(station.routes)
   // Selection scales only the dot (glmap, through data-dot), so the dot grows and the labels stay put
   const d = 15
   void selected
@@ -74,14 +51,9 @@ export function groupIcon(station: Pick<Station, 'name' | 'routes'>, withBadges:
  * disc and fades the number and arrow, in place, so zooming animates instead of swapping one marker for another.
  */
 export const VEHICLE_DOT = 18
-const UNASSIGNED = '#6b727e'
 export function vehicleIcon(route: RouteRef | null, bearing: number | null): Icon {
-  const c = route ? categoryOf(route) : CATEGORIES[CATEGORIES.length - 1]
   // No line assigned: a grey-slate of its own, so it doesn't read as one of the line colours
-  const bg = route ? hex(route.color, c.color) : UNASSIGNED
-  const fg = hex(route?.textColor, '#ffffff')
-  const label = esc(withoutSnow(route?.shortName ?? ''))
-  const snow = hasSnow(route?.shortName)
+  const { bg, fg, label, snow } = vehicleLook(route)
   const size = label.length > 3 ? 34 : 28
   // The halo is always here (hidden); selecting it only changes its style (glmap), so it grows in instead of appearing
   return {

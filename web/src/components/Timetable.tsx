@@ -1,32 +1,26 @@
 import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router'
-import { gql, TIMETABLE_QUERY, type RouteRef, type Timetable as TimetableData, type TimetableEntry } from '@gone/shared/api'
+import { gql, TIMETABLE_QUERY, type Timetable as TimetableData } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { localParts } from '@gone/shared/time'
 import { REFRESH_MS, useNow } from '@gone/shared/useTimetable'
 import { hasSnow, SNOW_PATH } from '@gone/shared/snow'
-import { lineBase, lineModifier } from '@gone/shared/timetableModifier'
+import { lineModifier } from '@gone/shared/timetableModifier'
+import { mergeTimetables, timeliness as tone, timetableCell, timetableDays, timetableLive, timetableMixed, type TimetableLine } from '@gone/shared/timetableGrid'
+import type { TimetableEntry } from '@gone/shared/api'
 import { timetableVariants, variantCss, variantOf } from '@gone/shared/lineVariants'
 import { LiveIcon } from './Icons'
 
 /** Live mark colour by timeliness: late red, early purple, on time green (the app's status colours). */
-function timeliness(e: TimetableEntry): string {
-  const d = e.departureDelay ?? e.arrivalDelay ?? 0
-  return d >= 60 ? 'text-late' : d <= -60 ? 'text-early' : 'text-live'
-}
-
-/** Show tomorrow as well when fewer than this many departures are left today. */
-const FEW_LEFT_TODAY = 8
-
-type Line = { route: RouteRef; stopId: string }
-type Entry = TimetableEntry & { route: RouteRef; stopId: string }
+const TONE_CLASS = { late: 'text-late', early: 'text-early', live: 'text-live' } as const
+const timeliness = (e: TimetableEntry) => TONE_CLASS[tone(e)]
 
 /**
  * Classic hour/minute timetable for one or more lines at a stop, grouped by
  * day. With several lines, minutes are coloured per line (stable colours).
  */
-export default function Timetable({ lines }: { lines: Line[] }) {
+export default function Timetable({ lines }: { lines: TimetableLine[] }) {
   const t = useT()
   const now = useNow(REFRESH_MS)
   const navigate = useNavigate()
@@ -40,17 +34,14 @@ export default function Timetable({ lines }: { lines: Line[] }) {
   const pending = queries.some((q) => q.isPending)
   const failed = queries.length > 0 && queries.every((q) => q.isError)
 
-  const entries = useMemo(() => {
-    const all: Entry[] = []
-    queries.forEach((q, i) => {
-      for (const e of q.data?.timetable ?? []) all.push({ ...e, route: lines[i].route, stopId: lines[i].stopId })
-    })
-    return all.sort((a, b) => a.departure.localeCompare(b.departure))
+  const entries = useMemo(
+    () => mergeTimetables(lines, queries.map((q) => q.data)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queries.map((q) => q.dataUpdatedAt).join(), lines])
+    [queries.map((q) => q.dataUpdatedAt).join(), lines],
+  )
 
   // Colour only when the lines differ by base number (22 and 22A are one line: plain, the letter alone says the variant)
-  const multi = new Set(lines.map((l) => lineBase(l.route.shortName))).size > 1
+  const multi = timetableMixed(lines.map((l) => l.route))
   // Each line a shade of its own colour (lines of one colour told apart by lightness); same values as iOS
   const variants = useMemo(() => timetableVariants(lines.map((l) => l.route)), [lines])
   const tint = (shortName: string | null | undefined) => {
@@ -59,29 +50,12 @@ export default function Timetable({ lines }: { lines: Line[] }) {
     return v ? { color: variantCss(v), fontWeight: v.cycle > 0 ? 700 : undefined } : undefined
   }
   // Fixed cells so minutes line up in columns from hour to hour: room for the minute, a variant letter and the live mark
-  const hasLetter = lines.some((l) => lineModifier(l.route.shortName))
-  const cell = hasLetter ? 42 : 34
+  const cell = timetableCell(lines)
 
-  const days = useMemo(() => {
-    const today = localParts(now).date
-    const upcoming = entries.filter((e) => new Date(e.departure).getTime() >= now.getTime() - 60_000)
-    const byDay = new Map<string, Entry[]>()
-    for (const e of upcoming) {
-      const day = localParts(new Date(e.departure)).date
-      byDay.set(day, [...(byDay.get(day) ?? []), e])
-    }
-    const keys = [...byDay.keys()].sort()
-    const todayCount = byDay.get(today)?.length ?? 0
-    const shown = todayCount >= FEW_LEFT_TODAY ? keys.filter((k) => k === today) : keys.slice(0, todayCount ? 2 : 1)
-    return shown.map((day) => {
-      const hours = new Map<string, Entry[]>()
-      for (const e of byDay.get(day)!) {
-        const h = localParts(new Date(e.departure)).hour
-        hours.set(h, [...(hours.get(h) ?? []), e])
-      }
-      return { day, label: day === today ? t('day.today') : t('day.tomorrow'), hours: [...hours.entries()] }
-    })
-  }, [entries, now, t])
+  const days = useMemo(
+    () => timetableDays(entries, now).map((d) => ({ ...d, label: d.isToday ? t('day.today') : t('day.tomorrow') })),
+    [entries, now, t],
+  )
 
   return (
     <section className="space-y-4">
@@ -127,7 +101,7 @@ export default function Timetable({ lines }: { lines: Line[] }) {
                           {minute}
                           {(() => {
                             const mod = lineModifier(e.route.shortName)
-                            const live = e.departureDelay != null || e.arrivalDelay != null
+                            const live = timetableLive(e)
                             if (mod)
                               return (
                                 <span

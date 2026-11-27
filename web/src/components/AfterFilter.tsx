@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router'
-import { fetchDepartures } from '@gone/shared/schedule/departures'
-import { intlLocale, useT } from '@gone/shared/i18n'
+import { afterLabel, afterValue, dayLabel as dayLabel_, earlierKey, findEarlier, nextDays, parseAfter } from '@gone/shared/afterTime'
+import { useT } from '@gone/shared/i18n'
 import Wheel, { WHEEL_HEIGHT } from './Wheel'
-import { formatTime, localParts, TIME_ZONE } from '@gone/shared/time'
+import { localParts } from '@gone/shared/time'
 import { ClockIcon } from './Icons'
 
 /**
@@ -16,20 +16,7 @@ import { ClockIcon } from './Icons'
  */
 export function useAfter() {
   const [params, setParams] = useSearchParams()
-  const raw = params.get('after')
-  const at = params.get('at')
-  const earlierRaw = params.get('earlier')
-  const earlierDate = earlierRaw ? new Date(earlierRaw) : null
-  const earlier = earlierDate && !Number.isNaN(earlierDate.getTime()) ? earlierDate : null
-  const atDate = at ? new Date(at) : null
-  const picked =
-    raw && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)
-      ? budapestTime(raw.slice(11), raw.slice(0, 10))
-      : raw && /^\d{2}:\d{2}$/.test(raw)
-        ? budapestTime(raw)
-        : atDate && !Number.isNaN(atDate.getTime())
-          ? atDate
-          : null
+  const { after, picked, earlier } = parseAfter({ after: params.get('after'), at: params.get('at'), earlier: params.get('earlier') })
 
   const update = (changes: Record<string, string | null>) =>
     setParams(
@@ -40,13 +27,9 @@ export function useAfter() {
       { replace: true },
     )
 
-  // Rounded down to the minute so the value (and the query key built from it)
-  // stays stable across renders; otherwise "⋯ Earlier" refetches on every render
-  const base = earlier ?? picked
-  const start = base ? new Date(Math.floor(base.getTime() / 60_000) * 60_000) : null
   return {
     /** Window start for the API; null = now */
-    after: start,
+    after,
     /** The chosen time (or the trip's time), not counting "earlier" */
     picked,
     earlier,
@@ -54,27 +37,6 @@ export function useAfter() {
     /** Start the list at this (earlier) departure */
     loadEarlier: (at: Date) => update({ earlier: at.toISOString() }),
   }
-}
-
-/** HH:MM in Budapest time on `day` (YYYY-MM-DD), or today/tomorrow when no day is given, as an absolute Date. */
-function budapestTime(hhmm: string, day?: string) {
-  const now = new Date()
-  const today = day ?? localParts(now).date
-  const offsetMin = Math.round(
-    (new Date(now.toLocaleString('en-US', { timeZone: TIME_ZONE })).getTime() -
-      new Date(now.toLocaleString('en-US', { timeZone: 'UTC' })).getTime()) /
-      60_000,
-  )
-  const [h, m] = hhmm.split(':').map(Number)
-  const utc = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10), h, m) - offsetMin * 60_000
-  return new Date(!day && utc < now.getTime() - 60_000 ? utc + 86_400_000 : utc)
-}
-
-const pad = (n: number) => String(n).padStart(2, '0')
-
-/** The next week of days, as YYYY-MM-DD in Budapest time. */
-function nextDays(n: number) {
-  return Array.from({ length: n }, (_, i) => localParts(new Date(Date.now() + i * 86_400_000)).date)
 }
 
 /**
@@ -91,12 +53,7 @@ export function TimeControl() {
   const [day, setDay] = useState(() => nextDays(1)[0])
   const [pickDay, setPickDay] = useState(false)
   const days = nextDays(7)
-  const dayLabel = (d: string) =>
-    d === days[0]
-      ? t('alerts.today')
-      : d === days[1]
-        ? t('alerts.tomorrow')
-        : new Date(`${d}T12:00:00`).toLocaleDateString(intlLocale(), { weekday: 'long', month: 'short', day: 'numeric' })
+  const dayLabel = (d: string) => dayLabel_(d, days, t)
 
   const show = () => {
     const p = localParts(picked ?? new Date())
@@ -121,14 +78,8 @@ export function TimeControl() {
     setTime(value)
     setOpen(false)
   }
-  const hhmm = `${pad(h)}:${pad(m)}`
   // The chosen time (what the countdowns run from), not where "Earlier" made the list start
-  const shownAt = picked ?? after
-  const label = shownAt
-    ? localParts(shownAt).date !== days[0]
-      ? `${dayLabel(localParts(shownAt).date)}, ${t('after.from', { time: formatTime(shownAt) })}`
-      : t('after.from', { time: formatTime(shownAt) })
-    : t('after.now')
+  const label = afterLabel(picked ?? after, t)
 
   return (
     <>
@@ -199,7 +150,7 @@ export function TimeControl() {
                 <button
                   type="button"
                   // Always with the day: a bare HH:MM that's already past would roll over to tomorrow
-                  onClick={() => choose(`${day}T${hhmm}`)}
+                  onClick={() => choose(afterValue(day, h, m))}
                   className="flex-1 rounded-xl bg-accent py-2.5 font-semibold text-white active:opacity-80"
                 >
                   {t('after.show')}
@@ -232,7 +183,7 @@ export default function AfterFilter({
   const [busy, setBusy] = useState(false)
 
   // Reset when the stops or the start change (the button may have something to show again)
-  const key = `${stopIds.join(',')}|${(routeIds ?? []).join(',')}|${after?.getTime() ?? ''}`
+  const key = earlierKey(stopIds, routeIds, after)
   const [noneFor, setNoneFor] = useState<string | null>(null)
   const none = noneFor === key
 
@@ -242,19 +193,10 @@ export default function AfterFilter({
   const earlier = async () => {
     if (busy || stopIds.length === 0) return
     setBusy(true)
-    const start = after ?? new Date(Math.floor(Date.now() / 60_000) * 60_000)
-    const edge = start.getTime() - 60_000
     try {
-      for (const minutes of [15, 60, 180]) {
-        const from = new Date(edge - minutes * 60_000)
-        const data = await fetchDepartures({ stopIds, routeIds, limit: 200, hours: Math.ceil(minutes / 60), after: from.toISOString() })
-        const before = data.departures.map((d) => new Date(d.departure).getTime()).filter((ts) => ts < edge)
-        if (before.length) {
-          loadEarlier(new Date(Math.max(...before)))
-          return
-        }
-      }
-      setNoneFor(key)
+      const found = await findEarlier(stopIds, routeIds, after)
+      if (found) loadEarlier(found)
+      else setNoneFor(key)
     } catch {
       // Network hiccup: leave the list as it is
     } finally {

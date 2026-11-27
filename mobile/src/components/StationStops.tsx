@@ -1,0 +1,121 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons'
+import type { Station } from '@gone/shared/api'
+import { useT } from '@gone/shared/i18n'
+import { stationStopsList } from '@gone/shared/stationPage'
+import { Pressable, Text, View } from 'react-native'
+import { SPACE, useColors } from '../theme'
+import MiniMap from './MiniMap'
+import RouteBadge from './RouteBadge'
+import { Section } from './Screen'
+import Chevron from './Chevron'
+
+type Platform = NonNullable<Station['stops']>[number]
+
+/** One platform in the list: name (#code), towards …, its lines; tap selects it */
+function PlatformRow({ stop, highlighted, onPress, last }: { stop: Platform; highlighted: boolean; onPress: () => void; last: boolean }) {
+  const t = useT()
+  const c = useColors()
+  const routes = (stop.routes ?? []).filter((r) => r != null)
+  return (
+    <Pressable
+      onPress={onPress}
+      android_ripple={{ color: c.fill }}
+      accessibilityRole="button"
+      accessibilityState={{ selected: highlighted }}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: SPACE.gutter,
+        paddingVertical: SPACE.row,
+        backgroundColor: highlighted ? c.fill : 'transparent',
+        borderBottomWidth: last ? 0 : 0.5,
+        borderBottomColor: c.separator,
+      }}
+    >
+      {highlighted && <View style={{ position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2, backgroundColor: c.accent }} />}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontWeight: '600' }}>
+          {stop.name ?? stop.stopId}
+          {stop.code && stop.code !== stop.stopId ? <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '400' }}>{`  #${stop.code}`}</Text> : null}
+        </Text>
+        {stop.headsigns && stop.headsigns.length > 0 ? (
+          <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 15 }}>
+            {t('common.towards', { to: stop.headsigns.join(' / ') })}
+          </Text>
+        ) : (
+          routes.length > 0 && <Text style={{ color: c.secondary, fontSize: 15 }}>{t('stop.terminus')}</Text>
+        )}
+        {routes.length > 0 && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+            {routes.map((r) => (
+              <RouteBadge key={r.routeId} route={r} />
+            ))}
+          </View>
+        )}
+      </View>
+      <Chevron />
+    </Pressable>
+  )
+}
+
+/** A platform's own card: the number on its sign (web's StopDetails) */
+export function StopDetailsCard({ stop }: { stop: { stopId: string; code?: string | null } }) {
+  const t = useT()
+  const c = useColors()
+  return (
+    <Section title={t('stop.details')}>
+      <Text style={{ padding: SPACE.gutter, color: c.label, fontSize: 15, fontWeight: '500', fontFamily: 'monospace' }}>#{stop.code || stop.stopId}</Text>
+    </Section>
+  )
+}
+
+/**
+ * "Stops here" + map for a stop group (web's StationStops). `current` is highlighted; tapping a platform calls
+ * `onSelect` with it (or null for "Show all").
+ */
+export default function StationStops({
+  station,
+  current,
+  onSelect,
+  lines,
+  showTerminus = false,
+}: {
+  station: Station
+  current?: string | null
+  onSelect: (stopId: string | null) => void
+  lines?: string[]
+  /** Also list arrival-only (terminus) platforms: when you got here on a trip, you may be standing on one */
+  showTerminus?: boolean
+}) {
+  const t = useT()
+  const c = useColors()
+  const stops = stationStopsList(station, current, lines, showTerminus)
+  if (stops.length === 0) return null
+  const selected = stops.find((s) => s.stopId === current)
+  const placed = stops.filter((s) => s.lat != null && s.lon != null).map((s) => ({ stopId: s.stopId, lat: s.lat!, lon: s.lon!, name: s.name }))
+  return (
+    <>
+      <Section
+        title={t('stations.stopsHere')}
+        trailing={
+          current ? (
+            <Pressable onPress={() => onSelect(null)} hitSlop={8}>
+              <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{t('stations.showAll')}</Text>
+            </Pressable>
+          ) : undefined
+        }
+      >
+        {stops.map((stop, i) => (
+          <PlatformRow key={stop.stopId} stop={stop} highlighted={stop.stopId === current} onPress={() => onSelect(stop.stopId)} last={i === stops.length - 1} />
+        ))}
+      </Section>
+      {selected && <StopDetailsCard stop={selected} />}
+      {placed.length > 0 && (
+        <Section title={t('common.map')}>
+          <MiniMap key={`${current}|${placed.map((s) => s.stopId).join()}`} stops={placed} height={220} />
+        </Section>
+      )}
+    </>
+  )
+}

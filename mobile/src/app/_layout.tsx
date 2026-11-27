@@ -8,6 +8,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { refreshWidgets } from '../widget/taskHandler'
 
 initLocale()
 startSchedule()
@@ -19,7 +20,11 @@ const queryClient = new QueryClient({
 export default function RootLayout() {
   // Refetch when the app comes back, as the web app does on tab focus
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => focusManager.setFocused(s === 'active'))
+    const sub = AppState.addEventListener('change', (s) => {
+      focusManager.setFocused(s === 'active')
+      // Leaving the app: redraw the home-screen widgets with the latest favourites and departures
+      if (s === 'background') refreshWidgets()
+    })
     return () => sub.remove()
   }, [])
   return (

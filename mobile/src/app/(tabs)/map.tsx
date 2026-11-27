@@ -1,14 +1,11 @@
-import { useT } from '@gone/shared/i18n'
-import { Message, Screen, Section } from '../../components/Screen'
+import { View } from 'react-native'
+import TransitMap from '../../components/TransitMap'
 
-// Ported in T-12 / T-13 (TASKS.md)
-export default function Placeholder() {
-  const t = useT()
+/** The Map tab (web's MapPage): the transit map edge to edge, no header */
+export default function MapScreen() {
   return (
-    <Screen title={t('nav.map')}>
-      <Section>
-        <Message>Coming soon</Message>
-      </Section>
-    </Screen>
+    <View style={{ flex: 1 }}>
+      <TransitMap />
+    </View>
   )
 }

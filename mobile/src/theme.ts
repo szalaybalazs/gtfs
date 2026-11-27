@@ -1,4 +1,5 @@
-import { useColorScheme } from 'react-native'
+import { getTheme, subscribeTheme, useThemeSetting, type Theme } from '@gone/shared/themeSetting'
+import { Appearance, useColorScheme } from 'react-native'
 
 // The web app's colour tokens (web/src/index.css), light and dark
 const LIGHT = {
@@ -33,8 +34,24 @@ const DARK: typeof LIGHT = {
 }
 export type Colors = typeof LIGHT
 
+/**
+ * The Settings theme applied app-wide (status bar, native dialogs and `useColorScheme` follow it too). Set up on the first
+ * `useColors`, by when the platform (storage) is installed.
+ */
+let applied = false
+const apply = (t: Theme) => Appearance.setColorScheme(t === 'system' ? 'unspecified' : t)
+function applyTheme() {
+  if (applied) return
+  applied = true
+  apply(getTheme())
+  subscribeTheme(() => apply(getTheme()))
+}
+
 export function useColors(): Colors {
-  return useColorScheme() === 'dark' ? DARK : LIGHT
+  applyTheme()
+  const [theme] = useThemeSetting()
+  const system = useColorScheme()
+  return (theme === 'system' ? system : theme) === 'dark' ? DARK : LIGHT
 }
 
 /** Spacing shared by screens (the web's gutter / row / section) */

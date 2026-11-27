@@ -1,0 +1,196 @@
+import type { TripDetails, TripPath, TripStop } from './api'
+import { distance } from './geo'
+import { formatNumber, type TFunction } from './i18n'
+import type { TripMapStop } from './mapData'
+import { realtimeStatus, type RealtimeStatus } from './realtimeStatus'
+
+/**
+ * A trip page's logic, shared by web and Android: where the vehicle is along the stops, which stops fold away, each stop's
+ * time and status, the stats line, the map's stops and bounds.
+ */
+
+/** Where the trip stands at `now`: the next stop it leaves (-1 when past the last), started, finished */
+export function tripProgress(stops: TripStop[], now: number) {
+  const nextIndex = stops.findIndex((s) => new Date(s.departure).getTime() > now)
+  const started = nextIndex !== 0 && stops.length > 0
+  const finished = nextIndex === -1 && stops.length > 0
+  return { nextIndex, started, finished, live: started && !finished }
+}
+
+/**
+ * More than 10 greyed-out stops: keep the first and the last two before the vehicle, fold what is between. Returns the last
+ * folded index (stops 1…end fold), or null.
+ */
+export const foldEndFor = (p: { started: boolean; finished: boolean; nextIndex: number }) =>
+  p.started && !p.finished && p.nextIndex > 10 ? p.nextIndex - 3 : null
+
+/** Whether stop i is folded away (the stop you came from never is) */
+export const isFoldedAt = (end: number | null | undefined, i: number, fromIndex: number) => end != null && i >= 1 && i <= end && i !== fromIndex
+
+/** How many folded stops in a row start at i */
+export function foldedRunAt(end: number | null | undefined, i: number, fromIndex: number) {
+  let n = 0
+  while (isFoldedAt(end, i + n, fromIndex)) n++
+  return n
+}
+
+/**
+ * Where a position is along the stops, in stop units: the nearest point on the straight lines between stops (2.4 = 40 % of the
+ * way from the third stop to the fourth). Null when there are no coordinates.
+ */
+export function snapToStops(stops: TripStop[], lat: number, lon: number): number | null {
+  const kx = Math.cos((lat * Math.PI) / 180) * 111_320
+  const ky = 110_540
+  let best: { d: number; pos: number } | null = null
+  for (let i = 0; i + 1 < stops.length; i++) {
+    const a = stops[i].stop
+    const b = stops[i + 1].stop
+    if (a.lat == null || a.lon == null || b.lat == null || b.lon == null) continue
+    const ax = (a.lon - lon) * kx
+    const ay = (a.lat - lat) * ky
+    const bx = (b.lon - lon) * kx
+    const by = (b.lat - lat) * ky
+    const dx = bx - ax
+    const dy = by - ay
+    const len2 = dx * dx + dy * dy
+    const t = len2 > 0 ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / len2)) : 0
+    const d = Math.hypot(ax + dx * t, ay + dy * t)
+    if (!best || d < best.d) best = { d, pos: i + t }
+  }
+  return best ? best.pos : null
+}
+
+/** A small step back of a reported position is noise (kept where it was); more than a stop back is believed */
+export const steadyPosition = (prev: number | null, raw: number) => (prev != null && raw < prev && prev - raw <= 1 ? prev : raw)
+
+/**
+ * The vehicle's mark on the stop list: the stop it is heading for (`index`) and how far it is from the previous one (0…1).
+ * With a reported position (`fixPos`, snapped onto the stops) it stays put until the next fix; without one (metro sends none)
+ * it is spread along the timetable.
+ */
+export function vehicleMark(stops: TripStop[], p: { nextIndex: number; live: boolean }, fixPos: number | null, now: number) {
+  let index = p.nextIndex
+  let progress = 0
+  if (p.live && fixPos != null && stops.length > 1) {
+    const k = Math.min(Math.max(Math.floor(fixPos), 0), stops.length - 2)
+    index = k + 1
+    progress = Math.min(1, Math.max(0, fixPos - k))
+  } else if (p.live && p.nextIndex > 0) {
+    const left = new Date(stops[p.nextIndex - 1].departure).getTime()
+    const span = new Date(stops[p.nextIndex].arrival).getTime() - left
+    progress = span > 0 ? Math.min(1, Math.max(0, (now - left) / span)) : 0.5
+  }
+  return { index, progress }
+}
+
+/** How far down row i (0…`row` px) the line is faded: exactly up to the vehicle */
+export function greyTo(i: number, p: { started: boolean; finished: boolean }, mark: { index: number; progress: number }, row = 48) {
+  const half = row / 2
+  if (p.finished) return row
+  if (!p.started) return 0
+  if (i < mark.index - 1) return row
+  if (i === mark.index - 1) return Math.min(row, half + row * mark.progress)
+  if (i === mark.index) return Math.max(0, row * mark.progress - half)
+  return 0
+}
+
+/** Only show seconds when the data has them (realtime predictions, MÁV); plain schedules are all :00 */
+export const hasSeconds = (stops: TripStop[]) => stops.some((x) => new Date(x.arrival).getSeconds() !== 0 || new Date(x.departure).getSeconds() !== 0)
+
+/** One stop's times: at the last stop only the arrival matters, elsewhere the departure is the main time */
+export function stopTimes(s: TripStop, first: boolean, last: boolean) {
+  const arrival = new Date(s.arrival)
+  const departure = new Date(s.departure)
+  const main = last ? arrival : departure
+  const delay = last ? (s.arrivalDelay ?? s.departureDelay) : (s.departureDelay ?? s.arrivalDelay)
+  const status: RealtimeStatus = realtimeStatus(s.realtime, delay)
+  return {
+    arrival,
+    main,
+    delay,
+    status,
+    /** The time it was due, when it runs late or early */
+    scheduled: (status === 'late' || status === 'early') && delay != null ? new Date(main.getTime() - delay * 1000) : null,
+    // Show the arrival too when the vehicle waits here for a minute or more
+    waits: !last && !first && departure.getTime() - arrival.getTime() >= 60_000,
+  }
+}
+
+/** Minutes to or from the reference stop, always positive; null on the stop itself or without one */
+export const relativeMinutes = (main: Date, referenceTime: number | null, isReference: boolean) =>
+  referenceTime == null || isReference ? null : Math.round(Math.abs(main.getTime() - referenceTime) / 60_000)
+
+/**
+ * Opening a stop from a trip counts its departures from when you get there (this trip's arrival), marked "Your trip". The stop
+ * group's id (not the stop's), so the page reuses what lists already cached.
+ */
+export const tripStopLink = (s: TripStop, tripId: string) => ({
+  stationId: s.stop.station?.stationId ?? s.stop.stopId,
+  from: s.stop.stopId,
+  trip: tripId,
+  at: new Date(s.arrival ?? s.departure).toISOString(),
+})
+
+/** Before the trip starts: "departing in 4 min" within the hour, else "departing at 14:05" */
+export function departingNote(stops: TripStop[], now: number, t: TFunction, formatTime: (d: Date) => string) {
+  const first = new Date(stops[0].departure)
+  const secs = (first.getTime() - now) / 1000
+  return secs < 3600 ? t('trip.departingIn', { n: Math.max(1, Math.ceil(secs / 60)) }) : t('trip.departingAt', { time: formatTime(first) })
+}
+
+type Trip = NonNullable<TripDetails['trip']>
+type Path = NonNullable<TripPath['trip']>['path']
+
+/**
+ * "34 min · 12.4 km · 23 stops". Distance follows the route shape when the feed has one, otherwise straight lines between
+ * stops (marked ~).
+ */
+export function tripStats(trip: Trip, tripPath: Path | null | undefined, t: TFunction) {
+  const stops = trip.stops
+  if (stops.length < 2) return null
+  const minutes = Math.round((new Date(stops[stops.length - 1].arrival).getTime() - new Date(stops[0].departure).getTime()) / 60_000)
+  const path = tripPath?.coordinates ?? []
+  let metres = 0
+  let approx = false
+  if (path.length > 1) {
+    for (let i = 1; i < path.length; i++) metres += distance({ lat: path[i - 1][1], lon: path[i - 1][0] }, { lat: path[i][1], lon: path[i][0] })
+  } else {
+    approx = true
+    for (let i = 1; i < stops.length; i++) {
+      const a = stops[i - 1].stop
+      const b = stops[i].stop
+      if (a.lat != null && a.lon != null && b.lat != null && b.lon != null) metres += distance({ lat: a.lat, lon: a.lon }, { lat: b.lat, lon: b.lon })
+    }
+  }
+  const km = metres > 0 ? `${approx ? '~' : ''}${formatNumber(metres / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km` : null
+  return [t('trip.statsMinutes', { n: minutes }), km, t('trip.statsStops', { n: stops.length })].filter(Boolean).join(' · ')
+}
+
+/** [[west, south], [east, north]] around the trip's stops */
+export function tripBounds(stops: TripStop[]): [[number, number], [number, number]] | undefined {
+  const pts = stops.filter((s) => s.stop.lat != null && s.stop.lon != null)
+  if (!pts.length) return undefined
+  const lons = pts.map((s) => s.stop.lon!)
+  const lats = pts.map((s) => s.stop.lat!)
+  return [
+    [Math.min(...lons), Math.min(...lats)],
+    [Math.max(...lons), Math.max(...lats)],
+  ]
+}
+
+/** The trip's stops for its map: position, time, status, passed, and the stop you came from (`strong`) */
+export function tripMapStops(stops: TripStop[], nextIndex: number, from: string | null | undefined): TripMapStop[] {
+  return stops
+    .filter((s) => s.stop.lat != null && s.stop.lon != null)
+    .map((s, i) => ({
+      stopId: s.stop.stopId,
+      stationId: s.stop.station?.stationId ?? null,
+      name: s.stop.name ?? s.stop.stopId,
+      lat: s.stop.lat!,
+      lon: s.stop.lon!,
+      time: new Date(i === stops.length - 1 ? s.arrival : s.departure),
+      status: realtimeStatus(s.realtime, i === stops.length - 1 ? (s.arrivalDelay ?? s.departureDelay) : (s.departureDelay ?? s.arrivalDelay)),
+      passed: nextIndex === -1 || i < nextIndex,
+      strong: s.stop.stopId === from,
+    }))
+}

@@ -1,17 +1,150 @@
-import { useLocalSearchParams } from 'expo-router'
-import { View } from 'react-native'
+import MaterialIcons from '@expo/vector-icons/MaterialIcons'
+import { gql, STOP_QUERY, type Departure, type StopDetails } from '@gone/shared/api'
+import { favoriteId, useFavorites } from '@gone/shared/favorites'
+import { useT } from '@gone/shared/i18n'
+import { stopFavoriteOptions } from '@gone/shared/stationPage'
+import { recordVisit } from '@gone/shared/usage'
+import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { router, useLocalSearchParams } from 'expo-router'
+import { useEffect, useState } from 'react'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import AfterFilter, { useAfter } from '../../components/AfterFilter'
+import { AlertsBanner } from '../../components/Alerts'
+import DeparturesCard, { MoreButton } from '../../components/DeparturesCard'
+import FavoriteSheet from '../../components/FavoriteSheet'
 import Header from '../../components/Header'
-import { Message } from '../../components/Screen'
-import { useColors } from '../../theme'
+import { Message, Section } from '../../components/Screen'
+import { StopDetailsCard } from '../../components/StationStops'
+import StopInfoCard from '../../components/StopInfoCard'
+import Timetable from '../../components/Timetable'
+import { TimetableSwitch } from '../../components/ViewSwitch'
+import { markFresh } from '../../platform'
+import { SPACE, useColors } from '../../theme'
+import Chevron from '../../components/Chevron'
 
-// TODO(agent stations): port from web
-export default function Page() {
+/** One platform (web's StopPage): its lines, then departures or the combined timetable (view=timetable). */
+export default function StopPage() {
+  const t = useT()
   const c = useColors()
-  const params = useLocalSearchParams()
+  const insets = useSafeAreaInsets()
+  const params = useLocalSearchParams<{ id: string; view?: string; trip?: string }>()
+  const stopId = params.id ?? ''
+  const view = params.view === 'timetable' ? 'timetable' : 'departures'
+  const setView = (v: 'departures' | 'timetable') => router.setParams({ view: v === 'timetable' ? v : undefined })
+
+  const qc = useQueryClient()
+  const query = useQuery({
+    queryKey: ['stop', stopId],
+    queryFn: () => gql<StopDetails>(STOP_QUERY, { stopId }),
+    staleTime: 60 * 60_000,
+  })
+  const stop = query.data?.stop
+  // Visits count towards the stop's group, which is what search lists
+  useEffect(() => recordVisit(`station:${stopId}`), [stopId])
+  const routes = (stop?.routes ?? []).filter((r) => r != null)
+  const { after, picked } = useAfter()
+  const arrivedOn = params.trip || null
+  const { has } = useFavorites()
+  const [sheet, setSheet] = useState(false)
+  const favoriteOptions = stop ? stopFavoriteOptions(stop, stopId) : []
+  const favorite = favoriteOptions.some((o) => has(favoriteId(o)))
+
+  const [more, setMore] = useState(0)
+  // One stop: show 10, fetch just enough spare (see useSteadyLimit)
+  const limit = 10 + more * 20
+  const [fetched, setFetched] = useState<Departure[] | undefined>()
+  const fetchLimit = useSteadyLimit(limit, fetched, !!after)
+  const departures = useDepartures([stopId], { limit: fetchLimit, after })
+  useEffect(() => setFetched(departures.data?.departures), [departures.data])
+
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = async () => {
+    setRefreshing(true)
+    markFresh()
+    await qc.refetchQueries({ type: 'active' })
+    setRefreshing(false)
+  }
+
+  const star =
+    favoriteOptions.length > 0 ? (
+      <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('common.favourites')} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
+        <MaterialIcons name={favorite ? 'star' : 'star-border'} size={26} color={favorite ? c.accent : c.label} />
+      </Pressable>
+    ) : null
+
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <Header title="Stop" />
-      <Message>{JSON.stringify(params)}</Message>
+      <Header trailing={star} />
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 4, paddingBottom: insets.bottom + 32, gap: SPACE.section }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+      >
+        {query.isPending && (
+          <Section>
+            <ActivityIndicator style={{ padding: 32 }} color={c.secondary} />
+          </Section>
+        )}
+        {query.isError && !stop && (
+          <Message>
+            {t('station.loadError')}{' '}
+            <Text onPress={() => query.refetch()} style={{ color: c.accent, fontWeight: '500' }}>
+              {t('common.retry')}
+            </Text>
+          </Message>
+        )}
+
+        {stop && (
+          <>
+            <View style={{ gap: 12 }}>
+              <StopInfoCard name={stop.name ?? stopId} headsigns={stop.headsigns} routes={routes} recolor={view === 'timetable'} />
+              {/* The whole stop group, opened at this platform */}
+              <Pressable
+                onPress={() => router.push(`/station/${encodeURIComponent(stopId)}?from=${encodeURIComponent(stopId)}`)}
+                android_ripple={{ color: c.fill }}
+                style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, borderRadius: 16, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}
+              >
+                <Text style={{ flex: 1, color: c.secondary, fontSize: 15 }}>
+                  {t.rich('stop.everythingAt', { name: <Text style={{ color: c.label, fontWeight: '500' }}>{stop.name}</Text> })}
+                </Text>
+                <Chevron />
+              </Pressable>
+            </View>
+
+            <AlertsBanner routeIds={routes.map((r) => r.routeId)} stopIds={[stopId]} />
+
+            {routes.length === 0 ? (
+              <Message>{t('stop.noLines')}</Message>
+            ) : view === 'departures' ? (
+              <DeparturesCard
+                title={t('departures.title')}
+                trailing={<TimetableSwitch value={view} onChange={setView} />}
+                reference={picked}
+                toolbar={<AfterFilter stopIds={[stopId]} />}
+                show={limit}
+                footer={(departures.data?.departures.length ?? 0) >= fetchLimit ? <MoreButton onPress={() => setMore((m) => m + 1)} /> : null}
+                includePast={!!after}
+                highlightTrip={arrivedOn}
+                departures={departures.data?.departures ?? []}
+                isPending={departures.isPending}
+                error={departures.isError}
+                onRetry={() => departures.refetch()}
+              />
+            ) : (
+              <View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 8 }}>
+                  <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('departures.title')}</Text>
+                  <TimetableSwitch value={view} onChange={setView} />
+                </View>
+                <Timetable lines={routes.map((route) => ({ route, stopId }))} />
+              </View>
+            )}
+            <StopDetailsCard stop={stop} />
+          </>
+        )}
+      </ScrollView>
+      {sheet && <FavoriteSheet options={favoriteOptions} onClose={() => setSheet(false)} />}
     </View>
   )
 }

@@ -1,12 +1,21 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import type { Departure } from '@gone/shared/api'
 import { countdown, justLeftValue } from '@gone/shared/countdown'
 import { useT } from '@gone/shared/i18n'
-import { realtimeStatus, type RealtimeStatus } from '@gone/shared/realtimeStatus'
+import { prefetchTrip } from '@gone/shared/prefetch'
+import { realtimeStatus, statusLabel, type RealtimeStatus } from '@gone/shared/realtimeStatus'
+import { useShownMarks } from '@gone/shared/shownMarks'
 import { formatTime } from '@gone/shared/time'
 import { useNow } from '@gone/shared/useTimetable'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
+import { router } from 'expo-router'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import Animated, { FadeIn, FadeInDown, FadeInUp, FadeOutUp, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
 import { SPACE, useColors, type Colors } from '../theme'
+import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
+import Chevron from './Chevron'
 
 /** How long a departed row stays (seconds), counting -1, -2…, before it goes */
 const LINGER_S = 10
@@ -14,64 +23,192 @@ const rowKey = (d: Departure) => `${d.tripId}-${d.serviceDate}-${d.stopId}`
 
 export const toneOf = (c: Colors, s: RealtimeStatus) => (s === 'onTime' ? c.live : s === 'late' ? c.late : s === 'early' ? c.early : c.label)
 
-/** Departures as rows: line badge, destination, countdown with the exact time under it (as web's Departures) */
-export default function Departures({ departures, isPending, error, show, empty }: { departures: Departure[]; isPending?: boolean; error?: boolean; show?: number; empty?: string }) {
+// Rows that go slide up and fade while the ones under them close the gap; new ones slide in (all on the UI thread)
+const leave = FadeOutUp.duration(450)
+const close = LinearTransition.duration(450)
+const fromTop = FadeInDown.duration(350)
+const fromBottom = FadeInUp.duration(350)
+
+/**
+ * Departures as tappable rows: line badge, destination, countdown with the exact time under it (as web's Departures).
+ * Tapping opens the trip. Departed rows count -1, -2… for LINGER_S seconds, then leave; rows that weren't there before
+ * slide in (from the top when earlier ones load).
+ */
+export default function Departures({
+  departures,
+  isPending,
+  error,
+  onRetry,
+  show,
+  empty,
+  includePast = false,
+  reference,
+  highlightTrip,
+  toolbar,
+  footer,
+}: {
+  departures: Departure[]
+  isPending?: boolean
+  error?: boolean
+  onRetry?: () => void
+  /** Keep this many upcoming rows on screen */
+  show?: number
+  empty?: string
+  /** Keep departures that already left (shown faded), e.g. with a chosen time */
+  includePast?: boolean
+  /** Count from this time instead of now (a chosen time): earlier rows read "N min before" */
+  reference?: Date | null
+  /** The trip you arrived on, marked "Your trip" */
+  highlightTrip?: string | null
+  /** Above the rows (e.g. a time filter) */
+  toolbar?: ReactNode
+  /** Under the rows (e.g. "Show more") */
+  footer?: ReactNode
+}) {
   const t = useT()
   const c = useColors()
-  const now = useNow(1_000)
-  const kept = departures.filter((d) => new Date(d.departure).getTime() >= now.getTime() - LINGER_S * 1000)
-  const leaving = kept.filter((d) => new Date(d.departure).getTime() < now.getTime()).length
+  const live = useNow(1_000)
+  const now = reference ?? live
+  // Only rows shown while still to come may linger after leaving (one that had already gone when it loaded never appears)
+  const shownUpcoming = useRef(new Set<string>())
+  const kept = includePast
+    ? departures
+    : departures.filter((d) => {
+        const at = new Date(d.departure).getTime()
+        return at >= now.getTime() || (shownUpcoming.current.has(rowKey(d)) && at >= now.getTime() - LINGER_S * 1000)
+      })
+  // Rows still counting after leaving don't use up a slot, so the list keeps its length
+  const leaving = includePast ? 0 : kept.filter((d) => new Date(d.departure).getTime() < now.getTime()).length
   const rows = show ? kept.slice(0, show + leaving) : kept
-  if (isPending) return <ActivityIndicator style={{ padding: 24 }} color={c.secondary} />
-  if (rows.length === 0)
-    return <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>{error ? t('departures.loadError') : (empty ?? t('departures.empty'))}</Text>
+  // Which rows were on screen before: a new one above them came from "earlier", below them from later
+  const seen = useRef(new Set<string>())
+  const firstSeen = rows.findIndex((d) => seen.current.has(rowKey(d)))
+  useEffect(() => {
+    for (const d of rows) {
+      seen.current.add(rowKey(d))
+      if (new Date(d.departure).getTime() >= Date.now()) shownUpcoming.current.add(rowKey(d))
+    }
+  })
+
+  let body: ReactNode
+  if (isPending) body = <ActivityIndicator style={{ padding: 24 }} color={c.secondary} />
+  else if (error && rows.length === 0)
+    body = (
+      <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>
+        {t('departures.loadError')}{' '}
+        {onRetry && (
+          <Text style={{ color: c.accent, fontWeight: '500' }} onPress={onRetry}>
+            {t('common.retry')}
+          </Text>
+        )}
+      </Text>
+    )
+  else if (rows.length === 0) body = <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>{empty ?? t('departures.empty')}</Text>
+  else
+    body = (
+      // The first rows appear in place; only later changes animate
+      <LayoutAnimationConfig skipEntering skipExiting>
+        <View>
+          {rows.map((d, i) => (
+            <Animated.View
+              key={rowKey(d)}
+              layout={close}
+              entering={firstSeen !== -1 && i < firstSeen ? fromTop : seen.current.size > 0 ? fromBottom : FadeIn}
+              exiting={leave}
+            >
+              <DepartureRow departure={d} now={now} last={i === rows.length - 1} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} />
+            </Animated.View>
+          ))}
+        </View>
+      </LayoutAnimationConfig>
+    )
   return (
     <View>
-      {rows.map((d, i) => (
-        <DepartureRow key={rowKey(d)} departure={d} now={now} last={i === rows.length - 1} />
-      ))}
+      {toolbar}
+      {body}
+      {!isPending && rows.length > 0 && footer}
     </View>
   )
 }
 
-export function DepartureRow({ departure: d, now, last }: { departure: Departure; now: Date; last?: boolean }) {
+export function DepartureRow({ departure: d, now, last, fixed = false, mine }: { departure: Departure; now: Date; last?: boolean; fixed?: boolean; mine?: boolean }) {
   const t = useT()
   const c = useColors()
+  const qc = useQueryClient()
+  const { shows } = useShownMarks()
+  // An arrival (trip ends here) counts down to when it arrives
   const time = new Date(d.terminates ? d.arrival : d.departure)
   const delay = d.departureDelay ?? d.arrivalDelay
   const status = realtimeStatus(d.realtime, delay)
   const seconds = (time.getTime() - now.getTime()) / 1000
-  const gone = seconds < 0
-  const { value, unit } = gone ? { value: justLeftValue(seconds), unit: 'unit.sec' as const } : countdown(seconds)
+  const justLeft = seconds < 0 && seconds >= -60
+  const left = seconds < -60
+  const { value, unit } =
+    fixed && seconds < 0
+      ? { value: String(Math.ceil(-seconds / 60)), unit: 'unit.minBefore' as const }
+      : left
+        ? { value: String(Math.round(-seconds / 60)), unit: 'unit.minAgo' as const }
+        : justLeft
+          ? { value: justLeftValue(seconds), unit: 'unit.sec' as const }
+          : countdown(seconds)
   const tone = toneOf(c, status)
+  // The same Material icons as the legend in Settings
+  const mark = (name: 'looks-one' | 'phone' | 'accessible' | 'directions-bike') => <MaterialIcons name={name} size={15} color={c.secondary} />
   return (
-    <View
-      style={{
+    <Pressable
+      onPressIn={() => void prefetchTrip(qc, d.tripId, d.serviceDate)}
+      onPress={() => router.push(`/trip/${encodeURIComponent(d.tripId)}?date=${d.serviceDate}&from=${encodeURIComponent(d.stopId)}`)}
+      android_ripple={{ color: c.fill }}
+      accessibilityRole="button"
+      style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
         paddingHorizontal: SPACE.gutter,
         paddingVertical: SPACE.row,
-        opacity: gone ? 0.45 : 1,
+        backgroundColor: mine ? `${c.accent}1a` : pressed ? c.fill : undefined,
         borderBottomWidth: last ? 0 : 0.5,
         borderBottomColor: c.separator,
-      }}
+      })}
     >
-      {d.route && <RouteBadge route={d.route} />}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={2} style={{ color: c.label, fontSize: 17, fontWeight: '500' }}>
-          {d.headsign ?? '—'}
-        </Text>
-        <Text style={{ color: d.realtime ? tone : c.secondary, fontSize: 15, marginTop: 2, fontVariant: ['tabular-nums'] }}>
-          {d.terminates ? `${t('departures.arrives')} · ` : ''}
-          {formatTime(time)}
-          {d.realtime ? '  ●' : ''}
-        </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, opacity: justLeft || left ? 0.45 : 1 }}>
+        {d.route && <RouteBadge route={d.route} />}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {mine && <Text style={{ color: c.accent, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>{t('departures.yourTrip')}</Text>}
+          <Text numberOfLines={2} style={{ color: c.label, fontSize: 17, fontWeight: '500' }}>
+            {d.headsign ?? '—'}
+          </Text>
+          {/* The trip's marks, then the time: the scheduled one struck through when it differs, the real one coloured + live */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, marginTop: 2 }}>
+            {d.terminates && (
+              <Text style={{ backgroundColor: c.fill, borderRadius: 6, paddingHorizontal: 6, color: c.secondary, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>
+                {t('departures.arrives')}
+              </Text>
+            )}
+            {d.frontDoor && shows('frontDoor') && mark('looks-one')}
+            {d.onRequest && shows('demand') && mark('phone')}
+            {d.wheelchairAccessible === 'AVAILABLE' && shows('lowFloor') && mark('accessible')}
+            {d.bikesAllowed === 'ALLOWED' && shows('bikes') && mark('directions-bike')}
+            {(status === 'late' || status === 'early') && (
+              <Text style={{ color: c.secondary, fontSize: 15, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>
+                {formatTime(new Date(time.getTime() - delay! * 1000))}
+              </Text>
+            )}
+            <Text style={{ color: status === 'scheduled' ? c.secondary : tone, fontSize: 15, fontVariant: ['tabular-nums'] }} accessibilityLabel={`${formatTime(time)} ${t(statusLabel[status])}`}>
+              {formatTime(time)}
+            </Text>
+            {status !== 'scheduled' && <MaterialIcons name="rss-feed" size={13} color={tone} />}
+          </View>
+        </View>
+        {/* Countdown stays plain (grey once gone); colour lives on the time line. As on web: at least 56 wide, with a
+            14 px gutter on its right that holds the live mark, so live and scheduled numbers line up */}
+        <View style={{ alignItems: 'flex-end', minWidth: 56, paddingRight: 14 }}>
+          {status !== 'scheduled' && <MaterialIcons name="rss-feed" size={12} color={c.secondary} style={{ position: 'absolute', top: 0, right: 0 }} />}
+          <RollingNumber value={value} still={justLeft && seconds < -LINGER_S} style={{ color: left ? c.secondary : c.label, fontSize: 24, fontWeight: '700' }} />
+          <Text style={{ color: c.secondary, fontSize: 11, fontWeight: '500' }}>{t(unit)}</Text>
+        </View>
       </View>
-      <View style={{ alignItems: 'flex-end', minWidth: 48 }}>
-        <Text style={{ color: d.realtime ? tone : c.label, fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{value}</Text>
-        <Text style={{ color: c.secondary, fontSize: 12 }}>{t(unit)}</Text>
-      </View>
-    </View>
+      <Chevron />
+    </Pressable>
   )
 }

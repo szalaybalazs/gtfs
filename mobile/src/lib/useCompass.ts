@@ -1,0 +1,53 @@
+import { angleDiff } from '@gone/shared/aim'
+import * as Location from 'expo-location'
+import { useCallback, useEffect, useState } from 'react'
+
+/**
+ * Which way the phone's top points, in degrees clockwise from north, live between start() and stop() (web's useCompass).
+ * True north when the device knows it (it needs the location permission), magnetic north otherwise.
+ */
+export function useCompass() {
+  const [on, setOn] = useState(false)
+  const [heading, setHeading] = useState<number | null>(null)
+  const [failure, setFailure] = useState<'denied' | 'none' | null>(null)
+
+  const start = useCallback(async () => {
+    setFailure(null)
+    const { status } = await Location.requestForegroundPermissionsAsync().catch(() => ({ status: 'denied' }))
+    if (status !== 'granted') return setFailure('denied')
+    setOn(true)
+  }, [])
+  const stop = useCallback(() => {
+    setOn(false)
+    setFailure(null)
+  }, [])
+
+  useEffect(() => {
+    if (!on) return
+    let heard = false
+    let gone = false
+    let sub: Location.LocationSubscription | null = null
+    Location.watchHeadingAsync((h) => {
+      const raw = h.trueHeading >= 0 ? h.trueHeading : h.magHeading
+      if (raw == null || raw < 0) return
+      heard = true
+      // Small wobbles are ignored
+      setHeading((old) => (old != null && Math.abs(angleDiff(raw, old)) < 3 ? old : raw % 360))
+    })
+      .then((s) => {
+        if (gone) s.remove()
+        else sub = s
+      })
+      .catch(() => setFailure('none'))
+    const silent = setTimeout(() => {
+      if (!heard) setFailure('none')
+    }, 3000)
+    return () => {
+      gone = true
+      clearTimeout(silent)
+      sub?.remove()
+    }
+  }, [on])
+
+  return { heading, failure, start, stop }
+}

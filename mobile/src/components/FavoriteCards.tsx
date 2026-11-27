@@ -9,6 +9,7 @@ import { useNow } from '@gone/shared/useTimetable'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { SPACE, useColors } from '../theme'
+import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
 
 /** A favourite's row: [badge] 1' 5'  [badge] 7' …, in time order, side-scrolling when long (web's LineTimesRow) */
@@ -36,10 +37,10 @@ function LineTimesRow({ departures, pending, fallback }: { departures: Departure
                 const { text, seconds } = shortTime(d, now)
                 const live = realtimeStatus(d.realtime, d.departureDelay ?? d.arrivalDelay) !== 'scheduled'
                 return (
-                  <Text key={departureKey(d)} style={{ color: c.label, fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'], opacity: seconds < 0 ? 0.45 : 1 }}>
-                    {text}
-                    {live && seconds >= 0 ? <Text style={{ color: c.secondary, fontSize: 9 }}>{' ●'}</Text> : null}
-                  </Text>
+                  <View key={departureKey(d)} style={{ flexDirection: 'row', alignItems: 'flex-start', opacity: seconds < 0 ? 0.45 : 1 }}>
+                    <RollingNumber value={text} style={{ color: c.label, fontSize: 17, fontWeight: '600' }} />
+                    {live && seconds >= 0 ? <Text style={{ color: c.secondary, fontSize: 9, marginLeft: 2 }}>●</Text> : null}
+                  </View>
                 )
               })}
             </View>

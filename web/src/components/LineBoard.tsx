@@ -2,16 +2,11 @@ import RollingNumber from './RollingNumber'
 import { useLayoutEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Departure } from '@gone/shared/api'
-import { compareLines } from '@gone/shared/categories'
-import { countdown, justLeftValue } from '@gone/shared/countdown'
+import { boardCountdown, lineBoardRows } from '@gone/shared/lineBoard'
 import { useT } from '@gone/shared/i18n'
-import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import { useNow } from '@gone/shared/useTimetable'
 import { ChevronIcon, LiveIcon } from './Icons'
 import RouteBadge from './RouteBadge'
-
-/** Departed times count on (-1… -10 s), then drop; same as the departures list */
-const LINGER_S = 10
 
 /**
  * A stop group's departures as a board: one row per line + direction, metro
@@ -33,25 +28,7 @@ export default function LineBoard({
   const now = reference ?? live
   // Only times shown while still to come may count on after leaving; one already gone when it loaded never shows
   const shownUpcoming = useRef(new Set<string>())
-  const groups = new Map<string, Departure[]>()
-  for (const d of departures) {
-    const at = new Date(d.terminates ? d.arrival : d.departure).getTime()
-    if (!reference && at < now.getTime() && !shownUpcoming.current.has(d.tripId)) continue
-    if (!reference && at < now.getTime() - LINGER_S * 1000) continue
-    if (at >= now.getTime()) shownUpcoming.current.add(d.tripId)
-    // Arrivals get their own row, apart from the same line leaving
-    const key = `${d.route?.routeId}|${d.headsign}|${d.terminates ? 'arr' : 'dep'}`
-    const list = groups.get(key) ?? []
-    // A trip calling at two platforms of the group counts once (its first stop here)
-    if (list.some((x) => x.tripId === d.tripId)) continue
-    list.push(d)
-    groups.set(key, list)
-  }
-  const rows = [...groups.entries()].sort(
-    ([, a], [, b]) =>
-      compareLines(a[0].route ?? {}, b[0].route ?? {}) ||
-      (a[0].headsign ?? '').localeCompare(b[0].headsign ?? '', 'hu'),
-  )
+  const rows = lineBoardRows(departures, now, reference, shownUpcoming.current)
 
   return (
     <ul className="divide-y divide-separator">
@@ -141,22 +118,8 @@ function Countdown({
   fixed?: boolean
 }) {
   const t = useT()
-  const at = new Date(d.terminates ? d.arrival : d.departure)
-  const seconds = (at.getTime() - now.getTime()) / 1000
-  const left = seconds < 0
-  const live = realtimeStatus(d.realtime, d.departureDelay ?? d.arrivalDelay) !== 'scheduled'
-  const hours = Math.abs(seconds) >= 60 * 60
-  // Whole minutes either way, counted like the ones under an hour (down while to come, up once gone)
-  const away = left ? Math.ceil(-seconds / 60) : Math.floor(seconds / 60)
-  const { value, unit } = hours
-    ? { value: `${left ? '-' : ''}${Math.floor(away / 60)}${t('unit.hour')}`, unit: null }
-    : left && fixed
-      ? { value: `-${Math.ceil(-seconds / 60)}`, unit: 'unit.min' as const }
-      : left
-        ? { value: justLeftValue(seconds), unit: 'unit.sec' as const }
-        : countdown(seconds)
+  const { value, under, left, live, hours } = boardCountdown(d, now, fixed, t)
   const size = small ? 'text-[16px]' : 'text-2xl'
-  const under = hours ? (away % 60 ? `${away % 60} ${t('unit.min')}` : '') : unit ? t(unit) : ''
   return (
     <div className={`text-right whitespace-nowrap ${small ? 'w-9 text-secondary' : 'w-11 text-label'} ${left ? 'opacity-45' : ''}`}>
       {/* Fixed line height, so the unit lines stay level */}

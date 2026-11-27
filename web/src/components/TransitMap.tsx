@@ -14,13 +14,31 @@ import MapCard from './MapCard'
 import VehicleInfoCard, { DelayStatus } from './VehicleInfoCard'
 import { latestDelay } from '@gone/shared/delay'
 import { useScheduleLines, useScheduleVia } from '@gone/shared/schedule/store'
-import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, type NearbyStations, type RouteRef, type TripDetails, type VehiclePosition, type Vehicles } from '@gone/shared/api'
+import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, type NearbyStations, type TripDetails, type VehiclePosition, type Vehicles } from '@gone/shared/api'
 import { prefetchStation, prefetchTripPath, tripKey } from '@gone/shared/prefetch'
-import { distance } from '@gone/shared/geo'
 import { BADGES_ZOOM, groupIcon, GROUPS_ZOOM, STOPS_ZOOM, vehicleIcon } from '../lib/mapIcons'
+import {
+  chosenLines,
+  cullBounds,
+  DEFAULT_CENTER,
+  inBounds,
+  lineTypesOf,
+  mapGroups,
+  newestFixes,
+  placedStops,
+  serviceDateOf,
+  shownVehicles as filterVehicles,
+  stationQuery,
+  stationsArea,
+  stopSelection,
+  vehiclesBox,
+  type MapView,
+  type StopSelection as SharedStopSelection,
+  type TripMapStop,
+} from '@gone/shared/mapData'
+import { tripCasingOpacity } from '@gone/shared/basemapStyle'
 import { formatTime } from '@gone/shared/time'
-import { LIVE_ICON_HTML, statusCss, type RealtimeStatus } from '@gone/shared/realtimeStatus'
-import { categoryOf } from '@gone/shared/categories'
+import { LIVE_ICON_HTML, statusCss } from '@gone/shared/realtimeStatus'
 import { useMapLayers } from '@gone/shared/mapLayers'
 import LayersMenu from './LayersMenu'
 import { isDark } from '../lib/basemap'
@@ -35,42 +53,25 @@ const loadStationPage = () => import('../pages/StationPage')
 const TripSheet = lazy(loadTripPage)
 const StationSheet = lazy(loadStationPage)
 
-/**
- * Where the map opens without location access: Széll Kálmán tér.
- * TODO: on the long run, open on a view that covers all of Budapest, or make
- * the start point a setting (e.g. home stop / last viewed position).
- */
-const DEFAULT_CENTER: [number, number] = [19.0236, 47.5073]
-
 /** One trip drawn on top of the map: its path, its stops with times, and its vehicle. */
 export type TripOverlay = {
   tripId: string
   color: string
   headsign: string | null
   path: [number, number][] // [lon, lat]
-  stops: {
-    stopId: string
-    stationId: string | null
-    name: string
-    lat: number
-    lon: number
-    time: Date
-    passed: boolean
-    strong?: boolean
-    /** Realtime status of this time (colours the label; live data gets the live mark) */
-    status: RealtimeStatus
-  }[]
+  stops: TripMapStop[]
 }
 
 
-type View = { center: { lat: number; lon: number }; bounds: LngLatBounds; zoom: number }
+type View = MapView
 const round5 = (n: number) => Math.round(n * 1e5) / 1e5
 const trackStop = (kind: 'stop' | 'station', id: string, lat: number, lon: number) =>
   track('map_stop_click', { kind, id, lat: round5(lat), lon: round5(lon) })
 
+const boundsOf = (b: LngLatBounds) => ({ north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() })
 const viewOf = (map: GlMap): View => {
   const c = map.getCenter()
-  return { center: { lat: c.lat, lon: c.lng }, bounds: map.getBounds(), zoom: map.getZoom() }
+  return { center: { lat: c.lat, lon: c.lng }, bounds: boundsOf(map.getBounds()), zoom: map.getZoom() }
 }
 
 /**
@@ -186,18 +187,7 @@ export default function TransitMap({
 
   // Stop groups around the centre; radius covers the visible area (capped), rounded so small pans reuse the cache
   const enabled = !!view && band >= 1 && showAll && layers.stops
-  const round = (n: number) => Math.round(n * 500) / 500
-  const center = view ? { lat: round(view.center.lat), lon: round(view.center.lon) } : { lat: 0, lon: 0 }
-  // Farthest visible corner from the (rounded) centre, plus slack: a stop group's
-  // centre can sit up to ~400 m from its stops, so groups just off-screen still count
-  const corner = view
-    ? Math.max(
-        distance(center, { lat: view.bounds.getNorth(), lon: view.bounds.getEast() }),
-        distance(center, { lat: view.bounds.getSouth(), lon: view.bounds.getWest() }),
-      )
-    : 0
-  // One query for every zoom (stops included), so zooming in never waits on a second fetch
-  const radius = Math.min(1500, Math.ceil((corner + 300) / 100) * 100)
+  const { center, radius } = view ? stationsArea(view) : { center: { lat: 0, lon: 0 }, radius: 0 }
   const stations = useQuery({
     queryKey: ['mapStations', center, radius],
     queryFn: () => gql<NearbyStations>(MAP_STOPS_QUERY, { ...center, radius }),
@@ -208,27 +198,8 @@ export default function TransitMap({
 
   // Vehicles in the visible area only (padded a little), every 30 s (the server's realtime cache)
   // Grid-aligned so small pans reuse the cache; the box always covers the view (rounding both edges to nearest could shrink it to nothing when zoomed far in)
-  const r3 = (n: number) => Math.round(n * 200) / 200
-  const lo = (n: number) => Math.floor(n * 200) / 200
-  const hi = (n: number) => Math.ceil(n * 200) / 200
-  const pad = view ? Math.max(view.bounds.getNorth() - view.bounds.getSouth(), view.bounds.getEast() - view.bounds.getWest()) * 0.2 : 0
-  const tripBox =
-    trip && !showAll && trip.stops.length
-      ? {
-          minLat: r3(Math.min(...trip.stops.map((x) => x.lat)) - 0.01),
-          minLon: r3(Math.min(...trip.stops.map((x) => x.lon)) - 0.01),
-          maxLat: r3(Math.max(...trip.stops.map((x) => x.lat)) + 0.01),
-          maxLon: r3(Math.max(...trip.stops.map((x) => x.lon)) + 0.01),
-        }
-      : null
-  const vbox = tripBox ?? (view
-    ? {
-        minLat: lo(view.bounds.getSouth() - pad),
-        minLon: lo(view.bounds.getWest() - pad),
-        maxLat: hi(view.bounds.getNorth() + pad),
-        maxLon: hi(view.bounds.getEast() + pad),
-      }
-    : null)
+  const tripBox = trip && !showAll && trip.stops.length ? vehiclesBox(null, trip.stops) : null
+  const vbox = tripBox ?? vehiclesBox(view?.bounds ?? null)
   const vehicleQuery = useQuery({
     queryKey: ['vehicles', vbox],
     queryFn: () => gql<Vehicles>(VEHICLES_QUERY, { bbox: vbox }),
@@ -250,41 +221,23 @@ export default function TransitMap({
   const newest = useRef(new Map<string, VehiclePosition>())
   const vehicles = useMemo(
     () =>
-      (vehicleQuery.data?.vehiclePositions ?? [])
-        .map((v) => {
-          if (!v) return v
-          const ts = (x: VehiclePosition) => Number(x.timestamp) || Date.parse(x.timestamp ?? '') || 0
-          const seen = newest.current.get(v.id)
-          if (seen && ts(seen) > ts(v)) return seen
-          newest.current.set(v.id, v)
-          return v
-        })
-        .filter(
-        (v): v is VehiclePosition & { latitude: number; longitude: number } =>
-          !!v &&
-          v.latitude != null &&
-          v.longitude != null &&
-          !!view &&
-          // The trip's own vehicle always; others only with "show everything" + the Vehicles layer.
-          // (Guard on trip: without one, undefined === undefined would keep trip-less vehicles.)
-          ((!!trip && v.trip?.tripId === trip.tripId) || v.id === selected || (showAll && layers.vehicles && view.bounds.contains([v.longitude, v.latitude]))),
-      ),
+      filterVehicles(newestFixes(vehicleQuery.data?.vehiclePositions ?? [], newest.current), {
+        bounds: view?.bounds ?? null,
+        showAll,
+        layerOn: layers.vehicles,
+        tripId: trip?.tripId,
+        selected,
+      }),
     [vehicleQuery.data, view, showAll, trip?.tripId, layers.vehicles, selected],
   )
 
-  const groups = useMemo(() => (stations.data?.stationsByRadius ?? []).filter((s) => s.routes.length > 0), [stations.data])
+  const groups = useMemo(() => mapGroups(stations.data), [stations.data])
 
   // Only the zoom thresholds matter for the icons, not the raw zoom (that would rebuild every icon on each zoom gesture)
   const stopsZoom = band >= 2
   const badgesZoom = badgesLive
   // Markers only near the visible area (the query radius reaches well beyond the screen)
-  const cull = useMemo(() => {
-    if (!view) return null
-    const b = view.bounds
-    const padLat = (b.getNorth() - b.getSouth()) * 0.25
-    const padLon = (b.getEast() - b.getWest()) * 0.25
-    return { s: b.getSouth() - padLat, n: b.getNorth() + padLat, w: b.getWest() - padLon, e: b.getEast() + padLon }
-  }, [view])
+  const cull = useMemo(() => (view ? cullBounds(view.bounds) : null), [view])
 
   // Stop groups (big cards) when zoomed out, single stops (small cards with their direction) when zoomed in
   const stopMarkers = useMemo(() => {
@@ -297,11 +250,11 @@ export default function TransitMap({
     }
     if (!enabled) return markers
     for (const station of groups) {
-      const stops = (station.stops ?? []).filter((s) => s.lat != null && s.lon != null && (s.routes ?? []).some(Boolean))
+      const stops = placedStops(station)
       if (stopsZoom && stops.length > 0) {
         for (const s of stops) {
           const sel = selectedStop === s.stopId
-          if (!sel && cull && (s.lat! < cull.s || s.lat! > cull.n || s.lon! < cull.w || s.lon! > cull.e)) continue
+          if (!sel && cull && !inBounds(cull, s.lat!, s.lon!)) continue
           const routes = (s.routes ?? []).filter((r) => r != null)
           markers.push({
             key: `stop:${s.stopId}`,
@@ -315,7 +268,7 @@ export default function TransitMap({
         }
       } else {
         const sel = selectedStop === station.stationId
-        if (!sel && cull && (station.lat < cull.s || station.lat > cull.n || station.lon < cull.w || station.lon > cull.e)) continue
+        if (!sel && cull && !inBounds(cull, station.lat, station.lon)) continue
         markers.push({
           key: `group:${station.stationId}`,
           at: [station.lon, station.lat],
@@ -348,7 +301,7 @@ export default function TransitMap({
   )
 
   // Lines layer: every line of the chosen types, under everything else, in its own colour
-  const lineTypes = [...new Set(layers.lines.map((k) => ({ metro: 'SUBWAY', tram: 'TRAM', trolley: 'TROLLEYBUS', bus: 'BUS', night: 'BUS', boat: 'FERRY' })[k as string]).filter(Boolean))].sort()
+  const lineTypes = lineTypesOf(layers.lines)
   // From the offline schedule's file; the API only while there is none
   const storedLines = useScheduleLines()
   const linesQuery = useQuery({
@@ -358,13 +311,8 @@ export default function TransitMap({
     staleTime: 24 * 60 * 60_000,
   })
   const lines = useMemo(() => {
-    const text = storedLines ?? linesQuery.data?.routeLines
-    if (!text || lineTypes.length === 0 || !showAll) return null
-    const all = JSON.parse(text) as GeoJSON.FeatureCollection
-    const want = new Set(layers.lines)
-    // Day vs night buses share a type; tell them apart like the Routes page does
-    const features = all.features.filter((f) => want.has(categoryOf({ type: f.properties!.type, color: f.properties!.color }).key))
-    return { type: 'FeatureCollection', features } as GeoJSON.FeatureCollection
+    if (lineTypes.length === 0 || !showAll) return null
+    return chosenLines(storedLines ?? linesQuery.data?.routeLines, layers.lines) as GeoJSON.FeatureCollection | null
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storedLines, linesQuery.data, layers.lines.join(','), showAll])
   useGeoJson(map, 'route-lines', lines, [
@@ -426,7 +374,7 @@ export default function TransitMap({
     tripPathData,
     [
       // The white casing lifts the line off the map; in dark mode a pure black line (night buses) keeps none, or it reads as a white outline
-      { id: 'trip-path-casing', type: 'line', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 9, 'line-opacity': isDark() && /^#?0{3}(0{3})?$/.test(trip?.color ?? '') ? 0 : 1 } },
+      { id: 'trip-path-casing', type: 'line', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 9, 'line-opacity': tripCasingOpacity(isDark(), trip?.color) } },
       { id: 'trip-path', type: 'line', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': trip?.color ?? '#2563eb', 'line-width': 5 } },
     ],
   )
@@ -484,44 +432,9 @@ export default function TransitMap({
 
 
   // The tapped stop (a whole group when zoomed out, a single platform when zoomed in), for its bottom card
-  const selectedStopInfo = useMemo(() => {
-    if (!selectedStop) return null
-    // A stop of the trip on show: its time (coloured like the stop list) and where the trip is headed
-    const ts = trip?.stops.find((x) => x.stopId === selectedStop)
-    if (ts) {
-      const at = new Date(ts.time.getTime() - 60_000).toISOString()
-      return {
-        name: ts.name,
-        headsigns: trip!.headsign ? [trip!.headsign] : undefined,
-        routes: [] as RouteRef[],
-        platforms: null,
-        time: ts,
-        to: `/stations/${encodeURIComponent(ts.stationId ?? ts.stopId)}?from=${encodeURIComponent(ts.stopId)}&trip=${encodeURIComponent(trip!.tripId)}&at=${encodeURIComponent(at)}`,
-      }
-    }
-    for (const st of groups) {
-      if (st.stationId === selectedStop)
-        return {
-            name: st.name,
-          headsigns: undefined,
-          routes: st.routes.filter((r): r is NonNullable<typeof r> => !!r),
-          // The same platforms the station page counts: those a line serves
-          platforms: (st.stops ?? []).filter((p) => (p.routes ?? []).some(Boolean)).length,
-          time: null,
-          to: `/stations/${encodeURIComponent(st.stationId)}`,
-        }
-      const p = st.stops?.find((x) => x.stopId === selectedStop)
-      if (p)
-        return {
-          name: p.name ?? st.name,
-          headsigns: p.headsigns ?? [],
-          platforms: null,
-          time: null,
-          routes: (p.routes ?? []).filter((r): r is NonNullable<typeof r> => !!r),
-          to: `/stations/${encodeURIComponent(st.stationId)}?from=${encodeURIComponent(p.stopId)}`,
-        }
-    }
-    return null
+  const selectedStopInfo = useMemo<StopSelection | null>(() => {
+    const found = stopSelection(selectedStop, groups, trip)
+    return found && { ...found, to: `/stations/${encodeURIComponent(found.link.stationId)}${stationQuery(found.link)}` }
   }, [selectedStop, groups, trip])
   // Just restored, the stops around may not be back yet
   const stopCard = selectedStopInfo ?? (restored && restored.selectedStop === selectedStop ? restored.stop : null)
@@ -613,7 +526,7 @@ function ZoomDebug({ map }: { map: GlMap }) {
   )
 }
 
-export type StopSelection = { to: string; name: string; headsigns?: string[]; routes: RouteRef[]; platforms?: number | null; time?: { time: Date; status: keyof typeof statusCss } | null }
+export type StopSelection = Omit<SharedStopSelection, 'link'> & { to: string }
 
 /**
  * The tapped vehicle or stop: the top of its page, as a card over the map. One component for both, so a new selection
@@ -631,8 +544,7 @@ function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle?: Vehi
   }, [ticking])
   // The vehicle's trip, for its delay (refreshed with the vehicle)
   const tripId = v?.trip?.tripId ?? null
-  const d = v?.tripStartDate
-  const serviceDate = d && /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : undefined
+  const serviceDate = serviceDateOf(v?.tripStartDate)
   const trip = useQuery({
     queryKey: tripKey(tripId ?? '', serviceDate),
     queryFn: () => gql<TripDetails>(TRIP_QUERY, { id: tripId, serviceDate }),
@@ -711,7 +623,6 @@ function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle?: Vehi
 
 /** Trip page link for a vehicle; tripStartDate comes as YYYYMMDD. */
 function tripUrl(v: { trip: { tripId: string } | null; tripStartDate: string | null }) {
-  const d = v?.tripStartDate
-  const date = d && /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : ''
+  const date = serviceDateOf(v?.tripStartDate) ?? ''
   return `/trips/${encodeURIComponent(v.trip!.tripId)}${date ? `?date=${date}` : ''}`
 }

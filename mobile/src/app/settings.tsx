@@ -1,17 +1,258 @@
-import { useLocalSearchParams } from 'expo-router'
-import { View } from 'react-native'
+import MaterialIcons from '@expo/vector-icons/MaterialIcons'
+import { useAnimateNumbers } from '@gone/shared/animateNumbers'
+import { useDeparturesView, type DeparturesView } from '@gone/shared/departuresView'
+import { useFavorites } from '@gone/shared/favorites'
+import { formatDistance } from '@gone/shared/geo'
+import { intlLocale, useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '@gone/shared/i18n'
+import { RADII, useNearbyRadius, type Radius } from '@gone/shared/nearbyRadius'
+import { resetSchedule, useSchedule } from '@gone/shared/schedule/store'
+import { useShownMarks, type ShownMark } from '@gone/shared/shownMarks'
+import { useThemeSetting, type Theme } from '@gone/shared/themeSetting'
+import * as Clipboard from 'expo-clipboard'
+import { router } from 'expo-router'
+import { useState, type ComponentProps, type ReactNode } from 'react'
+import { Pressable, ScrollView, Switch, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Header from '../components/Header'
-import { Message } from '../components/Screen'
-import { useColors } from '../theme'
+import PickerSheet, { type PickerGroup } from '../components/PickerSheet'
+import { SPACE, useColors } from '../theme'
+import Chevron from '../components/Chevron'
 
-// TODO(agent settings): port from web
-export default function Page() {
+type IconName = ComponentProps<typeof MaterialIcons>['name']
+
+const THEMES: { value: Theme; label: MessageKey; icon: IconName }[] = [
+  { value: 'system', label: 'settings.theme.system', icon: 'brightness-medium' },
+  { value: 'light', label: 'settings.theme.light', icon: 'light-mode' },
+  { value: 'dark', label: 'settings.theme.dark', icon: 'dark-mode' },
+]
+
+const LANGUAGES: { value: LocaleSetting; label: MessageKey }[] = [
+  { value: 'auto', label: 'settings.language.auto' },
+  { value: 'en', label: 'settings.language.en' },
+  { value: 'hu', label: 'settings.language.hu' },
+  { value: 'pt', label: 'settings.language.pt' },
+]
+
+// BKK's legend markers; Material icons stand in for web's circled glyphs
+const MARKS: { key: ShownMark; label: MessageKey; icon: IconName }[] = [
+  { key: 'frontDoor', label: 'legend.frontDoor', icon: 'looks-one' },
+  { key: 'replacement', label: 'legend.replacement', icon: 'local-parking' },
+  { key: 'lowFloor', label: 'legend.lowFloor', icon: 'accessible' },
+  { key: 'demand', label: 'legend.demand', icon: 'phone' },
+  { key: 'circular', label: 'legend.circular', icon: 'loop' },
+  { key: 'bikes', label: 'common.bikes', icon: 'directions-bike' },
+]
+
+/** Settings (web's SettingsPage, plus iOS's default stop group view) */
+export default function Settings() {
+  const t = useT()
   const c = useColors()
-  const params = useLocalSearchParams()
+  const insets = useSafeAreaInsets()
+  const [theme, setTheme] = useThemeSetting()
+  const [language, setLanguage] = useLocaleSetting()
+  const [radius, setRadius] = useNearbyRadius()
+  const [animateNumbers, setAnimateNumbers] = useAnimateNumbers()
+  const [view, setView] = useDeparturesView()
+  const { shows, toggle } = useShownMarks()
+  const { favorites, clear, exportJson, importJson } = useFavorites()
+  const schedule = useSchedule()
+  const [picker, setPicker] = useState<PickerGroup | null>(null)
+  // Short status under the favourites card ("Copied", "Added 3", …)
+  const [favNote, setFavNote] = useState<string | null>(null)
+
+  const copyFavorites = async () => {
+    await Clipboard.setStringAsync(exportJson())
+    setFavNote(t('settings.favCopied', { n: favorites.length }))
+  }
+  const pasteFavorites = async () => {
+    const text = await Clipboard.getStringAsync().catch(() => '')
+    const added = text.trim() ? importJson(text) : null
+    setFavNote(added == null ? t('settings.favInvalid') : added === 0 ? t('settings.favNothing') : t('settings.favAdded', { n: added }))
+  }
+
+  const selectRow = (label: string, value: string, group: Omit<PickerGroup, 'label'>) => (
+    <Row label={label} onPress={() => setPicker({ ...group, label })}>
+      <Text style={{ color: c.secondary, fontSize: 17 }}>{value}</Text>
+      <MaterialIcons name="unfold-more" size={18} color={c.secondary} />
+    </Row>
+  )
+
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <Header title="Settings" />
-      <Message>{JSON.stringify(params)}</Message>
+      <Header title={t('nav.settings')} />
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 32, gap: SPACE.section }}>
+        <Group title={t('settings.appearance')}>
+          <View style={{ flexDirection: 'row', gap: 4, padding: 4 }} accessibilityRole="radiogroup" accessibilityLabel={t('settings.theme')}>
+            {THEMES.map((o) => {
+              const on = theme === o.value
+              return (
+                <Pressable
+                  key={o.value}
+                  onPress={() => setTheme(o.value)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 12, backgroundColor: on ? c.fill : undefined, opacity: pressed ? 0.6 : 1 })}
+                >
+                  <MaterialIcons name={o.icon} size={22} color={on ? c.accent : c.label} />
+                  <Text style={{ color: on ? c.accent : c.label, fontSize: 15, fontWeight: '500' }}>{t(o.label)}</Text>
+                </Pressable>
+              )
+            })}
+          </View>
+        </Group>
+
+        <Group title={t('settings.language')}>
+          {selectRow(t('settings.language'), t(LANGUAGES.find((o) => o.value === language)!.label), {
+            value: language,
+            options: LANGUAGES.map((o) => ({ value: o.value, title: t(o.label) })),
+            onChange: (v) => setLanguage(v as LocaleSetting),
+          })}
+        </Group>
+
+        <Group title={t('nav.nearby')}>
+          <Row label={t('settings.animateNumbers')}>
+            <Switch value={animateNumbers} onValueChange={setAnimateNumbers} trackColor={{ true: c.accent }} accessibilityLabel={t('settings.animateNumbers')} />
+          </Row>
+          {/* How far "Nearby stops" looks; wider helps where stops are sparse */}
+          {selectRow(t('settings.radius'), formatDistance(radius), {
+            value: String(radius),
+            options: RADII.map((r) => ({ value: String(r), title: formatDistance(r) })),
+            onChange: (v) => setRadius(Number(v) as Radius),
+          })}
+        </Group>
+
+        {/* iOS's "Stop group view": what a stop group opens with */}
+        <Group title={t('card.departures')}>
+          {selectRow(t('departures.view'), t(view === 'timeline' ? 'departures.viewTime' : 'departures.viewLines'), {
+            value: view,
+            options: [
+              { value: 'lines', title: t('departures.viewLines') },
+              { value: 'timeline', title: t('departures.viewTime') },
+            ],
+            onChange: (v) => setView(v as DeparturesView),
+          })}
+        </Group>
+
+        <View>
+          <Group title={t('settings.favourites')}>
+            <Row label={t('settings.favouriteCount', { n: favorites.length })} note={t('settings.storedOnDevice')}>
+              <Pressable disabled={favorites.length === 0} onPress={clear} hitSlop={8}>
+                <Text style={{ color: c.late, fontSize: 17, fontWeight: '500', opacity: favorites.length === 0 ? 0.4 : 1 }}>{t('common.clear')}</Text>
+              </Pressable>
+            </Row>
+            <Row label={t('fav.editTitle')} onPress={() => router.push('/favorites')} disabled={favorites.length === 0}>
+              <Chevron />
+            </Row>
+          </Group>
+          {/* Move favourites to another device or browser: copy as JSON there, paste here */}
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+            <Button label={t('settings.favExport')} onPress={copyFavorites} disabled={favorites.length === 0} />
+            <Button label={t('settings.favImport')} onPress={pasteFavorites} />
+          </View>
+          {favNote && <Text style={{ color: c.secondary, fontSize: 13, paddingHorizontal: 4, paddingTop: 8 }}>{favNote}</Text>}
+        </View>
+
+        {/* The offline schedule on this device: its size and when the server built it */}
+        <Group title={t('settings.offline')}>
+          <Row
+            label={schedule.bytes > 0 ? t('settings.offlineSize', { size: formatBytes(schedule.bytes) }) : t(schedule.busy ? 'settings.offlineLoading' : 'settings.offlineNone')}
+            note={
+              schedule.builtAt
+                ? t('settings.offlineUpdated', {
+                    date: new Date(schedule.builtAt).toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Budapest' }),
+                  })
+                : undefined
+            }
+          >
+            <Pressable disabled={schedule.busy} onPress={() => void resetSchedule()} hitSlop={8} style={{ flexShrink: 0, maxWidth: '50%' }}>
+              <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500', textAlign: 'right', opacity: schedule.busy ? 0.4 : 1 }}>
+                {schedule.busy ? t('settings.offlineLoading') : t('settings.offlineReset')}
+              </Text>
+            </Pressable>
+          </Row>
+        </Group>
+
+        <Group title={t('settings.about')}>
+          <Text style={{ padding: SPACE.gutter, color: c.secondary, fontSize: 15 }}>{t('settings.aboutText')}</Text>
+        </Group>
+
+        <View>
+          <Text style={{ color: c.label, fontSize: 20, fontWeight: '700', paddingHorizontal: 4 }}>{t('legend.title')}</Text>
+          <Text style={{ color: c.secondary, fontSize: 13, paddingHorizontal: 4, paddingVertical: 8 }}>{t('settings.marksHint')}</Text>
+          <Card>
+            {MARKS.map((m, i) => {
+              const on = shows(m.key)
+              return (
+                <View key={m.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: 8, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}>
+                  <MaterialIcons name={m.icon} size={20} color={c.secondary} style={{ opacity: on ? 1 : 0.4, width: 24, textAlign: 'center' }} />
+                  <Text style={{ flex: 1, color: on ? c.label : c.secondary, fontSize: 17 }}>{t(m.label)}</Text>
+                  <Switch value={on} onValueChange={() => toggle(m.key)} trackColor={{ true: c.accent }} accessibilityLabel={t(m.label)} />
+                </View>
+              )
+            })}
+          </Card>
+        </View>
+      </ScrollView>
+      <PickerSheet visible={!!picker} onClose={() => setPicker(null)} groups={picker ? [picker] : []} />
     </View>
   )
+}
+
+function Card({ children }: { children: ReactNode }) {
+  const c = useColors()
+  return <View style={{ backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' }}>{children}</View>
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  const c = useColors()
+  return (
+    <View>
+      <Text style={{ color: c.label, fontSize: 20, fontWeight: '700', paddingHorizontal: 4, paddingBottom: 8 }}>{title}</Text>
+      <Card>
+        {/* Hairlines between rows */}
+        {(Array.isArray(children) ? children : [children]).filter(Boolean).map((child, i) => (
+          <View key={i} style={{ borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}>
+            {child}
+          </View>
+        ))}
+      </Card>
+    </View>
+  )
+}
+
+/** A card row: label (and a small note) on the left, the control on the right; tappable when given `onPress` */
+function Row({ label, note, children, onPress, disabled }: { label: string; note?: string; children?: ReactNode; onPress?: () => void; disabled?: boolean }) {
+  const c = useColors()
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress || disabled}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: SPACE.gutter, paddingVertical: 8, backgroundColor: pressed ? c.fill : undefined, opacity: disabled ? 0.4 : 1 })}
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: c.label, fontSize: 17 }}>{label}</Text>
+        {note && <Text style={{ color: c.secondary, fontSize: 13 }}>{note}</Text>}
+      </View>
+      {children}
+    </Pressable>
+  )
+}
+
+function Button({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const c = useColors()
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: SPACE.row, borderRadius: 16, backgroundColor: c.surface, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}
+    >
+      <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500' }}>{label}</Text>
+    </Pressable>
+  )
+}
+
+/** 4.1 MB, 850 KB (decimal units, as the system shows storage) */
+function formatBytes(n: number) {
+  const f = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 1 })
+  return n >= 1e6 ? `${f.format(n / 1e6)} MB` : `${f.format(Math.max(1, Math.round(n / 1e3)))} KB`
 }

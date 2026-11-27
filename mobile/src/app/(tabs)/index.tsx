@@ -1,9 +1,11 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { useFavorites } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
 import { useNearbyRadius } from '@gone/shared/nearbyRadius'
 import { useSchedule } from '@gone/shared/schedule/store'
 import { useNearbyStations } from '@gone/shared/useNearbyStops'
 import { useQueryClient } from '@tanstack/react-query'
+import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { FavoriteCard } from '../../components/FavoriteCards'
@@ -42,7 +44,23 @@ export default function Home() {
           : t('nearby.loadingStops')
         : null
   return (
-    <Screen title={t('nav.home')} refreshing={refreshing} onRefresh={refresh}>
+    <Screen
+      title={t('nav.home')}
+      refreshing={refreshing}
+      onRefresh={refresh}
+      trailing={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          {favorites.length > 0 && (
+            <Pressable onPress={() => router.push('/favorites')} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
+              <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500' }}>{t('fav.edit')}</Text>
+            </Pressable>
+          )}
+          <Pressable onPress={() => router.push('/settings')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('nav.settings')} style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
+            <MaterialIcons name="settings" size={26} color={c.label} />
+          </Pressable>
+        </View>
+      }
+    >
       {favorites.length === 0 && (
         <Section>
           <Text style={{ padding: 16, color: c.secondary, fontSize: 15 }}>{t('home.empty')}</Text>

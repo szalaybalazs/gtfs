@@ -1,0 +1,110 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons'
+import MaterialIcons from '@expo/vector-icons/MaterialIcons'
+import type { RouteRef } from '@gone/shared/api'
+import { useT } from '@gone/shared/i18n'
+import { formatPlate } from '@gone/shared/plate'
+import { useShownMarks } from '@gone/shared/shownMarks'
+import { vehicleName } from '@gone/shared/vehicle'
+import type { ReactNode } from 'react'
+import { Text, View } from 'react-native'
+import { SPACE, useColors } from '../theme'
+import RollingNumber from './RollingNumber'
+import RouteBadge from './RouteBadge'
+
+/**
+ * Header card for a vehicle's run (web's VehicleInfoCard): line, destination, via, which vehicle, delay and the age of its
+ * position. The top of the trip page, and (`bare`) the map's bottom card.
+ */
+export default function VehicleInfoCard({
+  route,
+  headsign,
+  model,
+  plate,
+  wheelchair,
+  via,
+  status,
+  age,
+  bare,
+  children,
+}: {
+  route?: RouteRef | null
+  headsign?: string | null
+  model?: string | null
+  plate?: string | null
+  wheelchair?: boolean | null
+  /** BKK's via, right under the destination; undefined while not known yet (its line is kept free), null when there is none */
+  via?: string | null
+  status?: ReactNode
+  /** Seconds since the last position report */
+  age?: number | null
+  bare?: boolean
+  children?: ReactNode
+}) {
+  const t = useT()
+  const c = useColors()
+  const { shows } = useShownMarks()
+  const accessible = !!wheelchair && shows('lowFloor')
+  const name = vehicleName(model ?? null)
+  // No destination: the vehicle's type is the title
+  const title = headsign ? t('trip.headsign', { to: headsign }) : (name ?? t('map.unknownDestination'))
+  const details = [headsign ? name : null, formatPlate(plate ?? null)].filter(Boolean).join(' · ')
+  return (
+    <View style={bare ? undefined : { backgroundColor: c.surface, borderRadius: 16, padding: SPACE.gutter }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        {route && <RouteBadge route={route} />}
+        <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700', lineHeight: 24 }}>{title}</Text>
+      </View>
+      {via !== null && (
+        <Text style={{ marginTop: 4, minHeight: 20, color: c.secondary, fontSize: 15 }}>
+          {via ? t.rich('trip.via', { stops: <Text style={{ color: c.label }}>{via}</Text> }) : ''}
+        </Text>
+      )}
+      {(details || accessible) && (
+        <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {details ? (
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: c.secondary, fontSize: 15 }}>
+              {details}
+            </Text>
+          ) : null}
+          {accessible && <MaterialCommunityIcons name="wheelchair-accessibility" size={18} color={c.realtime} accessibilityLabel={t('common.wheelchair')} />}
+        </View>
+      )}
+      {(status || age != null) && (
+        <View style={{ marginTop: 6, minHeight: 20, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {status}
+          {age != null && <RefreshedAge seconds={age} />}
+        </View>
+      )}
+      {children}
+    </View>
+  )
+}
+
+/** How old a live position is: a stopwatch and the age ("40s", "3'"), right aligned */
+export function RefreshedAge({ seconds }: { seconds: number }) {
+  const t = useT()
+  const c = useColors()
+  const s = Math.max(0, Math.floor(seconds))
+  return (
+    <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <MaterialIcons name="schedule" size={14} color={c.secondary} />
+      <RollingNumber value={s < 60 ? t('short.seconds', { n: s }) : t('short.minutes', { n: Math.floor(s / 60) })} style={{ color: c.secondary, fontSize: 15 }} />
+    </View>
+  )
+}
+
+/** Coloured delay: "3 min late" red, "2 min early" purple, on time green; "scheduled" without realtime */
+export function DelayStatus({ delay }: { delay: number | null }) {
+  const t = useT()
+  const c = useColors()
+  if (delay == null)
+    return (
+      <View style={{ borderRadius: 999, backgroundColor: c.fill, paddingHorizontal: 10, paddingVertical: 2 }}>
+        <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '500' }}>{t('trip.scheduled')}</Text>
+      </View>
+    )
+  const minutes = Math.round(Math.abs(delay) / 60)
+  if (minutes === 0) return <Text style={{ color: c.live, fontSize: 15, fontWeight: '600' }}>{t('trip.onTime')}</Text>
+  const late = delay > 0
+  return <Text style={{ color: late ? c.late : c.early, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{t(late ? 'trip.late' : 'trip.early', { n: minutes })}</Text>
+}

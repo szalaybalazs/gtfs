@@ -80,6 +80,22 @@ export function useFavorites() {
     write(had ? current.filter((f) => f.id !== id) : [...current, { ...draft, id } as Favorite])
   }, [])
   const clear = useCallback(() => write([]), [])
+  /** Removes one favourite (Edit favourites) */
+  const remove = useCallback((id: string) => {
+    const current = read()
+    const gone = current.find((f) => f.id === id)
+    if (!gone) return
+    track('favorite_removed', { kind: gone.kind })
+    write(current.filter((f) => f.id !== id))
+  }, [])
+  /** Moves the favourite at `from` to `to` in the whole list (the order Home shows within each group) */
+  const move = useCallback((from: number, to: number) => {
+    const next = [...read()]
+    if (from === to || from < 0 || from >= next.length) return
+    const [f] = next.splice(from, 1)
+    next.splice(Math.max(0, Math.min(to, next.length)), 0, f)
+    write(next)
+  }, [])
   /** All favourites as JSON (to copy to another device or browser) */
   const exportJson = useCallback(() => JSON.stringify({ app: 'budapestgone', version: 2, favorites: read() }), [])
   /**
@@ -114,8 +130,11 @@ export function useFavorites() {
     }),
     [favorites],
   )
-  return { favorites, ...groups, has, toggle, clear, exportJson, importJson }
+  return { favorites, ...groups, has, toggle, clear, remove, move, exportJson, importJson }
 }
 
 /** A platform's direction(s) as one label for a saved line-from-stop ("Széll Kálmán tér" or "A / B") */
 export const towardsOf = (headsigns: string[] | null | undefined) => (headsigns?.length ? headsigns.join(' / ') : null)
+
+/** The favourites now, outside React (the Android widget reads them headless) */
+export const favoritesNow = (): Favorite[] => read()

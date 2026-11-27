@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router'
-import { AlertCard, splitAlerts, useAlerts, useAlertSheet } from '../components/Alerts'
+import { AlertCard, useAlertSheet } from '../components/Alerts'
+import { splitAlerts, useAlerts } from '@gone/shared/alerts'
 import NavBar from '../components/NavBar'
 import { useT } from '@gone/shared/i18n'
 

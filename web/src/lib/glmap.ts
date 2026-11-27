@@ -314,7 +314,5 @@ export function useMarkers(map: GlMap | null, items: HtmlMarker[]) {
   )
 }
 
-/** Below this zoom vehicles are not drawn (or even fetched): too many and too small to be of use */
-export const VEHICLES_MIN_ZOOM = 11
-/** From here vehicles are full size, with their number; below, small teardrops (the change is animated, not tied to the zoom gesture) */
-export const VEHICLES_FULL_ZOOM = 14
+// Vehicle zoom thresholds live with the rest of the map's data logic
+export { VEHICLES_FULL_ZOOM, VEHICLES_MIN_ZOOM } from '@gone/shared/mapData'

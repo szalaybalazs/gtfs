@@ -1,17 +1,236 @@
-import { useLocalSearchParams } from 'expo-router'
-import { View } from 'react-native'
+import MaterialIcons from '@expo/vector-icons/MaterialIcons'
+import { gql, STATION_QUERY, type Departure, type StationDetails } from '@gone/shared/api'
+import { useDeparturesView } from '@gone/shared/departuresView'
+import { favoriteId, useFavorites } from '@gone/shared/favorites'
+import { useT } from '@gone/shared/i18n'
+import { findCachedStation, stationKey } from '@gone/shared/prefetch'
+import { shownStationDepartures, stationModel } from '@gone/shared/stationPage'
+import { recordVisit } from '@gone/shared/usage'
+import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { router, useLocalSearchParams } from 'expo-router'
+import { useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import AfterFilter, { ToolbarChip, useAfter } from '../../components/AfterFilter'
+import { AlertsBanner } from '../../components/Alerts'
+import DeparturesCard, { MoreButton } from '../../components/DeparturesCard'
+import FavoriteSheet from '../../components/FavoriteSheet'
 import Header from '../../components/Header'
-import { Message } from '../../components/Screen'
-import { useColors } from '../../theme'
+import LineBoard from '../../components/LineBoard'
+import { Message, Section } from '../../components/Screen'
+import StationStops from '../../components/StationStops'
+import StopInfoCard from '../../components/StopInfoCard'
+import Timetable from '../../components/Timetable'
+import ViewSwitch, { TimetableSwitch } from '../../components/ViewSwitch'
+import { markFresh } from '../../platform'
+import { SPACE, useColors } from '../../theme'
 
-// TODO(agent stations): port from web
-export default function Page() {
+type Params = { id: string; from?: string; lines?: string; view?: string; arrivals?: string; trip?: string; after?: string; at?: string; earlier?: string }
+
+/**
+ * A stop group (e.g. Széll Kálmán tér), as web's StationPage: every line at the top, departures from the platform you
+ * arrived at (or all of them; as a line board or in time order), then each platform, then a small map. `id` may also
+ * be any platform's stop id. Params: from (a platform), lines (comma list: several lines picked together), view
+ * (timetable / time / lines), arrivals=1, trip (the trip you arrived on).
+ */
+export default function StationPage() {
+  const t = useT()
   const c = useColors()
-  const params = useLocalSearchParams()
+  const insets = useSafeAreaInsets()
+  const params = useLocalSearchParams<Params>()
+  const stationId = params.id ?? ''
+  const from = params.from || null
+  const linesParam = params.lines ?? ''
+  const lineIds = useMemo(() => linesParam.split(',').filter(Boolean), [linesParam])
+
+  const qc = useQueryClient()
+  const query = useQuery({
+    queryKey: stationKey(stationId),
+    queryFn: () => gql<StationDetails>(STATION_QUERY, { id: stationId }),
+    staleTime: 60 * 60_000,
+    // Name and lines from whichever list you tapped it in, so the header is there at once
+    placeholderData: () => {
+      const cached = findCachedStation(qc, stationId)
+      return cached ? ({ station: cached } as StationDetails) : undefined
+    },
+  })
+  const station = query.data?.station
+  const model = useMemo(() => stationModel(station, stationId, from, lineIds), [station, stationId, from, lineIds])
+  const { multi, platforms, selectedLines, fromPlatform, timetableLines, canTimetable, favoriteOptions, canBoard, terminus, ids, servesLines } = model
+  useEffect(() => {
+    if (station) recordVisit(`station:${station.stationId}`)
+  }, [station])
+
+  const timetable = canTimetable && params.view === 'timetable'
+  const { has } = useFavorites()
+  const [sheet, setSheet] = useState(false)
+  const favorite = favoriteOptions.some((o) => has(favoriteId(o)))
+
+  const { after, picked, raw } = useAfter()
+  const arrivedOn = params.trip || null
+  // Show 20 for a whole stop group, 10 for one platform; each "Show more" adds 20
+  const [more, setMore] = useState(0)
+  const limit = (from ? 10 : 20) + more * 20
+  const [fetched, setFetched] = useState<Departure[] | undefined>()
+  const fetchLimit = useSteadyLimit(limit, fetched, !!after)
+  // Arrivals too: always on a terminus platform (nothing departs there), otherwise via the switch
+  const arrivals = terminus || params.arrivals === '1'
+  // A whole stop group shows a board (one row per line + direction) unless "Timeline" is on; a view= param wins
+  const [savedView, saveView] = useDeparturesView()
+  const urlView = params.view
+  const view = urlView === 'time' || urlView === 'timeline' ? 'timeline' : urlView === 'lines' ? 'lines' : savedView
+  const board = canBoard && view === 'lines'
+  // A single platform always asks for arrivals (we don't know yet if it's a terminus when the request starts, in
+  // parallel with the stop group); rows that end here are dropped below unless wanted
+  const departures = useDepartures(ids, {
+    perLine: board ? 4 : null,
+    limit: board ? 300 : fetchLimit,
+    enabled: !!station || !!from,
+    after,
+    routeIds: multi ? lineIds : null,
+    arrivals: arrivals || !!from,
+  })
+  const shown = useMemo(() => shownStationDepartures(departures.data?.departures ?? [], arrivals), [departures.data, arrivals])
+  useEffect(() => setFetched(departures.data?.departures), [departures.data])
+
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = async () => {
+    setRefreshing(true)
+    markFresh()
+    await qc.refetchQueries({ type: 'active' })
+    setRefreshing(false)
+  }
+
+  const timetableSwitch = (
+    <TimetableSwitch value={timetable ? 'timetable' : 'departures'} onChange={(v) => router.setParams({ view: v === 'timetable' ? v : undefined })} />
+  )
+  const boardSwitch = (
+    <ViewSwitch
+      value={board ? 'lines' : 'timeline'}
+      options={[
+        // Left to right as on iOS and web: time order, lines board
+        { value: 'timeline', icon: 'format-list-bulleted', label: t('departures.viewTime') },
+        { value: 'lines', icon: 'view-module', label: t('departures.viewLines') },
+      ]}
+      onChange={(v) => {
+        saveView(v)
+        // Drop a view= from a link, so the remembered choice applies from now on
+        if (urlView) router.setParams({ view: undefined })
+      }}
+    />
+  )
+
+  const star =
+    favoriteOptions.length > 0 ? (
+      <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('common.favourites')} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
+        <MaterialIcons name={favorite ? 'star' : 'star-border'} size={26} color={favorite ? c.accent : c.label} />
+      </Pressable>
+    ) : null
+
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <Header title="Station" />
-      <Message>{JSON.stringify(params)}</Message>
+      <Header trailing={star} />
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 4, paddingBottom: insets.bottom + 32, gap: SPACE.section }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+      >
+        {query.isPending && (
+          <Section>
+            <ActivityIndicator style={{ padding: 40 }} color={c.secondary} />
+          </Section>
+        )}
+        {query.isError && !station && (
+          <Message>
+            {t('station.loadError')}{' '}
+            <Text onPress={() => query.refetch()} style={{ color: c.accent, fontWeight: '500' }}>
+              {t('common.retry')}
+            </Text>
+          </Message>
+        )}
+
+        {station && (
+          <>
+            {multi && !fromPlatform ? (
+              <StopInfoCard
+                name={station.name}
+                note={platforms.length > 1 ? t('station.platformsNote', { n: platforms.length }) : t('station.samePlatform')}
+                routes={selectedLines}
+                recolor={timetable}
+              />
+            ) : fromPlatform ? (
+              <StopInfoCard
+                name={fromPlatform.name ?? station.name}
+                headsigns={fromPlatform.headsigns}
+                routes={(fromPlatform.routes ?? []).filter((r): r is NonNullable<typeof r> => r != null && servesLines({ routes: [r] }))}
+                recolor={timetable}
+              />
+            ) : (
+              // Whole group: kinds of transport as pictograms, not dozens of badges
+              <StopInfoCard name={station.name} note={t('station.groupNote', { n: platforms.length })} routes={station.routes} compact />
+            )}
+
+            <AlertsBanner routeIds={model.alertRouteIds} stopIds={model.alertStopIds} />
+
+            {timetable ? (
+              <View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 8 }}>
+                  <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('departures.title')}</Text>
+                  {timetableSwitch}
+                </View>
+                <Timetable lines={timetableLines} />
+              </View>
+            ) : (
+              <DeparturesCard
+                title={t('departures.title')}
+                trailing={canBoard ? boardSwitch : canTimetable ? timetableSwitch : undefined}
+                reference={picked}
+                toolbar={
+                  <AfterFilter
+                    stopIds={ids}
+                    routeIds={multi ? lineIds : null}
+                    hideEarlier={board}
+                    extra={
+                      !terminus ? (
+                        <ToolbarChip label={t('departures.showArrivals')} on={arrivals} onPress={() => router.setParams({ arrivals: arrivals ? undefined : '1' })} />
+                      ) : undefined
+                    }
+                  />
+                }
+                board={board ? <LineBoard departures={shown} stationId={station.stationId} reference={picked} carry={raw} /> : undefined}
+                show={limit}
+                footer={!board && (departures.data?.departures.length ?? 0) >= fetchLimit ? <MoreButton onPress={() => setMore((m) => m + 1)} /> : null}
+                includePast={!!after}
+                highlightTrip={arrivedOn}
+                departures={shown}
+                isPending={departures.isPending}
+                error={departures.isError}
+                onRetry={() => departures.refetch()}
+              />
+            )}
+
+            <StationStops
+              station={station}
+              current={from}
+              showTerminus={!!arrivedOn}
+              lines={multi ? lineIds : undefined}
+              onSelect={(stopId) => {
+                // Another platform opens as a new page (Back returns); the chosen time is kept so checking a
+                // connection still works, the arrived-on trip and "Earlier" are not
+                const next: Record<string, string> = { id: station.stationId }
+                if (stopId && stopId !== from) next.from = stopId
+                if (linesParam) next.lines = linesParam
+                if (params.view) next.view = params.view
+                if (params.arrivals) next.arrivals = params.arrivals
+                if (raw.after) next.after = raw.after
+                if (raw.at) next.at = raw.at
+                router.push({ pathname: '/station/[id]', params: next as { id: string } })
+              }}
+            />
+          </>
+        )}
+      </ScrollView>
+      {sheet && <FavoriteSheet options={favoriteOptions} onClose={() => setSheet(false)} />}
     </View>
   )
 }

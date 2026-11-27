@@ -12,12 +12,13 @@ import VehicleInfoCard, { DelayStatus } from '../components/VehicleInfoCard'
 import { gql, TRIP_PATH_QUERY, TRIP_QUERY, type TripDetails, type TripPath, type TripStop } from '@gone/shared/api'
 import { tripKey, type TripPreview } from '@gone/shared/prefetch'
 import { latestDelay } from '@gone/shared/delay'
-import { distance } from '@gone/shared/geo'
+import { stationQuery } from '@gone/shared/mapData'
+import { departingNote, foldedRunAt, foldEndFor, greyTo as greyToAt, hasSeconds as hasSecondsIn, isFoldedAt, relativeMinutes, snapToStops, steadyPosition, stopTimes, tripBounds, tripMapStops, tripProgress, tripStats, tripStopLink, vehicleMark } from '@gone/shared/trip'
 import { CATEGORIES, categoryOf, type Category } from '@gone/shared/categories'
 import CategoryIcon from '../components/CategoryIcon'
 import { hex } from '@gone/shared/geo'
-import { realtimeStatus, statusColor, statusLabel } from '@gone/shared/realtimeStatus'
-import { formatNumber, useT, type TFunction } from '@gone/shared/i18n'
+import { statusColor, statusLabel } from '@gone/shared/realtimeStatus'
+import { useT } from '@gone/shared/i18n'
 import { formatTime, formatTimeParts } from '@gone/shared/time'
 import { REFRESH_MS, useNow } from '@gone/shared/useTimetable'
 import { useScheduleVia } from '@gone/shared/schedule/store'
@@ -58,31 +59,26 @@ export default function TripPage({ sheet }: {
   const stops = trip?.stops ?? []
 
   // The vehicle sits between the last stop it has left and the next one.
-  const nextIndex = stops.findIndex((s) => new Date(s.departure).getTime() > now.getTime())
-  const started = nextIndex !== 0 && stops.length > 0
-  const finished = nextIndex === -1 && stops.length > 0
+  const progress = tripProgress(stops, now.getTime())
+  const { nextIndex, started, finished } = progress
   const delay = latestDelay(stops, now.getTime())
   // More than 10 greyed-out stops: keep the first and the last two before the vehicle, fold what is between (the stop you came from stays)
   const fromIndex = stops.findIndex((x) => x.stop.stopId === from)
-  const currentFoldEnd = started && !finished && nextIndex > 10 ? nextIndex - 3 : null
+  const currentFoldEnd = foldEndFor(progress)
   useEffect(() => {
     if (foldEnd === undefined && stops.length > 0) setFoldEnd(currentFoldEnd)
   }, [foldEnd, stops.length, currentFoldEnd])
   const end = foldEnd === undefined ? currentFoldEnd : foldEnd
-  const isFolded = (i: number) => end != null && i >= 1 && i <= end && i !== fromIndex
+  const isFolded = (i: number) => isFoldedAt(end, i, fromIndex)
   // How many folded stops in a row start at i
-  const foldedRun = (i: number) => {
-    let n = 0
-    while (isFolded(i + n)) n++
-    return n
-  }
+  const foldedRun = (i: number) => foldedRunAt(end, i, fromIndex)
   const vehicle = trip?.vehicle
   const via = useScheduleVia(tripId, date, trip?.stops)
   // Reference for the relative-minutes column: the stop you came from
   const reference = stops.find((x) => x.stop.stopId === from)
   const referenceTime = reference ? new Date(reference.departure).getTime() : null
   // Only show seconds when the data has them (realtime predictions, MÁV); plain schedules are all :00
-  const hasSeconds = stops.some((x) => new Date(x.arrival).getSeconds() !== 0 || new Date(x.departure).getSeconds() !== 0)
+  const hasSeconds = hasSecondsIn(stops)
   const vehicleAge = vehicle?.timestamp ? (now.getTime() - new Date(vehicle.timestamp).getTime()) / 60_000 : null
 
   // Where the vehicle is, in stop units (2.4 = 40 % of the way from stop 2 to stop 3). With a reported position it is snapped onto
@@ -94,33 +90,17 @@ export default function TripPage({ sheet }: {
     if (fixKey == null || !vehicle) return null
     const raw = snapToStops(stops, vehicle.latitude!, vehicle.longitude!)
     if (raw == null) return null
-    const prev = shownPos.current
     // Real movement back (more than a stop) is believed; less is noise
-    shownPos.current = prev != null && raw < prev && prev - raw <= 1 ? prev : raw
+    shownPos.current = steadyPosition(shownPos.current, raw)
     return shownPos.current
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fixKey, stops.length])
-  const live = started && !finished
-  let markIndex = nextIndex
-  let markP = 0
-  if (live && fixPos != null && stops.length > 1) {
-    const k = Math.min(Math.max(Math.floor(fixPos), 0), stops.length - 2)
-    markIndex = k + 1
-    markP = Math.min(1, Math.max(0, fixPos - k))
-  } else if (live && nextIndex > 0) {
-    const left = new Date(stops[nextIndex - 1].departure).getTime()
-    const span = new Date(stops[nextIndex].arrival).getTime() - left
-    markP = span > 0 ? Math.min(1, Math.max(0, (now.getTime() - left) / span)) : 0.5
-  }
+  const live = progress.live
+  const mark = vehicleMark(stops, progress, fixPos, now.getTime())
+  const markIndex = mark.index
+  const markP = mark.progress
   // How far down each row (0…48 px) the line is faded: exactly up to the vehicle
-  const greyTo = (i: number) => {
-    if (finished) return 48
-    if (!started) return 0
-    if (i < markIndex - 1) return 48
-    if (i === markIndex - 1) return Math.min(48, 24 + 48 * markP)
-    if (i === markIndex) return Math.max(0, 48 * markP - 24)
-    return 0
-  }
+  const greyTo = (i: number) => greyToAt(i, progress, mark)
 
   // Built once per data change, not on every 1 s tick: the maps re-upload whatever they're given
   // Built once per data change, not on every 1 s tick: the maps re-upload whatever they're given
@@ -132,19 +112,7 @@ export default function TripPage({ sheet }: {
             color,
             headsign: trip.headsign,
             path: tripPath?.coordinates ?? [],
-            stops: stops
-              .filter((s) => s.stop.lat != null && s.stop.lon != null)
-              .map((s, i) => ({
-                stopId: s.stop.stopId,
-                stationId: s.stop.station?.stationId ?? null,
-                name: s.stop.name ?? s.stop.stopId,
-                lat: s.stop.lat!,
-                lon: s.stop.lon!,
-                time: new Date(i === stops.length - 1 ? s.arrival : s.departure),
-                status: realtimeStatus(s.realtime, i === stops.length - 1 ? (s.arrivalDelay ?? s.departureDelay) : (s.departureDelay ?? s.arrivalDelay)),
-                passed: nextIndex === -1 || i < nextIndex,
-                strong: s.stop.stopId === from,
-              })),
+            stops: tripMapStops(stops, nextIndex, from),
           }
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -185,12 +153,7 @@ export default function TripPage({ sheet }: {
                 ) : !started ? (
                   <span className="text-secondary">
                     <span className="font-medium">{t('trip.scheduled')}</span> ·{' '}
-                    {(() => {
-                      const secs = (new Date(stops[0].departure).getTime() - now.getTime()) / 1000
-                      return secs < 3600
-                        ? t('trip.departingIn', { n: Math.max(1, Math.ceil(secs / 60)) })
-                        : t('trip.departingAt', { time: formatTime(new Date(stops[0].departure)) })
-                    })()}
+                    {departingNote(stops, now.getTime(), t, formatTime)}
                   </span>
                 ) : (
                   <DelayStatus delay={delay} />
@@ -235,10 +198,10 @@ export default function TripPage({ sheet }: {
               </ol>
             </section>
 
-            {stats(trip, tripPath, t) && (
+            {tripStats(trip, tripPath, t) && (
               <section>
                 <h2 className="px-1 pb-heading text-xl font-bold">{t('trip.details')}</h2>
-                <p className="rounded-2xl bg-surface p-gutter text-[15px] font-medium tabular-nums">{stats(trip, tripPath, t)}</p>
+                <p className="rounded-2xl bg-surface p-gutter text-[15px] font-medium tabular-nums">{tripStats(trip, tripPath, t)}</p>
               </section>
             )}
 
@@ -290,16 +253,10 @@ function TripStopRow({
   category: Category
 }) {
   const t = useT()
-  const arrival = new Date(s.arrival)
-  const departure = new Date(s.departure)
-  // At the last stop only the arrival matters; elsewhere the departure is the main time
-  const main = last ? arrival : departure
-  const delay = last ? (s.arrivalDelay ?? s.departureDelay) : (s.departureDelay ?? s.arrivalDelay)
-  const status = realtimeStatus(s.realtime, delay)
-  // Show the arrival too when the vehicle waits here for a minute or more
-  const waits = !last && !first && departure.getTime() - arrival.getTime() >= 60_000
+  // At the last stop only the arrival matters; elsewhere the departure is the main time. Arrival too when it waits here a minute or more
+  const { arrival, main, status, scheduled, waits } = stopTimes(s, first, last)
   // Minutes to or from the selected stop, always positive; blank on the stop itself
-  const relative = referenceTime == null || highlighted ? null : Math.round(Math.abs(main.getTime() - referenceTime) / 60_000)
+  const relative = relativeMinutes(main, referenceTime, highlighted)
   const mainParts = formatTimeParts(main)
   const lineTop = first ? 24 : 0
   const lineBottom = last ? 24 : 48
@@ -310,7 +267,7 @@ function TripStopRow({
         // Opening a stop from a trip counts its departures from when you get there (this trip's arrival), marked "Your trip"
         // (the list itself already starts a minute before, so this trip is in it)
         // The stop group's id (not the stop's), so the page reuses what lists already cached under ['station', groupId]
-        to={`/stations/${encodeURIComponent(s.stop.station?.stationId ?? s.stop.stopId)}?from=${encodeURIComponent(s.stop.stopId)}&trip=${encodeURIComponent(tripId)}&at=${encodeURIComponent(new Date(s.arrival ?? s.departure).toISOString())}`}
+        to={`/stations/${encodeURIComponent(tripStopLink(s, tripId).stationId)}${stationQuery(tripStopLink(s, tripId))}`}
         className={`flex items-center pr-3 active:bg-fill ${referenceTime != null ? 'pl-2' : 'pl-3'}`}
       >
         {referenceTime != null && (
@@ -341,9 +298,7 @@ function TripStopRow({
           <span className={`truncate text-[17px] ${highlighted ? 'font-bold' : ''}`}>{s.stop.name ?? s.stop.stopId}</span>
         </span>
         <span className={`flex items-baseline gap-1 text-right tabular-nums ${statusColor[status]} ${passed ? 'opacity-45' : ''}`} title={t(statusLabel[status])}>
-          {status === 'late' || status === 'early' ? (
-            <span className="text-[12px] text-secondary line-through">{formatTime(new Date(main.getTime() - delay! * 1000))}</span>
-          ) : null}
+          {scheduled ? <span className="text-[12px] text-secondary line-through">{formatTime(scheduled)}</span> : null}
           {waits && <span className="text-[12px] opacity-75">{formatTime(arrival)}</span>}
           <span className={`text-[16px] ${status !== 'scheduled' ? 'font-semibold' : ''}`}>
             {mainParts.hm}
@@ -357,31 +312,6 @@ function TripStopRow({
   )
 }
 
-
-/**
- * "34 min · 12.4 km · 23 stops". Distance follows the route shape when the
- * feed has one, otherwise straight lines between stops (marked ~).
- */
-function stats(trip: NonNullable<TripDetails['trip']>, tripPath: TripPath['trip'] extends infer T ? (T extends { path: infer P } ? P : null) : null, t: TFunction) {
-  const stops = trip.stops
-  if (stops.length < 2) return null
-  const minutes = Math.round((new Date(stops[stops.length - 1].arrival).getTime() - new Date(stops[0].departure).getTime()) / 60_000)
-  const path = tripPath?.coordinates ?? []
-  let metres = 0
-  let approx = false
-  if (path.length > 1) {
-    for (let i = 1; i < path.length; i++) metres += distance({ lat: path[i - 1][1], lon: path[i - 1][0] }, { lat: path[i][1], lon: path[i][0] })
-  } else {
-    approx = true
-    for (let i = 1; i < stops.length; i++) {
-      const a = stops[i - 1].stop
-      const b = stops[i].stop
-      if (a.lat != null && a.lon != null && b.lat != null && b.lon != null) metres += distance({ lat: a.lat, lon: a.lon }, { lat: b.lat, lon: b.lon })
-    }
-  }
-  const km = metres > 0 ? `${approx ? '~' : ''}${formatNumber(metres / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km` : null
-  return [t('trip.statsMinutes', { n: minutes }), km, t('trip.statsStops', { n: stops.length })].filter(Boolean).join(' · ')
-}
 
 /** Loading state shaped like the real page; with the tapped row's line and destination already filled in. */
 function TripSkeleton({ preview }: { preview: TripPreview | null }) {
@@ -417,40 +347,3 @@ function TripSkeleton({ preview }: { preview: TripPreview | null }) {
 }
 
 
-/** [[west, south], [east, north]] around the trip's stops */
-function tripBounds(stops: TripStop[]): [[number, number], [number, number]] | undefined {
-  const pts = stops.filter((s) => s.stop.lat != null && s.stop.lon != null)
-  if (!pts.length) return undefined
-  const lons = pts.map((s) => s.stop.lon!)
-  const lats = pts.map((s) => s.stop.lat!)
-  return [
-    [Math.min(...lons), Math.min(...lats)],
-    [Math.max(...lons), Math.max(...lats)],
-  ]
-}
-
-/**
- * Where a position is along the stops, in stop units: the nearest point on the straight lines between stops (2.4 = 40 % of the
- * way from the third stop to the fourth). Null when there are no coordinates.
- */
-function snapToStops(stops: TripStop[], lat: number, lon: number): number | null {
-  const kx = Math.cos((lat * Math.PI) / 180) * 111_320
-  const ky = 110_540
-  let best: { d: number; pos: number } | null = null
-  for (let i = 0; i + 1 < stops.length; i++) {
-    const a = stops[i].stop
-    const b = stops[i + 1].stop
-    if (a.lat == null || a.lon == null || b.lat == null || b.lon == null) continue
-    const ax = (a.lon - lon) * kx
-    const ay = (a.lat - lat) * ky
-    const bx = (b.lon - lon) * kx
-    const by = (b.lat - lat) * ky
-    const dx = bx - ax
-    const dy = by - ay
-    const len2 = dx * dx + dy * dy
-    const t = len2 > 0 ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / len2)) : 0
-    const d = Math.hypot(ax + dx * t, ay + dy * t)
-    if (!best || d < best.d) best = { d, pos: i + t }
-  }
-  return best ? best.pos : null
-}

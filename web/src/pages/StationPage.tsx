@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import FavoriteSheet from '../components/FavoriteSheet'
 import { BoardIcon, StarIcon, TimeOrderIcon } from '../components/Icons'
-import { favoriteId, useFavorites, type FavoriteDraft } from '@gone/shared/favorites'
+import { favoriteId, useFavorites } from '@gone/shared/favorites'
+import { shownStationDepartures, stationModel } from '@gone/shared/stationPage'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import AfterFilter, { useAfter } from '../components/AfterFilter'
 import Alerts from '../components/Alerts'
@@ -20,7 +21,6 @@ import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
 import { useDeparturesView } from '@gone/shared/departuresView'
 import type { Departure } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
-import { towardsOf } from '@gone/shared/favorites'
 
 /**
  * A stop group (e.g. Széll Kálmán tér): every line at the top, departures
@@ -44,7 +44,6 @@ export default function StationPage({ sheet: embed }: {
   const from = params.get('from')
   // Several lines picked together (Routes → long-press → Shared stops)
   const lineIds = (params.get('lines') ?? '').split(',').filter(Boolean)
-  const lineSet = new Set(lineIds)
 
   const qc = useQueryClient()
   const query = useQuery({
@@ -58,20 +57,11 @@ export default function StationPage({ sheet: embed }: {
     },
   })
   const station = query.data?.station
-  const multi = lineIds.length > 0
-  const servesLines = (s: { routes?: ({ routeId: string } | null)[] | null }) => !multi || (s.routes ?? []).some((r) => r && lineSet.has(r.routeId))
+  const { multi, servesLines, platforms, selectedLines, fromPlatform, timetableLines, canTimetable, favoriteOptions, canBoard, terminus, ids, alertRouteIds, alertStopIds } =
+    stationModel(station, stationId, from, lineIds)
   useEffect(() => {
     if (station) recordVisit(`station:${station.stationId}`)
   }, [station])
-  const platforms = (station?.stops ?? []).filter((s) => (s.routes ?? []).some(Boolean) && servesLines(s))
-  const selectedLines = multi ? (station?.routes ?? []).filter((r): r is NonNullable<typeof r> => !!r && lineSet.has(r.routeId)) : []
-  const fromPlatform = platforms.find((s) => s.stopId === from) ?? station?.stops?.find((s) => s.stopId === from)
-
-  // As on iOS: one platform, or picked lines, can also be read as a timetable (?view=timetable)
-  const timetableLines = (fromPlatform ? [fromPlatform] : multi ? platforms : []).flatMap((s) =>
-    (s.routes ?? []).filter((r): r is NonNullable<typeof r> => !!r && (!multi || lineSet.has(r.routeId))).map((route) => ({ route, stopId: s.stopId })),
-  )
-  const canTimetable = timetableLines.length > 0
   const timetable = canTimetable && params.get('view') === 'timetable'
   const viewSwitch = (
     <span className="ml-auto">
@@ -84,57 +74,9 @@ export default function StationPage({ sheet: embed }: {
 
   const { has } = useFavorites()
   const [sheet, setSheet] = useState(false)
-  const favStop = fromPlatform ?? (platforms.length === 1 ? platforms[0] : undefined)
-  const favoriteOptions: FavoriteDraft[] = multi
-    ? station && selectedLines.length > 0
-      ? [
-          {
-            kind: 'lines' as const,
-            routes: selectedLines,
-            stationId: station.stationId,
-            stopIds: fromPlatform ? [fromPlatform.stopId] : platforms.map((p) => p.stopId),
-            from: fromPlatform?.stopId ?? null,
-            name: fromPlatform?.name ?? station.name,
-            headsigns: fromPlatform?.headsigns ?? [],
-          },
-        ]
-      : []
-    : favStop
-    ? [
-        {
-          kind: 'stop' as const,
-          stopId: favStop.stopId,
-          stationId: station?.stationId ?? stationId,
-          name: favStop.name ?? favStop.stopId,
-          headsigns: favStop.headsigns ?? [],
-          routes: (favStop.routes ?? []).filter((r) => r != null),
-        },
-        ...(favStop.routes ?? []).filter((r) => r != null).map((route) => ({
-          kind: 'lineStop' as const,
-          route,
-          stopId: favStop.stopId,
-          stationId: station?.stationId ?? stationId,
-          stopName: favStop.name ?? favStop.stopId,
-          // Where it goes from this platform
-          headsign: towardsOf(favStop.headsigns),
-        })),
-      ]
-    : // A whole stop group: saved as itself (opens this page as it is, no line filter); its card follows the group's current lines
-      station && station.routes.some(Boolean)
-      ? [
-          {
-            kind: 'station' as const,
-            stationId: station.stationId,
-            name: station.name,
-            stopIds: platforms.map((p) => p.stopId),
-            routes: station.routes.filter((r): r is NonNullable<typeof r> => !!r),
-          },
-        ]
-      : []
   const favorite = favoriteOptions.some((o) => has(favoriteId(o)))
 
-  // The selected stop (from ?from=) narrows the departures; none selected = every stop in the group
-  const ids = from ? [from] : platforms.map((s) => s.stopId)
+  // The selected stop (from ?from=) narrows the departures (`ids`); none selected = every stop in the group
   const { after, picked } = useAfter()
   const arrivedOn = params.get('trip')
   // With ?from= the stop is already known, so departures load in parallel with the stop group (no waterfall)
@@ -145,7 +87,6 @@ export default function StationPage({ sheet: embed }: {
   const [fetched, setFetched] = useState<Departure[] | undefined>()
   const fetchLimit = useSteadyLimit(limit, fetched, !!after)
   // Arrivals too: always on a terminus platform (nothing departs there), otherwise via the switch
-  const terminus = !!fromPlatform && (fromPlatform.headsigns ?? []).length === 0 && (fromPlatform.routes ?? []).some(Boolean)
   const arrivals = terminus || params.get('arrivals') === '1'
   // A whole stop group shows a board (one row per line + direction) unless "Time order" is on
   const [savedView, saveView] = useDeparturesView()
@@ -154,19 +95,11 @@ export default function StationPage({ sheet: embed }: {
   const view = urlView === 'time' || urlView === 'timeline' ? 'timeline' : urlView === 'lines' ? 'lines' : savedView
   // A stop group served by a single line gains nothing from the per-line board (it would cap that line
   // at 4 times), so it always shows the full time order and no view switch
-  const singleLine = (station?.routes ?? []).filter(Boolean).length <= 1
-  const canBoard = !from && !multi && !singleLine
   const board = canBoard && view === 'lines'
   // A single platform always asks for arrivals (we don't know yet if it's a terminus when the request
   // starts, in parallel with the stop group); rows that end here are dropped below unless wanted
   const departures = useDepartures(ids, { perLine: board ? 4 : null, limit: board ? 300 : fetchLimit, enabled: !!station || !!from, after, routeIds: multi ? lineIds : null, arrivals: arrivals || !!from })
-  const shownDepartures = useMemo(
-    () => (departures.data?.departures ?? []).filter(
-        // A trip calling at two platforms of the group shows once (its first stop here)
-        (d, i, all) => (arrivals || !d.terminates) && all.findIndex((x) => x.tripId === d.tripId && x.serviceDate === d.serviceDate) === i,
-      ),
-    [departures.data, arrivals],
-  )
+  const shownDepartures = useMemo(() => shownStationDepartures(departures.data?.departures ?? [], arrivals), [departures.data, arrivals])
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
 
   return (
@@ -255,8 +188,8 @@ export default function StationPage({ sheet: embed }: {
             )}
 
             <Alerts
-              routeIds={multi ? lineIds : (fromPlatform?.routes ?? station.routes).filter((r) => r != null).map((r) => r!.routeId)}
-              stopIds={fromPlatform ? [fromPlatform.stopId] : platforms.map((p) => p.stopId)}
+              routeIds={alertRouteIds}
+              stopIds={alertStopIds}
             />
 
             <section className="space-y-2">

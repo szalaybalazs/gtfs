@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import FavoriteSheet from '../components/FavoriteSheet'
 import { StarIcon } from '../components/Icons'
-import { favoriteId, useFavorites, type FavoriteDraft } from '@gone/shared/favorites'
+import { favoriteId, useFavorites } from '@gone/shared/favorites'
+import { stopFavoriteOptions } from '@gone/shared/stationPage'
 import { Link, useParams, useSearchParams } from 'react-router'
 import AfterFilter, { useAfter } from '../components/AfterFilter'
 import Alerts from '../components/Alerts'
@@ -18,7 +19,6 @@ import { recordVisit } from '@gone/shared/usage'
 import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
 import type { Departure } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
-import { towardsOf } from '@gone/shared/favorites'
 
 /** One platform: its lines, then departures or the combined timetable. */
 export default function StopPage() {
@@ -39,26 +39,7 @@ export default function StopPage() {
   const arrivedOn = useSearchParams()[0].get('trip')
   const { has } = useFavorites()
   const [sheet, setSheet] = useState(false)
-  const favoriteOptions: FavoriteDraft[] = stop
-    ? [
-        {
-          kind: 'stop' as const,
-          stopId: stop.stopId,
-          stationId: stopId,
-          name: stop.name ?? stop.stopId,
-          headsigns: stop.headsigns ?? [],
-          routes: (stop.routes ?? []).filter((r) => r != null),
-        },
-        ...(stop.routes ?? []).filter((r) => r != null).map((route) => ({
-          kind: 'lineStop' as const,
-          route,
-          stopId: stop.stopId,
-          stationId: stopId,
-          stopName: stop.name ?? stop.stopId,
-          headsign: towardsOf(stop.headsigns),
-        })),
-      ]
-    : []
+  const favoriteOptions = stop ? stopFavoriteOptions(stop, stopId) : []
   const favorite = favoriteOptions.some((o) => has(favoriteId(o)))
 
   const [more, setMore] = useState(0)
