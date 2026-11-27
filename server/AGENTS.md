@@ -25,6 +25,9 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
 - **Realtime Lambda** (`src/realtimeHandler.ts`): `GET /realtime?stops=a,b` (≤ 60, sorted), no SQLite. Shares feed
   fetching/decoding with the GraphQL path (`src/realtimeFeed.ts`). Responses cache 5 s in CloudFront, keyed by query string.
   Clients batch all their stops into one request per refresh cycle.
+- **APK Lambda** (`src/apkHandler.ts`): `GET /apk`, the Android app for the owner. HTTP Basic password (`ApkPassword` secret,
+  any user name; a copy in `~/.budapestgone/apk-password.txt`), then a 302 to a 5-minute presigned link for
+  `apk/budapestgone.apk` in the bucket (never public). Upload a build: see mobile/AGENTS.md (Release).
 - Shared logic, one copy each (keep it that way): line variants + train labels `common/routeVariants.ts` (resolver + route
   table), stop groups `common/stations.ts` (API + snapshot), stops snapshot `common/stopsSnapshot.ts` (publisher).
 
@@ -45,7 +48,9 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
 - Local GraphQL: `SQLITE_PATH=timetable.sqlite npx tsx src/server.ts` (port 4000; `pnpm dev` wraps it in `sst shell` for secrets).
   Without the BKK key the realtime refresh fails quietly and answers are schedule-only.
 - Deploy: `AWS_PROFILE=akos pnpm run deploy` (runs `check:schema` then `sst deploy --stage production`), Docker (Colima) must be
-  running for the import image, `ALERT_EMAIL` exported (the script refuses without it: it keeps the failure emails and the
+  running for the import image, `ALERT_EMAIL` exported (the address already subscribed can be read with
+  `aws sns list-subscriptions --query "Subscriptions[?Protocol=='email' && contains(TopicArn,'Alerts')].Endpoint" --output text`;
+  don't add `| [0]`, its text output carries an extra line that SNS rejects) (the script refuses without it: it keeps the failure emails and the
   budget). **Agents don't deploy unless the owner asks.**
 
 ## Traps

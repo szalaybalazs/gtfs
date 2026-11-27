@@ -30,6 +30,14 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   (the text on screen). Screenshots: `adb exec-out screencap -p > shot.png`.
 - Type-check: `npx tsc --noEmit` (also covers the shared files it imports).
 
+## Release (signed APK at budapestgone.com/apk)
+- Key: `~/.budapestgone/release.keystore` + `keystore.properties`, outside the repo; `plugins/withReleaseSigning.js` uses it
+  (debug key without it). Every update must be signed with this key: back up `~/.budapestgone`.
+- Build: `cd android && NODE_ENV=production ./gradlew app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk`
+  (~45 MB, arm64 only).
+- Publish: `AWS_PROFILE=akos aws s3 cp app/build/outputs/apk/release/app-release.apk s3://gtfs-production-gtfsbucket-dooukozw/apk/budapestgone.apk --content-type application/vnd.android.package-archive`
+  (no deploy needed for a new APK; `/apk` serves whatever is there). Password: server/AGENTS.md (APK Lambda).
+
 ## Icons (same as web, no stand-ins)
 - UI icons: `src/components/Icons.tsx` over `iconXml.ts`, generated from the web's Mynaui set and its own drawings by
   `web/scripts/gen-mobile-icons.mjs` (run from web/). Don't use @expo/vector-icons; add a name to the generator instead.

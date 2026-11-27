@@ -10,6 +10,15 @@ declare module "sst" {
       "type": "sst.aws.ApiGatewayV2"
       "url": string
     }
+    "Apk": {
+      "name": string
+      "type": "sst.aws.Function"
+      "url": string
+    }
+    "ApkPassword": {
+      "type": "sst.sst.Secret"
+      "value": string
+    }
     "BkkApiKey": {
       "type": "sst.sst.Secret"
       "value": string
