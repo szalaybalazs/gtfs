@@ -1,0 +1,102 @@
+import { BASEMAP_FONT_BOLD } from '@gone/shared/basemapStyle'
+import type { Station } from '@gone/shared/api'
+import { cullBounds, inBounds, type Bounds } from '@gone/shared/mapData'
+import { GeoJSONSource, Layer, type SymbolLayerSpecification } from '@maplibre/maplibre-react-native'
+import { memo, useMemo, type ComponentProps } from 'react'
+import { BADGE_TEXT, stopFeatures } from '../../lib/mapFeatures'
+import { useTween } from '../../lib/useTween'
+
+/**
+ * Stop groups when zoomed out, single platforms (with their lines) when zoomed in. Crossing a zoom threshold grows the new
+ * dots in and shrinks the old ones away, and a selected dot grows. `band`: 0 no stops, 1 groups, 2 platforms.
+ */
+export default memo(function StopLayers({
+  groups,
+  bounds,
+  band,
+  badgesOn,
+  selected,
+  onPress,
+}: {
+  groups: Station[]
+  bounds: Bounds | null
+  band: number
+  /** Past BADGES_ZOOM: every stop shows its lines; before it only the selected one */
+  badgesOn: boolean
+  selected: string | null
+  onPress: ComponentProps<typeof GeoJSONSource>['onPress']
+}) {
+  const groupsIn = useTween(band === 1 ? 1 : 0)
+  const platformsIn = useTween(band === 2 ? 1 : 0)
+  const loneIn = useTween(band > 0 ? 1 : 0)
+  const badgesIn = useTween(badgesOn ? 1 : 0)
+  // Only what is near the screen: the query reaches well beyond it
+  const near = useMemo(() => {
+    if (!bounds) return groups
+    const b = cullBounds(bounds)
+    return groups.filter((g) => g.stationId === selected || inBounds(b, g.lat, g.lon))
+  }, [groups, bounds, selected])
+  const data = useMemo(() => stopFeatures(near, selected), [near, selected])
+  // The newly selected dot grows from its normal size
+  const grown = useTween(selected ? 1 : 0, 180)
+  // A stop's dot and badges take the same `shown`, so they split and merge in step
+  const dots = (id: string, bands: string[], shown: number) => (
+    <Layer
+      key={id}
+      id={id}
+      type="circle"
+      filter={['all', ['==', ['get', 'kind'], 'dot'], ['in', ['get', 'band'], ['literal', bands]]]}
+      layout={{ visibility: shown > 0 ? 'visible' : 'none' }}
+      paint={{
+        'circle-radius': ['case', ['get', 'sel'], (5.5 + 4 * grown) * shown, 5.5 * shown],
+        'circle-color': ['get', 'color'],
+        'circle-opacity': shown,
+        'circle-stroke-color': '#ffffff',
+        'circle-stroke-width': 2 * shown,
+        'circle-stroke-opacity': shown,
+      }}
+    />
+  )
+  const badges = (id: string, bands: string[], shown: number, others: number) => (
+    <Layer
+      key={id}
+      id={id}
+      type="symbol"
+      filter={['all', ['==', ['get', 'kind'], 'badge'], ['in', ['get', 'band'], ['literal', bands]]]}
+      layout={{ ...BADGE_LAYOUT, visibility: shown > 0 ? 'visible' : 'none' }}
+      paint={{
+        'text-color': ['get', 'fg'],
+        'icon-color': ['get', 'bg'],
+        'text-opacity': ['case', ['get', 'sel'], shown, others],
+        'icon-opacity': ['case', ['get', 'sel'], shown, others],
+      }}
+    />
+  )
+  return (
+    <GeoJSONSource id="stops" data={data} onPress={onPress}>
+      {dots('stop-groups', ['group'], groupsIn)}
+      {dots('stop-platforms', ['stop'], platformsIn)}
+      {dots('stop-lone', ['lone'], loneIn)}
+      {/* The selected stop's lines show with its dot; the others' fade in from BADGES_ZOOM (platforms are past it) */}
+      {badges('badges-groups', ['group'], groupsIn, groupsIn * badgesIn)}
+      {badges('badges-platforms', ['stop'], platformsIn, platformsIn)}
+      {badges('badges-lone', ['lone'], loneIn, loneIn * badgesIn)}
+    </GeoJSONSource>
+  )
+})
+
+const BADGE_LAYOUT: SymbolLayerSpecification['layout'] = {
+  'symbol-sort-key': ['get', 'order'],
+  'text-field': ['get', 'label'],
+  'text-font': [BASEMAP_FONT_BOLD],
+  'text-size': BADGE_TEXT,
+  'text-offset': ['get', 'off'],
+  'icon-image': 'badge',
+  'icon-text-fit': 'both',
+  // The badge image's edge is its own edge, so this is the padding that shows
+  'icon-text-fit-padding': [2, 5, 2, 5],
+  'text-allow-overlap': true,
+  'text-ignore-placement': true,
+  'icon-allow-overlap': true,
+  'icon-ignore-placement': true,
+}

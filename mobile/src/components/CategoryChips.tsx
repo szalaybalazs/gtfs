@@ -2,7 +2,8 @@ import type { RouteRef } from '@gone/shared/api'
 import { CATEGORIES, categoryOf, replacesCategory } from '@gone/shared/categories'
 import { useT } from '@gone/shared/i18n'
 import { useMemo } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { useColors } from '../theme'
 import CategoryIcon from './CategoryIcon'
 
@@ -71,20 +72,31 @@ export default function CategoryChips({
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
           >
-            {/* Web draws a gradient; blocks of each line's colour under a dark veil read the same without a gradient library */}
-            {on && stripes && (
-              <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row' }}>
-                {stripes.map((col) => (
-                  <View key={col} style={{ flex: 1, backgroundColor: col }} />
-                ))}
-                <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.25)' }} />
-              </View>
-            )}
+            {on && stripes && <Gradient colors={stripes} />}
             <CategoryIcon category={x} size={18} color={on ? fg : undefined} />
             <Text style={{ color: fg, fontSize: 14, fontWeight: '500' }}>{t(`category.${x.key}`)}</Text>
           </Pressable>
         )
       })}
+    </View>
+  )
+}
+
+/** Web's left-to-right gradient through the colours, drawn with react-native-svg (already in the app) */
+function Gradient({ colors }: { colors: string[] }) {
+  return (
+    // The Svg sits in a View of the chip's size: its own percentages would leave out the chip's padding
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id="metro" x1="0" y1="0" x2="1" y2="0">
+            {colors.map((color, i) => (
+              <Stop key={color} offset={i / (colors.length - 1)} stopColor={color} />
+            ))}
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#metro)" />
+      </Svg>
     </View>
   )
 }

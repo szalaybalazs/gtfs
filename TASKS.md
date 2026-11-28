@@ -241,3 +241,128 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   schedule: what T-1 wants on iOS). Deep link `budapestgone://station?id=&from=&lines=` as on iOS.
 - **Check:** Android limits widget updates (≥30 min periodic); countdowns may need a minute-tick alarm or text that doesn't
   need ticking. Measure battery/network cost first.
+
+## T-17: Android splash screen
+
+- **Status:** todo
+- **Added:** 2026-11-28
+- **Area:** `mobile/`
+- **Problem:** the Expo template's splash screen was removed; the app has none of its own.
+- **Do:** consider adding one later.
+
+## T-18: Timetable colours for several lines at one stop
+
+- **Status:** todo
+- **Added:** 2026-11-28
+- **Area:** `shared/src/lineVariants.ts`, iOS `LineVariants.swift`, timetable views
+- **Problem:** lines of one colour get variations of that route colour, and there is not enough contrast between them.
+- **Do:** drop the variations and rework how the lines are told apart.
+
+## T-19: Timetable view without realtime data
+
+- **Status:** todo
+- **Added:** 2026-11-28
+- **Area:** timetable views (web, iOS, Android)
+- **Idea:** consider showing only scheduled times there. The timetable is read for the pattern you can rely on in the long run,
+  not for one trip in the next few minutes or hour, and the realtime icon is bothering.
+- **Open:** a view with realtime might still be worth keeping (and what it means offline). Undecided.
+
+## T-20: Pick several lines, then one stop's departures
+
+- **Status:** todo
+- **Added:** 2026-11-28
+- **Area:** Routes page and departures (web has a multi-select, not good for several routes), iOS, Android
+- **Do:** long-press lines on Routes to select several (iOS also gets a select icon). Then a normal departure view: pick a stop
+  among all stops served by any of the chosen lines, and show all their departures from it in the relevant direction. For now
+  it is enough if the lines share a platform; if they share none, say these are very different routes.
+
+## T-21: iOS: no title in the top bar on Routes
+
+- **Status:** todo
+- **Added:** 2026-11-28
+- **Area:** `app/` (Routes tab)
+- **Problem:** after scrolling down, Home and Stops show their title in the top bar; Routes doesn't.
+
+## T-22: Web (PWA): the tab bar is replaced on each navigation
+
+- **Status:** todo
+- **Added:** 2026-11-28
+- **Area:** `web/` (layout, page transitions)
+- **Problem:** each screen replaces the whole view, the bottom menu bar included, so going back brings in a new bar.
+- **Do:** keep the bar in place while pages change. Effort unknown.
+
+## T-23: iOS: stop page stays on scheduled times although the server is reachable
+
+- **Status:** todo (2026-11-28: scoped by reading the code; not reproduced, no code changed). A redesign is to be decided.
+- **Added:** 2026-11-28
+- **Area:** `app/` (`ScheduleStore.swift`, `DeparturesViewModel.swift`, `StationDetailView.swift`); `shared/src/schedule/`
+  has the same realtime rules; maybe `server/src/realtimeHandler.ts`
+- **Report:** first open, Home favourites fast. Opening a platform page then showed scheduled-only departures for a long time
+  (server reachable, not a cold start) until a pull-to-refresh. A tapped departure's trip had realtime; after going back the
+  stop page maybe still showed scheduled times (owner unsure, it may update at once). Not reproducible on demand.
+- **How it works:**
+  - `StationDetailView.swift:101-104` `.task(id: request)` runs `DeparturesViewModel.run`: `load`, sleep 10 s, repeat
+    (`DeparturesViewModel.swift:39-45`; its comment says 30 s, the constant at :32 is 10). Home cards use the same loop, one
+    model per favourite (`FavoriteViews.swift:251`). Leaving a page cancels its loop; returning restarts it with an immediate `load`.
+  - `load` (`DeparturesViewModel.swift:111-137`) shows the schedule plus the deltas at hand, then awaits `pending` (:131) and
+    recomputes. The loop cannot start its next cycle until `pending` ends.
+  - `ScheduleStore.realtimeNow` (`ScheduleStore.swift:289-323`): deltas fresh for 8 s (:280), dropped after 90 s (:317);
+    a stop whose request is out joins it and sends nothing new (:296-297).
+  - `runRealtimeBatch` (:326-354) adds every stop asked in the last 30 s (so Home's, right after leaving Home), cuts into
+    chunks of 60, and applies nothing until all chunks have finished (:340). A failed chunk is silent (:348): no log, retry
+    only by the next cycle, nothing in the UI.
+  - `/realtime` has a 20 s idle timeout (:82) and no overall limit short of URLSession's default.
+  - Pull to refresh (`StationDetailView.swift:96`) takes another path: `fetchFresh` (:259, :357-373) ignores `rtInFlight`,
+    sends `fresh=1` (separate CloudFront entry, server waits up to 5 s for BKK).
+  - The trip page asks GraphQL (`TripViewModel.swift:62`), not `/realtime`: realtime there says nothing about `/realtime`,
+    and it does not warm the stop page's deltas. After more than 90 s on it, the stop page starts from the schedule until
+    the new answer lands.
+- **Hypotheses** (none confirmed):
+  1. An empty but successful answer wipes good deltas: with no feed younger than 90 s the Lambda returns 200,
+     `at: null`, `u: []` (`realtimeHandler.ts:63`, cached 3 s). The client ignores `at`, stores empty lists with a new
+     timestamp (`ScheduleStore.swift:351`) and so shows scheduled times. Lambda instances have separate feed caches
+     (`realtimeFeed.ts:275`, 2 s wait for a due refresh, up to 8 s BKK fetch when missing/old), and a failing instance
+     could keep answering like this. `shared/src/schedule/realtime.ts` `fetchChunk` does the same.
+  2. A stalled request (dead reused connection after resume or a network change, one slow chunk) holds its stops in
+     `rtInFlight`: every caller joins it and the page's loop waits, for 20 s or more; repeated stalls keep it scheduled.
+     Pull to refresh bypasses this, which fits the report.
+  3. Repeated non-200s (throttling with `concurrency: { reserved: 10 }`, `sst.config.ts:187`; 5xx) fail silently every cycle.
+  4. Less likely: actor contention. `ScheduleStore.check` decodes a new schedule on the actor (:169), delaying departures
+     right after an update; that would delay the whole list, not only realtime. An older batch finishing after a newer or
+     forced answer can also overwrite it (no ordering check at :351 / :370), but only until the next cycle.
+  - Looked at, no fault found: the `.task(id:)` restart when the station or request changes, `rtInFlight` clean-up, row
+    updates (`RowList` rows get the new values; a 1 s `TimelineView` redraws, 3600 s only under a collapsed map card).
+- **Next:** log one line per `/realtime` request (stops, duration, status, `at`, row count) to tell 1-3 apart; check the
+  Lambda's logs for `trips refresh failed` and throttles around an occurrence. Candidates for the redesign: ignore `at: null`
+  answers (keep the last deltas), a short request timeout for `/realtime`, apply chunks as they arrive.
+
+## T-24: Android: swapping direction on M2 quit the app
+
+- **Status:** done (2026-11-29): reproduced and fixed on the emulator (release build); not yet checked on the phone
+- **Added:** 2026-11-28
+- **Area:** `mobile/` (`components/StationStops.tsx`, line page `route/[id].tsx`)
+- **Cause:** quick direction swaps crashed in `libmaplibre.so` (SIGSEGV, null pointer): the platforms' small map was keyed
+  by the stop, so every swap destroyed and created a native map view.
+- **Fix:** no key (one map that refits), and the stop group's data stays while the next loads. The departures card keyed by
+  stop (an earlier guess) stays: it also ends the rows' fly-out animation on a stop change.
+
+## T-25: Android dark mode: black route colour (night buses)
+
+- **Status:** doing (2026-11-29): drawing order fixed (a path loaded late landed on top), uploaded, not checked on the phone
+- **Added:** 2026-11-29
+- **Area:** `mobile/` map; keep as an edge case in testing on every client (iOS is right, web unchecked)
+- **Problem:** with a black GTFS route colour in dark mode, the map is a mess: the trip's line is drawn in black over the
+  vehicle and the stops.
+- **Done when:** a night bus trip in dark mode reads clearly on the map, and the test checks include such a line.
+
+## T-26: Android: Nearby aim reports no compass on a phone that has one
+
+- **Status:** doing (2026-11-29): cause unknown; two code fixes uploaded
+- **Added:** 2026-11-29
+- **Area:** `mobile/src/lib/useCompass.ts`, expo-location
+- **Problem:** on the owner's two Xiaomi phones, aiming shows the north-facing view, then "no compass" after 3 s. One of
+  them may have a broken sensor; the other should work.
+- **Tried:** a late reading clears the message; the watch restarts when the app returns to the screen (expo-location
+  stops its sensors in the background and doesn't resume them). Neither explains no reading at all.
+- **Next:** with USB debugging, `adb shell dumpsys sensorservice` (is the app registered, do events flow) and
+  `adb logcat -s ReactNativeJS`. If expo-location is at fault, read the rotation-vector sensor another way.

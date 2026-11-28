@@ -22,16 +22,37 @@ export const collection = (features: Point[]): Points => ({ type: 'FeatureCollec
  */
 export type Band = 'group' | 'lone' | 'stop'
 
-/** Badge size estimate (bold 10 px digits; web: padding 0 4px, min-width 14px, 14 px tall, 2 px gaps) */
-const BADGE_H = 14
+/** Badge size (bold 10 px text with 2 × 5 padding, 2 px gaps) */
+const BADGE_H = 16
 const GAP = 2
-const badgeWidth = (label: string) => Math.max(14, 8 + label.length * 6.3)
-/** The first row's centre below the dot (web: dot radius 7.5 + 2 + 4 px padding + half a badge) */
-const FIRST_ROW_Y = 7.5 + 2 + 4 + BADGE_H / 2
 /** text-size of the badges: text-offset is in ems of it */
 export const BADGE_TEXT = 10
+/** Noto Sans Bold's advance widths (the badges' map font, from its glyph files), in 24ths of the text size */
+const ADVANCES: Record<number, string> = {
+  6: ' .',
+  7: 'jil-J',
+  9: 'IfÍ/',
+  10: 'r',
+  11: 'stz',
+  12: 'c',
+  13: '0123456789EFLSTZÉvxy+*',
+  14: 'Yakeo',
+  15: 'CKPRVbdghnpqu',
+  16: 'AXÁ',
+  17: 'DG',
+  18: 'HUÚÜŰ',
+  19: 'NOQÓÖŐ',
+  20: 'w…',
+  22: 'M',
+  23: 'Wm',
+}
+const ADVANCE = new Map(Object.entries(ADVANCES).flatMap(([w, chars]) => [...chars].map((ch) => [ch, Number(w)] as const)))
+/** The width MapLibre draws a badge at, so neighbours sit exactly GAP apart */
+const badgeWidth = (label: string) => 10 + ([...label].reduce((sum, ch) => sum + (ADVANCE.get(ch) ?? 14), 0) * BADGE_TEXT) / 24
+/** The first row's centre below the dot (web: dot radius 7.5 + 2 + 4 px padding + half a badge) */
+const FIRST_ROW_Y = 7.5 + 2 + 4 + BADGE_H / 2
 
-function badges(out: Point[], lon: number, lat: number, routes: RouteRef[], band: Band, sel: boolean, key: string) {
+function badges(out: Point[], lon: number, lat: number, routes: RouteRef[], band: Band, sel: boolean, id: string, key: string) {
   const { rows, more } = badgeRows(routes)
   rows.forEach((row, r) => {
     const items = row.map((x) => ({ label: withoutSnow(x.shortName ?? ''), bg: hex(x.color, '#000000'), fg: hex(x.textColor, '#ffffff') }))
@@ -43,45 +64,58 @@ function badges(out: Point[], lon: number, lat: number, routes: RouteRef[], band
     items.forEach((it, i) => {
       const cx = x + widths[i] / 2
       x += widths[i] + GAP
-      out.push(point(lon, lat, { ...it, band, sel, off: [cx / BADGE_TEXT, y / BADGE_TEXT] }, `${key}:${r}:${i}`))
+      // Drawing order, one per badge: each badge's background and text are drawn together, so a text never lands on a
+      // neighbour's badge; the selected stop's on top
+      const order = out.length + (sel ? 1_000_000 : 0)
+      out.push(point(lon, lat, { ...it, id, kind: 'badge', order, band, sel, off: [cx / BADGE_TEXT, y / BADGE_TEXT] }, `${key}:${r}:${i}`))
     })
   })
 }
 
-/** Stop dots and their line badges, from the stop groups around the view */
+/**
+ * Stops from the groups around the view: each one's dot and, attached to it (same stop, band and selection), its line
+ * badges, in one collection so they can only appear, split and disappear together
+ */
 export function stopFeatures(groups: Station[], selected: string | null) {
-  const dots: Point[] = []
-  const labels: Point[] = []
+  const out: Point[] = []
   for (const st of groups) {
     const stops = placedStops(st)
     const band: Band = stops.length > 0 ? 'group' : 'lone'
     const gsel = selected === st.stationId
-    dots.push(point(st.lon, st.lat, { id: st.stationId, band, color: stopColor(st.routes), sel: gsel }, `g:${st.stationId}`))
-    badges(labels, st.lon, st.lat, st.routes, band, gsel, `g:${st.stationId}`)
+    out.push(point(st.lon, st.lat, { id: st.stationId, kind: 'dot', band, color: stopColor(st.routes), sel: gsel }, `g:${st.stationId}`))
+    badges(out, st.lon, st.lat, st.routes, band, gsel, st.stationId, `g:${st.stationId}`)
     for (const s of stops) {
       const routes = (s.routes ?? []).filter((r): r is RouteRef => r != null)
       const sel = selected === s.stopId
-      dots.push(point(s.lon!, s.lat!, { id: s.stopId, band: 'stop', color: stopColor(routes), sel }, `s:${s.stopId}`))
-      badges(labels, s.lon!, s.lat!, routes, 'stop', sel, `s:${s.stopId}`)
+      out.push(point(s.lon!, s.lat!, { id: s.stopId, kind: 'dot', band: 'stop', color: stopColor(routes), sel }, `s:${s.stopId}`))
+      badges(out, s.lon!, s.lat!, routes, 'stop', sel, s.stopId, `s:${s.stopId}`)
     }
   }
-  return { dots: collection(dots), badges: collection(labels) }
+  return collection(out)
 }
 
-/** Vehicle discs: colour, number, heading; `at` overrides the position (gliding) */
-/** `full`: the trip's own vehicle, drawn at full size (disc, number, heading) at any zoom, as on web */
+/**
+ * Vehicles, three features each (heading arrow, white rim, disc with the number), numbered in drawing order so each vehicle
+ * stacks whole over the one before; the selected one on top. `at` overrides positions (gliding). `full`: the trip's own
+ * vehicle, drawn at full size at any zoom, as on web.
+ */
 export function vehicleFeatures(vehicles: PlacedVehicle[], selected: string | null, at?: Map<string, [number, number]>, tripId?: string | null) {
+  const top = (v: PlacedVehicle) => (v.id === selected ? 1 : 0)
   return collection(
-    vehicles.map((v) => {
-      const look = vehicleLook(v.trip?.route)
-      const [lon, lat] = at?.get(v.id) ?? [v.longitude, v.latitude]
-      return point(lon, lat, { id: v.id, bg: look.bg, fg: look.fg, label: look.label, long: look.long, bearing: v.bearing ?? 0, heading: v.bearing != null, sel: v.id === selected, full: !!tripId && v.trip?.tripId === tripId }, v.id)
-    }),
+    [...vehicles]
+      .sort((a, b) => top(a) - top(b))
+      .flatMap((v, i) => {
+        const look = vehicleLook(v.trip?.route)
+        const [lon, lat] = at?.get(v.id) ?? [v.longitude, v.latitude]
+        const props = { id: v.id, bg: look.bg, fg: look.fg, label: look.label, long: look.long, bearing: v.bearing ?? 0, sel: v.id === selected, full: !!tripId && v.trip?.tripId === tripId }
+        const parts = v.bearing != null ? ['arrow', 'rim', 'disc'] : ['rim', 'disc']
+        return parts.map((part) => point(lon, lat, { ...props, part, order: i * 3 + (part === 'arrow' ? 0 : part === 'rim' ? 1 : 2) }, `${v.id}:${part}`))
+      }),
   )
 }
 
-/** A trip's stops: the dot in the line's colour (the stop you came from dark), the time beside it */
-export function tripStopFeatures(stops: TripMapStop[], color: string, selected: string | null, tones: Record<TripMapStop['status'], string>) {
+/** A trip's stops: the dot in the line's colour, the time beside it (one colour; the live mark tells realtime) */
+export function tripStopFeatures(stops: TripMapStop[], color: string, selected: string | null) {
   return collection(
     stops.map((s, i) => {
       const sel = selected === s.stopId
@@ -90,13 +124,12 @@ export function tripStopFeatures(stops: TripMapStop[], color: string, selected: 
         s.lat,
         {
           id: s.stopId,
-          color: s.strong ? '#111111' : color,
+          color,
           faded: s.passed && !sel,
           sel,
-          // The time, then web's live mark (arcs) in the label's colour: an image in the label (assets/map/live-*.png)
+          // The time, then web's live mark (arcs) in the label's colour: an image in the label (assets/map/live.png)
           label: `${formatTime(s.time)}${s.status !== 'scheduled' ? '\u2009' : ''}`,
-          liveIcon: s.status !== 'scheduled' ? `live-${s.status}` : 'live-none',
-          tone: tones[s.status],
+          liveIcon: s.status !== 'scheduled' ? 'live' : 'live-none',
           // The selected stop's label goes first, then in stop order
           rank: sel ? -1 : i,
         },

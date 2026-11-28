@@ -81,12 +81,11 @@ export default function MiniMap({
         >
           {/* Controlled: refits when the stops or the path arrive later */}
           <Camera bounds={bounds} padding={PADDING} duration={0} />
-          {pathData && (
-            <GeoJSONSource id="mini-path" data={pathData}>
-              <Layer id="mini-path-casing" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': dark && /^#?0{3}(0{3})?$/.test(tint) ? 0 : 1 }} />
-              <Layer id="mini-path-line" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': tint, 'line-width': 4 }} />
-            </GeoJSONSource>
-          )}
+          {/* Always there: a layer added when the path arrives would cover the stops */}
+          <GeoJSONSource id="mini-path" data={pathData ?? { type: 'FeatureCollection', features: [] }}>
+            <Layer id="mini-path-casing" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': dark && /^#?0{3}(0{3})?$/.test(tint) ? 0 : 1 }} />
+            <Layer id="mini-path-line" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': tint, 'line-width': 4 }} />
+          </GeoJSONSource>
           <GeoJSONSource id="mini-stops" data={stopData}>
             <Layer
               id="mini-stop-dots"

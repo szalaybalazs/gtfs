@@ -112,7 +112,8 @@ export default function StationStops({
       {selected && <StopDetailsCard stop={selected} />}
       {placed.length > 0 && (
         <Section title={t('common.map')}>
-          <MiniMap key={`${current}|${placed.map((s) => s.stopId).join()}`} stops={placed} height={220} />
+          {/* No key: one native map that refits. Making a new one on every change crashed MapLibre (quick direction swaps) */}
+          <MiniMap stops={placed} height={220} />
         </Section>
       )}
     </>

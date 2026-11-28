@@ -2,6 +2,7 @@ import { useT } from '@gone/shared/i18n'
 import { Tabs } from 'expo-router'
 import type { ComponentType } from 'react'
 import type { ColorValue } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BusIcon, HomeIcon, LocationIcon, MapIcon, PinIcon, type IconProps } from '../../components/Icons'
 import { useColors } from '../../theme'
 
@@ -12,13 +13,15 @@ const icon = (Glyph: ComponentType<IconProps>) => ({ color }: { color: ColorValu
 export default function TabLayout() {
   const t = useT()
   const c = useColors()
+  const insets = useSafeAreaInsets()
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: c.accent,
         tabBarInactiveTintColor: c.secondary,
-        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.separator },
+        // A little more room under the labels than the library's default
+        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.separator, height: 64 + insets.bottom, paddingTop: 6, paddingBottom: insets.bottom + 8 },
       }}
     >
       <Tabs.Screen name="(home)" options={{ title: t('nav.home'), tabBarIcon: icon(HomeIcon) }} />

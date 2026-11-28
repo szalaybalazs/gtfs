@@ -30,7 +30,6 @@ export default function StopPicker({ stops, value, color, onChange }: { stops: S
           setQ('')
           setOpen(true)
         }}
-        android_ripple={{ color: c.fill }}
         accessibilityRole="button"
         accessibilityLabel={`${t('picker.from')} ${value.name ?? ''}`}
         style={({ pressed }) => ({

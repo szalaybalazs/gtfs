@@ -137,6 +137,10 @@ const en = {
   'settings.offlineNone': 'Not downloaded yet',
   'settings.offlineLoading': 'Downloading…',
   'settings.offlineReset': 'Delete and re-download',
+  'settings.app': 'App',
+  'settings.update': 'Update app',
+  'settings.updateDownloading': 'Downloading the update…',
+  'settings.updateFailed': 'Update failed. Check the connection and try again.',
   'settings.about': 'About',
   'settings.aboutText':
     'Timetables from BKK, MÁV and Volán GTFS data, with realtime data where available. Map data courtesy of OpenStreetMap (© OpenStreetMap contributors).',
@@ -469,6 +473,10 @@ const hu: Record<MessageKey, Message> = {
   'settings.offlineNone': 'Még nincs letöltve',
   'settings.offlineLoading': 'Letöltés…',
   'settings.offlineReset': 'Törlés és újraletöltés',
+  'settings.app': 'Alkalmazás',
+  'settings.update': 'Alkalmazás frissítése',
+  'settings.updateDownloading': 'Frissítés letöltése…',
+  'settings.updateFailed': 'A frissítés nem sikerült. Ellenőrizd a kapcsolatot, és próbáld újra.',
   'settings.about': 'Névjegy',
   'settings.aboutText':
     'Menetrendek a BKK, a MÁV és a Volán GTFS-adataiból, ahol elérhető, valós idejű adatokkal. Térképadatok az OpenStreetMap jóvoltából (© OpenStreetMap-közreműködők).',

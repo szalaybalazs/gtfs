@@ -33,6 +33,7 @@ import { useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AlertsBanner } from '../../../../components/Alerts'
 import CategoryIcon from '../../../../components/CategoryIcon'
@@ -234,7 +235,8 @@ export default function TripScreen() {
       </ScrollView>
 
       <Modal visible={mapOpen && !!overlay} animationType="slide" onRequestClose={() => setMapOpen(false)} statusBarTranslucent navigationBarTranslucent>
-        {overlay && <TransitMap trip={overlay} bounds={bounds} onClose={() => setMapOpen(false)} />}
+        {/* A modal is its own window: the card's drag needs a gesture root here */}
+        <GestureHandlerRootView style={{ flex: 1 }}>{overlay && <TransitMap trip={overlay} bounds={bounds} onClose={() => setMapOpen(false)} />}</GestureHandlerRootView>
       </Modal>
     </View>
   )

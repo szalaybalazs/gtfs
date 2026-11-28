@@ -33,15 +33,18 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 ## Release (signed APK at budapestgone.com/apk)
 - Key: `~/.budapestgone/release.keystore` + `keystore.properties`, outside the repo; `plugins/withReleaseSigning.js` uses it
   (debug key without it). Every update must be signed with this key: back up `~/.budapestgone`.
-- Build: `cd android && NODE_ENV=production ./gradlew app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk`
-  (~45 MB, arm64 only).
+- Settings → App → "Update app" downloads the published APK and opens Android's installer (`src/lib/update.ts`). It sends
+  the download password built into the app, so pass it at build time (never print it):
+- Build: `cd android && EXPO_PUBLIC_APK_PASSWORD="$(cat ~/.budapestgone/apk-password.txt)" NODE_ENV=production ./gradlew app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk`
+  (`armeabi-v7a` + `arm64-v8a`, libraries compressed: `plugins/withSmallApk.js`; Android 7+). Run one Gradle build at a time: two
+  share `android/app/build` and break each other.
 - Publish: `AWS_PROFILE=akos aws s3 cp app/build/outputs/apk/release/app-release.apk s3://gtfs-production-gtfsbucket-dooukozw/apk/budapestgone.apk --content-type application/vnd.android.package-archive`
   (no deploy needed for a new APK; `/apk` serves whatever is there). Password: server/AGENTS.md (APK Lambda).
 
 ## Icons (same as web, no stand-ins)
 - UI icons: `src/components/Icons.tsx` over `iconXml.ts`, generated from the web's Mynaui set and its own drawings by
   `web/scripts/gen-mobile-icons.mjs` (run from web/). Don't use @expo/vector-icons; add a name to the generator instead.
-- Realtime mark: `LiveIcon` (web's arcs). On the map's time labels it is an image (`assets/map/live-*.png`, one per tone).
+- Realtime mark: `LiveIcon` (web's arcs). On the map's time labels it is an image (`assets/map/live.png`).
 - Line categories: `CategoryIcon` draws BKK's pictograms from `shared/assets/bkk/*.svg` (the files web uses), loaded as
   components by react-native-svg-transformer (`metro.config.js`).
 

@@ -138,6 +138,8 @@ export default function RoutePage() {
     queryFn: () => gql<StationDetails>(STATION_QUERY, { id: stop!.stopId }),
     enabled: !!stop,
     staleTime: 60 * 60_000,
+    // The last group stays while the next loads, so its map isn't torn down and made again
+    placeholderData: (prev) => prev,
   })
   const station = stationQuery.data?.station
 
@@ -248,7 +250,6 @@ export default function RoutePage() {
             <Pressable
               disabled={!otherDirection}
               onPress={() => otherDirection && changeDirection(otherDirection.directionId)}
-              android_ripple={otherDirection ? { color: c.fill } : undefined}
               accessibilityRole="button"
               accessibilityLabel={otherDirection ? t('route.swap') : undefined}
               style={({ pressed }) => ({ ...row, backgroundColor: pressed ? c.fill : c.surface })}
@@ -269,6 +270,9 @@ export default function RoutePage() {
             </View>
             {view === 'departures' ? (
               <DeparturesCard
+                // Another stop is another list, swapped at once: every row leaving while others slide in is the suspect for
+                // a crash on swapping direction (TASKS.md T-24, unconfirmed)
+                key={stop.stopId}
                 reference={picked}
                 toolbar={<AfterFilter stopIds={[stop.stopId]} routeIds={[routeId]} />}
                 includePast={!!after}

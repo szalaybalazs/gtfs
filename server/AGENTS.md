@@ -25,9 +25,10 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
 - **Realtime Lambda** (`src/realtimeHandler.ts`): `GET /realtime?stops=a,b` (≤ 60, sorted), no SQLite. Shares feed
   fetching/decoding with the GraphQL path (`src/realtimeFeed.ts`). Responses cache 5 s in CloudFront, keyed by query string.
   Clients batch all their stops into one request per refresh cycle.
-- **APK Lambda** (`src/apkHandler.ts`): `GET /apk`, the Android app for the owner. HTTP Basic password (`ApkPassword` secret,
-  any user name; a copy in `~/.budapestgone/apk-password.txt`), then a 302 to a 5-minute presigned link for
-  `apk/budapestgone.apk` in the bucket (never public). Upload a build: see mobile/AGENTS.md (Release).
+- **APK Lambda** (`src/apkHandler.ts`): `GET /apk` shows a password form on the page (not browser auth); `POST /apk` checks the
+  password (`ApkPassword` secret; a copy in `~/.budapestgone/apk-password.txt`), then a 302 to a 5-minute presigned link for
+  `apk/budapestgone.apk` in the bucket (never public). With `json=1` in the form it answers `{url}` instead (the app's
+  own updater, which has the password built in). Upload a build: see mobile/AGENTS.md (Release).
 - Shared logic, one copy each (keep it that way): line variants + train labels `common/routeVariants.ts` (resolver + route
   table), stop groups `common/stations.ts` (API + snapshot), stops snapshot `common/stopsSnapshot.ts` (publisher).
 

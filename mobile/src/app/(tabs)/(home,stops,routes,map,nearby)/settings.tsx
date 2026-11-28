@@ -16,6 +16,7 @@ import { Pressable, ScrollView, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Header from '../../../components/Header'
 import PickerSheet, { type PickerGroup } from '../../../components/PickerSheet'
+import { canUpdate, installUpdate } from '../../../lib/update'
 import { SPACE, useColors } from '../../../theme'
 import Chevron from '../../../components/Chevron'
 import { MarkIcon, MoonIcon, SunIcon, SystemThemeIcon, UpDownIcon, type IconProps } from '../../../components/Icons'
@@ -58,6 +59,7 @@ export default function Settings() {
   const { shows, toggle } = useShownMarks()
   const { favorites, clear, exportJson, importJson } = useFavorites()
   const schedule = useSchedule()
+  const [update, setUpdate] = useState<'busy' | 'failed' | null>(null)
   const [picker, setPicker] = useState<PickerGroup | null>(null)
   // Short status under the favourites card ("Copied", "Added 3", …)
   const [favNote, setFavNote] = useState<string | null>(null)
@@ -177,6 +179,24 @@ export default function Settings() {
             </Pressable>
           </Row>
         </Group>
+
+        {/* Android only: the app updates itself from budapestgone.com/apk (builds made without the password hide it) */}
+        {canUpdate && (
+          <Group title={t('settings.app')}>
+            <Row
+              label={t(update === 'busy' ? 'settings.updateDownloading' : 'settings.update')}
+              note={update === 'failed' ? t('settings.updateFailed') : undefined}
+              disabled={update === 'busy'}
+              onPress={() => {
+                setUpdate('busy')
+                installUpdate().then(
+                  () => setUpdate(null),
+                  () => setUpdate('failed'),
+                )
+              }}
+            />
+          </Group>
+        )}
 
         <Group title={t('settings.about')}>
           <Text style={{ padding: SPACE.gutter, color: c.secondary, fontSize: 15 }}>{t('settings.aboutText')}</Text>

@@ -1,6 +1,7 @@
 import { angleDiff } from '@gone/shared/aim'
 import * as Location from 'expo-location'
 import { useCallback, useEffect, useState } from 'react'
+import { AppState } from 'react-native'
 
 /**
  * Which way the phone's top points, in degrees clockwise from north, live between start() and stop() (web's useCompass).
@@ -10,6 +11,12 @@ export function useCompass() {
   const [on, setOn] = useState(false)
   const [heading, setHeading] = useState<number | null>(null)
   const [failure, setFailure] = useState<'denied' | 'none' | null>(null)
+  // expo-location stops the sensors when the app leaves the screen and doesn't start them again: watch anew on return
+  const [active, setActive] = useState(true)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => setActive(s === 'active'))
+    return () => sub.remove()
+  }, [])
 
   const start = useCallback(async () => {
     setFailure(null)
@@ -23,13 +30,16 @@ export function useCompass() {
   }, [])
 
   useEffect(() => {
-    if (!on) return
+    if (!on || !active) return
     let heard = false
     let gone = false
     let sub: Location.LocationSubscription | null = null
     Location.watchHeadingAsync((h) => {
       const raw = h.trueHeading >= 0 ? h.trueHeading : h.magHeading
       if (raw == null || raw < 0) return
+      // A reading after the wait below gave up: the compass works after all (Expo sends one only once the phone has turned
+      // about 2 degrees, so a phone held still can stay quiet)
+      if (!heard) setFailure(null)
       heard = true
       // Small wobbles are ignored
       setHeading((old) => (old != null && Math.abs(angleDiff(raw, old)) < 3 ? old : raw % 360))
@@ -38,7 +48,10 @@ export function useCompass() {
         if (gone) s.remove()
         else sub = s
       })
-      .catch(() => setFailure('none'))
+      .catch((e) => {
+        console.warn('compass', String(e))
+        setFailure('none')
+      })
     const silent = setTimeout(() => {
       if (!heard) setFailure('none')
     }, 3000)
@@ -47,7 +60,7 @@ export function useCompass() {
       clearTimeout(silent)
       sub?.remove()
     }
-  }, [on])
+  }, [on, active])
 
   return { heading, failure, start, stop }
 }
