@@ -29,6 +29,7 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   one held are ignored; deltas apply for up to 90 s. `departures` never waits for `/realtime` (except pull to refresh).
   One log line per request: `log show --predicate 'subsystem == "BudapestGONE"'` (Console.app on a phone).
 - The stop timetable shows scheduled times only (`ScheduleEngine.timetable`, iOS only so far), refreshed daily.
+  A day menu (7 days) and an "Earlier" toggle (today) sit above it; the "i" by the heading says the times are scheduled.
 - `DeparturesViewModel.load`: offline part shown at once; other operators' stops fetched from GraphQL and merged in
   (dedupe by id, sort by time then trip, re-cut by limit/perLine); on failure the offline part (and last good API rows) stay.
 - `scheduleURL` user default overrides the origin of `/schedule` and `/realtime` (development only).
@@ -38,6 +39,8 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 ## Traps
 - Routes page (`RoutesView`): no lazy stacks. On iOS 18 (the owner's phone) they make the page scroll down by itself; iOS 26
   doesn't show it. Fixed in 733c704, broken again by b9d524e, restored 2026-11-29.
+  The title and search field are the standard ones, as on Stops (2026-11-29): the hand-drawn ones were workarounds for the
+  same bug.
 - Strings: `timetable/Localizable.xcstrings` (en source, hu, pt-PT). When editing it by script, keep Xcode's layout
   (`"key": value`, 2-space indent, keys in `localizedCompare` order with a few hand-added keys at the end) or the diff explodes.
 - The simulator available here is iOS 26.5 (`iPhone 17`); deep link to a stop group: `budapestgone://station?id=<stationId>&from=<stopId>`.

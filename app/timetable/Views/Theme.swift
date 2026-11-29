@@ -100,10 +100,13 @@ struct RowList<Data: RandomAccessCollection, ID: Hashable, Row: View>: View {
 /// Section heading: 20 pt bold, small side inset.
 struct SectionTitle<Trailing: View>: View {
     let title: LocalizedStringKey
+    /// The timetable is showing: an "i" after the title says its times are scheduled ones
+    var timetableNote = false
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack {
             Text(title).font(.system(size: 20, weight: .bold))
+            if timetableNote { TimetableNoteButton() }
             Spacer(minLength: 8)
             trailing
         }

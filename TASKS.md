@@ -278,7 +278,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-21: iOS: no title in the top bar on Routes
 
-- **Status:** todo
+- **Status:** done (2026-11-29, confirmed by the owner): standard large title and search field, as on Stops
 - **Added:** 2026-11-28
 - **Area:** `app/` (Routes tab)
 - **Problem:** after scrolling down, Home and Stops show their title in the top bar; Routes doesn't.
@@ -293,7 +293,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-23: iOS: stop page stays on scheduled times although the server is reachable
 
-- **Status:** fix built (2026-11-29): live subscription, not yet confirmed on a phone. If it recurs, read the `realtime` log lines
+- **Status:** done (2026-11-29): live subscription; the owner believes it is fixed. If it recurs, read the `realtime` log lines
 - **Added:** 2026-11-28
 - **Area:** `app/` (`ScheduleStore.swift`, `DeparturesViewModel.swift`, `StationDetailView.swift`); `shared/src/schedule/`
   has the same realtime rules; maybe `server/src/realtimeHandler.ts`
@@ -354,7 +354,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-25: Android dark mode: black route colour (night buses)
 
-- **Status:** doing (2026-11-29): drawing order fixed (a path loaded late landed on top), uploaded, not checked on the phone
+- **Status:** done (2026-11-29, confirmed by the owner): drawing order fixed (a path loaded late landed on top)
 - **Added:** 2026-11-29
 - **Area:** `mobile/` map; keep as an edge case in testing on every client (iOS is right, web unchecked)
 - **Problem:** with a black GTFS route colour in dark mode, the map is a mess: the trip's line is drawn in black over the
@@ -363,7 +363,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-26: Android: Nearby aim reports no compass on a phone that has one
 
-- **Status:** doing (2026-11-29): cause unknown; two code fixes uploaded
+- **Status:** done (2026-11-29): the owner's phone was at fault; the compass works on another phone
 - **Added:** 2026-11-29
 - **Area:** `mobile/src/lib/useCompass.ts`, expo-location
 - **Problem:** on the owner's two Xiaomi phones, aiming shows the north-facing view, then "no compass" after 3 s. One of

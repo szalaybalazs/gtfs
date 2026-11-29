@@ -55,7 +55,6 @@ struct RoutesView: View {
     @State private var searchText = ""
     @State private var category: LineCategory?
 
-
     private var searching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
 
     /// In the picked type, then by search (accent-insensitive; line-number matches first).
@@ -87,18 +86,6 @@ struct RoutesView: View {
             // Not lazy, and it must stay so: on iOS 18 a lazy stack here estimates the heights of unbuilt rows and the
             // page scrolls down by itself as they are corrected
             VStack(alignment: .leading, spacing: 24) {
-                Text("Routes").font(.system(size: 34, weight: .bold)).padding(.horizontal, 4).padding(.bottom, -8)
-                    .accessibilityAddTraits(.isHeader)
-                // Own search field: the system search bar over this scroll view broke scrolling and pull to refresh on device
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary)
-                    TextField("Search lines", text: $searchText).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
-                    if !searchText.isEmpty {
-                        Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary) }.accessibilityLabel("Clear")
-                    }
-                }
-                .padding(.horizontal, 12).padding(.vertical, 10)
-                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 chips
                 if let message = model.state.errorMessage {
                     ErrorView(message: message) { await model.load() }
@@ -144,11 +131,11 @@ struct RoutesView: View {
             .padding(.horizontal, 16).padding(.bottom, 16).padding(.top, 8)
         }
         .background(Theme.canvas)
-        // The big title is drawn in the content: on iOS 18 a large nav-bar title over this scroll view kept collapsing
-        // and re-expanding by itself; an inline bar has a fixed height
+        .scrollsToTopOnReselect(tab: 2)
         .navigationTitle("Routes")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { Text(" ") } } // the title is in the content; the name still labels Back buttons
+        .searchable(text: $searchText, prompt: "Search lines")
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
         .task {
             if !model.loaded || model.routes.allSatisfy({ $0.desc == nil }) { await model.load() }
             // Favourite lines are the likeliest next tap: have their pages ready

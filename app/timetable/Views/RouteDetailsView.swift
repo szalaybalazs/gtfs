@@ -149,7 +149,7 @@ struct RouteDetailsView: View {
     /// This line's departures at the chosen stop, the next 90 minutes.
     private func departuresSection(stop: RouteDirection.StopRef) -> some View {
         VStack(spacing: 0) {
-            SectionTitle(title: "Departures") { viewSwitch }
+            SectionTitle(title: "Departures", timetableNote: timetableOn) { viewSwitch }
             Card {
                 if timetableOn, let line = model.route?.line {
                     StopTimetable(sources: [TimetableSource(line: line, stopId: stop.stopId)])

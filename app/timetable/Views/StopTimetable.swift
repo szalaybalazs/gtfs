@@ -4,7 +4,8 @@
 //
 //  Classic hour / minute timetable for one platform or a set of lines (web/src/components/Timetable.tsx):
 //  hours down the side, minutes as chips, past ones dimmed. Scheduled times only, from the offline schedule (the API
-//  for stops it doesn't have). With several lines only the headsign modifier (A, B, a snowflake ...) is coloured.
+//  for stops it doesn't have). The day label picks one of the next 7 days; today starts at the current hour unless
+//  "Earlier" is on. With several lines only the headsign modifier (A, B, a snowflake ...) is coloured.
 //
 
 import SwiftUI
@@ -56,6 +57,10 @@ struct StopTimetable: View {
     @Environment(AppSettings.self) private var settings
     @State private var entries: [TimetableChip] = []
     @State private var showFullDay = false
+    /// Today's hours before the current one are shown too
+    @State private var showEarlier = false
+    /// A later day picked from the day label (days since 1970-01-01); nil = today
+    @State private var pickedDay: Int?
     @State private var loaded = false
     @State private var failed = false
     @State private var retry = 0
@@ -76,24 +81,27 @@ struct StopTimetable: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            header
             if !loaded {
                 SkeletonDepartureRows(count: 4)
             } else if failed && entries.isEmpty {
                 ErrorView(message: tr("Could not load the timetable")) { retry += 1 }
-            } else if days.isEmpty {
-                Text("No departures").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
             } else {
-                ForEach(days, id: \.day) { day in
-                    // Same row height as the departures' time controls; the day word sits centred over the hour column
-                    HStack(spacing: 0) {
-                        Text(day.label)
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
-                            .lineLimit(1).fixedSize()
-                            .frame(minWidth: 40)
-                            .padding(.horizontal, 4)
-                        Spacer(minLength: 0)
+                let days = days
+                if days.allSatisfy({ $0.hours.isEmpty }) {
+                    Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
+                    Text("No departures").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
+                }
+                ForEach(days.filter { !$0.hours.isEmpty }, id: \.day) { day in
+                    // The shown day is named by the header; a following one by its own row
+                    if day.day != shownDay {
+                        Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
+                        HStack(spacing: 0) {
+                            dayText(day.day).foregroundStyle(Theme.secondary).padding(.horizontal, 12)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(height: stopCardHeaderHeight)
                     }
-                    .frame(height: stopCardHeaderHeight)
                     ForEach(day.hours, id: \.hour) { hour in
                         Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
                         HStack(alignment: .top, spacing: 0) {
@@ -118,7 +126,8 @@ struct StopTimetable: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if days.contains(where: { $0.hidden > 0 }) || showFullDay {
+                // A picked day shows whole
+                if shownDay == today, days.contains(where: { $0.hidden > 0 }) || showFullDay {
                     Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
                     Button {
                         withAnimation(.smooth(duration: 0.3)) { showFullDay.toggle() }
@@ -134,18 +143,74 @@ struct StopTimetable: View {
         }
         .animation(.smooth(duration: 0.3), value: loaded)
         .transition(.opacity)
-        .task(id: "\(sources.map { $0.line.routeId + $0.stopId }.joined(separator: ","))|\(retry)") {
+        .task(id: "\(sources.map { $0.line.routeId + $0.stopId }.joined(separator: ","))|\(retry)|\(pickedDay ?? 0)") {
             var day: Int?
             while !Task.isCancelled {
                 now = Foundation.Date()
+                // A picked day that has arrived (or passed) is today
+                if let picked = pickedDay, picked <= today { pickedDay = nil }
                 // Scheduled times only change with the day (and a failed load is tried again)
-                if day != ServiceTime.localDay(now) || failed {
+                if day != today || failed {
                     await load()
-                    day = ServiceTime.localDay(now)
+                    day = today
                 }
                 try? await Task.sleep(for: .seconds(60 - now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60)))
             }
         }
+    }
+
+    private var today: Int { ServiceTime.localDay(now) }
+    private var shownDay: Int { pickedDay ?? today }
+
+    private func dayLabel(_ day: Int) -> String {
+        if day == today { return tr("Today") }
+        if day == today + 1 { return tr("Tomorrow") }
+        let f = DateFormatter(); f.locale = L10n.locale; f.timeZone = TimeFormat.budapest; f.dateFormat = "EEE d MMM"
+        return f.string(from: Foundation.Date(timeIntervalSince1970: ServiceTime.base(day) + 12 * 3600))
+    }
+
+    private func dayText(_ day: Int) -> some View {
+        Text(dayLabel(day)).font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
+    }
+
+    /// Like the departures' time controls: the day on the left (a menu of the next 7), "Earlier" on the right.
+    private var header: some View {
+        HStack(spacing: 12) {
+            Menu {
+                Picker("Day", selection: Binding(get: { shownDay }, set: { new in
+                    guard new != shownDay else { return }
+                    loaded = false
+                    entries = []
+                    showEarlier = false
+                    pickedDay = new == today ? nil : new
+                })) {
+                    ForEach(today..<(today + 7), id: \.self) { Text(dayLabel($0)).tag($0) }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "calendar").font(.system(size: 16))
+                    dayText(shownDay)
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(pickedDay == nil ? Color.primary : Theme.accent)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+            }
+            Spacer(minLength: 0)
+            if shownDay == today {
+                Button { withAnimation(.smooth(duration: 0.3)) { showEarlier.toggle() } } label: {
+                    Text("⋯ Earlier")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(showEarlier ? Color.white : Theme.accent)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(showEarlier ? Theme.accent : Theme.fill, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(showEarlier ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: stopCardHeaderHeight)
     }
 
     /// How many hour rows to show by default: at least 4, and more while they hold fewer than 12 departures.
@@ -196,33 +261,28 @@ struct StopTimetable: View {
 
     // MARK: Grouping
 
-    private struct Day { let day: Foundation.Date; let label: String; let hours: [Hour]; let hidden: Int }
+    private struct Day { let day: Int; let hours: [Hour]; let hidden: Int }
     private struct Hour { let hour: Int; let chips: [TimetableChip] }
 
     private var days: [Day] {
         let cal = calendar
-        let byDay = Dictionary(grouping: entries) { cal.startOfDay(for: $0.time) }
-        let keys = byDay.keys.sorted()
-        let today = cal.startOfDay(for: now)
+        let byDay = Dictionary(grouping: entries) { ServiceTime.localDay($0.time) }
+        func hours(_ day: Int) -> [Hour] {
+            let grouped = Dictionary(grouping: byDay[day] ?? []) { cal.component(.hour, from: $0.time) }
+            return grouped.keys.sorted().map { h in Hour(hour: h, chips: (grouped[h] ?? []).sorted { $0.time < $1.time }) }
+        }
+        guard shownDay == today else { return [Day(day: shownDay, hours: hours(shownDay), hidden: 0)] }
+        let currentHour = cal.component(.hour, from: now)
         let leftToday = (byDay[today] ?? []).filter { $0.time >= now }.count
         // Tomorrow too when little is left of today: few departures, or fewer than 4 hours of the day (times after midnight)
-        let enough = leftToday >= Self.fewLeftToday && cal.component(.hour, from: now) <= 20
-        let shown = enough ? keys.filter { $0 == today } : Array(keys.filter { $0 >= today }.prefix(byDay[today] == nil ? 1 : 2))
-        return shown.map { key in
-            let label: String
-            if key == today { label = tr("Today") } else if cal.isDateInTomorrow(key) { label = tr("Tomorrow") } else {
-                let f = DateFormatter(); f.locale = L10n.locale; f.timeZone = TimeFormat.budapest; f.dateFormat = "EEE d MMM"
-                label = f.string(from: key)
-            }
-            let hours = Dictionary(grouping: byDay[key] ?? []) { cal.component(.hour, from: $0.time) }
-            // Today starts at the current hour: earlier hours are gone, not just dimmed
-            let fromHour = key == today ? cal.component(.hour, from: now) : 0
-            let all = hours.keys.filter { $0 >= fromHour }.sorted().map { h in
-                Hour(hour: h, chips: (hours[h] ?? []).sorted { $0.time < $1.time })
-            }
+        let enough = leftToday >= Self.fewLeftToday && currentHour <= 20
+        return (enough ? [today] : [today, today + 1]).map { day in
+            let all = hours(day)
+            let ahead = day == today ? all.filter { $0.hour >= currentHour } : all
             // Default: at least 4 hours, and more while they are sparse (up to 12 departures). "Show full day" lifts the limit.
-            let window = showFullDay ? all.count : Self.hourWindow(all)
-            return Day(day: key, label: label, hours: Array(all.prefix(window)), hidden: all.count - window)
+            let window = showFullDay ? ahead.count : Self.hourWindow(ahead)
+            let earlier = day == today && showEarlier ? all.filter { $0.hour < currentHour } : []
+            return Day(day: day, hours: earlier + ahead.prefix(window), hidden: ahead.count - window)
         }
     }
 
@@ -230,10 +290,11 @@ struct StopTimetable: View {
 
     private func load() async {
         let sources = sources
-        let today = ServiceTime.localDay(Foundation.Date())
+        // The service day before too: its trips after midnight belong to this date
+        let day = shownDay
         let results = await withTaskGroup(of: [TimetableChip]?.self) { group in
             for s in sources {
-                group.addTask { await Self.chips(s, days: [today, today + 1]) }
+                group.addTask { await Self.chips(s, days: [day - 1, day, day + 1]) }
             }
             var all: [[TimetableChip]?] = []
             for await r in group { all.append(r) }
@@ -256,7 +317,7 @@ struct StopTimetable: View {
         if let local = await ScheduleStore.shared.timetable(stopId: s.stopId, routeId: s.line.routeId, days: days) {
             return local.map { chip($0.tripId, $0.serviceDate, $0.departure, $0.headsign, $0.accessible) }
         }
-        guard let data = try? await Network.shared.fetch(TimetableQuery(stopId: s.stopId, routeId: s.line.routeId, range: .null)) else { return nil }
+        guard let data = try? await Network.shared.fetch(TimetableQuery(stopId: s.stopId, routeId: s.line.routeId, range: .some(RangeInput(start: ServiceTime.isoDate(days[0]), end: ServiceTime.isoDate(days[days.count - 1]))))) else { return nil }
         return data.timetable.compactMap { e in
             guard let t = APIDate.parse(e.departure) else { return nil }
             return chip(e.tripId, e.serviceDate, t.addingTimeInterval(-Double(e.departureDelay ?? 0)), e.headsign,
@@ -279,6 +340,30 @@ struct TimetableLegend: View {
                 }
                 .padding(16)
             }
+        }
+    }
+}
+
+/// The "i" by the heading while the timetable shows: these are not live times.
+struct TimetableNoteButton: View {
+    @State private var shown = false
+
+    var body: some View {
+        Button { shown = true } label: {
+            Image(systemName: "info.circle").font(.system(size: 16))
+                .foregroundStyle(Theme.secondary)
+                .frame(width: 32, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("About these times")
+        .popover(isPresented: $shown) {
+            Text("Scheduled times only. Delays and cancellations are not shown here: the departures list has them.")
+                .font(.system(size: 15))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 260, alignment: .leading)
+                .padding(16)
+                .presentationCompactAdaptation(.popover)
         }
     }
 }

@@ -300,7 +300,8 @@ actor ScheduleStore {
     /// One line's scheduled calls at a stop on these service days; nil when the schedule can't answer (the API then).
     func timetable(stopId: String, routeId: String, days: [Int]) -> [ScheduleTimetableEntry]? {
         loadFromDisk()
-        guard let data, let book, let first = days.first, data.calendar.covers(day: first),
+        // The calendar must reach the day asked for (the middle one: its neighbours are for trips around midnight)
+        guard let data, let book, !days.isEmpty, data.calendar.covers(day: days[days.count / 2]),
               data.stopNumber[stopId] != nil else { return nil }
         return ScheduleEngine.timetable(data, book: book, stopId: stopId, routeId: routeId, days: days)
     }
