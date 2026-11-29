@@ -11,6 +11,7 @@ import { logEvent } from "./common/log";
 const s3 = new S3Client({});
 const KEY = "apk/budapestgone.apk";
 const LINK_SECONDS = 300;
+const CRASH_CHARS = 16_000;
 
 type Event = {
   body?: string;
@@ -43,6 +44,8 @@ ${message}
 </form></body></html>`,
 });
 
+const json = (body: object) => ({ statusCode: 200, headers: { "Cache-Control": "no-store", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
 function passwordOk(given: string) {
   const givenBuf = Buffer.from(given);
   const expected = Buffer.from(Resource.ApkPassword.value);
@@ -63,6 +66,12 @@ export async function handler(event: Event) {
     logEvent("apk_denied", {});
     return html(401, '<p class="error">Wrong password.</p>');
   }
+  // The app's crash reports (it keeps each one until this answers `logged`): one log line, searched by "app_crash"
+  const crash = form.get("crash");
+  if (crash) {
+    logEvent("app_crash", { build: form.get("build"), report: crash.slice(0, CRASH_CHARS) });
+    return json({ logged: true });
+  }
   const bucket = Resource.Gtfs.name;
   try {
     const head = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: KEY }));
@@ -74,7 +83,8 @@ export async function handler(event: Event) {
     );
     logEvent("apk_link", { bytes: head.ContentLength, updated: head.LastModified?.toISOString() });
     // The app's own updater asks for the link as JSON (it downloads the file itself)
-    if (form.get("json")) return { statusCode: 200, headers: { "Cache-Control": "no-store", "Content-Type": "application/json" }, body: JSON.stringify({ url }) };
+    // `build` (set on upload) tells it whether that is newer than itself
+    if (form.get("json")) return json({ url, build: head.Metadata?.build });
     return { statusCode: 302, headers: { Location: url, "Cache-Control": "no-store" }, body: "" };
   } catch (err) {
     logEvent("apk_missing", { error: String(err) });

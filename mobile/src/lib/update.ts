@@ -1,19 +1,15 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import { startActivityAsync } from 'expo-intent-launcher'
+import { BUILD, postApk } from './apk'
 
-/** Built in at release time (mobile/AGENTS.md): whoever has the app may download its updates, without typing anything */
-const PASSWORD = process.env.EXPO_PUBLIC_APK_PASSWORD
-export const canUpdate = !!PASSWORD
+/** The published APK's link if it is newer than this app, else null */
+export async function checkUpdate() {
+  const { url, build } = await postApk<{ url: string; build?: string }>({})
+  return Number(build ?? 0) > BUILD ? url : null
+}
 
-/** Downloads the published APK and hands it to Android's installer, which asks before replacing the app */
-export async function installUpdate() {
-  const res = await fetch('https://budapestgone.com/apk', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `json=1&password=${encodeURIComponent(PASSWORD!)}`,
-  })
-  if (!res.ok) throw new Error(`apk ${res.status}`)
-  const { url } = (await res.json()) as { url: string }
+/** Downloads the APK and hands it to Android's installer, which asks before replacing the app */
+export async function installUpdate(url: string) {
   const dir = new Directory(Paths.cache, 'update')
   if (dir.exists) dir.delete()
   dir.create()

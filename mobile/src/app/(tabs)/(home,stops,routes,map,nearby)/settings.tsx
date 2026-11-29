@@ -16,7 +16,8 @@ import { Pressable, ScrollView, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Header from '../../../components/Header'
 import PickerSheet, { type PickerGroup } from '../../../components/PickerSheet'
-import { canUpdate, installUpdate } from '../../../lib/update'
+import { BUILD, canUseApk } from '../../../lib/apk'
+import { checkUpdate, installUpdate } from '../../../lib/update'
 import { SPACE, useColors } from '../../../theme'
 import Chevron from '../../../components/Chevron'
 import { MarkIcon, MoonIcon, SunIcon, SystemThemeIcon, UpDownIcon, type IconProps } from '../../../components/Icons'
@@ -59,7 +60,9 @@ export default function Settings() {
   const { shows, toggle } = useShownMarks()
   const { favorites, clear, exportJson, importJson } = useFavorites()
   const schedule = useSchedule()
-  const [update, setUpdate] = useState<'busy' | 'failed' | null>(null)
+  const [update, setUpdate] = useState<'checking' | 'latest' | 'downloading' | 'failed' | null>(null)
+  // The newer APK's link, once a check found one
+  const [newer, setNewer] = useState<string | null>(null)
   const [picker, setPicker] = useState<PickerGroup | null>(null)
   // Short status under the favourites card ("Copied", "Added 3", …)
   const [favNote, setFavNote] = useState<string | null>(null)
@@ -72,6 +75,26 @@ export default function Settings() {
     const text = await Clipboard.getStringAsync().catch(() => '')
     const added = text.trim() ? importJson(text) : null
     setFavNote(added == null ? t('settings.favInvalid') : added === 0 ? t('settings.favNothing') : t('settings.favAdded', { n: added }))
+  }
+
+  const runUpdate = async () => {
+    try {
+      if (newer) {
+        setUpdate('downloading')
+        // The link only lasts a few minutes: a fresh one
+        const url = await checkUpdate()
+        if (url) await installUpdate(url)
+        setUpdate(url ? null : 'latest')
+        if (!url) setNewer(null)
+      } else {
+        setUpdate('checking')
+        const url = await checkUpdate()
+        setNewer(url)
+        setUpdate(url ? null : 'latest')
+      }
+    } catch {
+      setUpdate('failed')
+    }
   }
 
   const selectRow = (label: string, value: string, group: Omit<PickerGroup, 'label'>) => (
@@ -181,19 +204,13 @@ export default function Settings() {
         </Group>
 
         {/* Android only: the app updates itself from budapestgone.com/apk (builds made without the password hide it) */}
-        {canUpdate && (
+        {canUseApk && (
           <Group title={t('settings.app')}>
             <Row
-              label={t(update === 'busy' ? 'settings.updateDownloading' : 'settings.update')}
-              note={update === 'failed' ? t('settings.updateFailed') : undefined}
-              disabled={update === 'busy'}
-              onPress={() => {
-                setUpdate('busy')
-                installUpdate().then(
-                  () => setUpdate(null),
-                  () => setUpdate('failed'),
-                )
-              }}
+              label={t(update === 'checking' ? 'settings.updateChecking' : update === 'downloading' ? 'settings.updateDownloading' : newer ? 'settings.updateInstall' : 'settings.update')}
+              note={[BUILD ? t('settings.build', { build: String(BUILD) }) : null, update === 'failed' ? t('settings.updateFailed') : update === 'latest' ? t('settings.updateLatest') : newer ? t('settings.updateAvailable') : null].filter(Boolean).join(' · ') || undefined}
+              disabled={update === 'checking' || update === 'downloading'}
+              onPress={() => void runUpdate()}
             />
           </Group>
         )}

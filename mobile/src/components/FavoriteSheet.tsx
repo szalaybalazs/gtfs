@@ -26,7 +26,7 @@ function Preview({ option }: { option: FavoriteDraft }) {
       </View>
     )
   const fav = { ...option, id: favoriteId(option) } as Exclude<Favorite, { kind: 'line' }>
-  return <FavoriteCard fav={fav} last link={false} />
+  return <FavoriteCard fav={fav} last />
 }
 
 /** The star's bottom sheet (web's FavoriteSheet): what to save, each with a live preview; tap toggles */

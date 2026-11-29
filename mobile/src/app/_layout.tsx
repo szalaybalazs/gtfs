@@ -8,10 +8,13 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { sendCrashReports } from '../lib/crashReports'
 import { refreshWidgets } from '../widget/taskHandler'
 
 initLocale()
 startSchedule()
+// Offline or not deployed yet: tried again at the next start
+sendCrashReports().catch(() => {})
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, retry: 1 } },

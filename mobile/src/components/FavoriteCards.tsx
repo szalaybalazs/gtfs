@@ -17,7 +17,6 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import { SPACE, useColors } from '../theme'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
-import Chevron from './Chevron'
 
 const slide = LinearTransition.duration(300)
 const enter = FadeInLeft.duration(300)
@@ -92,35 +91,32 @@ function pathOf(fav: Exclude<Favorite, { kind: 'line' }>) {
   return station
 }
 
-function Card({ title, subtitle, to, link, children, last, alertsFor }: { title: string; subtitle?: string | null; to: string; link: boolean; children: ReactNode; last?: boolean; alertsFor: { routeIds: string[]; stopIds: string[] } }) {
+function Card({ title, subtitle, to, children, last, alertsFor }: { title: string; subtitle?: string | null; to: string; children: ReactNode; last?: boolean; alertsFor: { routeIds: string[]; stopIds: string[] } }) {
   const c = useColors()
   return (
     <Pressable
       onPress={() => router.push(to as never)}
       accessibilityRole="button"
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.separator, backgroundColor: pressed ? c.fill : undefined })}
+      style={({ pressed }) => ({ paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.separator, backgroundColor: pressed ? c.fill : undefined })}
     >
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text numberOfLines={1} style={{ flexShrink: 1, color: c.label, fontSize: 17, fontWeight: '600' }}>
-            {title}
-          </Text>
-          <DisruptionTag {...alertsFor} />
-        </View>
-        {subtitle ? (
-          <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 13 }}>
-            {subtitle}
-          </Text>
-        ) : null}
-        {children}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Text numberOfLines={1} style={{ flexShrink: 1, color: c.label, fontSize: 17, fontWeight: '600' }}>
+          {title}
+        </Text>
+        <DisruptionTag {...alertsFor} />
       </View>
-      {link && <Chevron />}
+      {subtitle ? (
+        <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 13 }}>
+          {subtitle}
+        </Text>
+      ) : null}
+      {children}
     </Pressable>
   )
 }
 
 /** One favourite with its next departures (all kinds but plain lines, which are tiles) */
-export function FavoriteCard({ fav, last, link = true }: { fav: Exclude<Favorite, { kind: 'line' }>; last?: boolean; link?: boolean }) {
+export function FavoriteCard({ fav, last }: { fav: Exclude<Favorite, { kind: 'line' }>; last?: boolean }) {
   const t = useT()
   useStopsSnapshot()
   const station = fav.kind === 'station' ? snapshotStation(fav.stationId) : null
@@ -144,7 +140,7 @@ export function FavoriteCard({ fav, last, link = true }: { fav: Exclude<Favorite
         : fav.headsigns.join(' / ')
   const subtitle = towards ? t('common.towards', { to: towards }) : fav.kind === 'lines' ? t('fav.lineCount', { n: fav.routes.length }) : null
   return (
-    <Card title={title} subtitle={subtitle} to={pathOf(fav)} link={link} last={last} alertsFor={{ routeIds: routes.map((r) => r.routeId), stopIds }}>
+    <Card title={title} subtitle={subtitle} to={pathOf(fav)} last={last} alertsFor={{ routeIds: routes.map((r) => r.routeId), stopIds }}>
       <LineTimesRow departures={departures} pending={query.isPending} fallback={routes} />
     </Card>
   )

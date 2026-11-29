@@ -21,8 +21,7 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 ## Build and run (Mac, no Android Studio)
 - Tools: `brew` `openjdk@17`, `android-commandlinetools` (SDK at `/opt/homebrew/share/android-commandlinetools`, with the NDK),
   `android-platform-tools` (adb). Env: `JAVA_HOME=/opt/homebrew/opt/openjdk@17`, `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`.
-- Emulator: AVD `gone` (Pixel-sized, Android 14 with Play/Chrome, 2 GB data):
-  `$ANDROID_HOME/emulator/emulator -avd gone -no-snapshot-save -no-boot-anim -no-audio` (run in the background).
+- No emulator (removed to save disk, 2026-11-29): test on the phone over USB (Redmi 9A, Android 10, no compass sensor).
 - Debug app: `cd android && ./gradlew app:installDebug` (first build ~10 min; `reactNativeArchitectures=arm64-v8a` in
   `android/gradle.properties` after each prebuild saves time and disk). Then Metro: launch config `mobile-metro` (port 8081,
   `adb reverse tcp:8081 tcp:8081`), and open the app on the emulator.
@@ -33,13 +32,17 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 ## Release (signed APK at budapestgone.com/apk)
 - Key: `~/.budapestgone/release.keystore` + `keystore.properties`, outside the repo; `plugins/withReleaseSigning.js` uses it
   (debug key without it). Every update must be signed with this key: back up `~/.budapestgone`.
-- Settings → App → "Update app" downloads the published APK and opens Android's installer (`src/lib/update.ts`). It sends
-  the download password built into the app, so pass it at build time (never print it):
-- Build: `cd android && EXPO_PUBLIC_APK_PASSWORD="$(cat ~/.budapestgone/apk-password.txt)" NODE_ENV=production ./gradlew app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk`
-  (`armeabi-v7a` + `arm64-v8a`, libraries compressed: `plugins/withSmallApk.js`; Android 7+). Run one Gradle build at a time: two
-  share `android/app/build` and break each other.
-- Publish: `AWS_PROFILE=akos aws s3 cp app/build/outputs/apk/release/app-release.apk s3://gtfs-production-gtfsbucket-dooukozw/apk/budapestgone.apk --content-type application/vnd.android.package-archive`
-  (no deploy needed for a new APK; `/apk` serves whatever is there). Password: server/AGENTS.md (APK Lambda).
+- Settings → App → "Check for updates" asks `/apk` for the published build number and offers to install only a newer one
+  (`src/lib/update.ts`). It sends the download password built into the app (`src/lib/apk.ts`).
+- Build: `scripts/release.sh build` → `android/app/build/outputs/apk/release/app-release.apk`, stamped with the build number
+  (UTC time; the version stays). `armeabi-v7a` + `arm64-v8a`, libraries compressed (`plugins/withSmallApk.js`), Android 7+.
+  Run one Gradle build at a time: two share `android/app/build` and break each other.
+- Publish: `scripts/release.sh upload` (no deploy needed for a new APK; `/apk` serves whatever is there). Password:
+  server/AGENTS.md (APK Lambda).
+
+## Crash reports
+- Always on: `plugins/withCrashLog.js` saves Java / fatal JS stacks and Android's crash log (native crashes) to files;
+  `src/lib/crashReports.ts` posts them to `/apk` at the next start. They are `app_crash` log lines of the Apk Lambda.
 
 ## Icons (same as web, no stand-ins)
 - UI icons: `src/components/Icons.tsx` over `iconXml.ts`, generated from the web's Mynaui set and its own drawings by
