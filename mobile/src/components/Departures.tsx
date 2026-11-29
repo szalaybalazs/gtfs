@@ -9,7 +9,7 @@ import { formatTime } from '@gone/shared/time'
 import { useNow } from '@gone/shared/useTimetable'
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { memo, useEffect, useRef, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import Animated, { FadeIn, FadeInDown, FadeInUp, FadeOutUp, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
 import { SPACE, useColors, type Colors } from '../theme'
@@ -135,16 +135,9 @@ export default function Departures({
   )
 }
 
-export function DepartureRow({ departure: d, now, last, fixed = false, mine }: { departure: Departure; now: Date; last?: boolean; fixed?: boolean; mine?: boolean }) {
-  const t = useT()
-  const c = useColors()
-  const qc = useQueryClient()
-  const { shows } = useShownMarks()
-  // An arrival (trip ends here) counts down to when it arrives
-  const time = new Date(d.terminates ? d.arrival : d.departure)
-  const delay = d.departureDelay ?? d.arrivalDelay
-  const status = realtimeStatus(d.realtime, delay)
-  const seconds = (time.getTime() - now.getTime()) / 1000
+/** What a row's countdown shows at `now`: the only way time changes a row */
+function reading(d: Departure, now: Date, fixed: boolean) {
+  const seconds = (timeOf(d) - now.getTime()) / 1000
   const justLeft = seconds < 0 && seconds >= -60
   const left = seconds < -60
   const { value, unit } =
@@ -155,6 +148,29 @@ export function DepartureRow({ departure: d, now, last, fixed = false, mine }: {
         : justLeft
           ? { value: justLeftValue(seconds), unit: 'unit.sec' as const }
           : countdown(seconds)
+  return { value, unit, justLeft, left, still: justLeft && seconds <= 1 - LINGER_S }
+}
+
+type RowProps = { departure: Departure; now: Date; last?: boolean; fixed?: boolean; mine?: boolean }
+
+// The clock ticks every second; a row is drawn again only when what it shows changes
+const sameRow = (a: RowProps, b: RowProps) => {
+  if (a.departure !== b.departure || a.last !== b.last || a.fixed !== b.fixed || a.mine !== b.mine) return false
+  const x = reading(a.departure, a.now, !!a.fixed)
+  const y = reading(b.departure, b.now, !!b.fixed)
+  return x.value === y.value && x.unit === y.unit && x.justLeft === y.justLeft && x.left === y.left && x.still === y.still
+}
+
+export const DepartureRow = memo(function DepartureRow({ departure: d, now, last, fixed = false, mine }: RowProps) {
+  const t = useT()
+  const c = useColors()
+  const qc = useQueryClient()
+  const { shows } = useShownMarks()
+  // An arrival (trip ends here) counts down to when it arrives
+  const time = new Date(d.terminates ? d.arrival : d.departure)
+  const delay = d.departureDelay ?? d.arrivalDelay
+  const status = realtimeStatus(d.realtime, delay)
+  const { value, unit, justLeft, left, still } = reading(d, now, fixed)
   const tone = toneOf(c, status)
   // BKK's legend marks, as on web: h-4 w-4 text-secondary (the wheelchair one h-3.5)
   return (
@@ -207,11 +223,11 @@ export function DepartureRow({ departure: d, now, last, fixed = false, mine }: {
             14 px gutter on its right that holds the live mark, so live and scheduled numbers line up */}
         <View style={{ alignItems: 'flex-end', minWidth: 56, paddingRight: 14 }}>
           {status !== 'scheduled' && <LiveIcon size={12} color={c.secondary} style={{ position: 'absolute', top: 0, right: 0 }} />}
-          <RollingNumber value={value} still={justLeft && seconds <= 1 - LINGER_S} style={{ color: left ? c.secondary : c.label, fontSize: 24, fontWeight: '700' }} />
+          <RollingNumber value={value} still={still} style={{ color: left ? c.secondary : c.label, fontSize: 24, fontWeight: '700' }} />
           <Text style={{ color: c.secondary, fontSize: 11, fontWeight: '500' }}>{t(unit)}</Text>
         </View>
       </View>
       <Chevron />
     </Pressable>
   )
-}
+}, sameRow)

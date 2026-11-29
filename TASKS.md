@@ -372,10 +372,12 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   stops its sensors in the background and doesn't resume them). Neither explains no reading at all.
 - **Next:** with USB debugging, `adb shell dumpsys sensorservice` (is the app registered, do events flow) and
   `adb logcat -s ReactNativeJS`. If expo-location is at fault, read the rotation-vector sensor another way.
+- **Code check (2026-11-29):** nothing hardcoded; the north view is the placeholder until a first reading. expo-location
+  reads the raw accelerometer and magnetometer. Option: a small native module on Android's rotation-vector sensor.
 
 ## T-27: Android: stops on the map and the timetable from the offline schedule
 
-- **Status:** todo
+- **Status:** map stops done (2026-11-29); timetable todo
 - **Added:** 2026-11-29 (from Gemini's code review)
 - **Area:** `mobile/` (`TransitMap.tsx`, `Timetable.tsx`), maybe `shared/` for web too
 - **Problem:** the map asks the API for stops on every new area, and the timetable view asks it once per line every 15 s,
@@ -384,7 +386,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-28: Android: schedule download decompresses in JavaScript
 
-- **Status:** todo
+- **Status:** done (2026-11-29): the JavaScript decoder never ran; Expo's fetch decodes brotli natively. Removed
 - **Added:** 2026-11-29 (from Gemini's code review)
 - **Area:** `mobile/src/platform.ts`, maybe `server/`
 - **Problem:** a new schedule version is brotli-decoded in JavaScript, which can stall the app while it updates (not

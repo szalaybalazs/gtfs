@@ -1,4 +1,5 @@
 import type { Mark } from '@gone/shared/shownMarks'
+import { memo } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import { ICON_XML, MARK_XML } from './iconXml'
@@ -10,7 +11,7 @@ import { ICON_XML, MARK_XML } from './iconXml'
 export type IconName = keyof typeof ICON_XML
 export type IconProps = { size?: number; color: string; style?: StyleProp<ViewStyle>; label?: string }
 
-export function Icon({ name, size = 24, color, style, label }: IconProps & { name: IconName }) {
+export const Icon = memo(function Icon({ name, size = 24, color, style, label }: IconProps & { name: IconName }) {
   return (
     <SvgXml
       xml={ICON_XML[name]}
@@ -24,7 +25,7 @@ export function Icon({ name, size = 24, color, style, label }: IconProps & { nam
       importantForAccessibility={label ? 'yes' : 'no-hide-descendants'}
     />
   )
-}
+})
 
 const named = (name: IconName) => (p: IconProps) => <Icon name={name} {...p} />
 
@@ -66,6 +67,6 @@ export const LocationIcon = ({ filled, ...p }: IconProps & { filled?: boolean })
 export const StarIcon = ({ filled, ...p }: IconProps & { filled?: boolean }) => <Icon name={filled ? 'StarSolid' : 'Star'} {...p} />
 
 /** One of BKK's legend marks (front door, replacement, accessible, on request, circular, bikes), as web's MarkIcon */
-export function MarkIcon({ mark, size = 16, color, style, label }: IconProps & { mark: Mark | 'bikes' }) {
+export const MarkIcon = memo(function MarkIcon({ mark, size = 16, color, style, label }: IconProps & { mark: Mark | 'bikes' }) {
   return <SvgXml xml={MARK_XML[mark]} width={size} height={size} color={color} style={style} accessibilityLabel={label} />
-}
+})

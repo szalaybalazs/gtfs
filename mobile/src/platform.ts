@@ -7,8 +7,6 @@ import Storage from 'expo-sqlite/kv-store'
 import { Directory, File, Paths } from 'expo-file-system'
 import { useIsFocused } from 'expo-router'
 import { AppState } from 'react-native'
-// Pure-JS brotli decoder: Android's HTTP stack doesn't undo `Content-Encoding: br` the way browsers do
-import { decompress } from 'brotli/decompress'
 import { useGeolocation } from './lib/useGeolocation'
 
 const ORIGIN = 'https://budapestgone.com'
@@ -99,14 +97,8 @@ installPlatform({
   scheduleFiles,
   fetchBytes: async (url) => {
     const res = await fetch(url)
-    let bytes = await res.arrayBuffer()
-    if (res.headers.get('content-encoding') === 'br') {
-      try {
-        bytes = toArrayBuffer(decompress(new Uint8Array(bytes)))
-      } catch {
-        // Already decoded after all: keep the bytes as they came
-      }
-    }
+    // The files are brotli-encoded; Expo's fetch decodes that natively
+    const bytes = await res.arrayBuffer()
     return { ok: res.ok, status: res.status, html: !!res.headers.get('content-type')?.startsWith('text/html'), bytes }
   },
   onForeground: (callback) =>

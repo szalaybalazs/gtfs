@@ -12,7 +12,7 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - `src/app/`: routes (Expo Router). `(tabs)/` has Home, Stops, Routes, Map, Nearby (JS tabs).
 - `src/platform.ts`: imported first by `src/app/_layout.tsx`. Settings in `expo-sqlite/kv-store` (sync, same keys as web's
   localStorage), the offline schedule as files in `Documents/schedule` (+ `schedule-kv/manifest.json`, written last),
-  `fetchBytes` undoes brotli itself (Android's HTTP stack keeps `Content-Encoding: br` bytes as they are), `markFresh()` for
+  brotli-encoded files are decoded natively by Expo's `fetch`, `markFresh()` for
   pull to refresh (`fresh=1` for 5 s).
 - `src/polyfills.ts`: a UTF-8 `TextDecoder` if Hermes lacks one.
 - `metro.config.js`: forces one copy of react / @tanstack/react-query (shared/ has its own dev copies for type-checking).

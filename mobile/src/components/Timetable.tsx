@@ -1,3 +1,4 @@
+import { useActive } from '@gone/shared/platform'
 import { gql, TIMETABLE_QUERY, type Timetable as TimetableData } from '@gone/shared/api'
 import { useDark } from '../lib/basemap'
 import SnowIcon from './SnowIcon'
@@ -25,7 +26,10 @@ export default function Timetable({ lines }: { lines: TimetableLine[] }) {
   const c = useColors()
   const dark = useDark()
   const now = useNow(REFRESH_MS)
+  const active = useActive()
   const queries = useQueries({
+    // Not polling or redrawing while another page is in front
+    subscribed: active,
     queries: lines.map((line) => ({
       queryKey: ['timetable', line.route.routeId, line.stopId],
       queryFn: () => gql<TimetableData>(TIMETABLE_QUERY, { routeId: line.route.routeId, stopId: line.stopId }),

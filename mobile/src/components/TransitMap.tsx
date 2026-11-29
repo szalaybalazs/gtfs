@@ -44,6 +44,7 @@ import {
   type LngLatBounds,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native'
+import { stationsNear, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as Location from 'expo-location'
 import { router, useFocusEffect } from 'expo-router'
@@ -172,15 +173,25 @@ export default function TransitMap({
   const wanted = showAll && layers.stops
   const stationsOn = !!view && band > 0 && wanted
   const area = view ? stationsArea(view) : { center: { lat: 0, lon: 0 }, radius: 0 }
+  // From the stored stops snapshot once there is one; the API only until then
+  const snapshot = useStopsSnapshot()
+  const shownArea = useRef(area)
+  if (stationsOn) shownArea.current = area
+  const { center, radius } = shownArea.current
+  const local = useMemo(
+    () => (snapshot.ready && radius > 0 ? stationsNear(center.lat, center.lon, radius).map((x) => x.station) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [snapshot.ready, snapshot.stations, center.lat, center.lon, radius],
+  )
   const stations = useQuery({
     queryKey: ['mapStations', area.center, area.radius],
     queryFn: () => gql<NearbyStations>(MAP_STOPS_QUERY, { ...area.center, radius: area.radius }),
-    enabled: stationsOn,
+    enabled: stationsOn && !snapshot.ready,
     staleTime: 60 * 60_000,
     placeholderData: (prev) => prev,
   })
   // Kept when zooming out past the stops, so the dots can shrink away
-  const groups = useMemo(() => (wanted ? mapGroups(stations.data) : []), [wanted, stations.data])
+  const groups = useMemo(() => (wanted ? (local ?? mapGroups(stations.data)) : []), [wanted, local, stations.data])
 
   // ---- Vehicles in the visible area (padded), every 10 s; a trip shown alone: around its stops
   const tripBox = trip && !showAll && trip.stops.length ? vehiclesBox(null, trip.stops) : null

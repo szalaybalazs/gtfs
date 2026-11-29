@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { RouteSummary } from '@gone/shared/api'
 import { hex } from '@gone/shared/geo'
 import { hasSnow, withoutSnow } from '@gone/shared/snow'
@@ -7,7 +8,7 @@ import SnowIcon from './SnowIcon'
 const SIZES = { sm: 24, lg: 32 } as const
 
 /** Line badge with BKK's proportions (2s × s, 5 px radius at s = 24), as on web (web/src/components/RouteBadge.tsx) */
-export default function RouteBadge({
+function RouteBadge({
   route,
   size = 'sm',
   fit = false,
@@ -49,3 +50,5 @@ export default function RouteBadge({
     </View>
   )
 }
+
+export default memo(RouteBadge)

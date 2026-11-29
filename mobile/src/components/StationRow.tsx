@@ -5,6 +5,7 @@ import { useT } from '@gone/shared/i18n'
 import { prefetchStation } from '@gone/shared/prefetch'
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
+import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { SPACE, useColors } from '../theme'
 import RouteBadge from './RouteBadge'
@@ -15,7 +16,7 @@ import Chevron from './Chevron'
  * A stop group in a list (web's StationRow): the group itself (opens the whole group's departures), with its
  * platforms in a tinted block under it (each "towards …" with its lines; opens that platform).
  */
-export default function StationRow({ station, distance, last }: { station: Station; distance?: number; last?: boolean }) {
+function StationRow({ station, distance, last }: { station: Station; distance?: number; last?: boolean }) {
   const t = useT()
   const c = useColors()
   const qc = useQueryClient()
@@ -97,3 +98,6 @@ export default function StationRow({ station, distance, last }: { station: Stati
     </View>
   )
 }
+
+// Re-rendered only when its own stop group or distance changes, not with the list around it
+export default memo(StationRow)
