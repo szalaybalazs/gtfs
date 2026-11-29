@@ -27,7 +27,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-3: Line pages, trips and the timetable offline
 
-- **Status:** todo
+- **Status:** doing: iOS stop timetable done (2026-11-29, T-19); line pages, trips, web and Android todo
 - **Added:** 2026-11-26
 - **Area:** `app/` (`RouteDetailsViewModel`, `TripViewModel`, `StopTimetable`), `web/`
 - **Problem:** these screens call the API, so they fail offline and can hit a Lambda cold start. Check the web app too.
@@ -405,16 +405,6 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Done when:** codegen runs from the committed files and reproduces `TimetableAPI/`; the tests are rewritten or deleted.
 - **Do before:** the next GraphQL query change in the iOS app.
 
-
-## T-29: Android: crash going back from a trip opened via a station
-
-- **Status:** todo: waiting for a crash report (owner, 2026-11-29: probably memory, stop reproducing)
-- **Added:** 2026-11-29
-- **Area:** `mobile/` (maps on the station and trip pages)
-- **Seen:** Home favourite Deák Ferenc tér → station → departure → trip → Back, on the Redmi 9A: SIGSEGV (null pointer) in
-  `libmaplibre.so`, main thread, from its run-loop callback. Crash reports (`app_crash` in the Apk Lambda's log) should
-  show it if it recurs.
-
 ## T-30: Routes page from the offline schedule, without a server request each time
 
 - **Status:** todo
@@ -429,3 +419,11 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   Either one only helps once the server's import contains the line.
 - **Done when:** Routes opens with full rows and no API request, and a newly imported line appears without reinstalling.
 
+## T-31: Android: crash going back from a trip opened via a station
+
+- **Status:** todo: waiting for a crash report (owner, 2026-11-29: probably memory, stop reproducing)
+- **Added:** 2026-11-29
+- **Area:** `mobile/` (maps on the station and trip pages)
+- **Seen:** Home favourite Deák Ferenc tér → station → departure → trip → Back, on the Redmi 9A: SIGSEGV (null pointer) in
+  `libmaplibre.so`, main thread, from its run-loop callback. Crash reports (`app_crash` in the Apk Lambda's log) should
+  show it if it recurs.
