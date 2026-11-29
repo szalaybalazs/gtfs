@@ -55,7 +55,7 @@ export const VEHICLE_POSITION_COLUMNS = [
   "timestamp",
   "created_timestamp",
   "expiration_timestamp",
-  // The line the feed says it runs as; may not be the trip's scheduled one (4/6 trams as 4-6), or the trip may be unknown to the timetable
+  // The line the feed says it runs as; may not be the trip's scheduled one (a replacement service), or the trip may be unknown to the timetable
   "route_id",
 ];
 

@@ -93,21 +93,9 @@ final class StationsViewModel {
         }
     }
 
-    /// A position that never arrives (permission prompt ignored, no fix) counts as "location off" after a few seconds.
-    private func locateWithTimeout() async -> CLLocationCoordinate2D? {
-        let locate = self.locate
-        return await withTaskGroup(of: CLLocationCoordinate2D?.self) { group in
-            group.addTask { await locate() }
-            group.addTask { try? await Task.sleep(nanoseconds: 6_000_000_000); return nil }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
-    }
-
     func loadNearby(radius: Int) async {
         nearbyState = .loading
-        guard let here = await locateWithTimeout() else {
+        guard let here = await locate() else {
             locationAvailable = false
             nearby = []
             nearbyState = .idle

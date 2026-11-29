@@ -34,9 +34,13 @@ export function foldedRunAt(end: number | null | undefined, i: number, fromIndex
   return n
 }
 
+/** Legs are straight lines between stops, so curved ones need the room */
+const MAX_OFF_M = 400
+
 /**
  * Where a position is along the stops, in stop units: the nearest point on the straight lines between stops (2.4 = 40 % of the
- * way from the third stop to the fourth). Null when there are no coordinates.
+ * way from the third stop to the fourth). Null when there are no coordinates
+ * or the position is far from every leg.
  */
 export function snapToStops(stops: TripStop[], lat: number, lon: number): number | null {
   const kx = Math.cos((lat * Math.PI) / 180) * 111_320
@@ -57,7 +61,8 @@ export function snapToStops(stops: TripStop[], lat: number, lon: number): number
     const d = Math.hypot(ax + dx * t, ay + dy * t)
     if (!best || d < best.d) best = { d, pos: i + t }
   }
-  return best ? best.pos : null
+  // Far from every leg (a vehicle still on its way to the line): not on this run
+  return best && best.d <= MAX_OFF_M ? best.pos : null
 }
 
 /** A small step back of a reported position is noise (kept where it was); more than a stop back is believed */

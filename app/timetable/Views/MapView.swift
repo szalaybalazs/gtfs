@@ -176,6 +176,8 @@ struct MapView: View {
             if !Task.isCancelled { visibleLines = out; rebuildLines() }
         }
         .task(id: stopsKey) {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard !Task.isCancelled else { return }
             guard span < 0.06 else { groupStops = []; platformStops = []; return }
             let stations = model.stations, region = region
             async let groups = Task.detached { MapView.stopMarkers(stations, region: region, platforms: false) }.value

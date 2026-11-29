@@ -19,7 +19,8 @@ struct timetableApp: App {
             UITabBar.appearance().scrollEdgeAppearance = bar
         }
         // Departures come from the offline schedule once it is loaded (the API until then)
-        DeparturesViewModel.offline = { await ScheduleStore.shared.departures($0, ask: $1) }
+        DeparturesViewModel.offline = { await ScheduleStore.shared.departures($0) }
+        DeparturesViewModel.updates = { await ScheduleStore.shared.watch($0) }
     }
 
     var body: some Scene {
@@ -32,6 +33,7 @@ struct timetableApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
+                        Task { await ScheduleStore.shared.refreshRealtimeNow() }
                         Task { _ = await LocationManager.shared.currentLocation() }
                         Task {
                             await ScheduleStore.shared.refreshIfNeeded()

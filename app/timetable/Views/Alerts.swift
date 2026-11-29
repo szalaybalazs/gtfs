@@ -19,12 +19,14 @@ struct ServiceAlert: Identifiable, Hashable {
     /// When BKK last changed the notice
     let updated: Foundation.Date?
     let routes: [LineRef]
+    let stopIds: [String]
 
     init(_ a: AlertsQuery.Data.Alert) {
         id = a.id; header = a.header; description = a.description; url = a.url
         start = a.start.flatMap(APIDate.parse); end = a.end.flatMap(APIDate.parse)
         updated = a.updated.flatMap(APIDate.parse)
         routes = a.routes.map(\.line)
+        stopIds = a.stopIds.compactMap { $0 }
     }
 
     var planned: Bool { start.map { $0 > Foundation.Date() } ?? false }

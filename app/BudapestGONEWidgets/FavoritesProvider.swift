@@ -17,6 +17,8 @@ struct FavoriteData {
     let lines: [LineRef]
     let departures: [Departure]
     let url: URL
+    /// The list was cut at the request's limit: nothing is known after this time
+    var knownUntil: Date? = nil
 }
 
 struct FavoritesEntry: TimelineEntry {
@@ -43,12 +45,18 @@ struct FavoritesProvider: AppIntentTimelineProvider {
         let base = await load(configuration, family: context.family, at: now)
         // Now, then every full minute
         let nextMinute = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60 + 60)
-        let entries = [base] + (0..<Self.entryCount).map { i in
-            FavoritesEntry(date: nextMinute.addingTimeInterval(Double(i) * 60), favorites: base.favorites, noFavorites: base.noFavorites)
+        // Not past what was fetched: the widget would claim "No departures"
+        let horizon = base.favorites.compactMap(\.knownUntil).min()
+        let entries = [base] + (0..<Self.entryCount).compactMap { i in
+            let date = nextMinute.addingTimeInterval(Double(i) * 60)
+            if let horizon, date > horizon { return nil }
+            return FavoritesEntry(date: date, favorites: base.favorites, noFavorites: base.noFavorites)
         }
         let failed = !base.noFavorites && base.favorites.allSatisfy { $0.departures.isEmpty }
         // Nothing loaded: try again sooner
-        let refresh = now.addingTimeInterval(Double(failed ? 5 : Self.refreshMinutes) * 60)
+        var refresh = now.addingTimeInterval(Double(failed ? 5 : Self.refreshMinutes) * 60)
+        // A short list runs out sooner (at least 5 minutes apart, for WidgetKit's budget)
+        if let horizon { refresh = min(refresh, max(horizon, now.addingTimeInterval(5 * 60))) }
         return Timeline(entries: entries, policy: .after(refresh))
     }
 
@@ -70,17 +78,16 @@ struct FavoritesProvider: AppIntentTimelineProvider {
     }
 
     private static func fetch(_ f: Favorite, longer: Bool) async -> FavoriteData {
-        // A widget shows as many as fit its width: ask for up to 16 over 8 hours (the server currently caps the window at 6)
+        // Enough departures to last the timeline (the server caps the window at 6 hours)
         var request = f.makeRequest(longer: longer)
-        request.hours = 8
-        request.limit = 16
+        request.limit = f.kind == .stop || f.kind == .station ? 100 : 40
         let list = (try? await DeparturesViewModel.fetch(request, client: Network.shared)) ?? []
-        let only = f.departureRouteIds.map(Set.init)
         let lines = f.kind == .lineStop ? (f.route.map { [$0.line] } ?? []) : (f.routes ?? []).map(\.line)
+        let sorted = list.filter { $0.route != nil }.sorted { $0.departure < $1.departure }
         return FavoriteData(
             id: f.id, title: f.widgetTitle, subtitle: f.widgetSubtitle, lines: lines,
-            departures: list.filter { d in d.route != nil && (only == nil || only!.contains(d.route!.routeId)) }.sorted { $0.departure < $1.departure },
-            url: f.stationTarget.url)
+            departures: sorted.oncePerTrip(), url: f.stationTarget.url,
+            knownUntil: list.count >= request.limit ? list.map(\.departure).max() : nil)
     }
 
     /// Made-up departures for the gallery, placeholder and an empty home screen.

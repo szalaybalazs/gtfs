@@ -49,7 +49,7 @@ const norm = (d: any) =>
     new Date(d.arrival).toISOString(), new Date(d.departure).toISOString(), d.arrivalDelay, d.departureDelay, d.realtime,
     d.wheelchairAccessible, d.bikesAllowed].join("|");
 
-// Busy interchanges, the variant lines (41, 61), the 4-6 tram, HÉV, and a random sample
+// Busy interchanges, the variant lines (41, 61), trams 4 and 6, HÉV, and a random sample
 const busy = db.all(
   `SELECT st.stop_id FROM stop_times st JOIN trips t ON t.trip_id = st.trip_id JOIN routes r ON r.route_id = t.route_id
    WHERE r.agency_id IN ('BKK','HEV') GROUP BY st.stop_id ORDER BY COUNT(*) DESC LIMIT 8`

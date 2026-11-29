@@ -67,6 +67,7 @@ final class MapViewModel {
             minLat: region.center.latitude - region.span.latitudeDelta / 2 * m, minLon: region.center.longitude - region.span.longitudeDelta / 2 * m,
             maxLat: region.center.latitude + region.span.latitudeDelta / 2 * m, maxLon: region.center.longitude + region.span.longitudeDelta / 2 * m)
         guard let data = try? await client.fetch(VehiclesQuery(bbox: .some(bbox))), !Task.isCancelled else { return }
+        let held = Dictionary(vehicles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var next: [Vehicle] = []
         for v in data.vehiclePositions.compactMap({ $0 }) {
             guard let lat = v.latitude, let lon = v.longitude else { continue }
@@ -76,7 +77,7 @@ final class MapViewModel {
                                   tripId: v.trip?.tripId, serviceDate: v.tripStartDate, headsign: v.trip?.headsign, route: route,
                                   updated: v.timestamp.flatMap(APIDate.parse))
             // A vehicle never goes back in time: an older fix than the one already held is ignored
-            if let old = vehicles.first(where: { $0.id == v.id }), let o = old.updated, let n = vehicle.updated, n < o {
+            if let old = held[v.id], let o = old.updated, let n = vehicle.updated, n < o {
                 vehicle = old
                 next.append(vehicle)
                 continue
@@ -104,12 +105,14 @@ final class MapViewModel {
             return (dLat * dLat + dLon * dLon).squareRoot() + viewMetres <= area.1
         }
         if covered { return }
-        let radius = min(1500, max(800, viewMetres * 2))
-        // From the stored stops snapshot (no network); the API only while there is none
+        // From the stored stops snapshot (no network), as wide as the view needs; the API (a smaller circle) only
+        // while there is none
+        var radius = min(6000, max(800, viewMetres * 2))
         let found: [Station]
         if let local = await StopsSnapshotStore.shared.nearby(c, radius: radius) {
             found = local.map(\.station)
         } else {
+            radius = min(1500, radius)
             guard let data = try? await client.fetch(NearbyStationsQuery(lat: c.latitude, lon: c.longitude, radius: radius)) else { return }
             found = data.stationsByRadius.map(Station.init)
         }

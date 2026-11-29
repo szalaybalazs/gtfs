@@ -17,9 +17,9 @@ private let leaveSeconds: TimeInterval = 10
 
 private func runs(_ departures: [Departure], now: Foundation.Date, shownBefore: Set<String>) -> [(route: LineRef, times: [Departure])] {
     var out: [(route: LineRef, times: [Departure])] = []
-    let upcoming = departures
+    let upcoming = departures.oncePerTrip()
         .filter { d in
-            guard d.route != nil else { return false } // the server already filtered by line (and adds combined services like 4-6)
+            guard d.route != nil else { return false } // already filtered by line
             if d.departure >= now { return true }
             return shownBefore.contains(d.id) && d.departure >= now.addingTimeInterval(-leaveSeconds)
         }
@@ -158,13 +158,27 @@ private struct DisruptionTag: View {
     /// Started and not yet over; a missing start or end counts as open.
     static func isActive(routeIds: [String], stopIds: [String]) async -> Bool {
         guard !routeIds.isEmpty || !stopIds.isEmpty else { return false }
-        guard let data = try? await Network.shared.fetch(AlertsQuery(
-            routeIds: routeIds.isEmpty ? .null : .some(routeIds), stopIds: stopIds.isEmpty ? .null : .some(stopIds), lang: .null)) else { return false }
+        let routes = Set(routeIds), stops = Set(stopIds)
         let now = Foundation.Date()
-        return data.alerts.contains { a in
-            let start = a.start.flatMap(APIDate.parse), end = a.end.flatMap(APIDate.parse)
-            return (start == nil || start! <= now) && (end == nil || end! > now)
+        let alerts = await AllAlerts.shared.alerts()
+        return alerts.contains { (a: ServiceAlert) -> Bool in
+            if let start = a.start, start > now { return false }
+            if let end = a.end, end <= now { return false }
+            return a.routes.contains { routes.contains($0.routeId) } || a.stopIds.contains { stops.contains($0) }
         }
+    }
+}
+
+/// Every current alert, asked for once and shared by all the cards (a minute at a time).
+private actor AllAlerts {
+    static let shared = AllAlerts()
+    private var last: (at: Foundation.Date, task: Task<[ServiceAlert], Never>)?
+
+    func alerts() async -> [ServiceAlert] {
+        if let last, -last.at.timeIntervalSinceNow < 60 { return await last.task.value }
+        let task = Task { await ServiceAlert.fetch(routeIds: [], stopIds: []) }
+        last = (Foundation.Date(), task)
+        return await task.value
     }
 }
 
@@ -205,7 +219,7 @@ struct FavoriteCard: View {
     @State private var current: Station?
 
     private var stopIds: [String] {
-        if fav.kind == .station, let current { return current.platforms.filter { !$0.routes.isEmpty }.map(\.stopId) }
+        if fav.kind == .station, let current { return current.sortedPlatforms.map(\.stopId) }
         return fav.departureStopIds
     }
     private var routeIds: [String]? { fav.departureRouteIds }

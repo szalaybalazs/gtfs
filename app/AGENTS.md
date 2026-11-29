@@ -23,8 +23,12 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   parity with web was checked by compiling `ScheduleDecode.swift` + `ScheduleEngine.swift` on macOS with small stubs (`LineRef`,
   `Departure`, `DeparturesRequest`, `TimeFormat`) against cases dumped from the web engine (331/331 identical, 2026-11-26). The
   harness lived in a scratch folder; recreate it if the engine changes.
-- `ScheduleStore.departures` never waits for `/realtime`: deltas at hand (up to 90 s old) plus a `pending` task; `load` shows
-  the schedule first, then recomputes with `ask: false` when `pending` finishes. A failing `/realtime` never falls back to the API.
+- Realtime is a live subscription: lists call `ScheduleStore.watch(stops)` (through the `DeparturesViewModel.updates`
+  hook) and are told when deltas arrive; only the store asks `/realtime`, while someone watches (every 10 s; failures retry
+  after 1, 2, 4, 8 s; 5 s timeout; refetch on foreground and network change). `at: null` answers and answers older than the
+  one held are ignored; deltas apply for up to 90 s. `departures` never waits for `/realtime` (except pull to refresh).
+  One log line per request: `log show --predicate 'subsystem == "BudapestGONE"'` (Console.app on a phone).
+- The stop timetable shows scheduled times only (`ScheduleEngine.timetable`, iOS only so far), refreshed daily.
 - `DeparturesViewModel.load`: offline part shown at once; other operators' stops fetched from GraphQL and merged in
   (dedupe by id, sort by time then trip, re-cut by limit/perLine); on failure the offline part (and last good API rows) stay.
 - `scheduleURL` user default overrides the origin of `/schedule` and `/realtime` (development only).

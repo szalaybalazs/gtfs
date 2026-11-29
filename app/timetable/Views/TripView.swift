@@ -14,6 +14,9 @@ struct TripView: View {
     let target: TripTarget
     @State private var model = TripViewModel()
 
+    /// 400 m in degrees of latitude: legs are straight lines between stops, so curved ones need the room.
+    private static let maxOff = 400.0 / 111_000
+
     /// The vehicle's fix projected onto the nearest stop-to-stop leg: the stop it is heading for and how far along the leg it is (0...1).
     static func snap(_ v: TripVehicle?, _ stops: [TripStop], near hint: Int) -> (next: Int, progress: Double)? {
         guard let v, let lat = v.latitude, let lon = v.longitude, stops.count > 1 else { return nil }
@@ -31,7 +34,8 @@ struct TripView: View {
             let d = ex * ex + ey * ey
             if best == nil || d < best!.d { best = (i, t, d) }
         }
-        return best.map { ($0.next, $0.progress) }
+        // Far from every leg (a vehicle still on its way to the line): not on this run
+        return best.flatMap { $0.d <= maxOff * maxOff ? ($0.next, $0.progress) : nil }
     }
 
     var body: some View {

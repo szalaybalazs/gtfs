@@ -69,7 +69,13 @@ struct HomeView: View {
         }
         .transitDestinations()
         .task(id: settings.nearbyRadius) { await model.loadNearby(radius: settings.nearbyRadius) }
-        .refreshable { await model.loadNearby(radius: settings.nearbyRadius) }
+        .refreshable {
+            // The favourite cards follow the store: ask it for the newest data of their stops
+            let stops = Set(store.favorites.flatMap(\.departureStopIds))
+            async let fresh: Void = ScheduleStore.shared.fetchFresh(Array(stops))
+            await model.loadNearby(radius: settings.nearbyRadius)
+            await fresh
+        }
     }
 
     /// Which section is in reorder mode (only one at a time).

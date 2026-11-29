@@ -136,7 +136,16 @@ struct NearbyDeparturesView: View {
             cone.range = r; here.radius = r
             Task { await here.locate() }
         }
-        .onAppear { cone.range = range; cone.angle = width; here.radius = range }
+        .onAppear {
+            cone.range = range; cone.angle = width; here.radius = range
+            // Back from a trip or another tab: the compass was stopped on the way out
+            if aiming, !frozen { compass.start() }
+        }
+        // A frozen cone needs no sensors
+        .onChange(of: frozen) { _, f in
+            guard aiming else { return }
+            if f { compass.stop() } else { compass.start() }
+        }
         .onChange(of: width) { _, w in cone.angle = w }
         .onChange(of: cone) { _, new in if aiming { here.refreshStops(aim: new) } }
         // Follow the compass unless frozen; small wobbles are ignored

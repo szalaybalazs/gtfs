@@ -191,7 +191,7 @@ struct StationDetailView: View {
                     ErrorView(message: message) { await departuresModel.load(request) }
                 } else {
                     // A second-resolution clock drives the countdowns; a chosen time stays fixed
-                    TimelineView(.periodic(from: .now, by: pageHidden ? 3600 : 1)) { context in
+                    TimelineView(.periodic(from: .now, by: pageHidden || reference != nil ? 3600 : 1)) { context in
                         departureRows(now: reference ?? context.date)
                     }
                 }
@@ -354,11 +354,7 @@ struct StationDetailView: View {
 
     /// Arrivals only when wanted; a trip calling at two platforms of the group shows once (its first stop here).
     private func distinctDepartures() -> [Departure] {
-        var seen = Set<String>()
-        return departuresModel.departures.filter { d in
-            guard arrivals || !d.terminates else { return false }
-            return seen.insert("\(d.tripId)|\(d.serviceDate)").inserted
-        }
+        departuresModel.departures.filter { arrivals || !$0.terminates }.oncePerTrip()
     }
 
     @ViewBuilder

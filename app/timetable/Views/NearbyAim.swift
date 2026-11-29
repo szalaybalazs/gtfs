@@ -173,7 +173,8 @@ struct AimMap: View {
             .clipped()
         }
         .allowsHitTesting(false)
-        .onAppear { shown = heading; position = camera(heading); motion.start() }
+        .onAppear { shown = heading; position = camera(heading); if live { motion.start() } }
+        .onChange(of: live) { _, on in if on { motion.start() } else { motion.stop() } }
         .onDisappear { motion.stop() }
         .onChange(of: target) { _, h in turn(to: h) }
         .onChange(of: cone.range) { _, _ in radius = nil; position = camera(shown) }

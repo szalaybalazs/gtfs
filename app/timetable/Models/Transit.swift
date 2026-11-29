@@ -81,8 +81,8 @@ struct Platform: Identifiable, Hashable {
 
 /// Platforms ordered by the most important line stopping there.
 func platformOrder(_ a: Platform, _ b: Platform) -> Bool {
-    let x = a.routes.sorted(by: lineOrder).first
-    let y = b.routes.sorted(by: lineOrder).first
+    let x = a.routes.min(by: lineOrder)
+    let y = b.routes.min(by: lineOrder)
     guard let x, let y else { return x != nil && y == nil }
     return lineOrder(x, y)
 }
@@ -118,11 +118,26 @@ struct Departure: Identifiable, Hashable {
     let onRequest: Bool
     let terminates: Bool
     let route: LineRef?
+    /// Which call (1-based stop position) when the trip calls at this stop twice, else 0
+    var call = 0
 
-    var id: String { "\(tripId)-\(serviceDate)-\(stopId)" }
+    var id: String { "\(tripId)-\(serviceDate)-\(stopId)" + (call > 0 ? "-\(call)" : "") }
     /// An arrival (trip ends here) counts down to when it arrives.
     var time: Date { terminates ? arrival : departure }
     var delay: Int? { departureDelay ?? arrivalDelay }
+}
+
+extension Array where Element == Departure {
+    /// A trip calling at several platforms of a group counts once (its first stop here); both calls of a loop at one stop stay.
+    func oncePerTrip() -> [Departure] {
+        var first: [String: String] = [:]
+        return filter { d in
+            let key = "\(d.tripId)|\(d.serviceDate)"
+            if let stop = first[key] { return stop == d.stopId }
+            first[key] = d.stopId
+            return true
+        }
+    }
 }
 
 /// How a time relates to the schedule.

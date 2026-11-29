@@ -56,8 +56,7 @@ One row per route id of the agencies in scope (sorted by id): `rawId` is the id 
 `lineId` is the public id of its line, the one the API returns as `routeId` (BKK variants of one line, same agency, type, short
 name and colour, share the lowest id: `routeVariantIndex` in `src/common/routeVariants.ts`, the same function the resolvers
 use); `shortName` as the API's (`trainLabel`); `type` the API's RouteType name (`TRAM`, `BUS`…); colours as in the feed (hex, no
-`#`). Clients name departures with it, expand a requested line to its variants, and find "A-B" combined services (4-6) by
-name, type and colour. A live route the realtime feed names counts as known when it is in this table.
+`#`). Clients name departures with it, expand a requested line to its variants. A live route the realtime feed names counts as known when it is in this table.
 
 ## Stations (stops snapshot)
 Built at import by `src/common/stopsSnapshot.ts`, covering every operator,

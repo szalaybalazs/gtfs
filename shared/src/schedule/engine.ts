@@ -101,7 +101,7 @@ export const routeMeta = (table: RouteTableRow[]) =>
     table.map(([rawId, lineId, shortName, type, color, textColor]) => [rawId, { routeId: lineId, shortName, color, textColor, type: type as RouteRef['type'] }]),
   )
 
-// ---- routes: canonical ids, variants and combined services, as the resolver's variantIndex / companionIndex
+// ---- routes: canonical ids and variants, as the resolver's variantIndex
 
 /**
  * `meta`: every raw route id in scope -> the public route (canonical id, name, colour, type), from the schedule's route table.
@@ -109,7 +109,6 @@ export const routeMeta = (table: RouteTableRow[]) =>
 export class RouteBook {
   meta: Map<string, RouteRef>
   private variants = new Map<string, string[]>()
-  private companions = new Map<string, string[]>()
   constructor(meta: Map<string, RouteRef>, scheduleRouteIds: Iterable<string>) {
     this.meta = meta
     const raw = [...scheduleRouteIds]
@@ -120,22 +119,6 @@ export class RouteBook {
       else this.variants.set(c, [id])
     }
     for (const list of this.variants.values()) list.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    // "A-B" combined services (4-6): asking for A or B also returns A-B (matched by name, type and colour)
-    for (const id of raw) {
-      const c = meta.get(id)
-      if (!c?.shortName || this.canonical(id) !== id) continue
-      const names = c.shortName.split('-')
-      if (names.length !== 2 || !names[0] || !names[1]) continue
-      for (const name of names) {
-        const part = raw.find((p) => {
-          const m = meta.get(p)
-          return m && m.shortName === name && (m.type ?? null) === (c.type ?? null) && (m.color ?? '') === (c.color ?? '')
-        })
-        if (!part) continue
-        const key = this.canonical(part)
-        this.companions.set(key, [...(this.companions.get(key) ?? []), ...this.routeVariants(id)])
-      }
-    }
   }
   canonical(id: string) {
     return this.meta.get(id)?.routeId ?? id
@@ -143,17 +126,9 @@ export class RouteBook {
   routeVariants(id: string) {
     return this.variants.get(this.canonical(id)) ?? [id]
   }
-  /** The lines asked for, their variants and the combined services they take part in */
-  expandForDepartures(ids: string[]) {
-    const base = ids.flatMap((id) => this.routeVariants(id))
-    return [...new Set([...base, ...ids.flatMap((id) => this.companions.get(this.canonical(id)) ?? [])])]
-  }
-  /** combined services this route is a part of, and the parts of a combined service */
-  related(id: string): string[] {
-    const out = this.companions.get(this.canonical(id)) ?? []
-    const parts: string[] = []
-    for (const [part, list] of this.companions) if (list.includes(id)) parts.push(...this.routeVariants(part))
-    return [...out, ...parts]
+  /** Every variant of these lines */
+  expand(ids: string[]) {
+    return [...new Set(ids.flatMap((id) => this.routeVariants(id)))]
   }
   known(id: string) {
     return this.meta.has(id)
@@ -269,7 +244,7 @@ export function scheduleDepartures(
   stopName: (stopId: string) => string | null,
 ): Departure[] {
   const stopIds = q.stopIds.slice(0, 60)
-  const routeIds = q.routeIds?.length ? book.expandForDepartures(q.routeIds.slice(0, 60)) : null
+  const routeIds = q.routeIds?.length ? book.expand(q.routeIds.slice(0, 60)) : null
   const routeSet = routeIds ? new Set(routeIds) : null
   const perLine = q.perLine ? Math.min(Math.max(1, q.perLine), 10) : null
   const limit = Math.min(Math.max(1, q.limit ?? 30), perLine ? 400 : 200)
@@ -319,7 +294,7 @@ export function scheduleDepartures(
           const arrival = withRealtime(w.base + arrSec * 1000, u?.arrivalDelay ?? null, u?.arrivalTime ?? null)
           const departure = withRealtime(w.base + depSec * 1000, u?.departureDelay ?? null, u?.departureTime ?? null)
           if (departure.at < from || departure.at > to) continue
-          // A live route the schedule doesn't have for this trip (a 4 or 6 tram running as 4-6) replaces the scheduled one
+          // The line the feed says the vehicle runs as replaces the scheduled one
           let routeId = route.routeId
           const live = u?.trip.routeId
           if (live && live !== routeId && book.known(live)) routeId = live
@@ -345,7 +320,7 @@ export function scheduleDepartures(
     }
   }
 
-  // Trips only the realtime feed knows (a replacement service such as 4-6 has no entry in the schedule)
+  // Trips only the realtime feed knows
   for (const u of rt.updates) {
     if (!stopIds.includes(u.stopId) || u.skipped) continue
     if (u.departureTime == null && u.arrivalTime == null) continue
@@ -414,7 +389,7 @@ export function scheduleDepartures(
  */
 function isScheduled(data: ScheduleData, book: RouteBook, tripId: string, routeId: string, stopId: string): boolean {
   const candidates = new Set<ScheduleRoute | undefined>()
-  for (const id of [routeId, ...book.routeVariants(routeId), ...book.related(routeId)]) candidates.add(data.routeById.get(id))
+  for (const id of [routeId, ...book.routeVariants(routeId)]) candidates.add(data.routeById.get(id))
   const n = data.stopNumber.get(stopId)
   if (n !== undefined) for (const o of data.atStop.get(n) ?? []) candidates.add(o.route)
   for (const r of candidates) if (hasTrip(r, tripId)) return true

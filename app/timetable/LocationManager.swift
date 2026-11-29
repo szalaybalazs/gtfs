@@ -7,6 +7,7 @@ import CoreLocation
 
 /// One-shot location lookup, shared: callers wait for the same request, and a fix a few seconds old is reused,
 /// so the one asked for at launch is ready for the screens. Returns nil when permission is denied or the lookup fails.
+/// Always answers: a fix that doesn't come in 8 s gives the last one (under 2 min old) or nil.
 @MainActor
 final class LocationManager: NSObject, CLLocationManagerDelegate {
     static let shared = LocationManager()
@@ -14,6 +15,7 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var waiting: [CheckedContinuation<CLLocationCoordinate2D?, Never>] = []
     private var last: CLLocation?
+    private var timeout: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -33,15 +35,34 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
             switch manager.authorizationStatus {
             case .notDetermined:
                 manager.requestWhenInUseAuthorization() // answer arrives in didChangeAuthorization
+                expire(after: 60) // the prompt may never be answered
             case .authorizedWhenInUse, .authorizedAlways:
-                manager.requestLocation()
+                request()
             default:
                 finish(nil)
             }
         }
     }
 
+    private func request() {
+        manager.requestLocation()
+        expire(after: 8)
+    }
+
+    private func expire(after seconds: Double) {
+        timeout?.cancel()
+        timeout = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            let recent = manager.location.flatMap { -$0.timestamp.timeIntervalSinceNow < 120 ? $0 : nil }
+            let authorized = [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus)
+            finish(authorized ? recent?.coordinate : nil)
+        }
+    }
+
     private func finish(_ location: CLLocationCoordinate2D?) {
+        timeout?.cancel()
+        timeout = nil
         let callers = waiting
         waiting = []
         for caller in callers { caller.resume(returning: location) }
@@ -52,7 +73,7 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in
             guard !waiting.isEmpty else { return }
             switch status {
-            case .authorizedWhenInUse, .authorizedAlways: self.manager.requestLocation()
+            case .authorizedWhenInUse, .authorizedAlways: request()
             case .notDetermined: break
             default: finish(nil)
             }

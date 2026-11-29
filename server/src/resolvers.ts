@@ -205,7 +205,6 @@ function memo<T>(key: string, compute: () => T): T {
   return memoCache.get(key) as T;
 }
 
-
 /** Variants of one line share its public id (see common/routeVariants.ts, also used for the offline schedule's route table) */
 const variantIndex = (): VariantIndex =>
   memo("routeVariants", () =>
@@ -228,32 +227,6 @@ const canonicalRoute = (id: string): string => variantIndex().canonical.get(Stri
 const routeVariants = (id: string): string[] => variantIndex().variants.get(canonicalRoute(id)) ?? [id];
 const expandRoutes = (ids: string[]): string[] => [...new Set(ids.flatMap(routeVariants))];
 
-/**
- * BKK runs some pairs of lines as one combined service during works and publishes it as its own route named "A-B"
- * (tram 4 and 6 -> "4-6", same type and colour), with its own trips; the A and B routes have none of those runs.
- * Someone waiting for A or B takes the A-B tram too, so asking for A or B also returns A-B departures.
- * Asking for A-B returns only A-B. Matched by name, type and colour, so unrelated hyphenated names are left alone.
- */
-const companionIndex = (): Map<string, string[]> =>
-  memo("routeCompanions", () => {
-    const rows = db
-      .query("SELECT route_id, route_type, route_short_name, route_color FROM routes WHERE agency_id = 'BKK' AND route_short_name LIKE '_%-_%'")
-      .all() as any[];
-    const out = new Map<string, string[]>();
-    for (const c of rows) {
-      const parts = String(c.route_short_name).split("-");
-      if (parts.length !== 2) continue;
-      for (const name of parts) {
-        const part: any = db
-          .query("SELECT route_id FROM routes WHERE agency_id = 'BKK' AND route_short_name = ? AND route_type = ? AND IFNULL(route_color, '') = ?")
-          .get(name, c.route_type, c.route_color ?? "");
-        if (!part) continue;
-        const key = canonicalRoute(String(part.route_id));
-        out.set(key, [...(out.get(key) ?? []), ...routeVariants(String(c.route_id))]);
-      }
-    }
-    return out;
-  });
 /**
  * Trips that exist only in the realtime feed (not in the static `trips`): their stops and times come from the trip updates
  * alone, so they are not reachable through stop_times. Returned in the same shape as a scheduled departure row.
@@ -343,12 +316,6 @@ const liveOnlyTrip = (id: string) => {
   };
 };
 
-/** For departure lookups: the lines asked for, their variants and the combined services they take part in */
-const expandForDepartures = (ids: string[]): string[] => {
-  const base = expandRoutes(ids);
-  const companions = companionIndex();
-  return [...new Set([...base, ...ids.flatMap((id) => companions.get(canonicalRoute(id)) ?? [])])];
-};
 const placeholders = (ids: unknown[]) => ids.map(() => "?").join(", ");
 
 /** The variant running the most trips today (falls back to the canonical one) */
@@ -636,7 +603,7 @@ export const resolvers = {
         ? null
         : memo(`vehicleTrip:${vp.trip_id}:${vp.route_id}`, () => {
             const t: any = vp.trip_id ? db.query("SELECT * FROM trips WHERE trip_id = ?").get(vp.trip_id) : null;
-            // The feed's own line wins when the timetable knows it (a 4 or 6 tram running as 4-6)
+            // The feed's own line wins when the timetable knows it
             const live = vp.route_id && routeIdSet().has(String(vp.route_id)) ? String(vp.route_id) : null;
             const routeId = live ?? t?.route_id;
             const r = routeId ? db.query("SELECT * FROM routes WHERE route_id = ?").get(routeId) : null;
@@ -892,7 +859,7 @@ export const resolvers = {
     ) => {
       // Client-controlled sizes are clamped so one request can't do unbounded work
       stopIds = stopIds.slice(0, 60);
-      if (routeIds?.length) routeIds = expandForDepartures(routeIds.slice(0, 60));
+      if (routeIds?.length) routeIds = expandRoutes(routeIds.slice(0, 60));
       limit = Math.min(Math.max(1, limit), perLine ? 400 : 200);
       if (perLine) perLine = Math.min(Math.max(1, perLine), 10);
       hours = Math.min(Math.max(1, hours), 6);
@@ -918,7 +885,7 @@ export const resolvers = {
       });
       const placeholders = stopIds.map(() => "?").join(", ");
       const routeMarks = routeIds?.map(() => "?").join(", ");
-      // The line the realtime feed says the vehicle runs as counts too (4/6 trips reported as 4-6)
+      // The line the realtime feed says the vehicle runs as counts too
       const routeFilter = routeIds?.length ? `AND (t.route_id IN (${routeMarks}) OR stu.route_id IN (${routeMarks}))` : "";
       const rows = db
         .query(
@@ -992,7 +959,7 @@ export const resolvers = {
         })
         // The live reassignment may move a trip off the requested lines
         .filter((x: any) => !routeIds?.length || routeIds.includes(String(x.r.route_id)))
-        // Trips only the realtime feed knows (a replacement service such as 4-6 has no entry in the static timetable)
+        // Trips only the realtime feed knows
         .concat(liveOnlyDepartures(stopIds, routeIds, arrivals, from, to) as any[])
         .sort((a, b) => a.departure.at.getTime() - b.departure.at.getTime())
         // Board mode: only the next few of each line + direction, so rare lines still show

@@ -15,6 +15,7 @@ struct RouteDetailsView: View {
     @Environment(AppSettings.self) private var settings
     @State private var model: RouteDetailsViewModel
     @State private var departures = DeparturesViewModel()
+    @State private var tracker = DepartureTracker()
     /// Each "More" reaches another 90 minutes further.
     @State private var more = 0
     @State private var timetableOn = false
@@ -83,7 +84,7 @@ struct RouteDetailsView: View {
             }
         }
         .task {
-            if model.route == nil, !model.state.isLoading { await model.load() }
+            await model.ensureLoaded()
             await model.chooseNearest()
         }
         .task(id: request) { if let r = request { await departures.run(r) } }
@@ -165,7 +166,7 @@ struct RouteDetailsView: View {
                         let current = departures.loadedStopIds == [stop.stopId]
                         // Only this direction: not arrivals ending here, nor trips headed for the other direction's destination
                         let opposite = model.otherDirection.map(\.headsign).flatMap { $0 == model.direction?.headsign ? nil : $0 }
-                        let list = departures.departures.filter { $0.route?.routeId == id && $0.time <= end && !$0.terminates && $0.headsign != opposite && (!current || $0.stopId == stop.stopId) }
+                        let list = tracker.visible(departures.departures, now: context.date, reference: nil).filter { $0.time <= end && !$0.terminates && $0.headsign != opposite && (!current || $0.stopId == stop.stopId) }
                         if list.isEmpty {
                             Text("No departures").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
                         } else {

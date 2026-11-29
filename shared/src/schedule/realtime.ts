@@ -29,6 +29,8 @@ async function fetchChunk(stops: string[]) {
   if (!res.ok) throw new Error(`realtime: HTTP ${res.status}`)
   const body = (await res.json()) as RealtimeResponse
   if (body.v !== 1) throw new Error('realtime: unsupported response')
+  // No fresh feed on the server: says nothing about delays, so the last deltas stay
+  if (body.at == null) throw new Error('realtime: no data')
   const now = Date.now()
   const trips: RtTrip[] = body.trips.map(([tripId, startDate, routeId, lastSeq, lastStopId]) => ({ tripId, startDate, routeId, lastSeq, lastStopId }))
   const fresh = new Map<string, RtUpdate[]>(stops.map((s) => [s, []]))

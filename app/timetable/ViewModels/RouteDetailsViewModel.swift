@@ -105,7 +105,22 @@ final class RouteDetailsViewModel {
     var direction: RouteDirection? { route?.directions.first { $0.directionId == directionId } ?? route?.directions.first }
     var otherDirection: RouteDirection? { route?.directions.first { $0.directionId != direction?.directionId } }
 
+    private var loading: Task<Void, Never>?
+
+    /// Loaded, waiting for a load already under way (a prefetch) rather than skipping it.
+    func ensureLoaded() async {
+        if route == nil { await load() }
+    }
+
     func load() async {
+        if let loading { return await loading.value }
+        let task = Task { await fetch() }
+        loading = task
+        await task.value
+        loading = nil
+    }
+
+    private func fetch() async {
         state = .loading
         do {
             let data = try await client.fetch(RouteByIdQuery(routeId: routeId))

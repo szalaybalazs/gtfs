@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import TimetableAPI
 
 struct ContentView: View {
     @State private var paths = Array(repeating: NavigationPath(), count: 5)
@@ -33,9 +32,6 @@ struct ContentView: View {
                 .tabItem { Label { Text("Stops") } icon: { Image(tab == 1 ? "tab_pin_solid" : "tab_pin") } }.tag(1)
             NavigationStack(path: $paths[2]) {
                 RoutesView()
-                    .navigationDestination(for: TimetableQuery.Data.Timetable.self) { event in
-                        Text("EVENT")
-                    }
             }
             .tabItem { Label { Text("Routes") } icon: { Image(tab == 2 ? "tab_routes_solid" : "tab_routes") } }.tag(2)
             NavigationStack(path: $paths[3]) { MapView() }

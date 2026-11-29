@@ -3,8 +3,8 @@
 //  timetable
 //
 //  Classic hour / minute timetable for one platform or a set of lines (web/src/components/Timetable.tsx):
-//  hours down the side, minutes as chips, past ones dimmed, the next one highlighted. With several
-//  lines only the headsign modifier (A, B, a snowflake ...) is coloured; no legend.
+//  hours down the side, minutes as chips, past ones dimmed. Scheduled times only, from the offline schedule (the API
+//  for stops it doesn't have). With several lines only the headsign modifier (A, B, a snowflake ...) is coloured.
 //
 
 import SwiftUI
@@ -25,10 +25,6 @@ private struct TimetableChip: Identifiable {
     let serviceDate: String?
     let stopId: String
     let headsign: String?
-    let isPast: Bool
-    let realtime: Bool
-    /// Seconds late (+) or early (-); nil when not tracked live
-    let delay: Int?
     let accessible: Bool
     /// The modifier token the trip's headsign ends with, shown after the minute in its colour
     let variant: String?
@@ -63,6 +59,8 @@ struct StopTimetable: View {
     @State private var loaded = false
     @State private var failed = false
     @State private var retry = 0
+    /// Moves once a minute: departed times dim
+    @State private var now = Foundation.Date()
 
     /// Colour only when the lines differ by base number (22 and 22A are one line: plain, the letter alone says the variant)
     private var multi: Bool { Set(sources.map { timetableLineBase($0.line.shortName) }).count > 1 }
@@ -137,9 +135,15 @@ struct StopTimetable: View {
         .animation(.smooth(duration: 0.3), value: loaded)
         .transition(.opacity)
         .task(id: "\(sources.map { $0.line.routeId + $0.stopId }.joined(separator: ","))|\(retry)") {
+            var day: Int?
             while !Task.isCancelled {
-                await load()
-                try? await Task.sleep(for: .seconds(15))
+                now = Foundation.Date()
+                // Scheduled times only change with the day (and a failed load is tried again)
+                if day != ServiceTime.localDay(now) || failed {
+                    await load()
+                    day = ServiceTime.localDay(now)
+                }
+                try? await Task.sleep(for: .seconds(60 - now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60)))
             }
         }
     }
@@ -168,26 +172,19 @@ struct StopTimetable: View {
 
     private func chipView(_ chip: TimetableChip) -> some View {
         let minute = String(format: "%02d", calendar.component(.minute, from: chip.time))
-        // The departure takes its line's colour; past ones are faded, realtime is marked by the live icon
+        // The departure takes its line's colour; past ones are faded
         // One line: all black. Several lines: each departure takes its line's colour
-        let base = chipColor(chip).opacity(chip.isPast ? 0.5 : 1)
+        let isPast = chip.time < now
+        let base = chipColor(chip).opacity(isPast ? 0.5 : 1)
         var label = Text(minute).foregroundStyle(base)
         if let v = chip.variant {
             // The letter takes its line's colour: 22 and 22A share one, the letter says which variant leaves
             let c = chipColor(chip)
             let isSnow = "\u{2744}\u{2745}\u{2746}".contains(v)
-            label = label + (isSnow ? Text(Image("snow")).font(.system(size: 11)) : Text(v)).font(.system(size: 13, weight: .semibold)).foregroundStyle(chip.isPast ? c.opacity(0.6) : c)
+            label = label + (isSnow ? Text(Image("snow")).font(.system(size: 11)) : Text(v)).font(.system(size: 13, weight: .semibold)).foregroundStyle(isPast ? c.opacity(0.6) : c)
         }
-        // Live mark after the minute, coloured by timeliness: green on time, red late, purple early
-        let status = RealtimeStatus(realtime: chip.realtime, delay: chip.delay)
-        // The live mark sits over the top-right corner, outside the layout, so it never squeezes the digits
         return label
             .fixedSize()
-            .overlay(alignment: .topTrailing) {
-                if chip.realtime {
-                    LiveIcon(size: 8).foregroundStyle(Theme.color(status).opacity(chip.isPast ? 0.5 : 1)).offset(x: 3, y: -3)
-                }
-            }
             // Past the variants of one colour they repeat: bold minutes tell those lines apart
             .font(.system(size: 17, weight: (chipVariant(chip)?.cycle ?? 0) > 0 ? .bold : .regular)).monospacedDigit()
             // Wheelchair accessible: a plain underline (explained in the legend)
@@ -204,12 +201,13 @@ struct StopTimetable: View {
 
     private var days: [Day] {
         let cal = calendar
-        let now = Foundation.Date()
         let byDay = Dictionary(grouping: entries) { cal.startOfDay(for: $0.time) }
         let keys = byDay.keys.sorted()
         let today = cal.startOfDay(for: now)
-        let leftToday = (byDay[today] ?? []).filter { !$0.isPast }.count
-        let shown = leftToday >= Self.fewLeftToday ? keys.filter { $0 == today } : Array(keys.filter { $0 >= today }.prefix(byDay[today] == nil ? 1 : 2))
+        let leftToday = (byDay[today] ?? []).filter { $0.time >= now }.count
+        // Tomorrow too when little is left of today: few departures, or fewer than 4 hours of the day (times after midnight)
+        let enough = leftToday >= Self.fewLeftToday && cal.component(.hour, from: now) <= 20
+        let shown = enough ? keys.filter { $0 == today } : Array(keys.filter { $0 >= today }.prefix(byDay[today] == nil ? 1 : 2))
         return shown.map { key in
             let label: String
             if key == today { label = tr("Today") } else if cal.isDateInTomorrow(key) { label = tr("Tomorrow") } else {
@@ -232,30 +230,38 @@ struct StopTimetable: View {
 
     private func load() async {
         let sources = sources
+        let today = ServiceTime.localDay(Foundation.Date())
         let results = await withTaskGroup(of: [TimetableChip]?.self) { group in
             for s in sources {
-                group.addTask {
-                    guard let data = try? await Network.shared.fetch(TimetableQuery(stopId: s.stopId, routeId: s.line.routeId, range: .null)) else { return nil }
-                    return data.timetable.compactMap { e -> TimetableChip? in
-                        guard let t = APIDate.parse(e.departure) else { return nil }
-                        return TimetableChip(
-                            id: "\(s.line.routeId)|\(s.stopId)|\(e.tripId)|\(e.departure)", time: t, line: s.line, tripId: e.tripId, serviceDate: e.serviceDate, stopId: s.stopId, headsign: e.headsign,
-                            isPast: e.isPast,
-                            realtime: e.departureDelay != nil || e.arrivalDelay != nil,
-                            delay: e.departureDelay ?? e.arrivalDelay,
-                            accessible: e.wheelchairAccessible == .case(.available),
-                            variant: timetableLineModifier(s.line.shortName))
-                    }
-                }
+                group.addTask { await Self.chips(s, days: [today, today + 1]) }
             }
             var all: [[TimetableChip]?] = []
             for await r in group { all.append(r) }
             return all
         }
         guard !Task.isCancelled else { return }
-        failed = !results.isEmpty && results.allSatisfy { $0 == nil } // partial results are kept; the error shows only when nothing loaded
-        if !results.isEmpty && !results.allSatisfy({ $0 == nil }) { entries = results.compactMap { $0 }.flatMap { $0 }.sorted { $0.time < $1.time } }
+        // Partial results are kept; the error shows only when nothing loaded
+        failed = !results.isEmpty && results.allSatisfy { $0 == nil }
+        if !failed { entries = results.compactMap { $0 }.flatMap { $0 }.sorted { $0.time < $1.time } }
         loaded = true
+    }
+
+    /// One line's times: from the offline schedule, else the API (its delays taken off again).
+    private nonisolated static func chips(_ s: TimetableSource, days: [Int]) async -> [TimetableChip]? {
+        func chip(_ tripId: String, _ serviceDate: String?, _ time: Foundation.Date, _ headsign: String?, _ accessible: Bool) -> TimetableChip {
+            TimetableChip(id: "\(s.line.routeId)|\(s.stopId)|\(tripId)|\(time.timeIntervalSince1970)", time: time, line: s.line, tripId: tripId,
+                          serviceDate: serviceDate, stopId: s.stopId, headsign: headsign, accessible: accessible,
+                          variant: timetableLineModifier(s.line.shortName))
+        }
+        if let local = await ScheduleStore.shared.timetable(stopId: s.stopId, routeId: s.line.routeId, days: days) {
+            return local.map { chip($0.tripId, $0.serviceDate, $0.departure, $0.headsign, $0.accessible) }
+        }
+        guard let data = try? await Network.shared.fetch(TimetableQuery(stopId: s.stopId, routeId: s.line.routeId, range: .null)) else { return nil }
+        return data.timetable.compactMap { e in
+            guard let t = APIDate.parse(e.departure) else { return nil }
+            return chip(e.tripId, e.serviceDate, t.addingTimeInterval(-Double(e.departureDelay ?? 0)), e.headsign,
+                        e.wheelchairAccessible == .case(.available))
+        }
     }
 }
 

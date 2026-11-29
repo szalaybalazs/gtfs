@@ -260,7 +260,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-19: Timetable view without realtime data
 
-- **Status:** todo
+- **Status:** iOS done (2026-11-29): scheduled times only, from the offline schedule; web and Android todo (see T-27)
 - **Added:** 2026-11-28
 - **Area:** timetable views (web, iOS, Android)
 - **Idea:** consider showing only scheduled times there. The timetable is read for the pattern you can rely on in the long run,
@@ -293,7 +293,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-23: iOS: stop page stays on scheduled times although the server is reachable
 
-- **Status:** todo (2026-11-28: scoped by reading the code; not reproduced, no code changed). Waiting for Gemini before choosing a fix.
+- **Status:** fix built (2026-11-29): live subscription, not yet confirmed on a phone. If it recurs, read the `realtime` log lines
 - **Added:** 2026-11-28
 - **Area:** `app/` (`ScheduleStore.swift`, `DeparturesViewModel.swift`, `StationDetailView.swift`); `shared/src/schedule/`
   has the same realtime rules; maybe `server/src/realtimeHandler.ts`
@@ -393,4 +393,15 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   measured). It only happens on a download, not at every start.
 - **Done when:** measured on the phone; if it stalls, decoding moves off the JavaScript thread or the files come in an
   encoding Android decodes itself.
+
+## T-29: iOS: GraphQL code generation is broken
+
+- **Status:** todo
+- **Added:** 2026-11-29 (from Gemini's code review)
+- **Area:** `app/timetable/gql/`, `app/apollo-codegen-config.json`
+- **Problem:** the generated `StationQuery`, `StationsQuery` and `NearbyStationsQuery` have no `.graphql` operation files, and
+  `schema.graphqls` is older than the server schema (no `departures`, `alerts`, `station`, route `flags`…). Running
+  `apollo-ios-cli` would fail, or drop those types. `app/timetableTests/` is stale too and belongs to no target.
+- **Done when:** codegen runs from the committed files and reproduces `TimetableAPI/`; the tests are rewritten or deleted.
+- **Do before:** the next GraphQL query change in the iOS app.
 

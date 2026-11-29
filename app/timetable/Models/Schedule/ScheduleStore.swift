@@ -13,6 +13,8 @@
 
 import Foundation
 import Compression
+import Network
+import OSLog
 
 private struct ScheduleManifest: Codable {
     struct Ref: Codable { let key: String }
@@ -57,6 +59,18 @@ actor ScheduleStore {
 
     private let dir = ScheduleStore.directory
     private let session: URLSession
+    /// Short limits: a stalled /realtime request is dropped and retried
+    private let realtimeSession = ScheduleStore.shortSession(5)
+    private let freshSession = ScheduleStore.shortSession(8)
+    private static let log = Logger(subsystem: "BudapestGONE", category: "realtime")
+
+    private nonisolated static func shortSession(_ seconds: TimeInterval) -> URLSession {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = seconds
+        config.timeoutIntervalForResource = seconds
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config)
+    }
 
     private nonisolated static var directory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("schedule", isDirectory: true)
@@ -122,15 +136,18 @@ actor ScheduleStore {
         loaded = true
         guard let md = try? Data(contentsOf: manifestURL),
               let m = try? JSONDecoder().decode(ScheduleManifest.self, from: md), m.format == ScheduleFormat.version else { return }
+        // Only what the engine reads: the stops snapshot and line shapes are read by their users
         var files: [String: Data] = [:]
-        for key in m.files {
+        for key in [m.stops.key, m.calendar.key, m.routes.key] + m.shards.values.map(\.key) {
             guard let d = try? Data(contentsOf: fileURL(key)) else { return }   // incomplete: the check downloads it again
             files[key] = d
         }
+        let sizes = m.files.map { try? fileURL($0).resourceValues(forKeys: [.fileSizeKey]).fileSize }
+        guard sizes.allSatisfy({ $0 != nil }) else { return }
         guard let built = try? build(m, files) else { return }
         data = built.0
         book = built.1
-        bytes = files.values.reduce(0) { $0 + $1.count }
+        bytes = sizes.reduce(0) { $0 + (($1 ?? nil) ?? 0) }
         builtAt = m.builtAt
     }
 
@@ -156,13 +173,28 @@ actor ScheduleStore {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             var files: [String: Data] = [:]
             var fresh: [String] = []
+            var missing: [String] = []
             for key in m.files {
-                if tries == 0, let d = try? Data(contentsOf: fileURL(key)) { files[key] = d; continue }
-                let (d, r) = try await session.data(from: Self.origin.appendingPathComponent(key))
-                // (An HTML page with status 200 is the web app answering for a missing file)
-                guard (r as? HTTPURLResponse)?.statusCode == 200, r.mimeType != "text/html" else { throw URLError(.badServerResponse) }
-                files[key] = Self.plain(d, isShard: key.contains("/s/"))
-                fresh.append(key)
+                if tries == 0, let d = try? Data(contentsOf: fileURL(key)) { files[key] = d } else { missing.append(key) }
+            }
+            // Six at a time
+            try await withThrowingTaskGroup(of: (String, Data).self) { group in
+                var waiting = missing.makeIterator()
+                func add() {
+                    guard let key = waiting.next() else { return }
+                    group.addTask { [session] in
+                        let (d, r) = try await session.data(from: Self.origin.appendingPathComponent(key))
+                        // (An HTML page with status 200 is the web app answering for a missing file)
+                        guard (r as? HTTPURLResponse)?.statusCode == 200, r.mimeType != "text/html" else { throw URLError(.badServerResponse) }
+                        return (key, Self.plain(d, isShard: key.contains("/s/")))
+                    }
+                }
+                for _ in 0..<6 { add() }
+                for try await (key, d) in group {
+                    files[key] = d
+                    fresh.append(key)
+                    add()
+                }
             }
             let next: (ScheduleData, RouteBook)
             do {
@@ -191,8 +223,8 @@ actor ScheduleStore {
     /// The files are served with `Content-Encoding: br`, which URLSession undoes. Should a response come through still
     /// compressed (an intermediary dropping the header), decompress it here.
     nonisolated static func plain(_ d: Data, isShard: Bool) -> Data {
-        let looksPlain = isShard ? d.first == UInt8(ScheduleFormat.version) && (try? ScheduleDecoder.decodeShard(d)) != nil
-                                 : (try? JSONSerialization.jsonObject(with: d)) != nil
+        // A shard starts with its format byte, the others are JSON; whether they parse is checked when they are built
+        let looksPlain = isShard ? d.first == UInt8(ScheduleFormat.version) : (d.first == UInt8(ascii: "{") || d.first == UInt8(ascii: "["))
         if looksPlain { return d }
         return brotliDecode(d) ?? d
     }
@@ -221,19 +253,14 @@ actor ScheduleStore {
 
     // MARK: Departures
 
-    /// The part of a request the device answers itself: departures from the schedule + realtime deltas for the stops it
-    /// has, and the stops it doesn't have (other operators: the caller asks the API for those and merges them in).
-    /// Nil when the API must answer everything (no schedule yet, or no stop of the request in it).
-    /// Never waits for /realtime: the deltas at hand apply (the last ones while a newer answer is out or /realtime fails,
-    /// none once older than 90 s); `pending` finishes when newer ones were asked for, and the caller then asks again with
-    /// `ask` false (no new request). A failing /realtime never sends the request to the API.
     /// A trip's stops, BKK vias (stop headsign before "►") and scheduled departures (s from its service day's start);
     /// nil when the schedule isn't loaded or doesn't know the trip
     func tripVia(_ tripId: String, routeId: String?) -> ScheduleVia? {
         loadFromDisk()
         guard let data else { return nil }
-        let first = routeId.flatMap { data.routeById[$0] }
-        for route in (first.map { [$0] } ?? []) + data.routes {
+        // The line's own variants first: a search through every route decodes all their trip ids
+        let likely = routeId.flatMap { id in book.map { $0.routeVariants(id).compactMap { data.routeById[$0] } } } ?? []
+        for route in [likely, data.routes].joined() {
             guard let t = route.tripIds().firstIndex(of: tripId) else { continue }
             route.ensureTrips()
             guard t < route.tripPattern.count else { return nil }
@@ -248,136 +275,236 @@ actor ScheduleStore {
         return nil
     }
 
-    func departures(_ r: DeparturesRequest, ask: Bool = true) async -> DeparturesViewModel.OfflinePart? {
+    /// The part of a request the device answers itself: departures from the schedule + realtime deltas for the stops it
+    /// has, and the stops it doesn't have (other operators: the caller asks the API for those and merges them in).
+    /// Nil when the API must answer everything (no schedule yet, or no stop of the request in it).
+    /// Never waits for /realtime: the deltas at hand apply, and `watch` says when there are newer ones. A failing
+    /// /realtime never sends the request to the API.
+    func departures(_ r: DeparturesRequest) async -> DeparturesViewModel.OfflinePart? {
         loadFromDisk()
         // A calendar that has run out would answer "no departures": the API answers instead (small hours: the day before)
         guard let data, let book,
               data.calendar.covers(day: ServiceTime.localDay((r.after ?? Foundation.Date()).addingTimeInterval(-4 * 3600))) else { return nil }
         let covered = data.covers(r.stopIds)
         guard !covered.isEmpty else { return nil }
-        // Pull to refresh: wait for a fresh answer for these stops instead of reusing or joining
+        // Pull to refresh: wait for a fresh answer for these stops
         if FreshRequest.on { await fetchFresh(covered) }
-        let (rt, pending) = realtimeNow(covered, ask: ask && !FreshRequest.on)
         var req = r
         req.stopIds = covered
         // A live-only trip's destination is named from the stops snapshot
         let names = await StopsSnapshotStore.shared.stopNames()
-        let local = ScheduleEngine.departures(data, book: book, rt: rt, request: req) { names[$0] }
-        return DeparturesViewModel.OfflinePart(departures: local, otherStopIds: r.stopIds.filter { !covered.contains($0) }, pending: pending)
+        let local = ScheduleEngine.departures(data, book: book, rt: currentRealtime(covered), request: req) { names[$0] }
+        return DeparturesViewModel.OfflinePart(departures: local, otherStopIds: r.stopIds.filter { !covered.contains($0) })
     }
 
-    // MARK: Realtime: one /realtime request shared by every list that needs it
+    /// One line's scheduled calls at a stop on these service days; nil when the schedule can't answer (the API then).
+    func timetable(stopId: String, routeId: String, days: [Int]) -> [ScheduleTimetableEntry]? {
+        loadFromDisk()
+        guard let data, let book, let first = days.first, data.calendar.covers(day: first),
+              data.stopNumber[stopId] != nil else { return nil }
+        return ScheduleEngine.timetable(data, book: book, stopId: stopId, routeId: routeId, days: days)
+    }
 
-    // A caller within 40 ms of another joins its request, which also refreshes every stop asked for in the last 30 s that is
-    // older than 4 s, so lists on their own timers converge on one request per cycle. Deltas younger than 8 s come from
-    // memory. Stop lists are sorted and cut into chunks of 60 (the server's limit): the same set gives the same URLs.
-    private var rtByStop: [String: (at: Foundation.Date, updates: [ScheduleRealtime.Update])] = [:]
+    // MARK: Realtime: a live subscription
+    //
+    // Lists say which stops they show (`watch`) and are told when new deltas arrive; the store alone asks /realtime, while
+    // anyone is watching. A stop is asked again 10 s after an answer, after 1, 2, 4, then every 8 s while it fails. Each
+    // request refreshes every watched stop older than 4 s, so lists converge on one request per cycle. Stop lists are
+    // sorted and cut into chunks of 60 (the server's limit): the same set gives the same URLs. Each chunk applies as it
+    // arrives. An answer without data (`at: null`), or older than the one held, changes nothing.
+
+    private struct StopDeltas { let at: Int; let received: Foundation.Date; let updates: [ScheduleRealtime.Update] }
+    private struct Watcher { let stops: [String]; let continuation: AsyncStream<Void>.Continuation }
+
+    private var rtByStop: [String: StopDeltas] = [:]
     private var rtCancelled: [String: [String?]] = [:]
-    private var rtAsked: [String: Foundation.Date] = [:]
-    private var rtPending = Set<String>()
-    private var rtBatch: Task<Void, Never>?
+    private var rtCancelledAt = 0
+    private var watchers: [UUID: Watcher] = [:]
+    private var rtDue: [String: Foundation.Date] = [:]
+    private var rtFailures: [String: Int] = [:]
+    private var rtInFlight = Set<String>()
+    private var rtRequests: [UUID: (stops: [String], task: Task<Void, Never>)] = [:]
+    private var rtTimer: Task<Void, Never>?
+    private var pathMonitor: NWPathMonitor?
+    private var lastPath: String?
 
-    private func rtFresh(_ s: String) -> Bool { rtByStop[s].map { Foundation.Date().timeIntervalSince($0.at) <= 8 } ?? false }
-
-    /// Deltas older than this are dropped (schedule only); younger ones apply while a newer answer is out or /realtime fails.
+    /// Deltas older than this are dropped (schedule only); younger ones apply while /realtime fails.
     static let staleSeconds: TimeInterval = 90
-    /// Stops whose request is out (a cold /realtime can take seconds): asking again joins it instead of sending another.
-    private var rtInFlight: [String: Task<Void, Never>] = [:]
+    private static let refreshSeconds: TimeInterval = 10
 
-    /// The deltas at hand for these stops, without waiting, and (when some are older than 8 s and `ask`) the request that
-    /// fetches newer ones: shared and batched, joined when already out.
-    private func realtimeNow(_ stops: [String], ask: Bool) -> (ScheduleRealtime, Task<Void, Never>?) {
+    /// Yields whenever there are newer deltas for any of these stops, until the consumer stops listening.
+    func watch(_ stops: [String]) -> AsyncStream<Void> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        continuation.onTermination = { _ in Task { await self.unwatch(id) } }
+        watchers[id] = Watcher(stops: stops, continuation: continuation)
+        startPathMonitor()
         let now = Foundation.Date()
-        var pending: Task<Void, Never>?
-        if ask {
-            for s in stops { rtAsked[s] = now }
-            let stale = stops.filter { !rtFresh($0) }
-            if !stale.isEmpty {
-                var waits = Set(stale.compactMap { rtInFlight[$0] })
-                let out = stale.filter { rtInFlight[$0] == nil }
-                if !out.isEmpty {
-                    rtPending.formUnion(out)
-                    if rtBatch == nil {
-                        rtBatch = Task {
-                            try? await Task.sleep(nanoseconds: 40_000_000)
-                            await self.runRealtimeBatch()
-                        }
-                    }
-                    let batch = rtBatch!
-                    waits.insert(batch)
-                    for s in out { rtInFlight[s] = batch }
-                }
-                let all = Array(waits)
-                pending = Task { for t in all { await t.value } }
+        for s in stops where rtByStop[s].map({ now.timeIntervalSince($0.received) > 8 }) ?? true {
+            rtDue[s] = nil
+            rtFailures[s] = nil
+        }
+        // Anything that arrived between the list's last look and now
+        continuation.yield()
+        // A moment for the other lists appearing now, so they share the request
+        schedule(after: 0.04)
+        return stream
+    }
+
+    private func unwatch(_ id: UUID) {
+        watchers[id] = nil
+        if watchers.isEmpty { rtTimer?.cancel(); rtTimer = nil }
+    }
+
+    /// Back in the app, or the network changed: requests on the old connection are dropped and everything is asked again.
+    func refreshRealtimeNow() {
+        for r in rtRequests.values { r.task.cancel() }
+        rtRequests = [:]
+        rtInFlight = []
+        rtDue = [:]
+        rtFailures = [:]
+        schedule(after: 0.04)
+    }
+
+    private func startPathMonitor() {
+        guard pathMonitor == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { path in
+            let state = "\(path.status == .satisfied) \(path.availableInterfaces.first?.name ?? "")"
+            Task { await self.pathChanged(state) }
+        }
+        monitor.start(queue: .global(qos: .utility))
+        pathMonitor = monitor
+    }
+
+    private func pathChanged(_ state: String) {
+        defer { lastPath = state }
+        if let lastPath, lastPath != state, state.hasPrefix("true") { refreshRealtimeNow() }
+    }
+
+    private var watchedStops: Set<String> {
+        loadFromDisk()
+        let all = Set(watchers.values.flatMap(\.stops))
+        guard let data else { return all }
+        return all.filter { data.stopNumber[$0] != nil }
+    }
+
+    private func schedule(after seconds: TimeInterval) {
+        rtTimer?.cancel()
+        rtTimer = Task {
+            try? await Task.sleep(for: .seconds(max(0, seconds)))
+            guard !Task.isCancelled else { return }
+            self.pump()
+        }
+    }
+
+    /// Sends what is due, then sleeps until the next stop is.
+    private func pump() {
+        guard !watchers.isEmpty else { return }
+        let now = Foundation.Date()
+        let idle = watchedStops.subtracting(rtInFlight)
+        if idle.contains(where: { (rtDue[$0] ?? .distantPast) <= now }) {
+            let batch = idle.filter { s in
+                if (rtDue[s] ?? .distantPast) <= now { return true }
+                // Not due, but old enough to come along (a failing stop waits out its delay)
+                return rtFailures[s] == nil && now.timeIntervalSince(rtByStop[s]?.received ?? .distantPast) > 4
+            }.sorted()
+            for start in stride(from: 0, to: batch.count, by: 60) {
+                let chunk = Array(batch[start..<min(start + 60, batch.count)])
+                let id = UUID()
+                rtInFlight.formUnion(chunk)
+                rtRequests[id] = (chunk, Task {
+                    let rt = await self.fetchRealtime(chunk)
+                    self.finished(id, rt)
+                })
             }
         }
+        let next = watchedStops.subtracting(rtInFlight).map { rtDue[$0] ?? .distantPast }.min()
+        if let next { schedule(after: max(0.04, next.timeIntervalSinceNow)) }
+    }
+
+    private func finished(_ id: UUID, _ rt: ScheduleRealtime?) {
+        // Dropped by refreshRealtimeNow: its stops have been asked again
+        guard let request = rtRequests.removeValue(forKey: id) else { return }
+        rtInFlight.subtract(request.stops)
+        apply(rt, to: request.stops)
+        pump()
+    }
+
+    /// Stores an answer (nil: it failed), sets when its stops are asked next, and tells the lists showing them.
+    private func apply(_ rt: ScheduleRealtime?, to stops: [String]) {
+        let now = Foundation.Date()
+        guard let rt else {
+            for s in stops {
+                let n = rtFailures[s] ?? 0
+                rtFailures[s] = n + 1
+                rtDue[s] = now.addingTimeInterval(TimeInterval(1 << min(n, 3)))
+            }
+            return
+        }
+        var per: [String: [ScheduleRealtime.Update]] = Dictionary(uniqueKeysWithValues: stops.map { ($0, []) })
+        for u in rt.updates { per[u.stopId]?.append(u) }
+        for (s, list) in per {
+            rtFailures[s] = nil
+            rtDue[s] = now.addingTimeInterval(Self.refreshSeconds)
+            if let held = rtByStop[s], held.at > rt.at, now.timeIntervalSince(held.received) <= Self.staleSeconds { continue }
+            rtByStop[s] = StopDeltas(at: rt.at, received: now, updates: list)
+        }
+        // Cancellations come whole with every response: the newest wins
+        if rt.at >= rtCancelledAt { rtCancelled = rt.cancelled; rtCancelledAt = rt.at }
+        let changed = Set(stops)
+        for w in watchers.values where w.stops.contains(where: changed.contains) { w.continuation.yield() }
+    }
+
+    private func currentRealtime(_ stops: [String]) -> ScheduleRealtime {
+        let now = Foundation.Date()
         var rt = ScheduleRealtime()
         rt.cancelled = rtCancelled
         for s in stops {
-            guard let e = rtByStop[s], now.timeIntervalSince(e.at) <= Self.staleSeconds else { continue }
+            guard let e = rtByStop[s], now.timeIntervalSince(e.received) <= Self.staleSeconds else { continue }
             for u in e.updates {
                 rt.updates.append(u)
                 rt.byTripStop["\(u.trip.tripId)|\(u.stopId)", default: []].append(u)
             }
         }
-        return (rt, pending)
+        return rt
     }
 
-    private func runRealtimeBatch() async {
-        var stops = rtPending
-        rtPending = []
-        let me = rtBatch
-        rtBatch = nil
-        let now = Foundation.Date()
-        for (s, t) in rtAsked {
-            if now.timeIntervalSince(t) > 30 { rtAsked[s] = nil }
-            else if now.timeIntervalSince(rtByStop[s]?.at ?? .distantPast) > 4 { stops.insert(s) }
-        }
+    /// Pull to refresh: asks for the newest data for these stops now, and waits for it.
+    func fetchFresh(_ stops: [String]) async {
         let all = stops.sorted()
-        if let me { for s in all where rtInFlight[s] == nil { rtInFlight[s] = me } }
-        defer { for s in all where rtInFlight[s] == me { rtInFlight[s] = nil } }
-        let chunks = stride(from: 0, to: all.count, by: 60).map { Array(all[$0..<min($0 + 60, all.count)]) }
-        let results = await withTaskGroup(of: ([String], ScheduleRealtime?).self) { group in
-            for chunk in chunks { group.addTask { (chunk, await self.fetchRealtime(chunk)) } }
-            var out: [([String], ScheduleRealtime?)] = []
-            for await r in group { out.append(r) }
-            return out
-        }
-        let at = Foundation.Date()
-        for (chunk, rt) in results {
-            guard let rt else { continue }   // a failed chunk keeps its stops' last deltas (used while younger than staleSeconds)
-            var per: [String: [ScheduleRealtime.Update]] = Dictionary(uniqueKeysWithValues: chunk.map { ($0, []) })
-            for u in rt.updates { per[u.stopId]?.append(u) }
-            for (s, list) in per { rtByStop[s] = (at, list) }
-            rtCancelled = rt.cancelled   // cancellations come whole with every response
+        await withTaskGroup(of: ([String], ScheduleRealtime?).self) { group in
+            for start in stride(from: 0, to: all.count, by: 60) {
+                let chunk = Array(all[start..<min(start + 60, all.count)])
+                group.addTask { (chunk, await self.fetchRealtime(chunk, fresh: true)) }
+            }
+            for await (chunk, rt) in group { apply(rt, to: chunk) }
         }
     }
 
-    private func fetchFresh(_ stops: [String]) async {
-        let all = stops.sorted()
-        let chunks = stride(from: 0, to: all.count, by: 60).map { Array(all[$0..<min($0 + 60, all.count)]) }
-        let results = await withTaskGroup(of: ([String], ScheduleRealtime?).self) { group in
-            for chunk in chunks { group.addTask { (chunk, await self.fetchRealtime(chunk, fresh: true)) } }
-            var out: [([String], ScheduleRealtime?)] = []
-            for await r in group { out.append(r) }
-            return out
-        }
-        let at = Foundation.Date()
-        for (chunk, rt) in results {
-            guard let rt else { continue }
-            var per: [String: [ScheduleRealtime.Update]] = Dictionary(uniqueKeysWithValues: chunk.map { ($0, []) })
-            for u in rt.updates { per[u.stopId]?.append(u) }
-            for (s, list) in per { rtByStop[s] = (at, list) }
-            rtCancelled = rt.cancelled
-        }
-    }
-
+    /// One /realtime request, logged. Nil when it failed or had no data.
     private nonisolated func fetchRealtime(_ stopIds: [String], fresh: Bool = false) async -> ScheduleRealtime? {
         var c = URLComponents(url: Self.origin.appendingPathComponent("realtime"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "stops", value: stopIds.joined(separator: ","))] + (fresh ? [URLQueryItem(name: "fresh", value: "1")] : [])
-        guard let url = c.url, let (d, resp) = try? await session.data(from: url),
-              (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return ScheduleRealtime(json: d)
+        guard let url = c.url else { return nil }
+        let start = Foundation.Date()
+        var status = 0, failure = ""
+        var result: ScheduleRealtime?
+        do {
+            // A forced answer may wait 5 s for BKK on the server
+            let (d, resp) = try await (fresh ? freshSession : realtimeSession).data(from: url)
+            status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 200 {
+                result = ScheduleRealtime(json: d)
+                if result == nil { failure = "no data" }
+            }
+        } catch {
+            failure = "error \((error as NSError).code)"
+        }
+        let ms = Int(Foundation.Date().timeIntervalSince(start) * 1000)
+        let age = result.map { Int(Foundation.Date().timeIntervalSince1970) - $0.at } ?? -1
+        Self.log.notice("realtime stops=\(stopIds.count, privacy: .public) ms=\(ms, privacy: .public) status=\(status, privacy: .public) rows=\(result?.updates.count ?? -1, privacy: .public) age=\(age, privacy: .public) fresh=\(fresh, privacy: .public) \(failure, privacy: .public)")
+        return result
     }
 
     // MARK: Settings

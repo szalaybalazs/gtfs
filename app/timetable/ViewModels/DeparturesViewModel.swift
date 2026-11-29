@@ -35,33 +35,58 @@ final class DeparturesViewModel {
         self.client = client
     }
 
-    /// Loads, then refreshes every 30 s until the task is cancelled (the view goes away or the request changes).
+    /// Loads, then refreshes every 10 s until the task is cancelled (the view goes away or the request changes). Newer
+    /// realtime deltas show as soon as the store has them.
     func run(_ request: DeparturesRequest) async {
         guard !request.stopIds.isEmpty else { return }
-        while !Task.isCancelled {
-            await load(request)
-            try? await Task.sleep(nanoseconds: Self.refreshSeconds * 1_000_000_000)
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.follow(request) }
+            while !Task.isCancelled {
+                await load(request)
+                try? await Task.sleep(nanoseconds: Self.refreshSeconds * 1_000_000_000)
+            }
         }
+    }
+
+    private func follow(_ r: DeparturesRequest) async {
+        guard let updates = Self.updates else { return }
+        for await _ in await updates(r.stopIds) {
+            guard !Task.isCancelled else { return }
+            await showOffline(r)
+        }
+    }
+
+    /// The offline schedule's rows with the deltas at hand, and the other operators' last answer. False when it can't answer.
+    @discardableResult
+    private func showOffline(_ r: DeparturesRequest) async -> Bool {
+        guard let offline = Self.offline, let part = await offline(r), !Task.isCancelled else { return false }
+        var rest = r
+        rest.stopIds = part.otherStopIds
+        let kept = otherRows?.request == rest ? otherRows!.list
+            // Same stops still on screen from the last answer (no gap while switching from the API to the offline part)
+            : (loadedStopIds == r.stopIds ? departures.filter { part.otherStopIds.contains($0.stopId) } : [])
+        show(part.otherStopIds.isEmpty ? part.departures : Self.merge([part.departures, kept], r), for: r)
+        return true
     }
 
     /// What the offline schedule answered: departures for the stops it has, and the stops it doesn't (other operators).
     struct OfflinePart: Sendable {
         let departures: [Departure]
         let otherStopIds: [String]
-        /// Newer /realtime deltas were asked for: when this finishes, ask again with `ask` false and show that.
-        var pending: Task<Void, Never>? = nil
     }
 
     /// The offline schedule (set by the app at launch; the widgets, a separate process without it, leave it nil).
     /// Returns nil when the API must answer the whole request.
-    /// Never waits for /realtime (see ScheduleStore.departures); the Bool is `ask` (false: no new /realtime request).
-    nonisolated(unsafe) static var offline: (@Sendable (DeparturesRequest, Bool) async -> OfflinePart?)?
+    /// Never waits for /realtime (see ScheduleStore.departures).
+    nonisolated(unsafe) static var offline: (@Sendable (DeparturesRequest) async -> OfflinePart?)?
+    /// Newer realtime deltas for these stops, as they arrive (ScheduleStore.watch; set with `offline`).
+    nonisolated(unsafe) static var updates: (@Sendable ([String]) async -> AsyncStream<Void>)?
 
     /// One departures request in one answer (the widgets, "Earlier"): the offline part plus the API part for other operators'
     /// stops (the offline part alone if that fails); the API for everything when the schedule can't answer.
     nonisolated static func fetch(_ r: DeparturesRequest, client: GraphQLClient) async throws -> [Departure] {
         // One-off: the deltas at hand, not waited for
-        guard let offline, let part = await offline(r, true) else { return try await fetchFromAPI(r, client: client) }
+        guard let offline, let part = await offline(r) else { return try await fetchFromAPI(r, client: client) }
         guard !part.otherStopIds.isEmpty else { return part.departures }
         var rest = r
         rest.stopIds = part.otherStopIds
@@ -111,32 +136,20 @@ final class DeparturesViewModel {
     func load(_ r: DeparturesRequest) async {
         // a retry after a failure keeps the error up, so the page does not swap views every refresh while offline
         if !loaded, state.errorMessage == nil { state = .loading }
-        // Offline first: shown at once; other operators' stops (mixed groups) are merged in when the API answers
-        // The schedule's rows show at once with the deltas at hand; newer deltas, when asked for, replace them as they come
-        // (rows move, leave or join, animated by the lists). /realtime failing keeps the schedule (never the API).
-        if let offline = Self.offline, let part = await offline(r, true) {
+        // Offline first: shown at once (/realtime failing keeps the schedule, never the API); other operators' stops
+        // (mixed groups) are merged in when the API answers
+        if let offline = Self.offline, let part = await offline(r) {
             guard !Task.isCancelled else { return }
             var rest = r
             rest.stopIds = part.otherStopIds
-            var kept = otherRows?.request == rest ? otherRows!.list
-                // Same stops still on screen from the last answer (no gap while switching from the API to the offline part)
+            let kept = otherRows?.request == rest ? otherRows!.list
                 : (loadedStopIds == r.stopIds ? departures.filter { part.otherStopIds.contains($0.stopId) } : [])
-            var local = part.departures
-            let shown = { [unowned self] in self.show(part.otherStopIds.isEmpty ? local : Self.merge([local, kept], r), for: r) }
-            shown()
-            // Other operators' stops from the API, alongside (not after) the realtime wait
-            let client = client
-            let other: Task<[Departure]?, Never>? = part.otherStopIds.isEmpty ? nil : Task { try? await Self.fetchFromAPI(rest, client: client) }
-            if let pending = part.pending {
-                await pending.value
-                guard !Task.isCancelled else { other?.cancel(); return }
-                if let again = await offline(r, false) { local = again.departures; shown() }
-            }
-            guard let other else { return }
-            guard let list = await other.value, !Task.isCancelled else { return }   // failed: the offline part stays
+            show(part.otherStopIds.isEmpty ? part.departures : Self.merge([part.departures, kept], r), for: r)
+            guard !part.otherStopIds.isEmpty,
+                  let list = try? await Self.fetchFromAPI(rest, client: client), !Task.isCancelled else { return }
             otherRows = (rest, list)
-            kept = list
-            shown()
+            // Again: newer deltas may have arrived meanwhile
+            await showOffline(r)
             return
         }
         do {

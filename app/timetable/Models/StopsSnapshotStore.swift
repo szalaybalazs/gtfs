@@ -17,6 +17,8 @@ actor StopsSnapshotStore {
     private(set) var hasRoutes = false
     private var stations: [Station] = []
     private var folded: [String] = []
+    /// Station id and each member stop id -> index in `stations`.
+    private var byId: [String: Int] = [:]
     private var loaded = false
 
     /// True once a snapshot is in memory.
@@ -40,6 +42,9 @@ actor StopsSnapshotStore {
         // By name once here, so a search only filters (sorting thousands per keystroke stuttered)
         stations = doc.stations.sorted { compareText($0.name, $1.name) == .orderedAscending }
         folded = stations.map { Self.fold($0.name) }
+        byId = [:]
+        for (i, st) in stations.enumerated() { for p in st.platforms { byId[p.stopId] = i } }
+        for (i, st) in stations.enumerated() { byId[st.stationId] = i }
         version = doc.version
     }
 
@@ -98,11 +103,12 @@ actor StopsSnapshotStore {
         return map
     }
 
-    /// A stop group as the snapshot has it now (its platforms and lines); nil until loaded or when unknown.
+    /// A stop group as the snapshot has it now (its platforms and lines), by its id or a member stop's (as the API
+    /// accepts); nil until loaded or when unknown.
     func station(_ id: String) async -> Station? {
         await loadFromDisk()
         guard hasStations else { return nil }
-        return stations.first { $0.stationId == id }
+        return byId[id].map { stations[$0] }
     }
 
 

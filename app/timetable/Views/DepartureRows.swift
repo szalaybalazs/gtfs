@@ -177,7 +177,7 @@ struct LineBoardRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 12) {
-                ForEach(Array(shown.enumerated()), id: \.element.tripId) { i, dep in
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, dep in
                     BoardCountdown(departure: dep, now: now, small: i > 0, fixed: fixed)
                 }
                 // Empty columns when a line has fewer coming, so the big times stay lined up
@@ -185,7 +185,7 @@ struct LineBoardRow: View {
                     Color.clear.frame(width: 36, height: 1)
                 }
             }
-            .animation(.easeOut(duration: 0.4), value: shown.map(\.tripId))
+            .animation(.easeOut(duration: 0.4), value: shown.map(\.id))
             Chevron()
         }
         .padding(.horizontal, 16)
@@ -198,10 +198,8 @@ enum LineBoardGrouping {
     static func rows(_ departures: [Departure]) -> [(key: String, list: [Departure])] {
         var order: [String] = []
         var groups: [String: [Departure]] = [:]
-        for d in departures {
+        for d in departures.oncePerTrip() {
             let key = "\(d.route?.routeId ?? "")|\(d.headsign ?? "")|\(d.terminates ? "arr" : "dep")"
-            // A trip calling at two platforms of the group counts once (its first stop here)
-            if groups[key]?.contains(where: { $0.tripId == d.tripId }) == true { continue }
             if groups[key] == nil { order.append(key) }
             groups[key, default: []].append(d)
         }
