@@ -414,3 +414,18 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Seen:** Home favourite Deák Ferenc tér → station → departure → trip → Back, on the Redmi 9A: SIGSEGV (null pointer) in
   `libmaplibre.so`, main thread, from its run-loop callback. Crash reports (`app_crash` in the Apk Lambda's log) should
   show it if it recurs.
+
+## T-30: Routes page from the offline schedule, without a server request each time
+
+- **Status:** todo
+- **Added:** 2026-11-29 (owner)
+- **Area:** `app/` (`RoutesViewModel`, `ScheduleStore`), `server/` (route table), later `web/` and Android
+- **Today:** lines show from the offline route table at once, then `RoutesQuery` is sent on every load, mainly for the
+  descriptions and long names the table lacks, and replaces the list.
+- **Idea:** put those fields in the offline files and drop the request. The schedule check (launch and foreground, at most
+  every 30 minutes) then keeps the list current.
+- **Edge case:** an unplanned replacement line. Options: a realtime answer naming a route id the table lacks forces a
+  schedule check (`/realtime` trips carry a `liveRouteId`); pull to refresh on Routes as the manual fallback.
+  Either one only helps once the server's import contains the line.
+- **Done when:** Routes opens with full rows and no API request, and a newly imported line appears without reinstalling.
+
