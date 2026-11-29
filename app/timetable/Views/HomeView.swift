@@ -28,11 +28,11 @@ struct HomeView: View {
                 if !lines.isEmpty {
                     VStack(spacing: 0) {
                         SectionTitle("Lines")
-                        HFlow(itemSpacing: 8, rowSpacing: 8) {
+                        HFlow(itemSpacing: 10, rowSpacing: 10) {
                             ForEach(lines) { f in
                                 if let r = f.route {
                                     NavigationLink(value: RouteTarget(line: r.line)) {
-                                        LineBadge(line: r.line)
+                                        RouteTile(line: r.line, compact: true)
                                     }
                                     .buttonStyle(.plain)
                                 }

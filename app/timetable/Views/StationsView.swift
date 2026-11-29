@@ -61,7 +61,7 @@ struct StationsView: View {
         .background(Theme.canvas)
         .scrollsToTopOnReselect(tab: 1)
         .navigationTitle("Stops")
-        .searchable(text: $searchText, prompt: "Search stops")
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search stops")
         .transitDestinations()
         .task(id: "\(searchText)|\(model.locationAvailable)") {
             guard searching || !model.locationAvailable else { return }
@@ -71,7 +71,7 @@ struct StationsView: View {
             await model.search(searchText)
         }
         .task(id: settings.nearbyRadius) { await model.loadNearby(radius: settings.nearbyRadius) }
-        .refreshable { await model.loadNearby(radius: settings.nearbyRadius) }
+        .steadyRefreshable { await model.loadNearby(radius: settings.nearbyRadius) }
     }
 
     @ViewBuilder

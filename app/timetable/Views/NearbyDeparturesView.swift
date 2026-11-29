@@ -35,11 +35,16 @@ final class NearbyDeparturesModel {
     }
 
     func locate() async {
-        phase = .locating
+        // Once the list shows, a refresh keeps it up while the position and stops are fetched again
+        let shown = phase == .ready
+        if !shown { phase = .locating }
         let located = await LocationManager.shared.currentLocation()
-        guard let here = located else { phase = .noLocation; return }
+        guard let here = located else {
+            if !shown { phase = .noLocation }
+            return
+        }
         self.here = here
-        phase = .loading
+        if !shown { phase = .loading }
         // The local snapshot has every platform position: no round trip when it is ready
         if let local = await StopsSnapshotStore.shared.spots(near: here, radius: radius + 100) {
             spots = local
@@ -61,7 +66,7 @@ final class NearbyDeparturesModel {
             refreshStops(aim: nil)
             phase = .ready
         } catch {
-            phase = .failed
+            if !shown { phase = .failed }
         }
     }
 }

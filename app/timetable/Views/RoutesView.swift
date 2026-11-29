@@ -133,7 +133,7 @@ struct RoutesView: View {
         .background(Theme.canvas)
         .scrollsToTopOnReselect(tab: 2)
         .navigationTitle("Routes")
-        .searchable(text: $searchText, prompt: "Search lines")
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search lines")
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .task {
@@ -141,7 +141,7 @@ struct RoutesView: View {
             // Favourite lines are the likeliest next tap: have their pages ready
             for f in store.ofKind(.line) { if let r = f.route { RouteCache.prefetch(r.line.routeId) } }
         }
-        .refreshable { await model.load() }
+        .steadyRefreshable { await model.load() }
         .transitDestinations()
     }
 

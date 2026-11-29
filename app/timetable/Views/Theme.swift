@@ -188,3 +188,16 @@ struct ModeIcon: View {
             .frame(width: size, height: size).foregroundStyle(flat ?? category.tint)
     }
 }
+
+extension View {
+    /// Pull to refresh that holds its spinner for a moment. Answers from the device come back within milliseconds, and
+    /// a spinner closed that fast makes the page jump and flash (seen on iOS 18).
+    func steadyRefreshable(_ action: @escaping @MainActor () async -> Void) -> some View {
+        refreshable {
+            async let pause: Void? = try? Task.sleep(for: .milliseconds(700))
+            await action()
+            _ = await pause
+        }
+    }
+}
+
