@@ -82,10 +82,11 @@ struct RoutesView: View {
     }
 
     var body: some View {
-        ScrollView {
+        TabPage(title: "Routes", tab: 2, refresh: { await model.load() }) {
             // Not lazy, and it must stay so: on iOS 18 a lazy stack here estimates the heights of unbuilt rows and the
             // page scrolls down by itself as they are corrected
             VStack(alignment: .leading, spacing: 24) {
+                SearchField(prompt: "Search lines", text: $searchText)
                 chips
                 if let message = model.state.errorMessage {
                     ErrorView(message: message) { await model.load() }
@@ -128,20 +129,12 @@ struct RoutesView: View {
                     Text("No such line").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
                 }
             }
-            .padding(.horizontal, 16).padding(.bottom, 16).padding(.top, 8)
         }
-        .background(Theme.canvas)
-        .scrollsToTopOnReselect(tab: 2)
-        .navigationTitle("Routes")
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search lines")
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
         .task {
             if !model.loaded || model.routes.allSatisfy({ $0.desc == nil }) { await model.load() }
             // Favourite lines are the likeliest next tap: have their pages ready
             for f in store.ofKind(.line) { if let r = f.route { RouteCache.prefetch(r.line.routeId) } }
         }
-        .steadyRefreshable { await model.load() }
         .transitDestinations()
     }
 

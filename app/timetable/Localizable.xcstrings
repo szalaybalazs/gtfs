@@ -855,7 +855,6 @@
       }
     },
     "Clear" : {
-      "extractionState" : "stale",
       "localizations" : {
         "hu" : {
           "stringUnit" : {

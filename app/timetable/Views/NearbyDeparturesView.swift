@@ -84,7 +84,11 @@ struct NearbyDeparturesView: View {
     @AppStorage("nearbyWidth") private var width = 70.0
 
     var body: some View {
-        ScrollView {
+        TabPage(title: "Nearby", tab: 4, refresh: {
+            await here.locate()
+            guard !here.stopIds.isEmpty else { return }
+            await FreshRequest.$on.withValue(true) { await departures.load(DeparturesRequest(stopIds: here.stopIds, limit: 40, hours: 2)) }
+        }) {
             VStack(spacing: 0) {
                 switch here.phase {
                 case .locating, .loading:
@@ -106,10 +110,7 @@ struct NearbyDeparturesView: View {
                     }
                 }
             }
-            .padding(16)
         }
-        .background(Theme.canvas)
-        .navigationTitle("Nearby")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -161,11 +162,6 @@ struct NearbyDeparturesView: View {
         .onDisappear { compass.stop() }
         .onChange(of: here.spots) { _, _ in here.refreshStops(aim: aiming ? cone : nil) }
         .transitDestinations()
-        .refreshable {
-            await here.locate()
-            guard !here.stopIds.isEmpty else { return }
-            await FreshRequest.$on.withValue(true) { await departures.load(DeparturesRequest(stopIds: here.stopIds, limit: 40, hours: 2)) }
-        }
         .task { await here.locate() }
         .task(id: here.stopIds) {
             guard !here.stopIds.isEmpty else { return }

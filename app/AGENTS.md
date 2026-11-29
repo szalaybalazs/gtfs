@@ -39,8 +39,8 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 ## Traps
 - Routes page (`RoutesView`): no lazy stacks. On iOS 18 (the owner's phone) they make the page scroll down by itself; iOS 26
   doesn't show it. Fixed in 733c704, broken again by b9d524e, restored 2026-11-29.
-  The title and search field are the standard ones, as on Stops (2026-11-29): the hand-drawn ones were workarounds for the
-  same bug.
+- Tab root pages use `TabPage` (`Views/TabPage.swift`): standard large title, search field in the content. No
+  `.searchable` there: with pull to refresh the page jumped (iOS 18; the cause is inferred).
 - Strings: `timetable/Localizable.xcstrings` (en source, hu, pt-PT). When editing it by script, keep Xcode's layout
   (`"key": value`, 2-space indent, keys in `localizedCompare` order with a few hand-added keys at the end) or the diff explodes.
 - The simulator available here is iOS 26.5 (`iPhone 17`); deep link to a stop group: `budapestgone://station?id=<stationId>&from=<stopId>`.

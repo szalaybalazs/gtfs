@@ -15,7 +15,13 @@ struct HomeView: View {
     @State private var model = StationsViewModel()
 
     var body: some View {
-        ScrollView {
+        TabPage(title: "Home", tab: 0, refresh: {
+            // The favourite cards follow the store: ask it for the newest data of their stops
+            let stops = Set(store.favorites.flatMap(\.departureStopIds))
+            async let fresh: Void = ScheduleStore.shared.fetchFresh(Array(stops))
+            await model.loadNearby(radius: settings.nearbyRadius)
+            await fresh
+        }) {
             VStack(spacing: 24) {
                 if store.favorites.isEmpty {
                     Text("Tap the star on a line or a stop to pin it here.")
@@ -28,17 +34,17 @@ struct HomeView: View {
                 if !lines.isEmpty {
                     VStack(spacing: 0) {
                         SectionTitle("Lines")
-                        HFlow(itemSpacing: 10, rowSpacing: 10) {
+                        // The Routes page's grid, so the tiles are the same size there and here
+                        TileGrid {
                             ForEach(lines) { f in
                                 if let r = f.route {
                                     NavigationLink(value: RouteTarget(line: r.line)) {
-                                        RouteTile(line: r.line, compact: true)
+                                        RouteTile(line: r.line)
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 let fromStops = store.ofKind(.lineStop) + store.ofKind(.lines)
@@ -51,11 +57,7 @@ struct HomeView: View {
             }
             // Favourites added, removed or reordered: sections and line badges move instead of jumping (rows: RowList)
             .animation(.easeInOut(duration: 0.35), value: store.favorites.map(\.id))
-            .padding(16)
         }
-        .background(Theme.canvas)
-        .scrollsToTopOnReselect(tab: 0)
-        .navigationTitle("Home")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -69,13 +71,6 @@ struct HomeView: View {
         }
         .transitDestinations()
         .task(id: settings.nearbyRadius) { await model.loadNearby(radius: settings.nearbyRadius) }
-        .refreshable {
-            // The favourite cards follow the store: ask it for the newest data of their stops
-            let stops = Set(store.favorites.flatMap(\.departureStopIds))
-            async let fresh: Void = ScheduleStore.shared.fetchFresh(Array(stops))
-            await model.loadNearby(radius: settings.nearbyRadius)
-            await fresh
-        }
     }
 
     /// Which section is in reorder mode (only one at a time).
