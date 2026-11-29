@@ -7,12 +7,13 @@ import { useT } from '@gone/shared/i18n'
 import { useDepartures } from '@gone/shared/useDepartures'
 import { useNow } from '@gone/shared/useTimetable'
 import { ChevronIcon, LiveIcon } from './Icons'
-import { useAlerts } from '@gone/shared/alerts'
+import { anyInEffect, useAlerts } from '@gone/shared/alerts'
 import RouteBadge from './RouteBadge'
 import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import { snapshotStation, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 
 import { departureKey, favoriteRuns as runs, shortTime } from '@gone/shared/favoriteRuns'
+import { useRunKeys } from '@gone/shared/useRunKeys'
 
 /**
  * The one favourites layout, in time order: [1] 1', 5'  [2] 7'  [1] 10' …
@@ -142,26 +143,6 @@ function useRowMoves(ref: React.RefObject<HTMLElement | null>, keys: string[]) {
   })
 }
 
-/**
- * Names each run so it stays the same element while any of its departures does: when the first run leaves, a later run of
- * the same line keeps its own badge instead of taking over the one that left.
- */
-function useRunKeys(groups: { times: Departure[]; route: RouteRef }[]) {
-  const known = useRef(new Map<string, string>())
-  const taken = new Set<string>()
-  const keys = groups.map((g) => {
-    const first = `${g.route.routeId}#${departureKey(g.times[0])}`
-    let k = g.times.map((d) => known.current.get(departureKey(d))).find((x) => x != null && !taken.has(x)) ?? first
-    while (taken.has(k)) k += '+'
-    taken.add(k)
-    return k
-  })
-  useEffect(() => {
-    if (groups.length) known.current = new Map(groups.flatMap((g, i) => g.times.map((d) => [departureKey(d), keys[i]] as const)))
-  })
-  return keys
-}
-
 function LineTimesRow({ departures, pending, onlyRoute, fallback }: { departures: Departure[]; pending: boolean; onlyRoute?: string | string[]; fallback: RouteRef[] }) {
   const now = useNow(1_000)
   const shown = useRef(new Set<string>())
@@ -196,12 +177,7 @@ function LineTimesRow({ departures, pending, onlyRoute, fallback }: { departures
 function DisruptionTag({ routeIds, stopIds }: { routeIds: string[]; stopIds: string[] }) {
   const t = useT()
   const alerts = useAlerts(routeIds, stopIds)
-  // Only a disruption in effect right now: started, and not yet over
-  const now = Date.now()
-  const active = (alerts.data?.alerts ?? []).some(
-    (a) => (!a.start || new Date(a.start).getTime() <= now) && (!a.end || new Date(a.end).getTime() > now),
-  )
-  if (!active) return null
+  if (!anyInEffect(alerts.data?.alerts ?? [])) return null
   return (
     <span className="alert-card inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] leading-[20px] font-semibold text-alert-text">
       <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>

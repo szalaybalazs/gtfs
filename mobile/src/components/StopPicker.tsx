@@ -2,9 +2,10 @@ import type { Stop } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { score } from '@gone/shared/search'
 import { useState } from 'react'
-import { FlatList, Modal, Pressable, Text, TextInput, View } from 'react-native'
+import { FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
+import BottomSheet from './BottomSheet'
 import { CheckIcon, SearchIcon, UpDownIcon } from './Icons'
 
 const ROW = 44
@@ -52,15 +53,14 @@ export default function StopPicker({ stops, value, color, onChange }: { stops: S
         <UpDownIcon size={16} color={c.secondary} />
       </Pressable>
 
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)} statusBarTranslucent navigationBarTranslucent>
-        <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-          <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.3)' }} onPress={() => setOpen(false)} accessibilityLabel={t('common.close')} />
-          <View style={{ maxHeight: '80%', backgroundColor: c.canvas, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: insets.bottom }}>
+      {open && (
+        <BottomSheet onClose={() => setOpen(false)} style={{ maxHeight: '80%', backgroundColor: c.canvas, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: insets.bottom }}>
+          {(close) => (
+            <>
             <View style={{ padding: SPACE.gutter, paddingBottom: 8 }}>
-              <View style={{ alignSelf: 'center', width: 40, height: 6, borderRadius: 3, backgroundColor: c.separator, marginBottom: 12 }} />
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                 <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('picker.from')}</Text>
-                <Pressable onPress={() => setOpen(false)} hitSlop={8}>
+                <Pressable onPress={() => close()} hitSlop={8}>
                   <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500' }}>{t('common.done')}</Text>
                 </Pressable>
               </View>
@@ -91,7 +91,7 @@ export default function StopPicker({ stops, value, color, onChange }: { stops: S
                     <Pressable
                       onPress={() => {
                         onChange(s.stopId)
-                        setOpen(false)
+                        close()
                       }}
                       style={({ pressed }) => ({ height: ROW, flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 16, backgroundColor: selected || pressed ? c.fill : undefined })}
                     >
@@ -111,9 +111,10 @@ export default function StopPicker({ stops, value, color, onChange }: { stops: S
                 }}
               />
             </View>
-          </View>
-        </View>
-      </Modal>
+            </>
+          )}
+        </BottomSheet>
+      )}
     </>
   )
 }

@@ -260,6 +260,15 @@ export default function TransitMap({
 
   // Open only while a card is really drawn (a selected stop can leave the loaded area, or its layer be turned off)
   const cardOpen = !!(selectedVehicle || stopInfo)
+  // The card's button into the selection's page
+  const vehicleTrip = selectedVehicle?.trip?.tripId
+  const cardAction = selectedVehicle
+    ? vehicleTrip
+      ? { label: t('card.openTrip'), onPress: () => go(tripPath(vehicleTrip, serviceDateOf(selectedVehicle.tripStartDate))) }
+      : null
+    : stopInfo
+      ? { label: t('card.departures'), onPress: () => go(stationPath(stopInfo.link)) }
+      : null
   useFocusEffect(
     useCallback(() => {
       if (!cardOpen && !layersOpen) return
@@ -293,6 +302,7 @@ export default function TransitMap({
     if (!id || id === selected) return
     const v = vehicles.find((x) => x.id === id)
     track('map_vehicle_click', { line: v?.trip?.route?.shortName ?? null, trip_id: v?.trip?.tripId ?? null, lat: v ? round5(v.latitude) : null, lon: v ? round5(v.longitude) : null })
+    if (v) setLastSelected(v)
     setSelected(id)
     setSelectedStop(null)
     setLayersOpen(false)
@@ -490,12 +500,13 @@ export default function TransitMap({
       </View>}
       {layersOpen && showAll && !compact && <LayersMenu style={{ position: 'absolute', right: 76, bottom: (cardOpen ? cardHeight : 0) + 16 }} />}
 
-      {!compact && (selectedVehicle || stopInfo) && (
-        <View onLayout={(e) => setCardHeight(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-          {selectedVehicle ? (
-            <VehicleCard v={selectedVehicle} onClose={closeCard} go={go} qc={qc} bottom={onClose ? insets.bottom : 0} />
-          ) : (
-            <StopCard stop={stopInfo!} onClose={closeCard} go={go} qc={qc} bottom={onClose ? insets.bottom : 0} />
+      {/* The holder stays, so the card can slide out; one card for any selection, so switching only changes its content */}
+      {!compact && (
+        <View pointerEvents="box-none" onLayout={(e) => setCardHeight(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+          {cardOpen && (
+            <MapCard onClose={closeCard} bottom={onClose ? insets.bottom : 0} action={cardAction}>
+              {selectedVehicle ? <VehicleCard key={selectedVehicle.id} v={selectedVehicle} qc={qc} /> : <StopCard stop={stopInfo!} qc={qc} />}
+            </MapCard>
           )}
         </View>
       )}
@@ -520,9 +531,9 @@ function RoundButton({ onPress, label, children, style, c }: { onPress: () => vo
   )
 }
 
-type CardProps = { onClose: () => void; go: (path: string) => void; qc: ReturnType<typeof useQueryClient>; bottom: number }
+type CardProps = { qc: ReturnType<typeof useQueryClient> }
 
-function StopCard({ stop: s, onClose, go, qc, bottom }: CardProps & { stop: StopSelection }) {
+function StopCard({ stop: s, qc }: CardProps & { stop: StopSelection }) {
   const t = useT()
   const c = useColors()
   const stationId = s.link.stationId
@@ -530,7 +541,6 @@ function StopCard({ stop: s, onClose, go, qc, bottom }: CardProps & { stop: Stop
   useEffect(() => void prefetchStation(qc, stationId), [qc, stationId])
   const tone = s.time ? ({ scheduled: c.label, onTime: c.live, late: c.late, early: c.early } as const)[s.time.status] : c.label
   return (
-    <MapCard onClose={onClose} bottom={bottom} action={{ label: t('card.departures'), onPress: () => go(stationPath(s.link)) }}>
       <StopInfoCard name={s.name} headsigns={s.headsigns} routes={s.routes} note={s.platforms != null ? t('card.stops', { n: s.platforms }) : undefined} compact={s.platforms != null}>
         {s.time && (
           <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
@@ -539,11 +549,10 @@ function StopCard({ stop: s, onClose, go, qc, bottom }: CardProps & { stop: Stop
           </View>
         )}
       </StopInfoCard>
-    </MapCard>
   )
 }
 
-function VehicleCard({ v, onClose, go, qc, bottom }: CardProps & { v: VehiclePosition }) {
+function VehicleCard({ v, qc }: CardProps & { v: VehiclePosition }) {
   const t = useT()
   const c = useColors()
   // Ticks every second, so the age counts up between refreshes
@@ -569,7 +578,6 @@ function VehicleCard({ v, onClose, go, qc, bottom }: CardProps & { v: VehiclePos
   const reported = trip.data?.trip?.vehicle?.timestamp ?? v.timestamp
   const age = reported ? Math.max(0, (now.getTime() - new Date(reported).getTime()) / 1000) : null
   return (
-    <MapCard onClose={onClose} bottom={bottom} action={tripId ? { label: t('card.openTrip'), onPress: () => go(tripPath(tripId, serviceDate)) } : null}>
       <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: 8 }}>
         <VehicleInfoCard
           bare
@@ -585,6 +593,5 @@ function VehicleCard({ v, onClose, go, qc, bottom }: CardProps & { v: VehiclePos
           {age == null && <Text style={{ marginTop: 6, color: c.secondary, fontSize: 15 }}>{t('trip.positionUnknown')}</Text>}
         </VehicleInfoCard>
       </View>
-    </MapCard>
   )
 }

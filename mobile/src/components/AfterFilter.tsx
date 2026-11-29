@@ -4,9 +4,10 @@ import { localParts } from '@gone/shared/time'
 import * as Haptics from 'expo-haptics'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
+import BottomSheet from './BottomSheet'
 import { ClockIcon } from './Icons'
 
 /**
@@ -99,14 +100,9 @@ function TimeSheet({ initial, onClose, onChoose }: { initial: Date | null; onClo
   const [m, setM] = useState(+start.minute)
   const [day, setDay] = useState(initial && days.includes(start.date) ? start.date : days[0])
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'flex-end' }} onPress={onClose}>
-        <Pressable
-          onPress={() => {}}
-          accessibilityViewIsModal
-          style={{ backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: SPACE.gutter, paddingBottom: insets.bottom + 16 }}
-        >
-          <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: c.separator, marginBottom: 12 }} />
+    <BottomSheet onClose={onClose} style={{ backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: SPACE.gutter, paddingBottom: insets.bottom + 16 }}>
+      {(close) => (
+        <>
           <Text style={{ textAlign: 'center', color: c.secondary, fontSize: 13, fontWeight: '600', paddingBottom: 4 }}>{t('after.dialog')}</Text>
 
           {/* The columns: a grey band marks the selected row */}
@@ -133,19 +129,19 @@ function TimeSheet({ initial, onClose, onChoose }: { initial: Date | null; onClo
           </ScrollView>
 
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-            <Pressable onPress={() => onChoose(null)} style={({ pressed }) => ({ flex: 1, borderRadius: 12, paddingVertical: 12, backgroundColor: c.fill, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
+            <Pressable onPress={() => close(() => onChoose(null))} style={({ pressed }) => ({ flex: 1, borderRadius: 12, paddingVertical: 12, backgroundColor: c.fill, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
               <Text style={{ color: c.label, fontSize: 17, fontWeight: '500' }}>{t('after.now')}</Text>
             </Pressable>
             <Pressable
-              onPress={() => onChoose(afterValue(day, h, m))}
+              onPress={() => close(() => onChoose(afterValue(day, h, m)))}
               style={({ pressed }) => ({ flex: 1, borderRadius: 12, paddingVertical: 12, backgroundColor: c.accent, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}
             >
               <Text style={{ color: '#fff', fontSize: 17, fontWeight: '600' }}>{t('after.show')}</Text>
             </Pressable>
           </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+        </>
+      )}
+    </BottomSheet>
   )
 }
 

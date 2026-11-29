@@ -3,9 +3,10 @@ import { alertBlocks, alertCardMeta, alertsSummary, alertSheetMeta, useAlerts } 
 import { alertPageUrl } from '@gone/shared/alertUrl'
 import { useT } from '@gone/shared/i18n'
 import { useState } from 'react'
-import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
+import BottomSheet from './BottomSheet'
 import RouteBadge from './RouteBadge'
 import Chevron from './Chevron'
 import { ChevronIcon, CloseIcon, DangerIcon } from './Icons'
@@ -132,15 +133,13 @@ function AlertSheet({ alert: a, onClose }: { alert: Alert | null; onClose: () =>
   const t = useT()
   const c = useColors()
   const insets = useSafeAreaInsets()
-  const url = a ? alertPageUrl(a.url, t.locale) : null
+  if (!a) return null
+  const url = alertPageUrl(a.url, t.locale)
   return (
-    <Modal visible={!!a} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.3)' }} onPress={onClose} accessibilityLabel={t('common.close')} />
-        {a && (
-          <View style={{ height: '92%', backgroundColor: c.canvas, borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden' }}>
-            <View style={{ alignSelf: 'center', width: 40, height: 6, borderRadius: 3, backgroundColor: c.separator, marginTop: 8 }} />
-            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: SPACE.gutter, paddingTop: 10, paddingBottom: 12, borderBottomWidth: 0.5, borderBottomColor: c.separator }}>
+    <BottomSheet onClose={onClose} style={{ height: '92%', backgroundColor: c.canvas, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}>
+      {(close) => (
+        <>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: SPACE.gutter, paddingTop: 18, paddingBottom: 12, borderBottomWidth: 0.5, borderBottomColor: c.separator }}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 {a.routes.length > 0 && (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 4 }}>
@@ -153,7 +152,7 @@ function AlertSheet({ alert: a, onClose }: { alert: Alert | null; onClose: () =>
                 <Text style={{ color: c.secondary, fontSize: 15, marginTop: 4 }}>{alertSheetMeta(a, t)}</Text>
               </View>
               <Pressable
-                onPress={onClose}
+                onPress={() => close()}
                 accessibilityLabel={t('common.close')}
                 hitSlop={8}
                 style={({ pressed }) => ({ backgroundColor: c.fill, borderRadius: 999, padding: 8, opacity: pressed ? 0.6 : 1 })}
@@ -169,9 +168,8 @@ function AlertSheet({ alert: a, onClose }: { alert: Alert | null; onClose: () =>
                 </Pressable>
               )}
             </ScrollView>
-          </View>
-        )}
-      </View>
-    </Modal>
+        </>
+      )}
+    </BottomSheet>
   )
 }

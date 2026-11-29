@@ -1,9 +1,10 @@
 import { favoriteId, useFavorites, type Favorite, type FavoriteDraft } from '@gone/shared/favorites'
 import { useT, type MessageKey } from '@gone/shared/i18n'
 import * as Haptics from 'expo-haptics'
-import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
+import BottomSheet from './BottomSheet'
 import { FavoriteCard } from './FavoriteCards'
 import { StarIcon } from './Icons'
 import RouteBadge from './RouteBadge'
@@ -36,17 +37,12 @@ export default function FavoriteSheet({ options, onClose }: { options: FavoriteD
   const { height } = useWindowDimensions()
   const { has, toggle } = useFavorites()
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'flex-end' }} onPress={onClose}>
-        <Pressable
-          onPress={() => {}}
-          accessibilityViewIsModal
-          style={{ maxHeight: height * 0.85, backgroundColor: c.canvas, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 10 }}
-        >
-          <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: c.separator, marginBottom: 10 }} />
+    <BottomSheet onClose={onClose} style={{ maxHeight: height * 0.85, backgroundColor: c.canvas, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 18 }}>
+      {(close) => (
+        <>
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.gutter, marginBottom: 12 }}>
             <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('fav.add')}</Text>
-            <Pressable onPress={onClose} hitSlop={8}>
+            <Pressable onPress={() => close()} hitSlop={8}>
               <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500' }}>{t('common.done')}</Text>
             </Pressable>
           </View>
@@ -84,8 +80,8 @@ export default function FavoriteSheet({ options, onClose }: { options: FavoriteD
               )
             })}
           </ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
+        </>
+      )}
+    </BottomSheet>
   )
 }

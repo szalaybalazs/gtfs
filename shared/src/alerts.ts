@@ -52,6 +52,10 @@ export function alertUpdated(a: Alert, t: TFunction) {
   return t('alerts.updatedOn', { date: formatShortDate(at), time })
 }
 
+/** Whether any of these is in effect right now: started, and not yet over (favourites' "Disruption" tag) */
+export const anyInEffect = (alerts: Alert[], now = Date.now()) =>
+  alerts.some((a) => (!a.start || new Date(a.start).getTime() <= now) && (!a.end || new Date(a.end).getTime() > now))
+
 export const isPlanned = (a: Alert, now = Date.now()) => !!a.start && new Date(a.start).getTime() > now
 
 /** A card's second line: "planned · Nov 18 05:00 – Nov 23 00:35 · updated 5 min ago" */

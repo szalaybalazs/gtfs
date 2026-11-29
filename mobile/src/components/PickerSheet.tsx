@@ -1,6 +1,7 @@
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
+import BottomSheet from './BottomSheet'
 import { CheckIcon } from './Icons'
 
 export type PickerGroup = { label?: string; value: string; options: { value: string; title: string }[]; onChange: (value: string) => void }
@@ -12,10 +13,10 @@ export type PickerGroup = { label?: string; value: string; options: { value: str
 export default function PickerSheet({ visible, onClose, groups }: { visible: boolean; onClose: () => void; groups: PickerGroup[] }) {
   const c = useColors()
   const insets = useSafeAreaInsets()
+  if (!visible) return null
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' }} onPress={onClose} accessibilityLabel="Close">
-        <Pressable onPress={() => {}} style={{ backgroundColor: c.canvas, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '80%' }}>
+    <BottomSheet onClose={onClose} style={{ backgroundColor: c.canvas, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '80%' }}>
+      {(close) => (
           <ScrollView contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + SPACE.gutter, gap: SPACE.gutter }}>
             {groups.map((g, gi) => (
               <View key={gi}>
@@ -26,7 +27,7 @@ export default function PickerSheet({ visible, onClose, groups }: { visible: boo
                       key={o.value}
                       onPress={() => {
                         g.onChange(o.value)
-                        onClose()
+                        close()
                       }}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: o.value === g.value }}
@@ -48,8 +49,7 @@ export default function PickerSheet({ visible, onClose, groups }: { visible: boo
               </View>
             ))}
           </ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      )}
+    </BottomSheet>
   )
 }

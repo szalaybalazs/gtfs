@@ -2,7 +2,7 @@ import { useT } from '@gone/shared/i18n'
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
-import Animated, { SlideInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { SPACE, useColors } from '../../theme'
 import { CloseIcon } from '../Icons'
@@ -43,7 +43,7 @@ export default function MapCard({ onClose, action, children, bottom }: { onClose
   const moved = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }))
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View entering={SlideInDown.duration(220)}>
+      <Animated.View entering={SlideInDown.duration(220)} exiting={SlideOutDown.duration(220)}>
         <Animated.View
           onLayout={(e) => {
             height.value = e.nativeEvent.layout.height
