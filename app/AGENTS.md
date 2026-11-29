@@ -36,6 +36,8 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   `ScheduleStore.plain` decompresses with the Compression framework if a body ever arrives still compressed.
 
 ## Traps
+- Routes page (`RoutesView`): no lazy stacks. On iOS 18 (the owner's phone) they make the page scroll down by itself; iOS 26
+  doesn't show it. Fixed in 733c704, broken again by b9d524e, restored 2026-11-29.
 - Strings: `timetable/Localizable.xcstrings` (en source, hu, pt-PT). When editing it by script, keep Xcode's layout
   (`"key": value`, 2-space indent, keys in `localizedCompare` order with a few hand-added keys at the end) or the diff explodes.
 - The simulator available here is iOS 26.5 (`iPhone 17`); deep link to a stop group: `budapestgone://station?id=<stationId>&from=<stopId>`.

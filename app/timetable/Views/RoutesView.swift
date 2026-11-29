@@ -54,8 +54,6 @@ struct RoutesView: View {
     @State private var store = FavoritesStore.shared
     @State private var searchText = ""
     @State private var category: LineCategory?
-    /// Width of the content, for the tile rows
-    @State private var width: CGFloat = UIScreen.main.bounds.width - 32
 
 
     private var searching: Bool { !searchText.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -86,8 +84,9 @@ struct RoutesView: View {
 
     var body: some View {
         ScrollView {
-            // Lazy: only the tile rows near the screen are built
-            LazyVStack(alignment: .leading, spacing: 24) {
+            // Not lazy, and it must stay so: on iOS 18 a lazy stack here estimates the heights of unbuilt rows and the
+            // page scrolls down by itself as they are corrected
+            VStack(alignment: .leading, spacing: 24) {
                 Text("Routes").font(.system(size: 34, weight: .bold)).padding(.horizontal, 4).padding(.bottom, -8)
                     .accessibilityAddTraits(.isHeader)
                 // Own search field: the system search bar over this scroll view broke scrolling and pull to refresh on device
@@ -111,8 +110,13 @@ struct RoutesView: View {
                     }
                 } else {
                     ForEach(groups, id: \.category) { g in
-                        // Not wrapped in a stack: each tile row is its own lazy item
-                        Section {
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 8) {
+                                ModeIcon(category: g.category, size: 28)
+                                Text(g.category.title).font(.system(size: 20, weight: .bold))
+                                Text("\(g.routes.count)").font(.system(size: 15)).foregroundStyle(Theme.secondary)
+                            }
+                            .padding(.horizontal, 4).padding(.bottom, 8)
                             grid(g.routes)
                             if !g.replacements.isEmpty {
                                 HStack(spacing: 4) {
@@ -120,16 +124,9 @@ struct RoutesView: View {
                                     Text("\(g.replacements.count)").foregroundStyle(Theme.secondary)
                                 }
                                 .font(.system(size: 15)).foregroundStyle(Theme.secondary)
-                                .padding(.top, -8).padding(.bottom, -16).padding(.horizontal, 4)
+                                .padding(.top, 16).padding(.bottom, 8).padding(.horizontal, 4)
                                 grid(g.replacements)
                             }
-                        } header: {
-                            HStack(spacing: 8) {
-                                ModeIcon(category: g.category, size: 28)
-                                Text(g.category.title).font(.system(size: 20, weight: .bold))
-                                Text("\(g.routes.count)").font(.system(size: 15)).foregroundStyle(Theme.secondary)
-                            }
-                            .padding(.horizontal, 4).padding(.bottom, -16)
                         }
                     }
                 }
@@ -144,7 +141,6 @@ struct RoutesView: View {
                     Text("No such line").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
                 }
             }
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
             .padding(.horizontal, 16).padding(.bottom, 16).padding(.top, 8)
         }
         .background(Theme.canvas)
@@ -169,19 +165,10 @@ struct RoutesView: View {
             .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in RouteCache.prefetch(line.routeId) })
     }
 
-    /// Equal 2:1 tiles, as many per row as fit at least 72 pt wide (as TileGrid), one lazy item per row.
     private func grid(_ items: [RouteInfo]) -> some View {
-        let columns = max(1, Int((width + 8) / 80))
-        let cell = (width - 8 * CGFloat(columns - 1)) / CGFloat(columns)
-        let rows = stride(from: 0, to: items.count, by: columns).map { Array(items[$0..<min($0 + columns, items.count)]) }
-        return LazyVStack(alignment: .leading, spacing: 8) {
-            ForEach(rows, id: \.first!.id) { row in
-                HStack(spacing: 8) {
-                    ForEach(row) { r in link(r.line) { RouteTile(line: r.line) }.frame(width: cell, height: cell / 2) }
-                }
-            }
+        TileGrid {
+            ForEach(items) { r in link(r.line) { RouteTile(line: r.line) } }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The type's own badge colour when most of its lines share one (metro: every line differs, so its pictogram colour).
