@@ -1,4 +1,6 @@
 import { gql, TIMETABLE_QUERY, type Timetable as TimetableData } from '@gone/shared/api'
+import { useDark } from '../lib/basemap'
+import SnowIcon from './SnowIcon'
 import LiveIcon from './LiveIcon'
 import { useT } from '@gone/shared/i18n'
 import { timetableVariants, variantOf } from '@gone/shared/lineVariants'
@@ -9,7 +11,7 @@ import { lineModifier } from '@gone/shared/timetableModifier'
 import { REFRESH_MS, useNow } from '@gone/shared/useTimetable'
 import { useQueries } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { ActivityIndicator, Pressable, Text, useColorScheme, View } from 'react-native'
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { useColors } from '../theme'
 import { openTrip } from './DeparturesCard'
 import { Section } from './Screen'
@@ -21,7 +23,7 @@ import { Section } from './Screen'
 export default function Timetable({ lines }: { lines: TimetableLine[] }) {
   const t = useT()
   const c = useColors()
-  const dark = useColorScheme() === 'dark'
+  const dark = useDark()
   const now = useNow(REFRESH_MS)
   const queries = useQueries({
     queries: lines.map((line) => ({
@@ -91,7 +93,7 @@ export default function Timetable({ lines }: { lines: TimetableLine[] }) {
                       <View style={{ alignSelf: 'flex-start' }}>
                         <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontVariant: ['tabular-nums'], ...style }}>
                           {minute}
-                          {mod ? <Text style={{ fontSize: 13, fontWeight: '600', ...style }}>{hasSnow(mod) ? '❄' : mod}</Text> : null}
+                          {mod ? <Text style={{ fontSize: 13, fontWeight: '600', ...style }}>{hasSnow(mod) ? <SnowIcon size={12} color={String(style?.color ?? c.label)} /> : mod}</Text> : null}
                         </Text>
                         {live ? <LiveIcon size={8} color={toneColor[timeliness(e)]} style={{ position: 'absolute', top: -2, right: -6 }} /> : null}
                       </View>

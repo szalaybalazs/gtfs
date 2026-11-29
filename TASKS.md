@@ -293,7 +293,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-23: iOS: stop page stays on scheduled times although the server is reachable
 
-- **Status:** todo (2026-11-28: scoped by reading the code; not reproduced, no code changed). A redesign is to be decided.
+- **Status:** todo (2026-11-28: scoped by reading the code; not reproduced, no code changed). Waiting for Gemini before choosing a fix.
 - **Added:** 2026-11-28
 - **Area:** `app/` (`ScheduleStore.swift`, `DeparturesViewModel.swift`, `StationDetailView.swift`); `shared/src/schedule/`
   has the same realtime rules; maybe `server/src/realtimeHandler.ts`
@@ -335,6 +335,12 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Next:** log one line per `/realtime` request (stops, duration, status, `at`, row count) to tell 1-3 apart; check the
   Lambda's logs for `trips refresh failed` and throttles around an occurrence. Candidates for the redesign: ignore `at: null`
   answers (keep the last deltas), a short request timeout for `/realtime`, apply chunks as they arrive.
+- **Suggested fix** (proposed 2026-11-29, not agreed, no code changed): live subscription. One realtime store in
+  `ScheduleStore` polls while any page watches a stop and pushes new deltas to every watcher, whoever asked; pages stop
+  asking and waiting. 5 s request timeout, retries after 1, 2, 4, then every 8 s, refetch when the app returns or the network
+  comes back, ignore `at: null` answers, apply chunks as they arrive, log one line per request. About 1-2 hours.
+  Smaller alternative (about 20 minutes): keep the per-page loop, with the timeout, a 2 s retry, `at: null`, chunks and log.
+- **Waiting for:** Gemini's analysis of the iOS code (`gemini/budapestgone-ios.zip`) and its suggestion; decide after that.
 
 ## T-24: Android: swapping direction on M2 quit the app
 
@@ -366,3 +372,23 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   stops its sensors in the background and doesn't resume them). Neither explains no reading at all.
 - **Next:** with USB debugging, `adb shell dumpsys sensorservice` (is the app registered, do events flow) and
   `adb logcat -s ReactNativeJS`. If expo-location is at fault, read the rotation-vector sensor another way.
+
+## T-27: Android: stops on the map and the timetable from the offline schedule
+
+- **Status:** todo
+- **Added:** 2026-11-29 (from Gemini's code review)
+- **Area:** `mobile/` (`TransitMap.tsx`, `Timetable.tsx`), maybe `shared/` for web too
+- **Problem:** the map asks the API for stops on every new area, and the timetable view asks it once per line every 15 s,
+  although the stored schedule and stops snapshot hold both.
+- **Done when:** both come from the device (the API only while there is no stored schedule), with realtime from `/realtime`.
+
+## T-28: Android: schedule download decompresses in JavaScript
+
+- **Status:** todo
+- **Added:** 2026-11-29 (from Gemini's code review)
+- **Area:** `mobile/src/platform.ts`, maybe `server/`
+- **Problem:** a new schedule version is brotli-decoded in JavaScript, which can stall the app while it updates (not
+  measured). It only happens on a download, not at every start.
+- **Done when:** measured on the phone; if it stalls, decoding moves off the JavaScript thread or the files come in an
+  encoding Android decodes itself.
+

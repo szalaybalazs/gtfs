@@ -28,7 +28,7 @@ import {
   zoomBand,
 } from '@gone/shared/mapData'
 import { useMapLayers } from '@gone/shared/mapLayers'
-import { track } from '@gone/shared/platform'
+import { track, useActive } from '@gone/shared/platform'
 import { prefetchStation, prefetchTripPath, tripKey } from '@gone/shared/prefetch'
 import { useScheduleLines, useScheduleVia } from '@gone/shared/schedule/store'
 import { formatTime } from '@gone/shared/time'
@@ -80,6 +80,9 @@ const IMAGES = {
   live: { source: require('../../assets/map/live.png') },
   'live-none': { source: require('../../assets/map/live-none.png') },
   // Transparent, 18 px: a stop dot and a little air, short of its own label (which starts 9.3 px out); only for collision
+  // The winter lines' snow icon inside a badge or disc
+  'snow-white': { source: require('../../assets/map/snow-white.png') },
+  'snow-black': { source: require('../../assets/map/snow-black.png') },
   'stop-box': { source: require('../../assets/map/stop-box.png') },
 }
 
@@ -101,7 +104,21 @@ const viewOf = (e: ViewStateChangeEvent): MapView => {
  * `compact`: the small preview in a page (web's compact TransitMap): fitted to `bounds` with a 24 px margin, no gestures, no
  * taps, no buttons or cards. The vehicle and stops look exactly as on the full map.
  */
-export default function TransitMap({ trip, bounds, onClose, compact = false }: { trip?: TripOverlay; bounds?: [[number, number], [number, number]]; onClose?: () => void; compact?: boolean }) {
+export default function TransitMap({
+  trip,
+  bounds,
+  onClose,
+  compact = false,
+  paused = false,
+}: {
+  trip?: TripOverlay
+  bounds?: [[number, number], [number, number]]
+  onClose?: () => void
+  compact?: boolean
+  /** Covered by something else (the full-screen map over the preview): no polling */
+  paused?: boolean
+}) {
+  const active = useActive() && !paused
   const t = useT()
   const c = useColors()
   const dark = useDark()
@@ -151,19 +168,6 @@ export default function TransitMap({ trip, bounds, onClose, compact = false }: {
     setSelected(null)
     setSelectedStop(null)
   }, [])
-  const cardOpen = !!(selected || selectedStop)
-  useFocusEffect(
-    useCallback(() => {
-      if (!cardOpen && !layersOpen) return
-      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        if (layersOpen) setLayersOpen(false)
-        else closeCard()
-        return true
-      })
-      return () => sub.remove()
-    }, [cardOpen, layersOpen, closeCard]),
-  )
-
   // ---- Stop groups around the centre (one query for every zoom, single stops included)
   const wanted = showAll && layers.stops
   const stationsOn = !!view && band > 0 && wanted
@@ -182,6 +186,7 @@ export default function TransitMap({ trip, bounds, onClose, compact = false }: {
   const tripBox = trip && !showAll && trip.stops.length ? vehiclesBox(null, trip.stops) : null
   const vbox = tripBox ?? vehiclesBox(view?.bounds ?? null)
   const vehicleQuery = useQuery({
+    subscribed: active,
     queryKey: ['vehicles', vbox],
     queryFn: () => gql<Vehicles>(VEHICLES_QUERY, { bbox: vbox }),
     // Zoomed far out nothing is drawn, so nothing is fetched (a trip's own vehicle excepted)
@@ -241,6 +246,20 @@ export default function TransitMap({ trip, bounds, onClose, compact = false }: {
   )
 
   const stopInfo = useMemo(() => stopSelection(selectedStop, groups, trip), [selectedStop, groups, trip])
+
+  // Open only while a card is really drawn (a selected stop can leave the loaded area, or its layer be turned off)
+  const cardOpen = !!(selectedVehicle || stopInfo)
+  useFocusEffect(
+    useCallback(() => {
+      if (!cardOpen && !layersOpen) return
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (layersOpen) setLayersOpen(false)
+        else closeCard()
+        return true
+      })
+      return () => sub.remove()
+    }, [cardOpen, layersOpen, closeCard]),
+  )
 
   // ---- Taps
   const idOf = (e: NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>) => {
@@ -323,6 +342,8 @@ export default function TransitMap({ trip, bounds, onClose, compact = false }: {
           touchZoom={!compact}
           doubleTapZoom={!compact}
           touchRotate={!compact}
+          // The preview sits in a scrolling page: a texture view scrolls with it without tearing
+          androidView={compact ? 'texture' : 'surface'}
           onPress={() => {
             // Tapping empty map clears a selected stop (and closes the layers card); a vehicle's card stays until its ✕
             setSelectedStop(null)
@@ -518,7 +539,9 @@ function VehicleCard({ v, onClose, go, qc, bottom }: CardProps & { v: VehiclePos
   const now = useNow(1_000)
   const tripId = v.trip?.tripId ?? null
   const serviceDate = serviceDateOf(v.tripStartDate)
+  const active = useActive()
   const trip = useQuery({
+    subscribed: active,
     queryKey: tripKey(tripId ?? '', serviceDate),
     queryFn: () => gql<TripDetails>(TRIP_QUERY, { id: tripId, serviceDate }),
     enabled: !!tripId,

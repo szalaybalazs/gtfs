@@ -2,6 +2,7 @@ import type { RouteSummary } from '@gone/shared/api'
 import { hex } from '@gone/shared/geo'
 import { hasSnow, withoutSnow } from '@gone/shared/snow'
 import { Text, View } from 'react-native'
+import SnowIcon from './SnowIcon'
 
 const SIZES = { sm: 24, lg: 32 } as const
 
@@ -18,11 +19,12 @@ export default function RouteBadge({
   const s = SIZES[size]
   const full = route.shortName ?? route.routeId
   const snow = hasSnow(full)
-  const label = snow ? `${withoutSnow(full)}❄` : full
+  const label = snow ? withoutSnow(full) : full
+  const color = hex(route.textColor, '#ffffff')
   const base = s * 0.58
-  const long = label.length >= 5
+  const long = label.length + (snow ? 1 : 0) >= 5
   const wide = fit || long
-  const fontSize = wide ? base : Math.min(base, (s * 1.75) / (label.length * 0.62))
+  const fontSize = wide ? base : Math.min(base, (s * 1.75) / ((label.length + (snow ? 1.5 : 0)) * 0.62))
   return (
     <View
       style={{
@@ -32,16 +34,18 @@ export default function RouteBadge({
         minWidth: fit ? s * 1.25 : long ? s * 2 : undefined,
         paddingHorizontal: wide ? s * 0.25 : 0,
         borderRadius: (5 * s) / 24,
+        flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
       <Text
         numberOfLines={1}
-        style={{ color: hex(route.textColor, '#ffffff'), fontSize, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: label.length > 3 ? -0.3 : 0 }}
+        style={{ color, fontSize, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: label.length > 3 ? -0.3 : 0 }}
       >
         {label}
       </Text>
+      {snow && <SnowIcon size={fontSize * 0.95} color={color} />}
     </View>
   )
 }

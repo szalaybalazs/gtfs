@@ -8,6 +8,7 @@ import { useTween } from '../../lib/useTween'
 const GLIDE_MS = 1200
 /** Frames of a glide: each one re-uploads every vehicle, so only as many as still look like movement */
 const FRAME_MS = 50
+const NO_HALO = { type: 'FeatureCollection' as const, features: [] }
 
 /**
  * Vehicles glide to their new positions instead of jumping: the positions in between, per vehicle, while it lasts. Only
@@ -75,7 +76,8 @@ export default memo(function VehicleLayers({
 }) {
   const glide = useGlide(vehicles)
   const data = useMemo(() => vehicleFeatures(vehicles, selected, glide, tripId), [vehicles, selected, glide, tripId])
-  const halos = useMemo(() => ({ ...data, features: data.features.filter((f) => f.properties.sel && f.properties.part === 'disc') }), [data])
+  // Nothing selected: the same empty object every frame, so a glide uploads no halo
+  const halos = useMemo(() => (selected ? { ...data, features: data.features.filter((f) => f.properties.sel && f.properties.part === 'disc') } : NO_HALO), [data, selected])
   const size = useTween(full ? 1 : 0)
   const halo = useTween(selected ? 1 : 0, 180)
   // 0 a dot, 1 full size; the trip's own vehicle is always full
@@ -102,7 +104,7 @@ export default memo(function VehicleLayers({
             'icon-rotation-alignment': 'map',
             'icon-allow-overlap': true,
             'icon-ignore-placement': true,
-            'text-field': ['case', ['==', ['get', 'part'], 'disc'], ['get', 'label'], ''],
+            'text-field': ['case', ['!=', ['get', 'part'], 'disc'], '', ['has', 'snow'], ['format', ['get', 'label'], {}, ['image', ['get', 'snow']], {}], ['get', 'label']],
             'text-font': [BASEMAP_FONT_BOLD],
             'text-size': ['*', ['case', ['get', 'long'], 9, 11], ['+', 0.6, ['*', 0.4, p]]],
             'text-allow-overlap': true,

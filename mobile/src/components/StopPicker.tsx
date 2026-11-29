@@ -79,7 +79,8 @@ export default function StopPicker({ stops, value, color, onChange }: { stops: S
             <View style={{ marginHorizontal: SPACE.gutter, marginBottom: 16, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface, flexShrink: 1 }}>
               <FlatList
                 data={shown}
-                keyExtractor={(s) => s.stopId}
+                // A loop line can call at a stop twice
+                keyExtractor={(s, i) => `${s.stopId}-${i}`}
                 keyboardShouldPersistTaps="handled"
                 getItemLayout={(_, index) => ({ length: ROW, offset: ROW * index, index })}
                 initialScrollIndex={!searching && selectedIndex > 3 ? selectedIndex - 3 : undefined}

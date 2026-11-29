@@ -1,4 +1,5 @@
 import { useAnimateNumbers } from '@gone/shared/animateNumbers'
+import { memo } from 'react'
 import { StyleSheet, Text, View, type TextStyle } from 'react-native'
 import Animated, {
   Easing,
@@ -66,7 +67,15 @@ function parse(value: string) {
  * from the right, so 10 → 9 rolls the ones and lets the tens leave. Plain text when "Animate numbers" is off or the system
  * asks for reduced motion, and while `still` (e.g. a row on its way out).
  */
-export default function RollingNumber({ value, style, still = false }: { value: string; style?: TextStyle; still?: boolean }) {
+export default memo(RollingNumber, (a, b) => a.value === b.value && a.still === b.still && sameStyle(a.style, b.style))
+
+/** Styles are written inline, so compared by what they hold */
+function sameStyle(a: TextStyle = {}, b: TextStyle = {}) {
+  const keys = Object.keys(a) as (keyof TextStyle)[]
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k] || JSON.stringify(a[k]) === JSON.stringify(b[k]))
+}
+
+function RollingNumber({ value, style, still = false }: { value: string; style?: TextStyle; still?: boolean }) {
   const [on] = useAnimateNumbers()
   const reduced = useReducedMotion()
   if (!on || reduced || still) return <Text style={style}>{value}</Text>

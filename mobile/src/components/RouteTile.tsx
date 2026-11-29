@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { Pressable, Text, View } from 'react-native'
 import { useColors } from '../theme'
+import SnowIcon from './SnowIcon'
 
 type TileRoute = Pick<RouteSummary, 'routeId' | 'shortName' | 'color' | 'textColor'> & Partial<Pick<RouteSummary, 'desc' | 'longName'>>
 
@@ -30,7 +31,8 @@ export default function RouteTile({
   const c = useColors()
   const height = width / 2
   const label = route.shortName ?? route.routeId
-  const text = hasSnow(label) ? `${withoutSnow(label)}❄` : label
+  const snow = hasSnow(label)
+  const color = hex(route.textColor, '#ffffff')
   return (
     <View style={{ width, height }}>
       {/* Selected: an accent ring with a gap around the tile (web's ring-offset), drawn outside it so nothing moves */}
@@ -53,15 +55,17 @@ export default function RouteTile({
           flex: 1,
           borderRadius: 10,
           backgroundColor: hex(route.color, '#000000'),
+          flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
           paddingHorizontal: 4,
           opacity: pressed ? 0.7 : selecting && !selected ? 0.6 : 1,
         })}
       >
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: hex(route.textColor, '#ffffff'), fontSize: 18, fontWeight: '700' }}>
-          {text}
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color, fontSize: 18, fontWeight: '700' }}>
+          {snow ? withoutSnow(label) : label}
         </Text>
+        {snow && <SnowIcon size={17} color={color} />}
       </Pressable>
       {selected && (
         <View

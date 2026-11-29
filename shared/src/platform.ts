@@ -54,9 +54,14 @@ export type Platform = {
   onDeviceLanguageChange(callback: () => void): void
   /** Position hook (one-shot lookup; `auto` asks on mount) */
   useGeolocation(auto?: boolean): GeoState
+  /** Hook: false while the calling page is covered or its tab is hidden (absent: always true) */
+  useActive?(): boolean
 }
 
 let current: Platform | null = null
+
+/** Whether the calling component's page is in front; clocks and polling pause while it isn't */
+export const useActive = () => current?.useActive?.() ?? true
 
 export function installPlatform(p: Platform) {
   current = p

@@ -41,7 +41,8 @@ export default function MiniMap({
     const lons = [...pts.map((s) => s.lon), ...(path ?? []).map((p) => p[0]), ...(vehicle ? [vehicle.lon] : [])]
     const lats = [...pts.map((s) => s.lat), ...(path ?? []).map((p) => p[1]), ...(vehicle ? [vehicle.lat] : [])]
     if (!lons.length) return null
-    const pad = lons.length === 1 ? 0.002 : 0
+    // One spot (a single stop, or platforms at the same coordinates) gets a little area
+    const pad = Math.max(...lons) - Math.min(...lons) < 0.0005 && Math.max(...lats) - Math.min(...lats) < 0.0005 ? 0.002 : 0
     return [Math.min(...lons) - pad, Math.min(...lats) - pad, Math.max(...lons) + pad, Math.max(...lats) + pad]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(pts.map((s) => [s.lon, s.lat])), path, vehicle?.lat, vehicle?.lon])

@@ -1,12 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useActive } from './platform'
 import { gql, TIMETABLE_QUERY, type Timetable } from './api'
 
 export const REFRESH_MS = 15_000
 
 /** Timetable for one stop on one route. Shared cache, so several components can use it. */
 export function useTimetable(routeId: string, stopId: string) {
+  const active = useActive()
   return useQuery({
+    subscribed: active,
     queryKey: ['timetable', routeId, stopId],
     queryFn: () => gql<Timetable>(TIMETABLE_QUERY, { routeId, stopId }),
     refetchInterval: REFRESH_MS,
@@ -16,9 +19,13 @@ export function useTimetable(routeId: string, stopId: string) {
 
 export function useNow(intervalMs: number) {
   const [now, setNow] = useState(() => new Date())
+  const active = useActive()
   useEffect(() => {
+    if (!active) return
+    // At once too: back on a page that was covered, its clock is current
+    setNow(new Date())
     const id = setInterval(() => setNow(new Date()), intervalMs)
     return () => clearInterval(id)
-  }, [intervalMs])
+  }, [intervalMs, active])
   return now
 }

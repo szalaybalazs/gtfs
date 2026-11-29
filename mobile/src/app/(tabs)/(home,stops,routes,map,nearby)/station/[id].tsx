@@ -71,6 +71,8 @@ export default function StationPage() {
   const arrivedOn = params.trip || null
   // Show 20 for a whole stop group, 10 for one platform; each "Show more" adds 20
   const [more, setMore] = useState(0)
+  // Another stop or time in the same page: back to the first rows
+  useEffect(() => setMore(0), [stationId, from, params.after])
   const limit = (from ? 10 : 20) + more * 20
   const [fetched, setFetched] = useState<Departure[] | undefined>()
   const fetchLimit = useSteadyLimit(limit, fetched, !!after)

@@ -4,7 +4,8 @@ import { useT } from '@gone/shared/i18n'
 import { textOn, timetableVariants, variantOf } from '@gone/shared/lineVariants'
 import { timetableMixed } from '@gone/shared/timetableGrid'
 import type { ReactNode } from 'react'
-import { Text, useColorScheme, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { useDark } from '../lib/basemap'
 import { SPACE, useColors } from '../theme'
 import CategoryIcon from './CategoryIcon'
 import RouteBadge from './RouteBadge'
@@ -42,7 +43,7 @@ export default function StopInfoCard({
 }) {
   const t = useT()
   const c = useColors()
-  const dark = useColorScheme() === 'dark'
+  const dark = useDark()
   const variants = recolor && timetableMixed(routes) ? timetableVariants(routes) : null
   const painted = (r: RouteRef): RouteRef => {
     const v = variants && variantOf(variants, r.shortName)

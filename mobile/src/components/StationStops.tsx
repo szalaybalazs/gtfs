@@ -113,7 +113,7 @@ export default function StationStops({
       {placed.length > 0 && (
         <Section title={t('common.map')}>
           {/* No key: one native map that refits. Making a new one on every change crashed MapLibre (quick direction swaps) */}
-          <MiniMap stops={placed} height={220} />
+          <MiniMap stops={placed} current={current} height={220} />
         </Section>
       )}
     </>

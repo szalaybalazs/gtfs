@@ -60,6 +60,14 @@ export default function Alerts() {
             ))}
           </View>
         )}
+        {query.isError && ongoing.length + planned.length === 0 && (
+          <Message>
+            {t('alerts.loadError')}{' '}
+            <Text onPress={() => query.refetch()} style={{ color: c.accent, fontWeight: '500' }}>
+              {t('common.retry')}
+            </Text>
+          </Message>
+        )}
         {query.isSuccess && ongoing.length + planned.length === 0 && <Message>{t('alerts.none')}</Message>}
         {ongoing.length > 0 && group(t('alerts.sectionOngoing'), ongoing)}
         {planned.length > 0 && group(t('alerts.sectionPlanned'), planned)}

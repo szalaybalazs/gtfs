@@ -21,6 +21,8 @@ import { breakable } from '../lib/breakable'
 
 /** How long a departed row stays (seconds), counting -1, -2…, before it goes */
 const LINGER_S = 10
+/** What a row counts to: a trip that ends here, to its arrival */
+const timeOf = (d: Departure) => new Date(d.terminates ? d.arrival : d.departure).getTime()
 const rowKey = (d: Departure) => `${d.tripId}-${d.serviceDate}-${d.stopId}`
 
 export const toneOf = (c: Colors, s: RealtimeStatus) => (s === 'onTime' ? c.live : s === 'late' ? c.late : s === 'early' ? c.early : c.label)
@@ -76,11 +78,11 @@ export default function Departures({
   const kept = includePast
     ? departures
     : departures.filter((d) => {
-        const at = new Date(d.departure).getTime()
+        const at = timeOf(d)
         return at >= now.getTime() || (shownUpcoming.current.has(rowKey(d)) && at >= now.getTime() - LINGER_S * 1000)
       })
   // Rows still counting after leaving don't use up a slot, so the list keeps its length
-  const leaving = includePast ? 0 : kept.filter((d) => new Date(d.departure).getTime() < now.getTime()).length
+  const leaving = includePast ? 0 : kept.filter((d) => timeOf(d) < now.getTime()).length
   const rows = show ? kept.slice(0, show + leaving) : kept
   // Which rows were on screen before: a new one above them came from "earlier", below them from later
   const seen = useRef(new Set<string>())
@@ -88,7 +90,7 @@ export default function Departures({
   useEffect(() => {
     for (const d of rows) {
       seen.current.add(rowKey(d))
-      if (new Date(d.departure).getTime() >= Date.now()) shownUpcoming.current.add(rowKey(d))
+      if (timeOf(d) >= now.getTime()) shownUpcoming.current.add(rowKey(d))
     }
   })
 
@@ -205,7 +207,7 @@ export function DepartureRow({ departure: d, now, last, fixed = false, mine }: {
             14 px gutter on its right that holds the live mark, so live and scheduled numbers line up */}
         <View style={{ alignItems: 'flex-end', minWidth: 56, paddingRight: 14 }}>
           {status !== 'scheduled' && <LiveIcon size={12} color={c.secondary} style={{ position: 'absolute', top: 0, right: 0 }} />}
-          <RollingNumber value={value} still={justLeft && seconds < -LINGER_S} style={{ color: left ? c.secondary : c.label, fontSize: 24, fontWeight: '700' }} />
+          <RollingNumber value={value} still={justLeft && seconds <= 1 - LINGER_S} style={{ color: left ? c.secondary : c.label, fontSize: 24, fontWeight: '700' }} />
           <Text style={{ color: c.secondary, fontSize: 11, fontWeight: '500' }}>{t(unit)}</Text>
         </View>
       </View>

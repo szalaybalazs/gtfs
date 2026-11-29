@@ -38,6 +38,9 @@ export default function FavoritesEdit() {
   const dragY = useSharedValue(0)
   const from = useSharedValue(0)
 
+  // Shrinks with the rows sliding up after a removal, so the last one isn't cut off
+  const listStyle = useAnimatedStyle(() => ({ height: withTiming(favorites.length * ROW, { duration: 150 }) }), [favorites.length])
+
   const onGrab = () => {
     setScrolling(false)
     void Haptics.selectionAsync()
@@ -55,7 +58,7 @@ export default function FavoritesEdit() {
       ) : (
         <ScrollView scrollEnabled={scrolling} contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 32 }}>
           <Text style={{ color: c.secondary, fontSize: 13, paddingHorizontal: 4, paddingBottom: 8 }}>{t('fav.reorderHint')}</Text>
-          <View style={{ height: favorites.length * ROW, backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' }}>
+          <Animated.View style={[{ backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' }, listStyle]}>
             {favorites.map((f, i) => (
               <EditRow
                 key={f.id}
@@ -72,7 +75,7 @@ export default function FavoritesEdit() {
                 removeLabel={t('routes.remove', { line: titleOf(f) })}
               />
             ))}
-          </View>
+          </Animated.View>
         </ScrollView>
       )}
     </View>

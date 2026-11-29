@@ -41,6 +41,8 @@ function NumberColumn({ count, value, onChange, align }: { count: number; value:
     if (i !== last.current) {
       last.current = i
       setCentre(i)
+      // At once: "Show" pressed while the wheel still turns takes the number on screen
+      onChange(i)
       void Haptics.selectionAsync()
     }
   }

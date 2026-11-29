@@ -48,9 +48,10 @@ function budapestOffsetMin(now: Date) {
 export function budapestTime(hhmm: string, day?: string) {
   const now = new Date()
   const today = day ?? localParts(now).date
-  const offsetMin = budapestOffsetMin(now)
   const [h, m] = hhmm.split(':').map(Number)
-  const utc = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10), h, m) - offsetMin * 60_000
+  const wall = Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1, +today.slice(8, 10), h, m)
+  // The offset of that day and time, not today's (summer time starts and ends in between)
+  const utc = wall - budapestOffsetMin(new Date(wall - budapestOffsetMin(now) * 60_000)) * 60_000
   return new Date(!day && utc < now.getTime() - 60_000 ? utc + 86_400_000 : utc)
 }
 
@@ -58,7 +59,9 @@ export const pad2 = (n: number) => String(n).padStart(2, '0')
 
 /** The next `n` days, as YYYY-MM-DD in Budapest time. */
 export function nextDays(n: number) {
-  return Array.from({ length: n }, (_, i) => localParts(new Date(Date.now() + i * 86_400_000)).date)
+  // Counted from today's noon: a 23 or 25 hour day neither skips nor repeats a date
+  const noon = new Date(`${localParts(new Date()).date}T12:00:00Z`).getTime()
+  return Array.from({ length: n }, (_, i) => localParts(new Date(noon + i * 86_400_000)).date)
 }
 
 /** "Today", "Tomorrow" or "Monday, Dec 1" for one of `days` (from nextDays). */

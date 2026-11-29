@@ -1,5 +1,6 @@
 import { angleDiff } from '@gone/shared/aim'
 import * as Location from 'expo-location'
+import { useIsFocused } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { AppState } from 'react-native'
 
@@ -13,6 +14,8 @@ export function useCompass() {
   const [failure, setFailure] = useState<'denied' | 'none' | null>(null)
   // expo-location stops the sensors when the app leaves the screen and doesn't start them again: watch anew on return
   const [active, setActive] = useState(true)
+  // Nor on a tab or page that isn't in front
+  const focused = useIsFocused()
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => setActive(s === 'active'))
     return () => sub.remove()
@@ -30,7 +33,7 @@ export function useCompass() {
   }, [])
 
   useEffect(() => {
-    if (!on || !active) return
+    if (!on || !active || !focused) return
     let heard = false
     let gone = false
     let sub: Location.LocationSubscription | null = null
@@ -60,7 +63,7 @@ export function useCompass() {
       clearTimeout(silent)
       sub?.remove()
     }
-  }, [on, active])
+  }, [on, active, focused])
 
   return { heading, failure, start, stop }
 }

@@ -31,12 +31,18 @@ export default memo(function StopLayers({
   const loneIn = useTween(band > 0 ? 1 : 0)
   const badgesIn = useTween(badgesOn ? 1 : 0)
   // Only what is near the screen: the query reaches well beyond it
+  // The selected stop's group stays even off screen; only a selection outside it makes the list again
+  const keptGroup = groups.find((g) => g.stationId === selected || g.stops?.some((s) => s.stopId === selected))
+  const kept = bounds && keptGroup && !inBounds(cullBounds(bounds), keptGroup.lat, keptGroup.lon) ? keptGroup.stationId : null
   const near = useMemo(() => {
     if (!bounds) return groups
     const b = cullBounds(bounds)
-    return groups.filter((g) => g.stationId === selected || inBounds(b, g.lat, g.lon))
-  }, [groups, bounds, selected])
-  const data = useMemo(() => stopFeatures(near, selected), [near, selected])
+    return groups.filter((g) => g.stationId === kept || inBounds(b, g.lat, g.lon))
+  }, [groups, bounds, kept])
+  // Platforms only while they are drawn (or fading away): zoomed out they would be most of the upload
+  const platforms = band === 2 || platformsIn > 0
+  const data = useMemo(() => stopFeatures(near, platforms), [near, platforms])
+  const isSel = ['==', ['get', 'id'], selected ?? ''] as unknown as boolean
   // The newly selected dot grows from its normal size
   const grown = useTween(selected ? 1 : 0, 180)
   // A stop's dot and badges take the same `shown`, so they split and merge in step
@@ -48,7 +54,7 @@ export default memo(function StopLayers({
       filter={['all', ['==', ['get', 'kind'], 'dot'], ['in', ['get', 'band'], ['literal', bands]]]}
       layout={{ visibility: shown > 0 ? 'visible' : 'none' }}
       paint={{
-        'circle-radius': ['case', ['get', 'sel'], (5.5 + 4 * grown) * shown, 5.5 * shown],
+        'circle-radius': ['case', isSel, (5.5 + 4 * grown) * shown, 5.5 * shown],
         'circle-color': ['get', 'color'],
         'circle-opacity': shown,
         'circle-stroke-color': '#ffffff',
@@ -63,12 +69,17 @@ export default memo(function StopLayers({
       id={id}
       type="symbol"
       filter={['all', ['==', ['get', 'kind'], 'badge'], ['in', ['get', 'band'], ['literal', bands]]]}
-      layout={{ ...BADGE_LAYOUT, visibility: shown > 0 ? 'visible' : 'none' }}
+      layout={{
+        ...BADGE_LAYOUT,
+        // The selected stop's badges on top
+        'symbol-sort-key': ['case', isSel, ['+', ['get', 'order'], 1_000_000], ['get', 'order']] as unknown as number,
+        visibility: shown > 0 ? 'visible' : 'none',
+      }}
       paint={{
         'text-color': ['get', 'fg'],
         'icon-color': ['get', 'bg'],
-        'text-opacity': ['case', ['get', 'sel'], shown, others],
-        'icon-opacity': ['case', ['get', 'sel'], shown, others],
+        'text-opacity': ['case', isSel, shown, others],
+        'icon-opacity': ['case', isSel, shown, others],
       }}
     />
   )
@@ -86,8 +97,7 @@ export default memo(function StopLayers({
 })
 
 const BADGE_LAYOUT: SymbolLayerSpecification['layout'] = {
-  'symbol-sort-key': ['get', 'order'],
-  'text-field': ['get', 'label'],
+  'text-field': ['case', ['has', 'snow'], ['format', ['get', 'label'], {}, ['image', ['get', 'snow']], {}], ['get', 'label']],
   'text-font': [BASEMAP_FONT_BOLD],
   'text-size': BADGE_TEXT,
   'text-offset': ['get', 'off'],

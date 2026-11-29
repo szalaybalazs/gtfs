@@ -20,9 +20,10 @@ export default function Home() {
   const t = useT()
   const c = useColors()
   const qc = useQueryClient()
-  const { favorites, lines, lineStops, stops, multiLines, stations: favStations } = useFavorites()
-  const fromStops = [...lineStops, ...multiLines]
-  const stopFavs = [...favStations, ...stops]
+  const { favorites, lines } = useFavorites()
+  // In the saved order (as dragged in Edit), not kind by kind
+  const fromStops = favorites.filter((f) => f.kind === 'lineStop' || f.kind === 'lines')
+  const stopFavs = favorites.filter((f) => f.kind === 'station' || f.kind === 'stop')
   const [radius] = useNearbyRadius()
   const { location, stations } = useNearbyStations(radius)
   const schedule = useSchedule()
@@ -70,7 +71,15 @@ export default function Home() {
         <Section title={t('home.lines')} style={{}}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 12 }}>
             {lines.map((f) => (
-              <RouteBadge key={f.id} route={f.route} size="lg" />
+              <Pressable
+                key={f.id}
+                onPress={() => router.push(`/route/${encodeURIComponent(f.route.routeId)}`)}
+                accessibilityRole="button"
+                accessibilityLabel={f.route.shortName ?? f.route.routeId}
+                style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+              >
+                <RouteBadge route={f.route} size="lg" />
+              </Pressable>
             ))}
           </View>
         </Section>

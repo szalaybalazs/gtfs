@@ -5,7 +5,7 @@ import { latestDelay } from '@gone/shared/delay'
 import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { stationQuery } from '@gone/shared/mapData'
-import { track } from '@gone/shared/platform'
+import { track, useActive } from '@gone/shared/platform'
 import { tripKey } from '@gone/shared/prefetch'
 import { statusLabel, type RealtimeStatus } from '@gone/shared/realtimeStatus'
 import { useScheduleVia } from '@gone/shared/schedule/store'
@@ -65,7 +65,9 @@ export default function TripScreen() {
   const [mapOpen, setMapOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
+  const active = useActive()
   const query = useQuery({
+    subscribed: active,
     queryKey: tripKey(tripId, date),
     queryFn: () => gql<TripDetails>(TRIP_QUERY, { id: tripId, serviceDate: date }),
     refetchInterval: REFRESH_MS,
@@ -222,7 +224,7 @@ export default function TripScreen() {
               <Text style={{ paddingHorizontal: 4, paddingBottom: 8, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('common.map')}</Text>
               {/* As on web: the trip's map in compact form (its vehicle, heading and stops as on the full map); tapping opens it */}
               <View style={{ height: 260, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface }}>
-                {overlay && <TransitMap compact trip={overlay} bounds={bounds} />}
+                {overlay && <TransitMap compact paused={mapOpen} trip={overlay} bounds={bounds} />}
                 <Pressable onPress={() => setMapOpen(true)} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
                   <View style={{ position: 'absolute', right: 8, bottom: 8, borderRadius: 999, backgroundColor: c.surface, opacity: 0.92, paddingHorizontal: 12, paddingVertical: 4, elevation: 2 }}>
                     <Text style={{ color: c.label, fontSize: 13, fontWeight: '600' }}>{t('map.tapToExplore')}</Text>

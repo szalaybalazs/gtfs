@@ -7,11 +7,13 @@ import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import { snapshotStation, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { useDepartures } from '@gone/shared/useDepartures'
 import { useNow } from '@gone/shared/useTimetable'
+import { router } from 'expo-router'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { SPACE, useColors } from '../theme'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
+import Chevron from './Chevron'
 
 /** A favourite's row: [badge] 1' 5'  [badge] 7' …, in time order, side-scrolling when long (web's LineTimesRow) */
 function LineTimesRow({ departures, pending, fallback }: { departures: Departure[]; pending: boolean; fallback: RouteRef[] }) {
@@ -50,25 +52,42 @@ function LineTimesRow({ departures, pending, fallback }: { departures: Departure
   )
 }
 
-function Card({ title, subtitle, children, last }: { title: string; subtitle?: string | null; children: ReactNode; last?: boolean }) {
+/** Where a favourite's card leads (web's FavoriteCards) */
+function pathOf(fav: Exclude<Favorite, { kind: 'line' }>) {
+  const id = encodeURIComponent
+  if (fav.kind === 'lineStop') return `/route/${id(fav.route.routeId)}?stop=${id(fav.stopId)}`
+  const station = `/station/${id(fav.stationId)}`
+  if (fav.kind === 'stop') return `${station}?from=${id(fav.stopId)}`
+  if (fav.kind === 'lines') return `${station}?lines=${id(fav.routes.map((r) => r.routeId).join(','))}${fav.from ? `&from=${id(fav.from)}` : ''}`
+  return station
+}
+
+function Card({ title, subtitle, to, link, children, last }: { title: string; subtitle?: string | null; to: string; link: boolean; children: ReactNode; last?: boolean }) {
   const c = useColors()
   return (
-    <View style={{ paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.separator }}>
-      <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontWeight: '600' }}>
-        {title}
-      </Text>
-      {subtitle ? (
-        <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 13 }}>
-          {subtitle}
+    <Pressable
+      onPress={() => router.push(to as never)}
+      accessibilityRole="button"
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.separator, backgroundColor: pressed ? c.fill : undefined })}
+    >
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontWeight: '600' }}>
+          {title}
         </Text>
-      ) : null}
-      {children}
-    </View>
+        {subtitle ? (
+          <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 13 }}>
+            {subtitle}
+          </Text>
+        ) : null}
+        {children}
+      </View>
+      {link && <Chevron />}
+    </Pressable>
   )
 }
 
 /** One favourite with its next departures (all kinds but plain lines, which are tiles) */
-export function FavoriteCard({ fav, last }: { fav: Exclude<Favorite, { kind: 'line' }>; last?: boolean }) {
+export function FavoriteCard({ fav, last, link = true }: { fav: Exclude<Favorite, { kind: 'line' }>; last?: boolean; link?: boolean }) {
   const t = useT()
   useStopsSnapshot()
   const station = fav.kind === 'station' ? snapshotStation(fav.stationId) : null
@@ -92,7 +111,7 @@ export function FavoriteCard({ fav, last }: { fav: Exclude<Favorite, { kind: 'li
         : fav.headsigns.join(' / ')
   const subtitle = towards ? t('common.towards', { to: towards }) : fav.kind === 'lines' ? t('fav.lineCount', { n: fav.routes.length }) : null
   return (
-    <Card title={title} subtitle={subtitle} last={last}>
+    <Card title={title} subtitle={subtitle} to={pathOf(fav)} link={link} last={last}>
       <LineTimesRow departures={departures} pending={query.isPending} fallback={routes} />
     </Card>
   )

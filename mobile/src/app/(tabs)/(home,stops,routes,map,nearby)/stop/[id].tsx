@@ -52,6 +52,9 @@ export default function StopPage() {
   const favorite = favoriteOptions.some((o) => has(favoriteId(o)))
 
   const [more, setMore] = useState(0)
+  // Another stop or time in the same page: back to the first rows
+  const pickedAt = picked?.getTime()
+  useEffect(() => setMore(0), [stopId, pickedAt])
   // One stop: show 10, fetch just enough spare (see useSteadyLimit)
   const limit = 10 + more * 20
   const [fetched, setFetched] = useState<Departure[] | undefined>()

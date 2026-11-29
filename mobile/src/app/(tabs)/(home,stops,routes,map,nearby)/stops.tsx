@@ -67,6 +67,9 @@ export default function Stops() {
       onEndReached={() => list.hasNextPage && !list.isFetchingNextPage && list.fetchNextPage()}
       onEndReachedThreshold={1}
       keyboardShouldPersistTaps="handled"
+      // Rows are tall cards: fewer kept around the screen than the default 21 screens
+      windowSize={7}
+      maxToRenderPerBatch={8}
       keyboardDismissMode="on-drag"
     />
   )

@@ -1,8 +1,9 @@
 import type { Departure, RouteRef } from '@gone/shared/api'
 import { favoriteRuns } from '@gone/shared/favoriteRuns'
 import { hex } from '@gone/shared/geo'
+import { hasSnow, SNOW_PATH, withoutSnow } from '@gone/shared/snow'
 import { formatTime } from '@gone/shared/time'
-import { FlexWidget, TextWidget } from 'react-native-android-widget'
+import { FlexWidget, SvgWidget, TextWidget } from 'react-native-android-widget'
 
 export type WidgetRow = {
   title: string
@@ -20,9 +21,12 @@ const DARK: Theme = { bg: '#1c1c1e', label: '#ffffff', secondary: '#98989f', acc
 const asHex = (v: string) => v as `#${string}`
 
 function Badge({ route }: { route: RouteRef }) {
+  const name = route.shortName ?? route.routeId
+  const fg = asHex(hex(route.textColor, '#ffffff'))
   return (
-    <FlexWidget style={{ backgroundColor: asHex(hex(route.color, '#000000')), borderRadius: 4, paddingHorizontal: 5, height: 20, justifyContent: 'center', marginRight: 5 }}>
-      <TextWidget text={route.shortName ?? route.routeId} style={{ color: asHex(hex(route.textColor, '#ffffff')), fontSize: 13, fontWeight: '700' }} />
+    <FlexWidget style={{ backgroundColor: asHex(hex(route.color, '#000000')), borderRadius: 4, paddingHorizontal: 5, height: 20, flexDirection: 'row', alignItems: 'center', marginRight: 5 }}>
+      <TextWidget text={withoutSnow(name)} style={{ color: fg, fontSize: 13, fontWeight: '700' }} />
+      {hasSnow(name) ? <SvgWidget svg={`<svg viewBox="0 0 24 24"><path d="${SNOW_PATH}" fill="${fg}"/></svg>`} style={{ width: 12, height: 12, marginLeft: 1 }} /> : <FlexWidget />}
     </FlexWidget>
   )
 }

@@ -175,6 +175,7 @@ export const pt: Record<MessageKey, Message> = {
   'alerts.sectionOngoing': 'Em curso',
   'alerts.sectionPlanned': 'Agendados',
   'alerts.none': 'Sem alterações de serviço.',
+  'alerts.loadError': 'Não foi possível carregar as alterações de serviço.',
   'alerts.openInBrowser': 'Abrir no navegador',
   'alerts.noDetails': 'Sem detalhes.',
   'alerts.updatedNow': 'atualizado agora mesmo',

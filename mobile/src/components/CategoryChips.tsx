@@ -1,5 +1,6 @@
 import type { RouteRef } from '@gone/shared/api'
 import { CATEGORIES, categoryOf, replacesCategory } from '@gone/shared/categories'
+import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { useMemo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
@@ -41,14 +42,14 @@ export default function CategoryChips({
     for (const [k, m] of counts) {
       const [color, n] = [...m].sort((a, b) => b[1] - a[1])[0]
       const total = [...m.values()].reduce((a, b) => a + b, 0)
-      if (n / total > 0.6) out.set(k, `#${color}`)
+      if (n / total > 0.6) out.set(k, hex(color, '#000000'))
     }
     return out
   }, [routes])
   const colorOf = (key: string) => colors.get(key) ?? CATEGORIES.find((x) => x.key === key)!.color
   // Metro lines each have their own colour: picked, the chip runs through all of them (BKK's yellow, red, blue, green)
   const metroColors = useMemo(() => {
-    const cs = [...new Set(routes.filter((r) => r.type === 'SUBWAY' && !replacesCategory(r) && r.color).sort((a, b) => (a.shortName ?? '').localeCompare(b.shortName ?? '')).map((r) => `#${r.color}`))]
+    const cs = [...new Set(routes.filter((r) => r.type === 'SUBWAY' && !replacesCategory(r) && r.color).sort((a, b) => (a.shortName ?? '').localeCompare(b.shortName ?? '')).map((r) => hex(r.color, '#000000')))]
     return cs.length > 1 ? cs : null
   }, [routes])
   const types = CATEGORIES.filter((x) => x.key === keep || routes.some((r) => groupOf(r) === x.key))

@@ -5,6 +5,7 @@ import './polyfills'
 import { installPlatform, type ScheduleFiles } from '@gone/shared/platform'
 import Storage from 'expo-sqlite/kv-store'
 import { Directory, File, Paths } from 'expo-file-system'
+import { useIsFocused } from 'expo-router'
 import { AppState } from 'react-native'
 // Pure-JS brotli decoder: Android's HTTP stack doesn't undo `Content-Encoding: br` the way browsers do
 import { decompress } from 'brotli/decompress'
@@ -27,7 +28,9 @@ const keyOf = (name: string) => name.replace(/_/g, '/')
 const ensure = (d: Directory) => {
   if (!d.exists) d.create({ intermediates: true })
 }
-const toArrayBuffer = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer
+// The bytes as their own buffer, copied only when they are part of a larger one
+const toArrayBuffer = (u: Uint8Array) =>
+  (u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength)) as ArrayBuffer
 
 const scheduleFiles: ScheduleFiles = {
   keys: async () => {
@@ -44,9 +47,11 @@ const scheduleFiles: ScheduleFiles = {
   },
   kvPut: async (key, value) => {
     ensure(kvDir)
-    const f = new File(kvDir, `${key}.json`)
-    if (!f.exists) f.create()
-    f.write(JSON.stringify(value))
+    // Written aside, then moved over: dying half way leaves the old one whole
+    const tmp = new File(kvDir, `${key}.json.tmp`)
+    if (!tmp.exists) tmp.create()
+    tmp.write(JSON.stringify(value))
+    await tmp.move(new File(kvDir, `${key}.json`), { overwrite: true })
   },
   // No transactions on the file system: the files first, the manifest last (it is what makes a version count)
   commit: async (put, drop, manifest) => {
@@ -68,11 +73,24 @@ const scheduleFiles: ScheduleFiles = {
   },
 }
 
+const cache = new Map<string, string | null>()
+
 installPlatform({
   storage: {
-    getItem: (key) => Storage.getItemSync(key),
-    setItem: (key, value) => Storage.setItemSync(key, value),
-    removeItem: (key) => void Storage.removeItemSync(key),
+    // Read once, then from memory: settings are read on every render of every row
+    getItem: (key) => {
+      let v = cache.get(key)
+      if (v === undefined) cache.set(key, (v = Storage.getItemSync(key)))
+      return v
+    },
+    setItem: (key, value) => {
+      Storage.setItemSync(key, value)
+      cache.set(key, value)
+    },
+    removeItem: (key) => {
+      Storage.removeItemSync(key)
+      cache.set(key, null)
+    },
   },
   apiUrl: `${ORIGIN}/graphql`,
   origin: ORIGIN,
@@ -99,4 +117,5 @@ installPlatform({
   // Android restarts the app's activity when the system language changes
   onDeviceLanguageChange: () => {},
   useGeolocation,
+  useActive: useIsFocused,
 })

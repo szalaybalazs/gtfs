@@ -1,7 +1,7 @@
 import type { GeoState } from '@gone/shared/platform'
 import { useT } from '@gone/shared/i18n'
 import * as Location from 'expo-location'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 type Failure = 'denied' | 'unavailable' | 'timeout'
 
@@ -11,21 +11,24 @@ const TIMEOUT_MS = 20_000
 let last: { coords: { lat: number; lon: number }; at: number } | null = null
 let inFlight: Promise<{ lat: number; lon: number }> | null = null
 
-async function locate() {
-  if (last && Date.now() - last.at < REUSE_MS) return last.coords
+/** `fresh`: asked again by the user, so only a position of the last few seconds will do */
+async function locate(fresh: boolean) {
+  if (!fresh && last && Date.now() - last.at < REUSE_MS) return last.coords
   inFlight ??= (async () => {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync()
       if (status !== 'granted') throw new Error('denied')
-      // A recent fix from any app answers at once; otherwise GPS (Balanced goes through the fused/network provider, which
-      // can stay silent without Google's network location, as on the emulator)
+      // A recent fix from any app answers at once. Otherwise GPS and the network provider race: indoors only the latter
+      // answers, while on the emulator (no network location) only the former does
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const current = (accuracy: Location.Accuracy) => Location.getCurrentPositionAsync({ accuracy })
       const pos =
-        (await Location.getLastKnownPositionAsync({ maxAge: 60_000, requiredAccuracy: 200 })) ??
+        (await Location.getLastKnownPositionAsync({ maxAge: fresh ? 10_000 : 60_000, requiredAccuracy: 200 })) ??
         (await Promise.race([
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
-          // Never stuck "finding" (no GPS indoors): give up so the user can try again
-          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS)),
-        ]))
+          Promise.any([current(Location.Accuracy.High), current(Location.Accuracy.Balanced)]),
+          // Never stuck "finding": give up so the user can try again
+          new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS))),
+        ]).finally(() => clearTimeout(timer)))
       const coords = { lat: pos.coords.latitude, lon: pos.coords.longitude }
       last = { coords, at: Date.now() }
       return coords
@@ -42,10 +45,13 @@ export function useGeolocation(auto = false): GeoState {
   const [coords, setCoords] = useState(last?.coords ?? null)
   const [loading, setLoading] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
+  const asked = useRef(false)
   const request = useCallback(() => {
     setLoading(true)
     setFailure(null)
-    locate().then(
+    const again = asked.current
+    asked.current = true
+    locate(again).then(
       (c) => {
         setCoords(c)
         setLoading(false)

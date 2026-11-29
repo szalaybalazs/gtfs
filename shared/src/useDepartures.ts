@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Departure, Departures } from './api'
 import { departuresViaApi, mergeDepartures, offlinePartNow, splitStops } from './schedule/departures'
+import { useActive } from './platform'
 import { storedScheduleLoaded, useSchedule } from './schedule/store'
 import { REFRESH_MS } from './useTimetable'
 
@@ -21,7 +22,11 @@ export function useDepartures(
   const vars = { stopIds: ids, routeIds, limit, after: afterIso, arrivals, perLine }
   const qc = useQueryClient()
   const queryKey = ['departures', ids, routeIds, limit, afterIso, arrivals, perLine]
+  const active = useActive()
   const query = useQuery({
+    // A page that isn't in front neither polls nor redraws; back in front it asks again at once (staleTime)
+    subscribed: active,
+    staleTime: 5_000,
     queryKey,
     // From the offline schedule when it is loaded (its stops only), else the API (all stops). The schedule answers at once
     // with the deltas at hand (the last ones while a new answer is out, so a refresh never drops back to schedule only);
@@ -54,6 +59,8 @@ export function useDepartures(
   // What the rows were asked with, the limit aside: rows kept while a request is out must come from the same settings
   const settings = JSON.stringify([routeIds, afterIso, arrivals, perLine])
   const restQuery = useQuery({
+    subscribed: active,
+    staleTime: 5_000,
     queryKey: ['departures-api', rest, routeIds, limit, afterIso, arrivals, perLine],
     queryFn: () => departuresViaApi({ ...vars, stopIds: rest! }),
     enabled: enabled && !!rest,
