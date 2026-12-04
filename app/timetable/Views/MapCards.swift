@@ -63,22 +63,11 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     @State private var expandable = false
     @State private var scrolled = false
     @State private var fade: Double = 1
-    /// The sheet's height right now, every frame of a drag or animation
-    @State private var sheetHeight: CGFloat = 0
-    /// The sheet's height at full size (measured once it is there; a guess before)
-    @State private var fullHeight: CGFloat = UIScreen.main.bounds.height * 0.8
-    /// 0 at the small size, 1 at full height, following the sheet as it moves
-    private var progress: CGFloat {
-        guard expandable, fullHeight > height + 1 else { return 0 }
-        return min(1, max(0, (sheetHeight - height) / (fullHeight - height)))
-    }
     private var small: PresentationDetent { .height(height) }
     private var expanded: Bool { detent == .large && expandable }
     /// Above the card: clear of the grabber when small
     private static var top: CGFloat { 14 }
     private static var bottom: CGFloat { 6 }
-    /// The full-height sheet's bar with Close; the small sheet has none
-    private static var bar: CGFloat { 36 }
     private static var topID: String { "cardTop" }
 
     func body(content: Content) -> some View {
@@ -97,10 +86,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                             .opacity(fade)
                             .padding(.horizontal, 16)
                             .padding(.top, Self.top)
-                            // Room for the shift below, so the end of the page isn't cut off
-                            .padding(.bottom, Self.bottom + Self.bar)
-                            // Slides under the bar as the sheet grows, with it (an offset, not a relayout)
-                            .offset(y: (Self.bar - Self.top + 4) * progress)
+                            .padding(.bottom, Self.bottom)
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -118,30 +104,17 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                     }
                 }
                 }
-                // Full height only: a bar with Close over the content. Staggered: it fades in over the last half of the
-                // way up and out over the first half of the way down, while the card is clear of it
-                .overlay(alignment: .top) {
-                    HStack {
-                        Spacer()
-                        Button(tr("Close")) { selection = nil }
-                            .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
-                    }
-                    .frame(height: Self.bar)
-                    .padding(.horizontal, 20)
-                    .background(expanded ? Theme.canvas : Theme.surface)
-                    .opacity(Double(max(0, progress * 2 - 1)))
-                    .allowsHitTesting(expanded)
-                    .accessibilityHidden(!expanded)
+                // As in Maps: a round close button on the header's row, in the same place at every height (nothing moves)
+                .overlay(alignment: .topTrailing) {
+                    SheetCloseButton { selection = nil }
+                        .padding(.trailing, 24).padding(.top, Self.top + 10)
+                        .opacity(fade)
                 }
                 .background(expanded ? Theme.canvas : Theme.surface)
                 .environment(\.headerBare, !expanded)
+                .environment(\.headerCloseRoom, true)
                 .toolbar(.hidden, for: .navigationBar)
                 .transitDestinations()
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
-                sheetHeight = h
-                // The tallest it has been at full size: a mid-animation height never counts as full
-                if detent == .large, h > fullHeight { fullHeight = h }
             }
             .environment(\.cardExpanded, expanded)
             .environment(\.cardExpand, CardExpand { detent = .large })
@@ -183,6 +156,25 @@ extension View {
     func cardPage(_ expanded: Bool) -> some View {
         environment(\.cardPageHidden, !expanded)
             .opacity(expanded ? 1 : 0).allowsHitTesting(expanded).accessibilityHidden(!expanded)
+    }
+}
+
+/// The sheet's close button: a round X, glass on iOS 26 like the system's own sheets.
+private struct SheetCloseButton: View {
+    let action: () -> Void
+    var body: some View {
+        if #available(iOS 26, *) {
+            Button(action: action) { Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).frame(width: 22, height: 22) }
+                .buttonStyle(.glass).buttonBorderShape(.circle).tint(nil)
+                .accessibilityLabel(tr("Close"))
+        } else {
+            Button(action: action) {
+                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.secondary)
+                    .frame(width: 32, height: 32).background(Theme.fill, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr("Close"))
+        }
     }
 }
 
