@@ -63,12 +63,21 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     @State private var expandable = false
     @State private var scrolled = false
     @State private var fade: Double = 1
+    /// The sheet's height right now, every frame of a drag or animation
+    @State private var sheetHeight: CGFloat = 0
+    /// The sheet's height at full size (measured once it is there; a guess before)
+    @State private var fullHeight: CGFloat = UIScreen.main.bounds.height * 0.8
+    /// 0 at the small size, 1 at full height, following the sheet as it moves
+    private var progress: CGFloat {
+        guard expandable, fullHeight > height + 1 else { return 0 }
+        return min(1, max(0, (sheetHeight - height) / (fullHeight - height)))
+    }
     private var small: PresentationDetent { .height(height) }
     private var expanded: Bool { detent == .large && expandable }
-    /// Above the card, under the Close bar
-    private static var top: CGFloat { 0 }
+    /// Above the card: clear of the grabber when small
+    private static var top: CGFloat { 14 }
     private static var bottom: CGFloat { 6 }
-    /// The bar with Close, above the card at every height
+    /// The full-height sheet's bar with Close; the small sheet has none
     private static var bar: CGFloat { 36 }
     private static var topID: String { "cardTop" }
 
@@ -88,7 +97,10 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                             .opacity(fade)
                             .padding(.horizontal, 16)
                             .padding(.top, Self.top)
-                            .padding(.bottom, Self.bottom)
+                            // Room for the shift below, so the end of the page isn't cut off
+                            .padding(.bottom, Self.bottom + Self.bar)
+                            // Slides under the bar as the sheet grows, with it (an offset, not a relayout)
+                            .offset(y: (Self.bar - Self.top + 4) * progress)
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -106,8 +118,9 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                     }
                 }
                 }
-                // A bar with Close above the card at every height: its room is always reserved, so the card never moves
-                .safeAreaInset(edge: .top, spacing: 0) {
+                // Full height only: a bar with Close over the content. Staggered: it fades in over the last half of the
+                // way up and out over the first half of the way down, while the card is clear of it
+                .overlay(alignment: .top) {
                     HStack {
                         Spacer()
                         Button(tr("Close")) { selection = nil }
@@ -116,17 +129,25 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                     .frame(height: Self.bar)
                     .padding(.horizontal, 20)
                     .background(expanded ? Theme.canvas : Theme.surface)
+                    .opacity(Double(max(0, progress * 2 - 1)))
+                    .allowsHitTesting(expanded)
+                    .accessibilityHidden(!expanded)
                 }
                 .background(expanded ? Theme.canvas : Theme.surface)
                 .environment(\.headerBare, !expanded)
                 .toolbar(.hidden, for: .navigationBar)
                 .transitDestinations()
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                sheetHeight = h
+                // The tallest it has been at full size: a mid-animation height never counts as full
+                if detent == .large, h > fullHeight { fullHeight = h }
+            }
             .environment(\.cardExpanded, expanded)
             .environment(\.cardExpand, CardExpand { detent = .large })
             .onPreferenceChange(CardHeightKey.self) { h in
                 // The header and button only (the page under them never changes it), so pulling up or down doesn't retarget the detent
-                let full = h + Self.top + Self.bottom + Self.bar
+                let full = h + Self.top + Self.bottom
                 guard h > 0, detent != .large, selection != nil, abs(full - height) > 0.5 else { return }
                 withAnimation(.easeInOut(duration: 0.25)) {
                     height = full
