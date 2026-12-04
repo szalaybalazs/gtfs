@@ -22,6 +22,8 @@ enum LineCategory: Int, CaseIterable {
     case metro, tram, trolleybus, bus, night, boat, hev, train, regional, other
 
     static func of(_ line: LineRef) -> LineCategory {
+        // Volán (interurban) buses: their own group, not BKK's buses
+        if line.routeId.hasPrefix("hkir_V") { return .regional }
         switch line.type {
         case "SUBWAY": return .metro
         case "TRAM": return .tram

@@ -91,6 +91,31 @@ const formatRoute = (r: any) => {
   };
 };
 
+/** Budapest's suburban trains (MÁV's named lines: S50, G43, Z72 ...; one route per train, so one entry per name) and the
+ *  Volán lines with a stop in Budapest. Long-distance trains have no line name and are left out. */
+const BUDAPEST = "s.stop_lat BETWEEN 47.35 AND 47.62 AND s.stop_lon BETWEEN 18.92 AND 19.33";
+function regionalLines(): any[] {
+  return memo("regionalLines", () => {
+    const trains = db
+      .query(
+        `SELECT * FROM routes WHERE route_id IN (SELECT MIN(route_id) FROM routes WHERE agency_id = '198'
+         AND route_short_name GLOB '[A-Z]*' GROUP BY route_short_name)`
+      )
+      .all() as any[];
+    const buses = db
+      .query(
+        `SELECT * FROM routes WHERE route_id IN (SELECT MIN(r.route_id) FROM routes r WHERE r.agency_id = 'hkir_V' AND EXISTS (
+           SELECT 1 FROM trips t JOIN stop_times st ON st.trip_id = t.trip_id JOIN stops s ON s.stop_id = st.stop_id
+           WHERE t.route_id = r.route_id AND ${BUDAPEST}) GROUP BY r.route_short_name)`
+      )
+      .all() as any[];
+    return [
+      ...trains.map((r) => ({ ...formatRoute(r), color: r.route_color || "1C4281", textColor: r.route_text_color || "FFFFFF" })),
+      ...buses.map(formatRoute),
+    ];
+  });
+}
+
 const formatStopTime = (st: any) => {
   return {
     ...st,
@@ -679,6 +704,8 @@ export const resolvers = {
       const total = rows[0]?.total_count ?? 0;
       // One entry per line: variants collapse into their canonical route (counts stay raw so paging is stable)
       const routes = rows.map(formatRoute).filter((r: any) => r.routeId === r.route_id);
+      // After BKK's: the trains and Volán buses serving Budapest, one entry per line (the Lines page lists them all at once)
+      if (page === 0) routes.push(...regionalLines());
       return {
         data: routes,
         total,
