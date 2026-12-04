@@ -127,23 +127,30 @@ enum LineVariants {
         var color: Color { Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(Color(hex: dark)) : UIColor(Color(hex: light)) }) }
     }
 
-    /// A colour for each line of a timetable, keyed by base number (22 and 22A share one). Lines of one colour family
-    /// take its variants in base-number order; past `count` they cycle.
+    /// The timetable's own palette: 7 hues far apart, not taken from the lines' colours (BKK colours are too close to
+    /// each other to tell apart as minute text). Each pair is (light, dark); every one is at least 4.5:1 on its card.
+    static let palette: [(light: String, dark: String)] = [
+        ("#0B5FD6", "#6BA6FF"), // blue
+        ("#B45309", "#FFB04A"), // orange
+        ("#1B7F3B", "#5BD17E"), // green
+        ("#C62828", "#FF7A70"), // red
+        ("#7B3FC4", "#C49BFF"), // purple
+        ("#0E7490", "#4FD1E0"), // teal
+        ("#BE185D", "#FF7EB6"), // pink
+    ]
+
+    /// A colour for each line of a timetable, keyed by base number (22 and 22A share one): palette colours in
+    /// base-number order; past 7 lines they cycle (with a non-colour cue).
     static func forTimetable(_ lines: [LineRef]) -> [String: Variant] {
-        var colorOfBase: [(String, String)] = []
+        var bases: [String] = []
         for l in lines {
             let base = timetableLineBase(l.shortName)
-            if !colorOfBase.contains(where: { $0.0 == base }) {
-                colorOfBase.append((base, "#" + (l.color ?? "000000").replacingOccurrences(of: "#", with: "").uppercased()))
-            }
+            if !bases.contains(base) { bases.append(base) }
         }
         var out: [String: Variant] = [:]
-        for color in Set(colorOfBase.map(\.1)) {
-            let light = variants(color, dark: false), dark = variants(color, dark: true)
-            let bases = colorOfBase.filter { $0.1 == color }.map(\.0).sorted(by: ordered)
-            for (i, base) in bases.enumerated() {
-                out[base] = Variant(light: light[i % count], dark: dark[i % count], cycle: i / count)
-            }
+        for (i, base) in bases.sorted(by: ordered).enumerated() {
+            let c = palette[i % palette.count]
+            out[base] = Variant(light: c.light, dark: c.dark, cycle: i / palette.count)
         }
         return out
     }

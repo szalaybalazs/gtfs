@@ -68,8 +68,6 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     /// Above the card: clear of the grabber when small
     private static var top: CGFloat { 14 }
     private static var bottom: CGFloat { 6 }
-    /// The enlarged sheet's header bar (with Close); the small sheet has none
-    private static var bar: CGFloat { 44 }
     private static var topID: String { "cardTop" }
 
     func body(content: Content) -> some View {
@@ -89,9 +87,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                             .padding(.horizontal, 16)
                             .padding(.top, Self.top)
                             // Room for the shift below, so the end of the page isn't cut off
-                            .padding(.bottom, Self.bottom + Self.bar)
-                            // Enlarged, the content moves below the header bar: an offset, not a relayout
-                            .offset(y: expanded ? Self.bar - Self.top + 4 : 0)
+                            .padding(.bottom, Self.bottom)
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -110,22 +106,19 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                 }
                 }
                 .background(expanded ? Theme.canvas : Theme.surface)
-                // Enlarged only: a header bar with Close over the content, faded in (it takes no layout space)
-                .overlay(alignment: .top) {
-                    HStack {
-                        Spacer()
-                        Button(tr("Close")) { selection = nil }
-                            .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
+                // Close sits over the card's top corner at every height: nothing moves when the sheet grows or shrinks
+                .overlay(alignment: .topTrailing) {
+                    Button { selection = nil } label: {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.secondary)
+                            .frame(width: 30, height: 30).background(Theme.fill, in: Circle())
                     }
-                    .frame(height: Self.bar)
-                    .padding(.horizontal, 16)
-                    .background(Theme.canvas)
-                    .opacity(expanded ? 1 : 0)
-                    .allowsHitTesting(expanded)
-                    .accessibilityHidden(!expanded)
-                    .animation(.easeInOut(duration: 0.2), value: expanded)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr("Close"))
+                    .padding(.trailing, 20).padding(.top, Self.top + 4)
+                    .opacity(fade)
                 }
                 .environment(\.headerBare, !expanded)
+                .environment(\.headerCloseRoom, true)
                 .toolbar(.hidden, for: .navigationBar)
                 .transitDestinations()
             }

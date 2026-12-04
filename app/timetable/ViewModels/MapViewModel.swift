@@ -141,7 +141,7 @@ final class MapViewModel {
            Foundation.Date().timeIntervalSince(modified) < 24 * 3600, let data = try? Data(contentsOf: file) {
             return data
         }
-        let types: [GraphQLEnum<RouteType>] = [.case(.subway), .case(.tram), .case(.trolleybus), .case(.bus), .case(.ferry)]
+        let types: [GraphQLEnum<RouteType>] = [.case(.subway), .case(.tram), .case(.trolleybus), .case(.bus), .case(.ferry), .case(.rail)]
         if let data = try? await client.fetch(RouteLinesQuery(types: .some(types))), !Task.isCancelled {
             try? data.routeLines.write(to: file, atomically: true, encoding: .utf8)
             return data.routeLines.data(using: .utf8)
@@ -158,7 +158,14 @@ final class MapViewModel {
             let props = feature.properties.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
             let color = (props["color"] as? String) ?? "#6b7280"
             let line = LineRef(routeId: props["routeId"] as? String ?? "", shortName: nil, color: color, textColor: nil, type: props["type"] as? String)
-            let category = replacesCategory(line) ?? LineCategory.of(line)
+            // HÉV, MÁV and Volán lines are marked by the server (their route types alone can't tell them apart)
+            let kind: LineCategory? = switch props["kind"] as? String {
+                case "hev": .hev
+                case "train": .train
+                case "regional": .regional
+                default: nil
+            }
+            let category = kind ?? replacesCategory(line) ?? LineCategory.of(line)
             for shape in feature.geometry {
                 let polylines: [MKPolyline] = (shape as? MKPolyline).map { [$0] } ?? (shape as? MKMultiPolyline)?.polylines ?? []
                 for pl in polylines {

@@ -19,7 +19,7 @@ struct LineRef: Hashable {
 
 /// Line categories in BKK's order.
 enum LineCategory: Int, CaseIterable {
-    case metro, tram, trolleybus, bus, night, boat, other
+    case metro, tram, trolleybus, bus, night, boat, hev, train, regional, other
 
     static func of(_ line: LineRef) -> LineCategory {
         switch line.type {
@@ -28,6 +28,8 @@ enum LineCategory: Int, CaseIterable {
         case "TROLLEYBUS": return .trolleybus
         case "BUS": return isNight(line) ? .night : .bus
         case "FERRY": return .boat
+        // HÉV lines are H5 ... H9; any other rail is a MÁV / GYSEV train
+        case "RAIL": return (line.shortName ?? "").hasPrefix("H") ? .hev : .train
         default: return .other
         }
     }
@@ -46,6 +48,9 @@ enum LineCategory: Int, CaseIterable {
         case .bus: return tr("Bus")
         case .night: return tr("Night")
         case .boat: return tr("Boat")
+        case .hev: return tr("HÉV")
+        case .train: return tr("Train")
+        case .regional: return tr("Volán bus")
         case .other: return tr("Other")
         }
     }

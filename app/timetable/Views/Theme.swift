@@ -149,6 +149,9 @@ extension LineCategory {
         case .bus: return "mode_bus"
         case .night: return "mode_night"
         case .boat: return "mode_boat"
+        case .hev: return "mode_other" // the icon HÉV lines already had (as "other")
+        case .train: return "mode_tram" // BKK has no train pictogram: its tram one, in the train blue
+        case .regional: return "mode_bus"
         case .other: return "mode_other"
         }
     }
@@ -156,22 +159,27 @@ extension LineCategory {
     /// The pictogram colour as hex (chip fallback).
     var tintHex: String {
         switch self {
-        case .metro, .night: return "#000000"
+        case .metro, .night, .hev: return "#000000"
         case .tram: return "#e8b800"
         case .trolleybus: return "#e41f18"
         case .bus: return "#009EE3"
         case .boat: return "#2b5ba8"
+        case .train: return "#1C4281"
+        case .regional: return "#F6AC00"
         case .other: return "#7a6a58"
         }
     }
 
     var tint: Color {
         switch self {
-        case .metro, .night: return .primary
+        // HÉV is white in BKK's set: white in dark mode, black in light (white would vanish on a light card)
+        case .metro, .night, .hev: return .primary
         case .tram: return Color(hex: "#e8b800")
         case .trolleybus: return Color(hex: "#e41f18")
         case .bus: return Color(hex: "#009EE3")
         case .boat: return Color(hex: "#2b5ba8")
+        case .train: return Color(hex: "#1C4281")
+        case .regional: return Color(hex: "#F6AC00")
         case .other: return Color(hex: "#7a6a58")
         }
     }

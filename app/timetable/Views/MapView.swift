@@ -36,7 +36,8 @@ private struct StopMarker: Identifiable, Hashable, Sendable {
 }
 
 struct MapView: View {
-    private static let center = CLLocationCoordinate2D(latitude: 47.5073, longitude: 19.0236) // Széll Kálmán tér
+    /// Only until the location fix arrives (or without permission): central Budapest
+    private static let center = CLLocationCoordinate2D(latitude: 47.4979, longitude: 19.0402)
 
     @State private var model = MapViewModel()
     @State private var handle = MapHandle()
@@ -126,6 +127,11 @@ struct MapView: View {
             .padding(.trailing, 12).padding(.bottom, 12)
         }
         // An overlay, not a safe-area inset: an inset resizes the map, which made it jump when a card opened or closed
+        // Opens on the user's position at the same zoom, once a fix comes (the system location dot is already on)
+        .task {
+            guard let here = await LocationManager.shared.currentLocation() else { return }
+            handle.map?.setCenter(here, animated: false)
+        }
         .mapCardSheet(selection: $selection) { card(for: $0) }
         .onChange(of: selection) { _, new in
             if case .vehicle(let id) = new { model.pinnedVehicleId = id } else { model.pinnedVehicleId = nil }
