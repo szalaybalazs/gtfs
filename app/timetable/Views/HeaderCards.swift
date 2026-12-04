@@ -41,18 +41,14 @@ func currentVia(_ info: ScheduleVia, serviceDate: String, live: [TripStop]?, now
 private struct HeaderBareKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     var headerBare: Bool { get { self[HeaderBareKey.self] } set { self[HeaderBareKey.self] = newValue } }
-    /// In the map's sheet: the header keeps clear of the Close button over its top corner
-    var headerCloseRoom: Bool { get { self[HeaderCloseRoomKey.self] } set { self[HeaderCloseRoomKey.self] = newValue } }
 }
-private struct HeaderCloseRoomKey: EnvironmentKey { static let defaultValue = false }
 
 private struct HeaderSurface: ViewModifier {
     @Environment(\.headerBare) private var bare
-    @Environment(\.headerCloseRoom) private var closeRoom
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 16).padding(.trailing, closeRoom ? 44 : 16).padding(.vertical, 12)
+            .padding(.horizontal, 16).padding(.vertical, 12)
             // Only the surface changes with the sheet's height, faded: the padding stays, so the header never shifts
             .background(Theme.surface.opacity(bare ? 0 : 1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .animation(.easeInOut(duration: 0.2), value: bare)

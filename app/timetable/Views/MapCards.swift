@@ -65,9 +65,11 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     @State private var fade: Double = 1
     private var small: PresentationDetent { .height(height) }
     private var expanded: Bool { detent == .large && expandable }
-    /// Above the card: clear of the grabber when small
-    private static var top: CGFloat { 14 }
+    /// Above the card, under the Close bar
+    private static var top: CGFloat { 0 }
     private static var bottom: CGFloat { 6 }
+    /// The bar with Close, above the card at every height
+    private static var bar: CGFloat { 36 }
     private static var topID: String { "cardTop" }
 
     func body(content: Content) -> some View {
@@ -86,7 +88,6 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                             .opacity(fade)
                             .padding(.horizontal, 16)
                             .padding(.top, Self.top)
-                            // Room for the shift below, so the end of the page isn't cut off
                             .padding(.bottom, Self.bottom)
                     }
                 }
@@ -105,20 +106,19 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                     }
                 }
                 }
-                .background(expanded ? Theme.canvas : Theme.surface)
-                // Close sits over the card's top corner at every height: nothing moves when the sheet grows or shrinks
-                .overlay(alignment: .topTrailing) {
-                    Button { selection = nil } label: {
-                        Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.secondary)
-                            .frame(width: 30, height: 30).background(Theme.fill, in: Circle())
+                // A bar with Close above the card at every height: its room is always reserved, so the card never moves
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    HStack {
+                        Spacer()
+                        Button(tr("Close")) { selection = nil }
+                            .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tr("Close"))
-                    .padding(.trailing, 20).padding(.top, Self.top + 4)
-                    .opacity(fade)
+                    .frame(height: Self.bar)
+                    .padding(.horizontal, 20)
+                    .background(expanded ? Theme.canvas : Theme.surface)
                 }
+                .background(expanded ? Theme.canvas : Theme.surface)
                 .environment(\.headerBare, !expanded)
-                .environment(\.headerCloseRoom, true)
                 .toolbar(.hidden, for: .navigationBar)
                 .transitDestinations()
             }
@@ -126,7 +126,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
             .environment(\.cardExpand, CardExpand { detent = .large })
             .onPreferenceChange(CardHeightKey.self) { h in
                 // The header and button only (the page under them never changes it), so pulling up or down doesn't retarget the detent
-                let full = h + Self.top + Self.bottom
+                let full = h + Self.top + Self.bottom + Self.bar
                 guard h > 0, detent != .large, selection != nil, abs(full - height) > 0.5 else { return }
                 withAnimation(.easeInOut(duration: 0.25)) {
                     height = full
