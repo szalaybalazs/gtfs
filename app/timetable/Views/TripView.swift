@@ -133,7 +133,7 @@ struct TripBody: View {
         return VStack(spacing: 24) {
             VStack(spacing: 0) {
                 if let r = trip.route { AlertsSection(routeIds: [r.routeId], gapBelow: 24) }
-                SectionTitle("Stops")
+                SectionTitle("Stops", cardTitle: true)
                 Card {
                     VStack(spacing: 0) {
                         ForEach(Array(stops.enumerated()), id: \.element.id) { i, stop in

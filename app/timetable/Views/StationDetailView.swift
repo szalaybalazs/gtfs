@@ -176,7 +176,7 @@ struct StationDetailView: View {
 
     private var departuresSection: some View {
         VStack(spacing: 0) {
-            SectionTitle(title: "Departures", timetableNote: timetableOn) {
+            SectionTitle(title: "Departures", timetableNote: timetableOn, cardTitle: true) {
                 if canBoard || canTimetable { viewSwitch }
             }
             Card {

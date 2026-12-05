@@ -102,10 +102,18 @@ struct SectionTitle<Trailing: View>: View {
     let title: LocalizedStringKey
     /// The timetable is showing: an "i" after the title says its times are scheduled ones
     var timetableNote = false
+    /// The page's main heading: under a map card, the card's button label flies onto it (and draws it) when pulled up
+    var cardTitle = false
     @ViewBuilder var trailing: Trailing
+    @Environment(\.cardTitleSpace) private var titleSpace
     var body: some View {
         HStack {
-            Text(title).font(.system(size: 20, weight: .bold))
+            if cardTitle, let titleSpace {
+                Text(title).font(.system(size: 20, weight: .bold)).opacity(0)
+                    .matchedGeometryEffect(id: CardTitle.id, in: titleSpace, anchor: .leading, isSource: true)
+            } else {
+                Text(title).font(.system(size: 20, weight: .bold))
+            }
             if timetableNote { TimetableNoteButton() }
             Spacer(minLength: 8)
             trailing
@@ -116,7 +124,7 @@ struct SectionTitle<Trailing: View>: View {
 }
 
 extension SectionTitle where Trailing == EmptyView {
-    init(_ title: LocalizedStringKey) { self.init(title: title) { EmptyView() } }
+    init(_ title: LocalizedStringKey, cardTitle: Bool = false) { self.init(title: title, cardTitle: cardTitle) { EmptyView() } }
 }
 
 /// Fill flash on press, like the web rows' `active:bg-fill`.
