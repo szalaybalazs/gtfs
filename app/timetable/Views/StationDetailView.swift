@@ -359,14 +359,15 @@ struct StationDetailView: View {
         } else {
             // Rows still counting down after leaving don't use up a slot
             let leaving = fixed ? 0 : visible.filter { $0.time < now }.count
-            RowList(data: Array(visible.prefix(shown + leaving)), id: \.id, lazy: embedded) { d in
+            // Not lazy, even in the map's sheet: the list is capped (20 a page), and lazy rows don't animate in
+            RowList(data: Array(visible.prefix(shown + leaving)), id: \.id) { d in
                 TransitLink(value: TripTarget(tripId: d.tripId, serviceDate: d.serviceDate, from: d.stopId, route: d.route, headsign: d.headsign)) {
                     DepartureRow(departure: d, now: now, fixed: fixed, mine: d.tripId == target.trip)
                 }
                 .buttonStyle(RowButtonStyle())
             }
-            // "Show more": the new rows slide in rather than appear in one frame
-            .animation(.smooth(duration: 0.35), value: min(visible.count, shown + leaving))
+            // "Show more" and "Earlier": new rows slide in (at the end, or at the top) rather than appear in one frame
+            .animation(.smooth(duration: 0.35), value: "\(visible.first?.id ?? "")|\(min(visible.count, shown + leaving))")
             // Always offered (later departures), until it is looking as far ahead as the server allows and has nothing more
             if all.count >= shown || more < 3 {
                 Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
