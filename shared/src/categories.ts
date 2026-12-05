@@ -7,9 +7,7 @@ type Routeish = { type?: RouteType | null; color?: string | null; routeId?: stri
 const isRegional = (r: Routeish) => r.kind === 'regional' || (!r.kind && /^hkir_V/.test(r.routeId ?? ''))
 /** HÉV lines are H5 … H9; any other rail is a MÁV / GYSEV train */
 const isHev = (r: Routeish) => r.kind === 'hev' || (!r.kind && r.type === 'RAIL' && /^H/.test(r.shortName ?? ''))
-/** The Children's Railway (GyV) is a tourist line: under Other, not with the trains */
-const isGyv = (r: Routeish) => r.shortName === 'GyV'
-const isTrain = (r: Routeish) => !isGyv(r) && (r.kind === 'train' || (!r.kind && r.type === 'RAIL' && !isHev(r)))
+const isTrain = (r: Routeish) => r.kind === 'train' || (!r.kind && r.type === 'RAIL' && !isHev(r))
 
 /**
  * Line categories in BKK's order, with BKK's colour coding.
@@ -29,7 +27,6 @@ export const CATEGORIES = [
   // BKK has no train pictogram: its tram one, in the train blue
   { key: 'train', label: 'Train', color: '#1C4281', test: isTrain },
   { key: 'regional', label: 'Volán bus', color: '#F6AC00', test: isRegional },
-  { key: 'other', label: 'Other', color: '#7a6a58', test: () => true },
 ] as const
 
 
@@ -42,7 +39,8 @@ function isNight(r: Routeish) {
 }
 
 export function categoryOf(r: Routeish): Category {
-  return CATEGORIES.find((c) => c.test(r))!
+  // Every line has a category: a type the feed doesn't have yet (funicular, chairlift) counts as a bus
+  return CATEGORIES.find((c) => c.test(r)) ?? CATEGORIES.find((c) => c.key === 'bus')!
 }
 
 /**

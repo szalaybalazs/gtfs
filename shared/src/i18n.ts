@@ -77,7 +77,6 @@ const en = {
   'category.hev': 'HÉV',
   'category.train': 'Train',
   'category.regional': 'Volán bus',
-  'category.other': 'Other',
 
   // Units and relative times
   'unit.sec': 'sec',
@@ -426,7 +425,6 @@ const hu: Record<MessageKey, Message> = {
   'category.hev': 'HÉV',
   'category.train': 'Vonat',
   'category.regional': 'Volánbusz',
-  'category.other': 'Egyéb',
 
   'unit.sec': 's',
   'unit.min': 'perc',

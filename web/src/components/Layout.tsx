@@ -239,7 +239,7 @@ export default function Layout() {
               {link.to === '/routes' && (
                 // Vehicle types, with BKK's round pictograms
                 <ul className="mt-0.5 mb-1 ml-5 border-l border-separator pl-2">
-                  {CATEGORIES.filter((c) => c.key !== 'other').map((c) => (
+                  {CATEGORIES.map((c) => (
                     <li key={c.key}>
                       <Link
                         to={`/routes?type=${c.key}`}

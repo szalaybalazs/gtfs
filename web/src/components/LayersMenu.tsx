@@ -33,7 +33,7 @@ export default function LayersMenu({ onClose }: { onClose: () => void }) {
       <Switch label={t('layers.stops')} on={layers.stops} onChange={(v) => set({ stops: v })} />
       <p className="px-1 pt-3 pb-1.5 text-[13px] font-semibold text-secondary">{t('layers.lines')}</p>
       <div className="flex flex-wrap gap-1.5">
-        {CATEGORIES.filter((c) => c.key !== 'other').map((c) => {
+        {CATEGORIES.map((c) => {
           const on = layers.lines.includes(c.key)
           return (
             <button

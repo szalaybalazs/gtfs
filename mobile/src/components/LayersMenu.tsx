@@ -28,7 +28,7 @@ export default function LayersMenu({ style }: { style?: ViewStyle }) {
       {row(t('layers.stops'), layers.stops, (v) => set({ stops: v }))}
       <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '600', paddingHorizontal: 4, paddingTop: 12, paddingBottom: 6 }}>{t('layers.lines')}</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {CATEGORIES.filter((cat) => cat.key !== 'other').map((cat) => {
+        {CATEGORIES.map((cat) => {
           const on = layers.lines.includes(cat.key)
           return (
             <Pressable

@@ -1,7 +1,6 @@
 import type { Category } from '@gone/shared/categories'
 import busIcon from '../../../shared/assets/bkk/bus_full.svg'
 import boatIcon from '../../../shared/assets/bkk/duna_full.svg'
-import otherIcon from '../../../shared/assets/bkk/funicular_full.svg'
 import hevIcon from '../../../shared/assets/bkk/hev_full.svg'
 import metroIcon from '../../../shared/assets/bkk/metro_full.svg'
 import nightIcon from '../../../shared/assets/bkk/suburbanbus_outer.svg'
@@ -20,7 +19,6 @@ export const CATEGORY_ICONS: Record<Category['key'], string> = {
   hev: hevIcon,
   train: tramIcon,
   regional: busIcon,
-  other: otherIcon,
 }
 
 /** A BKK pictogram tinted with its category colour (the SVG is used as a mask). */

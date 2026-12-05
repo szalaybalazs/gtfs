@@ -54,7 +54,6 @@ export const pt: Record<MessageKey, Message> = {
   'category.hev': 'HÉV',
   'category.train': 'Comboio',
   'category.regional': 'Autocarro Volán',
-  'category.other': 'Outros',
   'unit.sec': 'seg',
   'unit.min': 'min',
   'unit.hour': 'h',
