@@ -440,13 +440,12 @@ struct TimeChoiceButton: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: "clock")
-                // The weekday matters when planning ahead; a shorter form only if the long one doesn't fit
-                ViewThatFits(in: .horizontal) {
-                    Text(label("EEE d MMM")).lineLimit(1)
-                    Text(label("EEE d")).lineLimit(1)
-                }
-                .monospacedDigit()
+                // The weekday matters when planning ahead. One label, laid out first; only when the row is really too
+                // narrow does it shrink a little (no second, shorter label: that showed first and then switched)
+                Text(label("EEE d MMM")).lineLimit(1).minimumScaleFactor(0.8)
+                    .monospacedDigit()
             }
+            .layoutPriority(1)
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(reference != nil ? Theme.accent : Color.primary)
         }
