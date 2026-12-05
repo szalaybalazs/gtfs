@@ -25,11 +25,15 @@ struct CardExpand { let run: () -> Void }
 private struct CardExpandedKey: EnvironmentKey { static let defaultValue = false }
 private struct CardPageHiddenKey: EnvironmentKey { static let defaultValue = false }
 private struct CardExpandKey: EnvironmentKey { static let defaultValue = CardExpand {} }
+private struct CardTitleSpaceKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
+enum CardTitle { static let id = "cardTitle" }
 extension EnvironmentValues {
     /// The sheet is pulled up: the card shows its whole page
     var cardExpanded: Bool { get { self[CardExpandedKey.self] } set { self[CardExpandedKey.self] = newValue } }
     /// The page is mounted under a small card but not shown: its once-a-second clocks pause
     var cardPageHidden: Bool { get { self[CardPageHiddenKey.self] } set { self[CardPageHiddenKey.self] = newValue } }
+    /// Inside a map card: the button's label and the page's heading share this space
+    var cardTitleSpace: Namespace.ID? { get { self[CardTitleSpaceKey.self] } set { self[CardTitleSpaceKey.self] = newValue } }
     var cardExpand: CardExpand { get { self[CardExpandKey.self] } set { self[CardExpandKey.self] = newValue } }
 }
 
@@ -63,10 +67,11 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     @State private var expandable = false
     @State private var scrolled = false
     @State private var fade: Double = 1
+    @Namespace private var titleSpace
     private var small: PresentationDetent { .height(height) }
     private var expanded: Bool { detent == .large && expandable }
     /// Above the card: clear of the grabber when small
-    private static var top: CGFloat { 14 }
+    private static var top: CGFloat { 20 }
     private static var bottom: CGFloat { 6 }
     private static var topID: String { "cardTop" }
 
@@ -104,20 +109,16 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                     }
                 }
                 }
-                // As in Maps: a round close button on the header's row, in the same place at every height (nothing moves)
-                .overlay(alignment: .topTrailing) {
-                    SheetCloseButton { selection = nil }
-                        .padding(.trailing, 24).padding(.top, Self.top + 10)
-                        .opacity(fade)
-                }
                 .background(expanded ? Theme.canvas : Theme.surface)
                 .environment(\.headerBare, !expanded)
                 .environment(\.headerCloseRoom, true)
+                .environment(\.headerClose, { selection = nil })
                 .toolbar(.hidden, for: .navigationBar)
                 .transitDestinations()
             }
             .environment(\.cardExpanded, expanded)
             .environment(\.cardExpand, CardExpand { detent = .large })
+            .environment(\.cardTitleSpace, titleSpace)
             .onPreferenceChange(CardHeightKey.self) { h in
                 // The header and button only (the page under them never changes it), so pulling up or down doesn't retarget the detent
                 let full = h + Self.top + Self.bottom
@@ -160,17 +161,17 @@ extension View {
 }
 
 /// The sheet's close button: a round X, glass on iOS 26 like the system's own sheets.
-private struct SheetCloseButton: View {
+struct SheetCloseButton: View {
     let action: () -> Void
     var body: some View {
         if #available(iOS 26, *) {
-            Button(action: action) { Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).frame(width: 22, height: 22) }
+            Button(action: action) { Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).frame(width: 16, height: 16) }
                 .buttonStyle(.glass).buttonBorderShape(.circle).tint(nil)
                 .accessibilityLabel(tr("Close"))
         } else {
             Button(action: action) {
-                Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.secondary)
-                    .frame(width: 32, height: 32).background(Theme.fill, in: Circle())
+                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.secondary)
+                    .frame(width: 26, height: 26).background(Theme.fill, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(tr("Close"))
@@ -178,24 +179,49 @@ private struct SheetCloseButton: View {
     }
 }
 
-/// The small card's full-width button: pulls the sheet up.
+/// The small card's full-width button: pulls the sheet up. Pulled up, its background fades and its label moves onto the
+/// page's heading of the same name (`SectionTitle(cardTitle:)`), so the button turns into the heading instead of a new one appearing.
 private struct ExpandButton: View {
-    let title: String
+    let title: LocalizedStringKey
     let hidden: Bool
     @Environment(\.cardExpand) private var expand
+    @Environment(\.cardTitleSpace) private var titleSpace
 
     var body: some View {
         // inset like the header's content, which has no card surface while the sheet is small
-        button.padding(.horizontal, 16).opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
-    }
-
-    private var button: some View {
         Button { expand.run() } label: {
-            Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                // Pulled up: shrinks into its label and dissolves (blur + fade), springing back out when lowered
+                .scaleEffect(x: hidden ? 0.35 : 1, y: hidden ? 0.6 : 1)
+                .blur(radius: hidden ? 8 : 0)
+                .opacity(hidden ? 0 : 1)
+                .animation(.spring(duration: 0.4, bounce: 0.25), value: hidden)
         }
         .buttonStyle(.plain)
+        .allowsHitTesting(!hidden).accessibilityHidden(hidden)
+        .overlay { label }
+        .padding(.horizontal, 16)
+        .zIndex(1)
+    }
+
+    /// Drawn at the heading's size, scaled down to the button's 17pt while small
+    private var label: some View {
+        let text = Text(title).font(.system(size: 20, weight: .bold))
+            .foregroundStyle(hidden ? Color(.label) : .white)
+            .scaleEffect(hidden ? 1 : 0.85)
+            .fixedSize()
+            .allowsHitTesting(false)
+        return Group {
+            if let titleSpace {
+                // Follows the heading only while pulled up; small, the unmatched id leaves it centred in the button
+                text.matchedGeometryEffect(id: hidden ? CardTitle.id : "\(CardTitle.id).off", in: titleSpace,
+                                           properties: .position, anchor: .leading, isSource: false)
+            } else {
+                text
+            }
+        }
+        .animation(.smooth(duration: 0.35), value: hidden)
     }
 }
 
@@ -210,7 +236,7 @@ struct VehicleCard: View {
         VStack(spacing: 12) {
             VStack(spacing: 8) {
                 TripHeader(model: model, tripId: vehicle.tripId, serviceDate: vehicle.serviceDate, mapVehicle: vehicle)
-                if tripTarget != nil { ExpandButton(title: tr("Open trip"), hidden: expanded) }
+                if tripTarget != nil { ExpandButton(title: "Stops", hidden: expanded) }
             }
             .cardSmallPart()
             // The page over the hidden button's place, so neither moves the header
@@ -257,7 +283,7 @@ struct StopCard: View {
             } else {
                 StopHeader(name: shown?.name ?? fallbackName, routes: [], time: time)
             }
-                ExpandButton(title: tr("Departures"), hidden: expanded)
+                ExpandButton(title: "Departures", hidden: expanded)
             }
             .cardSmallPart()
             StationDetailView(target: StationTarget(stationId: stationId, from: stopId), embedded: true)
