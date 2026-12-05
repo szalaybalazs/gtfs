@@ -1,6 +1,6 @@
 import { BASEMAP_FONT_BOLD } from '@gone/shared/basemapStyle'
 import type { Station } from '@gone/shared/api'
-import { cullBounds, inBounds, type Bounds } from '@gone/shared/mapData'
+import { cullBounds, groupKey, inBounds, type Bounds } from '@gone/shared/mapData'
 import { GeoJSONSource, Layer, type SymbolLayerSpecification } from '@maplibre/maplibre-react-native'
 import { memo, useMemo, type ComponentProps } from 'react'
 import { BADGE_TEXT, stopFeatures } from '../../lib/mapFeatures'
@@ -32,7 +32,7 @@ export default memo(function StopLayers({
   const badgesIn = useTween(badgesOn ? 1 : 0)
   // Only what is near the screen: the query reaches well beyond it
   // The selected stop's group stays even off screen; only a selection outside it makes the list again
-  const keptGroup = groups.find((g) => g.stationId === selected || g.stops?.some((s) => s.stopId === selected))
+  const keptGroup = groups.find((g) => groupKey(g.stationId) === selected || g.stops?.some((s) => s.stopId === selected))
   const kept = bounds && keptGroup && !inBounds(cullBounds(bounds), keptGroup.lat, keptGroup.lon) ? keptGroup.stationId : null
   const near = useMemo(() => {
     if (!bounds) return groups

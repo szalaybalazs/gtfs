@@ -1,6 +1,6 @@
 import type { RouteRef, Station } from '@gone/shared/api'
 import { hex } from '@gone/shared/geo'
-import { badgeRows, placedStops, stopColor, vehicleLook, type PlacedVehicle, type TripMapStop } from '@gone/shared/mapData'
+import { badgeRows, groupKey, placedStops, stopColor, vehicleLook, type PlacedVehicle, type TripMapStop } from '@gone/shared/mapData'
 import { hasSnow, withoutSnow } from '@gone/shared/snow'
 import { formatTime } from '@gone/shared/time'
 
@@ -89,8 +89,8 @@ export function stopFeatures(groups: Station[], platforms: boolean) {
     const placed = placedStops(st)
     const stops = platforms ? placed : []
     const band: Band = placed.length > 0 ? 'group' : 'lone'
-    out.push(point(st.lon, st.lat, { id: st.stationId, kind: 'dot', band, color: stopColor(st.routes) }, `g:${st.stationId}`))
-    badges(out, st.lon, st.lat, st.routes, band, st.stationId, `g:${st.stationId}`)
+    out.push(point(st.lon, st.lat, { id: groupKey(st.stationId), kind: 'dot', band, color: stopColor(st.routes) }, `g:${st.stationId}`))
+    badges(out, st.lon, st.lat, st.routes, band, groupKey(st.stationId), `g:${st.stationId}`)
     for (const s of stops) {
       const routes = (s.routes ?? []).filter((r): r is RouteRef => r != null)
       out.push(point(s.lon!, s.lat!, { id: s.stopId, kind: 'dot', band: 'stop', color: stopColor(routes) }, `s:${s.stopId}`))

@@ -210,6 +210,9 @@ export type TripMapStop = {
   status: RealtimeStatus
 }
 
+/** The selection key of a whole stop group: a platform can have the very same id as its group (Clark Ádám tér), so groups are told apart */
+export const groupKey = (stationId: string) => `station:${stationId}`
+
 /** Where a stop's card leads: the stop group's page, maybe with the platform, the trip and the time you get there */
 export type StationLink = { stationId: string; from?: string; trip?: string; at?: string }
 
@@ -243,7 +246,7 @@ export function stopSelection(
     }
   }
   for (const st of groups) {
-    if (st.stationId === selected)
+    if (groupKey(st.stationId) === selected)
       return {
         name: st.name,
         headsigns: undefined,

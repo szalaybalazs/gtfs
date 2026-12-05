@@ -28,6 +28,7 @@ import {
   placedStops,
   serviceDateOf,
   shownVehicles as filterVehicles,
+  groupKey,
   stationQuery,
   stationsArea,
   stopSelection,
@@ -265,7 +266,7 @@ export default function TransitMap({
           })
         }
       } else {
-        const sel = selectedStop === station.stationId
+        const sel = selectedStop === groupKey(station.stationId)
         if (!sel && cull && !inBounds(cull, station.lat, station.lon)) continue
         markers.push({
           key: `group:${station.stationId}`,
@@ -274,7 +275,7 @@ export default function TransitMap({
           ...groupIcon(station, badgesZoom || sel, sel),
           selected: sel,
           z: sel ? 1000 : 0,
-          onClick: () => (trackStop('station', station.stationId, station.lat, station.lon), setSelectedStop(station.stationId), setSelected(null)),
+          onClick: () => (trackStop('station', station.stationId, station.lat, station.lon), setSelectedStop(groupKey(station.stationId)), setSelected(null)),
         })
       }
     }
