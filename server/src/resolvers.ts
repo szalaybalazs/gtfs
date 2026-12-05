@@ -568,8 +568,10 @@ export const resolvers = {
         `
         )
         .all(variant) as any[];
-      const seen = new Set<number>();
-      const picked = dirs.filter((d) => (seen.has(d.direction_id) ? false : (seen.add(d.direction_id), true))).slice(0, 2);
+      // Trains and Volán trips have no direction_id: their two directions are told apart by headsign
+      const seen = new Set<string | number>();
+      const keyOf = (d: any) => d.direction_id ?? `h:${d.trip_headsign}`;
+      const picked = dirs.filter((d) => (seen.has(keyOf(d)) ? false : (seen.add(keyOf(d)), true))).slice(0, 2);
 
       return picked.map((r: any) => {
         // The stops of one real trip (the one with the most stops of that headsign), in running order.
@@ -587,7 +589,7 @@ export const resolvers = {
           )
           .get(variant, r.direction_id, r.trip_headsign) as any;
         return {
-          directionId: r.direction_id,
+          directionId: r.direction_id ?? picked.indexOf(r),
           headsign: cleanHeadsign(r.trip_headsign) ?? "",
           stops: trip
             ? db
