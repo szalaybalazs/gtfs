@@ -365,6 +365,8 @@ struct StationDetailView: View {
                 }
                 .buttonStyle(RowButtonStyle())
             }
+            // "Show more": the new rows slide in rather than appear in one frame
+            .animation(.smooth(duration: 0.35), value: min(visible.count, shown + leaving))
             // Always offered (later departures), until it is looking as far ahead as the server allows and has nothing more
             if all.count >= shown || more < 3 {
                 Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)

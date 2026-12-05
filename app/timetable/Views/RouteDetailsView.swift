@@ -176,6 +176,8 @@ struct RouteDetailsView: View {
                                 }
                                 .buttonStyle(RowButtonStyle())
                             }
+                            // "Show more": the new rows slide in rather than appear in one frame
+                            .animation(.smooth(duration: 0.35), value: list.count)
 
                         }
                         if 90 * (1 + more) < 360 {
