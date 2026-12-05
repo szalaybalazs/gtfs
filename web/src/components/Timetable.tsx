@@ -75,6 +75,7 @@ export default function Timetable({ lines }: { lines: TimetableLine[] }) {
           <div key={day}>
             <h3 className="px-1 pb-heading text-xl font-bold">{label}</h3>
             <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
+              {hours.length === 0 && <li className="px-4 py-3 text-secondary">{t('timetable.noneToday')}</li>}
               {hours.map(([hour, list]) => (
                 <li key={hour} className="flex">
                   <span className="flex w-10 shrink-0 items-start justify-center bg-fill py-1.5 text-[17px] font-bold tabular-nums">

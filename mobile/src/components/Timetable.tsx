@@ -75,6 +75,7 @@ export default function Timetable({ lines }: { lines: TimetableLine[] }) {
     <View style={{ gap: 16 }}>
       {days.map(({ day, isToday, hours }) => (
         <Section key={day} title={isToday ? t('day.today') : t('day.tomorrow')}>
+          {hours.length === 0 ? <Text style={{ padding: 16, color: c.secondary, fontSize: 15 }}>{t('timetable.noneToday')}</Text> : null}
           {hours.map(([hour, list], i) => (
             <View key={hour} style={{ flexDirection: 'row', borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}>
               <View style={{ width: 40, backgroundColor: c.fill, alignItems: 'center', paddingVertical: 6 }}>

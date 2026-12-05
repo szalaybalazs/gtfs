@@ -283,6 +283,7 @@ const en = {
   // Timetable
   'timetable.loadError': "Couldn't load the timetable.",
   'timetable.none': 'No departures today or tomorrow.',
+  'timetable.noneToday': 'No more departures today.',
 
   // Shared stops (several lines)
   'lines.title': 'Shared stops',
@@ -613,6 +614,7 @@ const hu: Record<MessageKey, Message> = {
 
   'timetable.loadError': 'Nem sikerült betölteni a menetrendet.',
   'timetable.none': 'Ma és holnap nincs indulás.',
+  'timetable.noneToday': 'Ma már nincs több indulás.',
 
   'lines.title': 'Közös megállók',
   'lines.pickTwo': 'Válassz legalább két vonalat a Vonalak oldalon (nyomd hosszan a vonalat).',

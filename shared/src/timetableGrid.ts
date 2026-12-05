@@ -33,9 +33,11 @@ export function timetableDays(entries: TimetableGridEntry[], now: Date): Timetab
   const keys = [...byDay.keys()].sort()
   const todayCount = byDay.get(today)?.length ?? 0
   const shown = todayCount >= FEW_LEFT_TODAY ? keys.filter((k) => k === today) : keys.slice(0, todayCount ? 2 : 1)
-  return shown.map((day) => {
+  // Every day is its own section: when nothing is left today but a later day shows, today still gets its (empty) section
+  const sections = shown.length && !shown.includes(today) ? [today, ...shown] : shown
+  return sections.map((day) => {
     const hours = new Map<string, TimetableGridEntry[]>()
-    for (const e of byDay.get(day)!) {
+    for (const e of byDay.get(day) ?? []) {
       const h = localParts(new Date(e.departure)).hour
       hours.set(h, [...(hours.get(h) ?? []), e])
     }

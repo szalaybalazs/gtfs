@@ -224,6 +224,7 @@ export const pt: Record<MessageKey, Message> = {
   'picker.choose': 'Escolha uma paragem',
   'timetable.loadError': 'Não foi possível carregar o horário.',
   'timetable.none': 'Sem partidas hoje ou amanhã.',
+  'timetable.noneToday': 'Sem mais partidas hoje.',
   'lines.title': 'Paragens em comum',
   'lines.pickTwo': 'Escolha pelo menos duas linhas na página Linhas (mantenha premida uma linha).',
   'lines.loadError': 'Não foi possível carregar as paragens em comum.',
