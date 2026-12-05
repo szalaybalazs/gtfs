@@ -490,7 +490,7 @@ struct TimePickerSheet: View {
                 }
                 Spacer()
                 Button { dismiss() } label: {
-                    Text("Done").font(.system(size: 17, weight: .semibold))
+                    Text("Done").font(.system(size: 17))
                 }
             }
             .buttonStyle(.plain).foregroundStyle(Theme.accent)
