@@ -555,19 +555,23 @@ export const resolvers = {
       return closestStop;
     },
     directions: async (parent: any) => {
-      const variant = activeVariant(parent.route_id);
+      // A train or Volán line is many runs (one route each, with their own stops): all of them count, so both directions and the
+      // longest run's stops show; BKK lines use the variant running today
+      const regional = regionalIndex().variants.has(canonicalRoute(parent.route_id));
+      const variants = regional ? routeVariants(parent.route_id) : [activeVariant(parent.route_id)];
+      const marks = placeholders(variants);
       // One entry per direction (at most two), headed by its most common headsign
       const dirs = db
         .query(
           `
           SELECT direction_id, trip_headsign, COUNT(*) AS n
           FROM trips
-          WHERE route_id = ?
+          WHERE route_id IN (${marks})
           GROUP BY direction_id, trip_headsign
           ORDER BY n DESC;
         `
         )
-        .all(variant) as any[];
+        .all(...variants) as any[];
       // Trains and Volán trips have no direction_id: their two directions are told apart by headsign
       const seen = new Set<string | number>();
       const keyOf = (d: any) => d.direction_id ?? `h:${d.trip_headsign}`;
@@ -581,13 +585,13 @@ export const resolvers = {
             `
             SELECT t.trip_id
             FROM trips t JOIN stop_times st ON st.trip_id = t.trip_id
-            WHERE t.route_id = ? AND t.direction_id IS ? AND t.trip_headsign IS ?
+            WHERE t.route_id IN (${marks}) AND t.direction_id IS ? AND t.trip_headsign IS ?
             GROUP BY t.trip_id
             ORDER BY COUNT(*) DESC
             LIMIT 1;
           `
           )
-          .get(variant, r.direction_id, r.trip_headsign) as any;
+          .get(...variants, r.direction_id, r.trip_headsign) as any;
         return {
           directionId: r.direction_id ?? picked.indexOf(r),
           headsign: cleanHeadsign(r.trip_headsign) ?? "",

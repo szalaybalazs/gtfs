@@ -9,6 +9,7 @@ import { SOURCES, currentSignature } from "../common/sources.ts";
 import { logEvent } from "../common/log.ts";
 import { publishSchedule } from "./publishSchedule.ts";
 import { stopTablesSql } from "../common/stopsSnapshot.ts";
+import { EXPAND_CALENDAR_SQL } from "../common/calendar.ts";
 
 // Builds the static timetable SQLite from the agency GTFS zips and uploads it
 // to S3, where the API picks it up. Runs as a Fargate task.
@@ -75,6 +76,9 @@ const UNUSED_INDEXES = [
 // Compact and switch to a single-file journal so the uploaded file is self-contained
 const db = openDb({ sqlitePath });
 for (const index of UNUSED_INDEXES) db.exec(`DROP INDEX IF EXISTS ${index}`);
+
+// Services given only as weekday patterns (MÁV trains) become calendar_dates rows too (see common/calendar.ts)
+db.exec(EXPAND_CALENDAR_SQL);
 
 // Per-line markers for the app's legend, precomputed here so the API never
 // scans stop_times for them:
