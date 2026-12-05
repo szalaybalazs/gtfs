@@ -393,6 +393,70 @@ const activeVariant = (id: string): string => {
   });
 };
 
+
+/**
+ * A train or Volán line's two directions. Its runs have no direction_id and not all go the full way (Z30 runs to Martonvásár
+ * or on to Székesfehérvár), so a headsign is not a direction: the longest run is the reference, every run goes the way its
+ * ends point along it, and a direction is headed by all the end stops its runs have ("Martonvásár / Székesfehérvár").
+ */
+function regionalDirections(variants: string[]) {
+  const marks = placeholders(variants);
+  const runs = db
+    .query(
+      `WITH ends AS (
+         SELECT st.trip_id, MIN(st.stop_sequence) AS f, MAX(st.stop_sequence) AS l, COUNT(*) AS n
+         FROM stop_times st WHERE st.trip_id IN (SELECT trip_id FROM trips WHERE route_id IN (${marks})) GROUP BY st.trip_id
+       )
+       SELECT e.trip_id, e.n, t.trip_headsign, sf.stop_id AS first_stop, sl.stop_id AS last_stop
+       FROM ends e JOIN trips t ON t.trip_id = e.trip_id
+       JOIN stop_times sf ON sf.trip_id = e.trip_id AND sf.stop_sequence = e.f
+       JOIN stop_times sl ON sl.trip_id = e.trip_id AND sl.stop_sequence = e.l`
+    )
+    .all(...variants) as any[];
+  if (!runs.length) return [];
+  const longest = runs.reduce((a, b) => (b.n > a.n ? b : a));
+  const order = new Map<string, number>(
+    (db.query("SELECT stop_id FROM stop_times WHERE trip_id = ? ORDER BY stop_sequence").all(longest.trip_id) as any[]).map((r, i) => [String(r.stop_id), i])
+  );
+  const mid = order.size / 2;
+  // 0: the way the reference runs, 1: back. A run with an end off the reference goes by the end it has on it.
+  const dirOf = (r: any): number | null => {
+    const f = order.get(String(r.first_stop));
+    const l = order.get(String(r.last_stop));
+    if (f != null && l != null && f !== l) return f < l ? 0 : 1;
+    if (l != null) return l >= mid ? 0 : 1;
+    if (f != null) return f < mid ? 0 : 1;
+    return null;
+  };
+  const groups: any[][] = [[], []];
+  for (const r of runs) {
+    const d = dirOf(r);
+    if (d != null) groups[d].push(r);
+  }
+  return groups
+    .map((g, directionId) => ({ g, directionId }))
+    .filter(({ g }) => g.length)
+    .map(({ g, directionId }) => {
+      // End stops, farthest along the direction first, then by how many runs go there
+      const heads = new Map<string, { n: number; reach: number }>();
+      for (const r of g) {
+        const name = cleanHeadsign(r.trip_headsign);
+        if (!name) continue;
+        const reach = (order.get(String(r.last_stop)) ?? 0) * (directionId === 0 ? 1 : -1);
+        const h = heads.get(name) ?? { n: 0, reach };
+        heads.set(name, { n: h.n + 1, reach: Math.max(h.reach, reach) });
+      }
+      const headsign = [...heads.entries()].sort((a, b) => b[1].reach - a[1].reach || b[1].n - a[1].n).slice(0, 3).map(([n]) => n).join(" / ");
+      // The stops of the longest run that way
+      const trip = g.reduce((a, b) => (b.n > a.n ? b : a));
+      const stops = db
+        .query("SELECT s.* FROM stop_times st JOIN stops s ON s.stop_id = st.stop_id WHERE st.trip_id = ? ORDER BY st.stop_sequence")
+        .all(trip.trip_id)
+        .map(formatStop);
+      return { directionId, headsign, stops };
+    });
+}
+
 /** Legend markers per route_id, from the import's route_flags table (empty if it predates it) */
 const routeFlagsIndex = (): Map<string, any> =>
   memo("routeFlags", () => {
@@ -555,6 +619,7 @@ export const resolvers = {
       return closestStop;
     },
     directions: async (parent: any) => {
+      if (regionalIndex().variants.has(canonicalRoute(parent.route_id))) return regionalDirections(routeVariants(parent.route_id));
       // A train or Volán line is many runs (one route each, with their own stops): all of them count, so both directions and the
       // longest run's stops show; BKK lines use the variant running today
       const regional = regionalIndex().variants.has(canonicalRoute(parent.route_id));
