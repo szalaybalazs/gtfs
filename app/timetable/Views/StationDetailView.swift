@@ -247,20 +247,7 @@ struct StationDetailView: View {
     /// One compact row: time picker on the left, chips on the right (web: AfterFilter).
     private var timeControls: some View {
         HStack(spacing: 6) {
-            Button { timeSheet = true } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "clock")
-                    // The weekday matters when planning ahead; a shorter form only if the long one doesn't fit
-                    ViewThatFits(in: .horizontal) {
-                        Text(timeLabel("EEE d MMM")).lineLimit(1)
-                        Text(timeLabel("EEE d")).lineLimit(1)
-                    }
-                    .monospacedDigit()
-                }
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(chooseTime ? Theme.accent : Color.primary)
-            }
-            .buttonStyle(.plain)
+            TimeChoiceButton(reference: reference) { timeSheet = true }
             Spacer(minLength: 0)
             if !terminus {
                 Button { showArrivals.toggle() } label: {
@@ -306,17 +293,6 @@ struct StationDetailView: View {
             .background(on ? Theme.accent : Theme.fill, in: Capsule())
     }
 
-    /// "Now", "14:05", "Tomorrow 14:05" or "Sat 6 Dec 14:05": no "From", the row is narrow.
-    private func timeLabel(_ format: String) -> String {
-        guard chooseTime else { return tr("Now") }
-        let at = Self.minute(picked)
-        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeFormat.budapest
-        let time = TimeFormat.clock(at)
-        if cal.isDateInToday(at) { return time }
-        if cal.isDateInTomorrow(at) { return tr("Tomorrow") + " " + time }
-        let f = DateFormatter(); f.locale = L10n.locale; f.timeZone = TimeFormat.budapest; f.setLocalizedDateFormatFromTemplate(format)
-        return f.string(from: at) + " " + time
-    }
 
     /// Finds the last departure before what is on screen and starts the list there: one more row per tap.
     private func loadEarlier() async {
@@ -452,6 +428,39 @@ struct PlatformRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+}
+
+/// The clock button opening `TimePickerSheet`: "Now", "14:05", "Tomorrow 14:05" or "Sat 6 Dec 14:05" (no "From": the row is narrow).
+struct TimeChoiceButton: View {
+    let reference: Foundation.Date?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "clock")
+                // The weekday matters when planning ahead; a shorter form only if the long one doesn't fit
+                ViewThatFits(in: .horizontal) {
+                    Text(label("EEE d MMM")).lineLimit(1)
+                    Text(label("EEE d")).lineLimit(1)
+                }
+                .monospacedDigit()
+            }
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(reference != nil ? Theme.accent : Color.primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func label(_ format: String) -> String {
+        guard let at = reference else { return tr("Now") }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeFormat.budapest
+        let time = TimeFormat.clock(at)
+        if cal.isDateInToday(at) { return time }
+        if cal.isDateInTomorrow(at) { return tr("Tomorrow") + " " + time }
+        let f = DateFormatter(); f.locale = L10n.locale; f.timeZone = TimeFormat.budapest; f.setLocalizedDateFormatFromTemplate(format)
+        return f.string(from: at) + " " + time
     }
 }
 

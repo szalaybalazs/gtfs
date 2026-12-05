@@ -18,6 +18,9 @@ struct RouteDetailsView: View {
     @State private var tracker = DepartureTracker()
     /// Each "More" reaches another 90 minutes further.
     @State private var more = 0
+    /// A chosen start time (nil = now), as on the stop page
+    @State private var reference: Foundation.Date?
+    @State private var timeSheet = false
     @State private var timetableOn = false
 
     init(id: String, shortName: String? = nil, line: LineRef? = nil) {
@@ -28,7 +31,7 @@ struct RouteDetailsView: View {
     }
 
     private var request: DeparturesRequest? {
-        model.stop.map { DeparturesRequest(stopIds: [$0.stopId], routeIds: [id], limit: 60 * (1 + more), hours: min(6, Int((Double(90 * (1 + more)) / 60).rounded(.up)))) }
+        model.stop.map { DeparturesRequest(stopIds: [$0.stopId], routeIds: [id], limit: 60 * (1 + more), after: reference, hours: min(6, Int((Double(90 * (1 + more)) / 60).rounded(.up)))) }
     }
 
     private var favoriteOptions: [Favorite] {
@@ -155,24 +158,28 @@ struct RouteDetailsView: View {
                     StopTimetable(sources: [TimetableSource(line: line, stopId: stop.stopId)])
                         .id(stop.stopId)
                         .transition(.opacity)
-                } else if !departures.loaded, departures.state.errorMessage == nil {
+                } else {
+                timeControls
+                Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
+                if !departures.loaded, departures.state.errorMessage == nil {
                     SkeletonDepartureRows(count: 5)
                 } else if let message = departures.state.errorMessage, departures.departures.isEmpty {
                     ErrorView(message: message) { if let r = request { await departures.load(r) } }
                 } else {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let end = context.date.addingTimeInterval(Double(90 * (1 + more)) * 60)
+                    TimelineView(.periodic(from: .now, by: reference != nil ? 3600 : 1)) { tick in
+                        let now = reference ?? tick.date
+                        let end = now.addingTimeInterval(Double(90 * (1 + more)) * 60)
                         // Switching stop / direction: keep the previous rows up until the new ones answer (a moment later), so the card doesn't collapse and refill
                         let current = departures.loadedStopIds == [stop.stopId]
                         // Only this direction: not arrivals ending here, nor trips headed for the other direction's destination
                         let opposite = model.otherDirection.map(\.headsign).flatMap { $0 == model.direction?.headsign ? nil : $0 }
-                        let list = tracker.visible(departures.departures, now: context.date, reference: nil).filter { $0.time <= end && !$0.terminates && $0.headsign != opposite && (!current || $0.stopId == stop.stopId) }
+                        let list = tracker.visible(departures.departures, now: now, reference: reference).filter { $0.time <= end && !$0.terminates && $0.headsign != opposite && (!current || $0.stopId == stop.stopId) }
                         if list.isEmpty {
                             Text("No departures").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
                         } else {
                             RowList(data: list, id: \.id) { d in
                                 NavigationLink(value: TripTarget(tripId: d.tripId, serviceDate: d.serviceDate, from: d.stopId, route: d.route, headsign: d.headsign)) {
-                                    DepartureRow(departure: d, now: context.date)
+                                    DepartureRow(departure: d, now: now, fixed: reference != nil)
                                 }
                                 .buttonStyle(RowButtonStyle())
                             }
@@ -190,12 +197,27 @@ struct RouteDetailsView: View {
                         }
                     }
                 }
+                }
+            }
+            .sheet(isPresented: $timeSheet) {
+                TimePickerSheet(initial: reference ?? Foundation.Date()) { choice in
+                    reference = choice.map { Foundation.Date(timeIntervalSince1970: ($0.timeIntervalSince1970 / 60).rounded(.down) * 60) }
+                }
             }
             if timetableOn {
                 TimetableLegend().padding(.top, 12).transition(.opacity)
             }
         }
         .animation(.smooth(duration: 0.3), value: timetableOn)
+    }
+
+    private var timeControls: some View {
+        HStack {
+            TimeChoiceButton(reference: reference) { timeSheet = true }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: stopCardHeaderHeight)
     }
 
     /// Timetable or time order, as on the station page; the dot slides under the chosen icon.
