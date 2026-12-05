@@ -130,6 +130,8 @@ struct MapView: View {
         // Opens on the user's position at the same zoom, once a fix comes (the system location dot is already on)
         .task {
             guard let here = await LocationManager.shared.currentLocation() else { return }
+            // The map is attached to the handle a moment after the view appears; a cached fix can come before that
+            for _ in 0..<40 where handle.map == nil { try? await Task.sleep(nanoseconds: 50_000_000) }
             handle.map?.setCenter(here, animated: false)
         }
         .mapCardSheet(selection: $selection) { card(for: $0) }
