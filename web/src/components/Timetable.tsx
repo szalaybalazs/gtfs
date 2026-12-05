@@ -94,7 +94,7 @@ export default function Timetable({ lines }: { lines: TimetableLine[] }) {
                             )
                           }
                           // Realtime blue, scheduled plain; with several lines, the line's colour underlines it
-                          className={`rounded-md px-0.5 py-0.5 text-left text-[17px] whitespace-nowrap tabular-nums active:bg-fill ${e.isPast ? 'opacity-50' : ''}`}
+                          className={`rounded-md px-0.5 py-0.5 text-left text-[17px] font-medium whitespace-nowrap tabular-nums active:bg-fill ${e.isPast ? 'opacity-50' : ''}`}
                           // One line: plain. Several lines: each departure takes its line's colour. The live icon marks realtime.
                           style={{ width: cell, ...tint(e.route.shortName) }}
                           aria-label={`${e.route.shortName ?? ''} ${hour}:${minute}`}
@@ -109,7 +109,7 @@ export default function Timetable({ lines }: { lines: TimetableLine[] }) {
                                   className="relative ml-px text-[13px] font-semibold"
                                   style={tint(e.route.shortName)}
                                 >
-                                  {hasSnow(mod) ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="inline h-3 w-3"><path d={SNOW_PATH} /></svg> : mod}
+                                  {hasSnow(mod) ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="inline h-[0.72em] w-[0.72em] align-baseline"><path d={SNOW_PATH} /></svg> : mod}
                                   {live && (
                                     <LiveIcon
                                       aria-label="live"

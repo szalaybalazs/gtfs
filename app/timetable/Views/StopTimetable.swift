@@ -264,12 +264,12 @@ struct StopTimetable: View {
             // The letter takes its line's colour: 22 and 22A share one, the letter says which variant leaves
             let c = chipColor(chip)
             let isSnow = "\u{2744}\u{2745}\u{2746}".contains(v)
-            label = label + (isSnow ? Text(Image("snow")).font(.system(size: 11)) : Text(v)).font(.system(size: 13, weight: .semibold)).foregroundStyle(isPast ? c.opacity(0.6) : c)
+            label = label + (isSnow ? Text(Image("snow")).font(.system(size: 10)) : Text(v)).font(.system(size: 13, weight: .semibold)).foregroundStyle(isPast ? c.opacity(0.6) : c)
         }
         return label
             .fixedSize()
             // Past the variants of one colour they repeat: bold minutes tell those lines apart
-            .font(.system(size: 17, weight: (chipVariant(chip)?.cycle ?? 0) > 0 ? .bold : .regular)).monospacedDigit()
+            .font(.system(size: 17, weight: (chipVariant(chip)?.cycle ?? 0) > 0 ? .bold : .medium)).monospacedDigit()
             // Wheelchair accessible: a plain underline (explained in the legend)
             .underline(chip.accessible && settings.shows(.lowFloor))
             .padding(.horizontal, 2).padding(.vertical, 2)

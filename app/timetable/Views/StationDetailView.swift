@@ -165,10 +165,10 @@ struct StationDetailView: View {
         Group {
             if let platform = fromPlatform {
                 StopHeader(name: platform.name ?? station.name, headsigns: platform.headsigns,
-                           routes: platform.routes.filter { !multi || target.lines.contains($0.routeId) }, recolor: timetableOn)
+                           routes: platform.routes.filter { !multi || target.lines.contains($0.routeId) }, recolor: true)
             } else if multi {
                 StopHeader(name: station.name, note: tr("Selected lines"),
-                           routes: station.routes.filter { target.lines.contains($0.routeId) }, recolor: timetableOn)
+                           routes: station.routes.filter { target.lines.contains($0.routeId) }, recolor: true)
             } else {
                 StopHeader(name: station.name, note: tr("\(platforms.count) stops here"), routes: station.routes, compact: true)
             }

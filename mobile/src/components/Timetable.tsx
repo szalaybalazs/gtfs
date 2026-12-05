@@ -96,10 +96,18 @@ export default function Timetable({ lines }: { lines: TimetableLine[] }) {
                     >
                       {/* As on web: the live mark sits over the top-right corner, outside the layout, so it never moves the digits */}
                       <View style={{ alignSelf: 'flex-start' }}>
-                        <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontVariant: ['tabular-nums'], ...style }}>
-                          {minute}
-                          {mod ? <Text style={{ fontSize: 13, fontWeight: '600', ...style }}>{hasSnow(mod) ? <SnowIcon size={12} color={String(style?.color ?? c.label)} /> : mod}</Text> : null}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+                          <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontWeight: '500', fontVariant: ['tabular-nums'], ...style }}>
+                            {minute}
+                            {mod && !hasSnow(mod) ? <Text style={{ fontSize: 13, fontWeight: '600', ...style }}>{mod}</Text> : null}
+                          </Text>
+                          {/* Snow lines: the mynaui snowflake, as tall as a capital letter and level with its top (an SVG inside Text sat low on Android) */}
+                          {mod && hasSnow(mod) ? (
+                            <View style={{ marginTop: 6, marginLeft: 1 }}>
+                              <SnowIcon size={9} color={String(style?.color ?? c.label)} />
+                            </View>
+                          ) : null}
+                        </View>
                         {live ? <LiveIcon size={8} color={toneColor[timeliness(e)]} style={{ position: 'absolute', top: -2, right: -6 }} /> : null}
                       </View>
                     </Pressable>
