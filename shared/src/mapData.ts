@@ -22,10 +22,9 @@ export const VEHICLES_FULL_ZOOM = 14
 export const VEHICLES_REFRESH_MS = 10_000
 
 /**
- * Where the map opens without location access: Széll Kálmán tér.
- * TODO: on the long run, open on a view that covers all of Budapest, or make the start point a setting.
+ * Where the map opens until a location fix comes (or without location access): central Budapest (as iOS).
  */
-export const DEFAULT_CENTER: [number, number] = [19.0236, 47.5073]
+export const DEFAULT_CENTER: [number, number] = [19.0402, 47.4979]
 
 /** The visible area, in degrees */
 export type Bounds = { north: number; south: number; east: number; west: number }
@@ -173,7 +172,7 @@ export const serviceDateOf = (d: string | null | undefined) => (d && /^\d{8}$/.t
 
 /** The route types the API's line shapes are asked for, from the layers menu's line categories */
 export function lineTypesOf(lines: MapLayers['lines']): RouteType[] {
-  const byKey: Partial<Record<Category['key'], RouteType>> = { metro: 'SUBWAY', tram: 'TRAM', trolley: 'TROLLEYBUS', bus: 'BUS', night: 'BUS', boat: 'FERRY' }
+  const byKey: Partial<Record<Category['key'], RouteType>> = { metro: 'SUBWAY', tram: 'TRAM', trolley: 'TROLLEYBUS', bus: 'BUS', night: 'BUS', boat: 'FERRY', hev: 'RAIL', train: 'RAIL', regional: 'BUS' }
   return [...new Set(lines.map((k) => byKey[k]).filter((x): x is RouteType => !!x))].sort()
 }
 
@@ -188,7 +187,7 @@ export function chosenLines(text: string | null | undefined, lines: MapLayers['l
   if (!text || lines.length === 0) return null
   const all = JSON.parse(text) as LineCollection
   const want = new Set(lines)
-  return { type: 'FeatureCollection', features: all.features.filter((f) => want.has(categoryOf({ type: f.properties?.type, color: f.properties?.color }).key)) }
+  return { type: 'FeatureCollection', features: all.features.filter((f) => want.has(categoryOf({ type: f.properties?.type, color: f.properties?.color, kind: typeof f.properties?.kind === 'string' ? f.properties.kind : null }).key)) }
 }
 
 /** Stop groups worth drawing: those some line serves */

@@ -4,6 +4,7 @@ import { installStopsSnapshot, snapshotStopName } from '../stopsSnapshot'
 import { viaOf } from '../via'
 import { decodeShard, FORMAT, routeString, routeTripIds, routeTrips, type Calendar, type ScheduleRoute } from './decode'
 import { indexSchedule, localDate, RouteBook, routeMeta, serviceBase, type RouteTableRow, type ScheduleData } from './engine'
+import type { RouteRef } from '../api'
 
 /**
  * The offline schedule (server/docs/schedule-format.md), kept by the platform (`ScheduleFiles`: IndexedDB on web, files on
@@ -200,6 +201,17 @@ export async function resetSchedule() {
 export function useScheduleLines(): string | null {
   const lines = useSyncExternalStore(subscribe, () => state.lines)
   return useMemo(() => (lines ? new TextDecoder().decode(lines) : null), [lines])
+}
+
+/** The offline schedule's lines (one per public line id); empty while there is no stored schedule */
+export function useScheduleRoutes(): RouteRef[] {
+  const book = useSyncExternalStore(subscribe, () => state.book)
+  return useMemo(() => {
+    if (!book) return []
+    const byId = new Map<string, RouteRef>()
+    for (const r of book.meta.values()) byId.set(r.routeId, r)
+    return [...byId.values()]
+  }, [book])
 }
 
 /**

@@ -74,6 +74,9 @@ const en = {
   'category.bus': 'Bus',
   'category.night': 'Night',
   'category.boat': 'Boat',
+  'category.hev': 'HÉV',
+  'category.train': 'Train',
+  'category.regional': 'Volán bus',
   'category.other': 'Other',
 
   // Units and relative times
@@ -420,6 +423,9 @@ const hu: Record<MessageKey, Message> = {
   'category.bus': 'Busz',
   'category.night': 'Éjszakai',
   'category.boat': 'Hajó',
+  'category.hev': 'HÉV',
+  'category.train': 'Vonat',
+  'category.regional': 'Volánbusz',
   'category.other': 'Egyéb',
 
   'unit.sec': 's',

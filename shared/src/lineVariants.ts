@@ -1,5 +1,5 @@
 /**
- * Colour variants of a line's own colour, for telling lines apart in a shared timetable (minutes and badges).
+ * Colour variants of a line colour (colorVariants, checked by a script); timetables now use TIMETABLE_PALETTE below.
  * Works from any route colour, not a table: in OKLCH, variants are spread mainly in lightness (which survives
  * colour-blindness), with small hue shifts, gamut-mapped to sRGB by lowering chroma, and kept at 4.5:1 or more
  * against the card background of each theme. Greys, black and white give grey steps; very light colours
@@ -133,26 +133,31 @@ export function compareBases(a: string, b: string): number {
 export type LineVariant = { light: string; dark: string; cycle: number }
 
 /**
- * A colour for each line of a timetable, keyed by base number (22 and 22A share one). Lines of one colour family
- * take its variants in base-number order; past VARIANT_COUNT they cycle and `cycle` > 0 asks for a non-colour cue.
+ * The timetable's own palette: 7 hues far apart, not taken from the lines' colours (BKK colours are too close to each
+ * other to tell apart as minute text). Each pair is (light, dark); every one is at least 4.5:1 on its card. Same as iOS
+ * (LineVariants.palette).
+ */
+export const TIMETABLE_PALETTE: readonly { light: string; dark: string }[] = [
+  { light: '#0B5FD6', dark: '#6BA6FF' }, // blue
+  { light: '#B45309', dark: '#FFB04A' }, // orange
+  { light: '#1B7F3B', dark: '#5BD17E' }, // green
+  { light: '#C62828', dark: '#FF7A70' }, // red
+  { light: '#7B3FC4', dark: '#C49BFF' }, // purple
+  { light: '#0E7490', dark: '#4FD1E0' }, // teal
+  { light: '#BE185D', dark: '#FF7EB6' }, // pink
+]
+
+/**
+ * A colour for each line of a timetable, keyed by base number (22 and 22A share one): palette colours in base-number
+ * order; past 7 lines they cycle and `cycle` > 0 asks for a non-colour cue.
  */
 export function timetableVariants(routes: { shortName?: string | null; color?: string | null }[]): Map<string, LineVariant> {
-  const colorOfBase = new Map<string, string>()
-  for (const r of routes) {
-    const base = baseOf(r.shortName)
-    if (!colorOfBase.has(base)) colorOfBase.set(base, `#${(r.color ?? '000000').replace('#', '')}`.toUpperCase())
-  }
-  const byColor = new Map<string, string[]>()
-  for (const [base, color] of colorOfBase) byColor.set(color, [...(byColor.get(color) ?? []), base])
+  const bases = [...new Set(routes.map((r) => baseOf(r.shortName)))].sort(compareBases)
   const out = new Map<string, LineVariant>()
-  for (const [color, bases] of byColor) {
-    const light = colorVariants(color, false)
-    const dark = colorVariants(color, true)
-    bases.sort(compareBases).forEach((base, i) => {
-      const k = i % VARIANT_COUNT
-      out.set(base, { light: light[k], dark: dark[k], cycle: Math.floor(i / VARIANT_COUNT) })
-    })
-  }
+  bases.forEach((base, i) => {
+    const c = TIMETABLE_PALETTE[i % TIMETABLE_PALETTE.length]
+    out.set(base, { light: c.light, dark: c.dark, cycle: Math.floor(i / TIMETABLE_PALETTE.length) })
+  })
   return out
 }
 

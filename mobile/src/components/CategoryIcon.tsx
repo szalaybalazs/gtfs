@@ -17,6 +17,10 @@ export const CATEGORY_ICONS: Record<Category['key'], FC<SvgProps>> = {
   bus: Bus,
   night: Night,
   boat: Boat,
+  // HÉV: the pictogram it had as 'other'; trains: BKK has no train pictogram, its tram one (in the train blue)
+  hev: Other,
+  train: Tram,
+  regional: Bus,
   other: Other,
 }
 

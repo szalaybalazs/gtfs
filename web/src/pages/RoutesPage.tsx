@@ -1,11 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import NavBar from '../components/NavBar'
 import CategoryIcon from '../components/CategoryIcon'
 import CategoryChips from '../components/CategoryChips'
 import SearchInput from '../components/SearchInput'
-import { gql, ROUTES_QUERY, type RouteSummary, type RoutesPage as RoutesData } from '@gone/shared/api'
+import { type RouteSummary } from '@gone/shared/api'
+import { useAllRoutes } from '@gone/shared/useAllRoutes'
 import RouteBadge from '../components/RouteBadge'
 import { linesUrl } from './LinesPage'
 import { CATEGORIES, categoryOf, replacesCategory } from '@gone/shared/categories'
@@ -42,13 +42,9 @@ export default function RoutesPage() {
     )
 
   // Every line in one request (a few hundred small rows), so the page renders once instead of growing page by page
-  const query = useQuery({
-    queryKey: ['routes', 'all'],
-    queryFn: () => gql<RoutesData>(ROUTES_QUERY, { limit: 1000, page: 0 }),
-    staleTime: 60 * 60_000,
-  })
+  // Offline schedule's lines at once, merged with the API's when they come
+  const { routes: allRoutes, query, pending, error } = useAllRoutes()
 
-  const allRoutes = useMemo(() => query.data?.routes.data ?? [], [query.data])
 
   // Replacement buses count as part of the tram / metro they replace
   const groupOf = (r: (typeof allRoutes)[number]) => replacesCategory(r) ?? categoryOf(r).key
@@ -59,7 +55,7 @@ export default function RoutesPage() {
     return rank(inCategory, search, (r) => [r.shortName ?? '', r.desc ?? '', r.longName ?? ''], (r) => `route:${r.routeId}`, score)
   }, [allRoutes, search, category])
 
-  // Grouped in BKK's order: metro, tram, trolleybus, bus, night, boat, other
+  // Grouped in BKK's order: metro, tram, trolleybus, bus, night, boat, HÉV, train, Volán, other
   const groups = useMemo(
     () =>
       CATEGORIES.map((c) => ({
@@ -85,7 +81,7 @@ export default function RoutesPage() {
       </NavBar>
 
       <main className="mx-auto max-w-2xl pb-[env(safe-area-inset-bottom)]">
-        {query.isError && (
+        {error && (
           <p className="p-6 text-center text-secondary">
             {t('routes.loadError')}{' '}
             <button type="button" className="text-accent" onClick={() => query.refetch()}>
@@ -132,7 +128,7 @@ export default function RoutesPage() {
           </section>
         ))}
 
-        {query.isPending ? (
+        {pending ? (
           // Tile-shaped placeholder: the grid appears in one go when the lines arrive
           <section className="px-gutter pt-section">
             <div className="mb-3 h-7 w-32 animate-pulse rounded-md bg-fill" />
@@ -144,7 +140,7 @@ export default function RoutesPage() {
           </section>
         ) : (
           routes.length === 0 &&
-          !query.isError && <p className="p-6 text-center text-secondary">{t('routes.none')}</p>
+          !error && <p className="p-6 text-center text-secondary">{t('routes.none')}</p>
         )}
         {!selecting && allRoutes.length > 0 && (
           <p className="px-gutter pt-2 pb-6 text-center text-[13px] text-secondary">{t('routes.tip')}</p>

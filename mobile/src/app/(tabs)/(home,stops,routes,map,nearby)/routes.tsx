@@ -1,9 +1,9 @@
-import { gql, ROUTES_QUERY, type RouteSummary, type RoutesPage as RoutesData } from '@gone/shared/api'
+import { type RouteSummary } from '@gone/shared/api'
+import { useAllRoutes } from '@gone/shared/useAllRoutes'
 import { CATEGORIES, categoryOf, replacesCategory, type Category } from '@gone/shared/categories'
 import { useT } from '@gone/shared/i18n'
 import { score } from '@gone/shared/search'
 import { rank } from '@gone/shared/usage'
-import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native'
@@ -46,12 +46,8 @@ export default function Routes() {
     setSelected((list) => (list.some((r) => r.routeId === route.routeId) ? list.filter((r) => r.routeId !== route.routeId) : [...list, route]))
 
   // Every line in one request (a few hundred small rows), so the page renders once instead of growing page by page
-  const query = useQuery({
-    queryKey: ['routes', 'all'],
-    queryFn: () => gql<RoutesData>(ROUTES_QUERY, { limit: 1000, page: 0 }),
-    staleTime: 60 * 60_000,
-  })
-  const allRoutes = useMemo(() => query.data?.routes.data ?? [], [query.data])
+  // Offline schedule's lines at once, merged with the API's when they come
+  const { routes: allRoutes, query, pending, error } = useAllRoutes()
 
   const routes = useMemo(() => {
     // Replacement buses count as part of the tram / metro they replace
@@ -75,7 +71,7 @@ export default function Routes() {
       rows('best', routes.slice(0, 40))
       return out
     }
-    // Grouped in BKK's order: metro, tram, trolleybus, bus, night, boat, other
+    // Grouped in BKK's order: metro, tram, trolleybus, bus, night, boat, HÉV, train, Volán, other
     for (const x of CATEGORIES) {
       const list = routes.filter((r) => categoryOf(r).key === x.key && !replacesCategory(r))
       const replacements = routes.filter((r) => replacesCategory(r) === x.key)
@@ -112,7 +108,7 @@ export default function Routes() {
         )}
       </View>
       <CategoryChips routes={allRoutes} value={categoryKey} keep={categoryKey} onChange={setCategoryKey} />
-      {query.isError && (
+      {error && (
         <Message>
           {t('routes.loadError')}{' '}
           <Text style={{ color: c.accent }} onPress={() => query.refetch()}>
@@ -123,7 +119,7 @@ export default function Routes() {
     </View>
   )
 
-  const footer = query.isPending ? (
+  const footer = pending ? (
     // Tile-shaped placeholder: the grid appears in one go when the lines arrive
     <View style={{ paddingTop: SPACE.section, gap: 12 }}>
       <View style={{ width: 128, height: 28, borderRadius: 6, backgroundColor: c.fill }} />
@@ -133,7 +129,7 @@ export default function Routes() {
         ))}
       </View>
     </View>
-  ) : routes.length === 0 && !query.isError ? (
+  ) : routes.length === 0 && !error ? (
     <Message>{t('routes.none')}</Message>
   ) : !selecting && allRoutes.length > 0 ? (
     <Text style={{ paddingTop: 8, paddingBottom: 24, textAlign: 'center', color: c.secondary, fontSize: 13 }}>{t('routes.tip')}</Text>

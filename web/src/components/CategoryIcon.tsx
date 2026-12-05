@@ -15,6 +15,10 @@ export const CATEGORY_ICONS: Record<Category['key'], string> = {
   bus: busIcon,
   night: nightIcon,
   boat: boatIcon,
+  // HÉV: the pictogram it had as 'other'; trains: BKK has no train pictogram, its tram one (in the train blue)
+  hev: otherIcon,
+  train: tramIcon,
+  regional: busIcon,
   other: otherIcon,
 }
 

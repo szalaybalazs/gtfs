@@ -1,6 +1,13 @@
 import type { RouteType } from './api'
 
-type Routeish = { type?: RouteType | null; color?: string | null }
+/** `routeId` and `shortName` tell Volán buses and HÉV lines apart; `kind` is the map's line-shape mark (server routeLines.ts) */
+type Routeish = { type?: RouteType | null; color?: string | null; routeId?: string | null; shortName?: string | null; kind?: string | null }
+
+/** Volán (interurban) buses: their own group, not BKK's buses */
+const isRegional = (r: Routeish) => r.kind === 'regional' || (!r.kind && /^hkir_V/.test(r.routeId ?? ''))
+/** HÉV lines are H5 … H9; any other rail is a MÁV / GYSEV train */
+const isHev = (r: Routeish) => r.kind === 'hev' || (!r.kind && r.type === 'RAIL' && /^H/.test(r.shortName ?? ''))
+const isTrain = (r: Routeish) => r.kind === 'train' || (!r.kind && r.type === 'RAIL' && !isHev(r))
 
 /**
  * Line categories in BKK's order, with BKK's colour coding.
@@ -12,9 +19,14 @@ export const CATEGORIES = [
   { key: 'metro', label: 'Metro', color: '#000000', test: (r: Routeish) => r.type === 'SUBWAY' },
   { key: 'tram', label: 'Tram', color: '#e8b800', test: (r: Routeish) => r.type === 'TRAM' },
   { key: 'trolley', label: 'Trolleybus', color: '#e41f18', test: (r: Routeish) => r.type === 'TROLLEYBUS' },
-  { key: 'bus', label: 'Bus', color: '#009EE3', test: (r: Routeish) => r.type === 'BUS' && !isNight(r) },
-  { key: 'night', label: 'Night', color: '#000000', test: (r: Routeish) => r.type === 'BUS' && isNight(r) },
+  { key: 'bus', label: 'Bus', color: '#009EE3', test: (r: Routeish) => r.type === 'BUS' && !isRegional(r) && !isNight(r) },
+  { key: 'night', label: 'Night', color: '#000000', test: (r: Routeish) => r.type === 'BUS' && !isRegional(r) && isNight(r) },
   { key: 'boat', label: 'Boat', color: '#2b5ba8', test: (r: Routeish) => r.type === 'FERRY' },
+  // HÉV is white in BKK's set: black here (white would vanish on a light card)
+  { key: 'hev', label: 'HÉV', color: '#000000', test: isHev },
+  // BKK has no train pictogram: its tram one, in the train blue
+  { key: 'train', label: 'Train', color: '#1C4281', test: isTrain },
+  { key: 'regional', label: 'Volán bus', color: '#F6AC00', test: isRegional },
   { key: 'other', label: 'Other', color: '#7a6a58', test: () => true },
 ] as const
 
