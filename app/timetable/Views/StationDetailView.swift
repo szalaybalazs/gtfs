@@ -468,12 +468,15 @@ struct TimeChoiceButton: View {
 /// Toolbar as in a native sheet: "Now" clears the chosen time, "Done" applies it.
 struct TimePickerSheet: View {
     let initial: Foundation.Date
+    /// false for the stop timetable: it only needs the day
+    var showsTime = true
     let done: (Foundation.Date?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var time: Foundation.Date
 
-    init(initial: Foundation.Date, done: @escaping (Foundation.Date?) -> Void) {
+    init(initial: Foundation.Date, showsTime: Bool = true, done: @escaping (Foundation.Date?) -> Void) {
         self.initial = initial
+        self.showsTime = showsTime
         self.done = done
         _time = State(initialValue: initial)
     }
@@ -507,9 +510,11 @@ struct TimePickerSheet: View {
             }
             .buttonStyle(.plain).foregroundStyle(Theme.accent)
             // Hours and minutes turn independently, as in the system's own time wheels
-            DatePicker("", selection: $time, displayedComponents: .hourAndMinute)
-                .datePickerStyle(.wheel).labelsHidden()
-                .environment(\.timeZone, TimeFormat.budapest)
+            if showsTime {
+                DatePicker("", selection: $time, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.wheel).labelsHidden()
+                    .environment(\.timeZone, TimeFormat.budapest)
+            }
             let custom = !(0..<3).contains { calendar.isDate(day($0), inSameDayAs: time) }
             HStack(spacing: 8) {
                 ForEach(0..<3, id: \.self) { i in

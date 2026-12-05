@@ -61,6 +61,7 @@ struct StopTimetable: View {
     @State private var showEarlier = false
     /// A later day picked from the day label (days since 1970-01-01); nil = today
     @State private var pickedDay: Int?
+    @State private var daySheet = false
     @State private var loaded = false
     @State private var failed = false
     @State private var retry = 0
@@ -173,36 +174,42 @@ struct StopTimetable: View {
         Text(dayLabel(day)).font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
     }
 
-    /// Like the departures' time controls: the day on the left (a menu of the next 7), "Earlier" on the right.
+    private func pick(_ new: Int) {
+        guard new != shownDay else { return }
+        loaded = false
+        entries = []
+        showEarlier = false
+        pickedDay = new <= today ? nil : new
+    }
+
+    /// Like the departures' time controls: the day on the left (today, the next two, or any other in the time sheet), "Earlier" on the right.
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 6) {
             Menu {
-                Picker("Day", selection: Binding(get: { shownDay }, set: { new in
-                    guard new != shownDay else { return }
-                    loaded = false
-                    entries = []
-                    showEarlier = false
-                    pickedDay = new == today ? nil : new
-                })) {
-                    ForEach(today..<(today + 7), id: \.self) { Text(dayLabel($0)).tag($0) }
+                Picker("Day", selection: Binding(get: { shownDay }, set: { pick($0) })) {
+                    ForEach(today..<(today + 3), id: \.self) { Text(dayLabel($0)).tag($0) }
+                    if shownDay >= today + 3 { Text(dayLabel(shownDay)).tag(shownDay) }
                 }
+                Divider()
+                Button { daySheet = true } label: { Label("Other day", systemImage: "calendar") }
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "calendar").font(.system(size: 16))
-                    dayText(shownDay)
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                HStack(spacing: 4) {
+                    Image(systemName: "clock")
+                    Text(dayLabel(shownDay)).lineLimit(1)
                 }
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(pickedDay == nil ? Color.primary : Theme.accent)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
             Spacer(minLength: 0)
             if shownDay == today {
+                // A toggle here (earlier hours of today stay shown), so it looks like the departures' Arrivals
                 Button { withAnimation(.smooth(duration: 0.3)) { showEarlier.toggle() } } label: {
-                    Text("⋯ Earlier")
+                    Text("Earlier")
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(showEarlier ? Color.white : Theme.accent)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .foregroundStyle(showEarlier ? Color.white : Color.primary)
+                        .padding(.horizontal, 10).padding(.vertical, 2)
                         .background(showEarlier ? Theme.accent : Theme.fill, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -211,6 +218,11 @@ struct StopTimetable: View {
         }
         .padding(.horizontal, 16)
         .frame(height: stopCardHeaderHeight)
+        .sheet(isPresented: $daySheet) {
+            TimePickerSheet(initial: Foundation.Date(timeIntervalSince1970: ServiceTime.base(shownDay) + 12 * 3600), showsTime: false) { choice in
+                pick(choice.map { ServiceTime.localDay($0) } ?? today)
+            }
+        }
     }
 
     /// How many hour rows to show by default: at least 4, and more while they hold fewer than 12 departures.
