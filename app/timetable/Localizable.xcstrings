@@ -1266,6 +1266,22 @@
         }
       }
     },
+    "Earlier" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korábbiak"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anteriores"
+          }
+        }
+      }
+    },
     "Edit favourites" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2409,6 +2425,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outros"
+          }
+        }
+      }
+    },
+    "Other day" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más nap"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outro dia"
           }
         }
       }

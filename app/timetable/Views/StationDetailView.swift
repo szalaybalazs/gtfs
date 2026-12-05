@@ -30,6 +30,7 @@ struct StationDetailView: View {
     @State private var earlier: Foundation.Date?
     @State private var earlierBusy = false
     @State private var earlierNone = false
+    @State private var earlierFlash = false
     @State private var timeSheet = false
     @State private var showTimetable = false
 
@@ -245,29 +246,43 @@ struct StationDetailView: View {
 
     /// One compact row: time picker on the left, chips on the right (web: AfterFilter).
     private var timeControls: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 6) {
             Button { timeSheet = true } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "clock").font(.system(size: 16))
-                    Text(timeLabel).font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                HStack(spacing: 4) {
+                    Image(systemName: "clock")
+                    // The weekday matters when planning ahead; a shorter form only if the long one doesn't fit
+                    ViewThatFits(in: .horizontal) {
+                        Text(timeLabel("EEE d MMM")).lineLimit(1)
+                        Text(timeLabel("EEE d")).lineLimit(1)
+                    }
+                    .monospacedDigit()
                 }
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(chooseTime ? Theme.accent : Color.primary)
             }
             .buttonStyle(.plain)
             Spacer(minLength: 0)
             if !terminus {
                 Button { showArrivals.toggle() } label: {
-                    Text("Arrivals")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(showArrivals ? Color.white : Color.primary)
-                        .padding(.horizontal, 10).padding(.vertical, 2)
-                        .background(showArrivals ? Theme.accent : Theme.fill, in: Capsule())
+                    chip("Arrivals", on: showArrivals)
                 }
                 .buttonStyle(.plain)
             }
             if !board && !earlierNone {
-                Button { Task { await loadEarlier() } } label: {
-                    Text("⋯ Earlier").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
+                // A one-shot: lights up while loading, then fades back (Arrivals is the toggle beside it)
+                Button {
+                    earlierFlash = true
+                    Task {
+                        await loadEarlier()
+                        withAnimation(.easeOut(duration: 0.6)) { earlierFlash = false }
+                    }
+                } label: {
+                    // Not a toggle, so no pill at rest: it only flashes one while loading
+                    Text("Earlier")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(earlierFlash ? Color.white : Theme.accent)
+                        .padding(.horizontal, 10).padding(.vertical, 2)
+                        .background(Theme.accent.opacity(earlierFlash ? 1 : 0), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(earlierBusy)
@@ -283,14 +298,24 @@ struct StationDetailView: View {
         }
     }
 
-    private var timeLabel: String {
+    private func chip(_ title: LocalizedStringKey, on: Bool) -> some View {
+        Text(title)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(on ? Color.white : Color.primary)
+            .padding(.horizontal, 10).padding(.vertical, 2)
+            .background(on ? Theme.accent : Theme.fill, in: Capsule())
+    }
+
+    /// "Now", "14:05", "Tomorrow 14:05" or "Sat 6 Dec 14:05": no "From", the row is narrow.
+    private func timeLabel(_ format: String) -> String {
         guard chooseTime else { return tr("Now") }
         let at = Self.minute(picked)
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeFormat.budapest
-        let time = tr("From \(TimeFormat.clock(at))")
+        let time = TimeFormat.clock(at)
         if cal.isDateInToday(at) { return time }
-        let f = DateFormatter(); f.locale = L10n.locale; f.timeZone = TimeFormat.budapest; f.dateFormat = "EEE d MMM"
-        return f.string(from: at) + ", " + time
+        if cal.isDateInTomorrow(at) { return tr("Tomorrow") + " " + time }
+        let f = DateFormatter(); f.locale = L10n.locale; f.timeZone = TimeFormat.budapest; f.setLocalizedDateFormatFromTemplate(format)
+        return f.string(from: at) + " " + time
     }
 
     /// Finds the last departure before what is on screen and starts the list there: one more row per tap.
@@ -427,13 +452,13 @@ struct PlatformRow: View {
     }
 }
 
-/// Hour and minute wheels; the day is a second, collapsed step. "Now" clears the chosen time.
+/// Day presets (today + 6 days) and a calendar for any other day, then hour and minute wheels.
+/// Toolbar as in a native sheet: "Now" clears the chosen time, "Done" applies it.
 struct TimePickerSheet: View {
     let initial: Foundation.Date
     let done: (Foundation.Date?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var time: Foundation.Date
-    @State private var pickDay = false
 
     init(initial: Foundation.Date, done: @escaping (Foundation.Date?) -> Void) {
         self.initial = initial
@@ -446,57 +471,63 @@ struct TimePickerSheet: View {
     private func dayLabel(_ d: Foundation.Date) -> String {
         if calendar.isDateInToday(d) { return tr("Today") }
         if calendar.isDateInTomorrow(d) { return tr("Tomorrow") }
-        let f = DateFormatter(); f.locale = L10n.locale; f.timeZone = TimeFormat.budapest; f.dateFormat = "EEEE d MMM"
+        let f = DateFormatter(); f.locale = L10n.locale; f.timeZone = TimeFormat.budapest; f.dateFormat = "EEE d"
         return f.string(from: d)
     }
 
+    private func day(_ i: Int) -> Foundation.Date {
+        calendar.date(byAdding: .day, value: i, to: Foundation.Date()) ?? Foundation.Date()
+    }
+
+    @State private var height: CGFloat = 420
+
     var body: some View {
-        VStack(spacing: 8) {
-            Text("Show departures from").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary).padding(.top, 20)
+        VStack(spacing: 16) {
+            // Changes apply as they're made, so closing the sheet any way keeps them; Now goes back to the live clock
+            HStack {
+                Button { done(nil); dismiss() } label: {
+                    Text("Now").font(.system(size: 17))
+                }
+                Spacer()
+                Button { dismiss() } label: {
+                    Text("Done").font(.system(size: 17, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain).foregroundStyle(Theme.accent)
+            // Hours and minutes turn independently, as in the system's own time wheels
             DatePicker("", selection: $time, displayedComponents: .hourAndMinute)
                 .datePickerStyle(.wheel).labelsHidden()
                 .environment(\.timeZone, TimeFormat.budapest)
-            Button { withAnimation { pickDay.toggle() } } label: {
-                HStack {
-                    Text("Day").foregroundStyle(Theme.secondary)
-                    Spacer()
-                    Text(dayLabel(time) + (pickDay ? " ▴" : " ▾")).fontWeight(.medium)
-                }
-                .font(.system(size: 15)).padding(.horizontal, 12).padding(.vertical, 6)
-            }
-            .buttonStyle(.plain)
-            if pickDay {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(0..<7, id: \.self) { i in
-                            let day = Foundation.Date().addingTimeInterval(Double(i) * 86_400)
-                            let on = calendar.isDate(day, inSameDayAs: time)
-                            Button { time = move(time, toDayOf: day) } label: {
-                                Text(dayLabel(day)).font(.system(size: 13, weight: .medium))
-                                    .foregroundStyle(on ? Color.white : Color.primary)
-                                    .padding(.horizontal, 12).padding(.vertical, 4)
-                                    .background(on ? Theme.accent : Theme.fill, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                }
-            }
+            let custom = !(0..<3).contains { calendar.isDate(day($0), inSameDayAs: time) }
             HStack(spacing: 8) {
-                Button { done(nil); dismiss() } label: {
-                    Text("Now").fontWeight(.medium).frame(maxWidth: .infinity).padding(.vertical, 10)
-                        .background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                Button { done(time); dismiss() } label: {
-                    Text("Show").fontWeight(.semibold).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 10)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                ForEach(0..<3, id: \.self) { i in
+                    let d = day(i)
+                    // A day picked in the calendar row takes the third pill's place
+                    let other = custom && i == 2
+                    let on = other || calendar.isDate(d, inSameDayAs: time)
+                    Button { time = move(time, toDayOf: d) } label: {
+                        Text(other ? tr("Other day") : dayLabel(d)).font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(on ? Color.white : Color.primary)
+                            .frame(maxWidth: .infinity).padding(.vertical, 10)
+                            .background(on ? Theme.accent : Theme.fill, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 12).padding(.bottom, 12)
+            DatePicker("Day", selection: Binding(get: { time }, set: { time = move(time, toDayOf: $0) }),
+                       displayedComponents: .date)
+                .environment(\.timeZone, TimeFormat.budapest)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .presentationDetents([.height(pickDay ? 420 : 380)])
+        .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 12)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Color(.systemGroupedBackground))
+        .tint(Theme.accent)
+        .onChange(of: time) { _, t in done(t) }
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
     }
 
     private func move(_ t: Foundation.Date, toDayOf day: Foundation.Date) -> Foundation.Date {
