@@ -247,9 +247,31 @@ const wheelchairBool = (v: unknown): boolean | null =>
       : null;
 
 const routeIdSet = (): Set<string> => memo("routeIds", () => new Set((db.query("SELECT route_id FROM routes").all() as any[]).map((r) => String(r.route_id))));
-const canonicalRoute = (id: string): string => variantIndex().canonical.get(String(id)) ?? id;
+/** MÁV and Volán publish one route per train / run: all runs of a name (S10, 701 ...) are variants of one line, the lowest id is its public one */
+const regionalIndex = (): VariantIndex =>
+  memo("regionalVariants", () => {
+    const rows = db
+      .query("SELECT route_id, agency_id, route_short_name FROM routes WHERE agency_id IN ('198', 'hkir_V') AND route_short_name GLOB '[A-Za-z0-9]*' ORDER BY route_id")
+      .all() as any[];
+    const byName = new Map<string, string[]>();
+    for (const r of rows) {
+      const key = `${r.agency_id}|${r.route_short_name}`;
+      byName.set(key, [...(byName.get(key) ?? []), String(r.route_id)]);
+    }
+    const canonical = new Map<string, string>();
+    const variants = new Map<string, string[]>();
+    for (const ids of byName.values()) {
+      variants.set(ids[0], ids);
+      for (const id of ids) canonical.set(id, ids[0]);
+    }
+    return { canonical, variants };
+  });
+const canonicalRoute = (id: string): string => variantIndex().canonical.get(String(id)) ?? regionalIndex().canonical.get(String(id)) ?? id;
 /** Every route_id behind a (canonical or variant) ID */
-const routeVariants = (id: string): string[] => variantIndex().variants.get(canonicalRoute(id)) ?? [id];
+const routeVariants = (id: string): string[] => {
+  const c = canonicalRoute(id);
+  return variantIndex().variants.get(c) ?? regionalIndex().variants.get(c) ?? [id];
+};
 const expandRoutes = (ids: string[]): string[] => [...new Set(ids.flatMap(routeVariants))];
 
 /**
@@ -551,7 +573,7 @@ export const resolvers = {
             `
             SELECT t.trip_id
             FROM trips t JOIN stop_times st ON st.trip_id = t.trip_id
-            WHERE t.route_id = ? AND t.direction_id = ? AND t.trip_headsign IS ?
+            WHERE t.route_id = ? AND t.direction_id IS ? AND t.trip_headsign IS ?
             GROUP BY t.trip_id
             ORDER BY COUNT(*) DESC
             LIMIT 1;
