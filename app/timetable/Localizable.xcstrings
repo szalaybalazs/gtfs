@@ -2027,6 +2027,22 @@
         }
       }
     },
+    "No more departures today" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ma már nincs több indulás"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem mais partidas hoje"
+          }
+        }
+      }
+    },
     "No details." : {
       "extractionState" : "manual",
       "localizations" : {

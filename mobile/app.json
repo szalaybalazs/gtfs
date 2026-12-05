@@ -55,7 +55,8 @@
       "./plugins/withReleaseSigning",
       "./plugins/withPlainLaunch",
       "./plugins/withSmallApk",
-      "./plugins/withCrashLog"
+      "./plugins/withCrashLog",
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": false

@@ -64,21 +64,28 @@ export function nextDays(n: number) {
   return Array.from({ length: n }, (_, i) => localParts(new Date(noon + i * 86_400_000)).date)
 }
 
-/** "Today", "Tomorrow" or "Monday, Dec 1" for one of `days` (from nextDays). */
+/** "Today", "Tomorrow" or "Mon 1" (a day pill) for one of `days` (from nextDays). */
 export function dayLabel(d: string, days: string[], t: TFunction) {
   return d === days[0]
-    ? t('alerts.today')
+    ? t('day.today')
     : d === days[1]
-      ? t('alerts.tomorrow')
-      : new Date(`${d}T12:00:00`).toLocaleDateString(intlLocale(), { weekday: 'long', month: 'short', day: 'numeric' })
+      ? t('day.tomorrow')
+      : new Date(`${d}T12:00:00`).toLocaleDateString(intlLocale(), { weekday: 'short', day: 'numeric' })
 }
 
-/** The time control's label: "Now", "From 14:30" or "Monday, Dec 1, from 14:30" */
-export function afterLabel(shownAt: Date | null, t: TFunction) {
+/**
+ * The time control's label, short because it shares a row with Arrivals and Earlier: "Now", "14:30", "Tomorrow 14:30"
+ * or "Sat 6 Dec 14:30" (the weekday helps when planning ahead; `short` drops the month).
+ */
+export function afterLabel(shownAt: Date | null, t: TFunction, short = false) {
   if (!shownAt) return t('after.now')
-  const days = nextDays(7)
+  const days = nextDays(2)
   const day = localParts(shownAt).date
-  return day !== days[0] ? `${dayLabel(day, days, t)}, ${t('after.from', { time: formatTime(shownAt) })}` : t('after.from', { time: formatTime(shownAt) })
+  const time = formatTime(shownAt)
+  if (day === days[0]) return time
+  if (day === days[1]) return `${t('day.tomorrow')} ${time}`
+  const date = new Date(`${day}T12:00:00`).toLocaleDateString(intlLocale(), short ? { weekday: 'short', day: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' })
+  return `${date} ${time}`
 }
 
 /** The picker's value for "Show": always with the day, since a bare HH:MM that's already past would roll over to tomorrow */

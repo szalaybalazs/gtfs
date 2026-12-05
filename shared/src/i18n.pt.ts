@@ -148,6 +148,7 @@ export const pt: Record<MessageKey, Message> = {
   'after.hour': 'Hora',
   'after.minute': 'Minuto',
   'after.day': 'Dia',
+  'after.otherDay': 'Outro dia',
   'map.showEverything': 'Mostrar tudo',
   'map.onlyThisTrip': 'Apenas esta viagem',
   'layers.title': 'Camadas do mapa',

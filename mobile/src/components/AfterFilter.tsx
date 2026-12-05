@@ -1,10 +1,12 @@
 import { afterLabel, afterValue, dayLabel, earlierKey, findEarlier, nextDays, pad2, parseAfter } from '@gone/shared/afterTime'
-import { useT } from '@gone/shared/i18n'
+import { intlLocale, useT } from '@gone/shared/i18n'
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
+import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { localParts } from '@gone/shared/time'
 import * as Haptics from 'expo-haptics'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
+import { Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
@@ -89,56 +91,88 @@ function NumberColumn({ count, value, onChange, align }: { count: number; value:
   )
 }
 
-/** Bottom sheet: hour and minute columns, the day as chips (today by far the common case), Now / Show */
-function TimeSheet({ initial, onClose, onChoose }: { initial: Date | null; onClose: () => void; onChoose: (value: string | null) => void }) {
+/**
+ * Bottom sheet: Now / Done on top, hour and minute columns, then today / tomorrow / the day after (the third reads
+ * "Other day" for a later one) and a row opening the system date dialog for any day. Changes apply as they're made,
+ * so closing the sheet any way keeps them; "Now" goes back to the clock.
+ */
+function TimeSheet({ initial, onClose, onApply }: { initial: Date | null; onClose: () => void; onApply: (value: string | null) => void }) {
   const t = useT()
   const c = useColors()
   const insets = useSafeAreaInsets()
-  const days = useMemo(() => nextDays(7), [])
+  const days = useMemo(() => nextDays(3), [])
   const start = localParts(initial ?? new Date())
   const [h, setH] = useState(+start.hour)
   const [m, setM] = useState(+start.minute)
-  const [day, setDay] = useState(initial && days.includes(start.date) ? start.date : days[0])
+  const [day, setDay] = useState(initial ? start.date : days[0])
+  const custom = !days.includes(day)
+  // Always with the day: a bare HH:MM that's already past would roll over to tomorrow
+  const apply = (d: string, hh: number, mm: number) => {
+    if (d === day && hh === h && mm === m) return
+    setDay(d)
+    setH(hh)
+    setM(mm)
+    onApply(afterValue(d, hh, mm))
+  }
+  const pickDate = () =>
+    DateTimePickerAndroid.open({
+      value: new Date(`${day}T12:00:00`),
+      mode: 'date',
+      minimumDate: new Date(`${days[0]}T00:00:00`),
+      onChange: (e, date) => {
+        if (e.type === 'set' && date) apply(`${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`, h, m)
+      },
+    })
+  const dateText = new Date(`${day}T12:00:00`).toLocaleDateString(intlLocale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
   return (
-    <BottomSheet onClose={onClose} style={{ backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: SPACE.gutter, paddingBottom: insets.bottom + 16 }}>
+    <BottomSheet onClose={onClose} style={{ backgroundColor: c.canvas, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: SPACE.gutter, paddingTop: 12, paddingBottom: insets.bottom + 16 }}>
       {(close) => (
         <>
-          <Text style={{ textAlign: 'center', color: c.secondary, fontSize: 13, fontWeight: '600', paddingBottom: 4 }}>{t('after.dialog')}</Text>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingBottom: 8 }}>
+            <Pressable onPress={() => close(() => onApply(null))} hitSlop={10}>
+              <Text style={{ color: c.accent, fontSize: 17 }}>{t('after.now')}</Text>
+            </Pressable>
+            <Pressable onPress={() => close()} hitSlop={10}>
+              <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.done')}</Text>
+            </Pressable>
+          </View>
 
-          {/* The columns: a grey band marks the selected row */}
+          {/* The columns: a grey band marks the selected row. Hours and minutes turn independently. */}
           <View style={{ flexDirection: 'row', alignSelf: 'center', width: 224, alignItems: 'center' }}>
             <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: ITEM * Math.floor(VISIBLE / 2), height: ITEM, borderRadius: 10, backgroundColor: c.fill }} />
-            <NumberColumn count={24} value={h} onChange={setH} align="right" />
+            <NumberColumn count={24} value={h} onChange={(v) => apply(day, v, m)} align="right" />
             <Text style={{ color: c.label, fontSize: 23, fontWeight: '500' }}>:</Text>
-            <NumberColumn count={60} value={m} onChange={setM} align="left" />
+            <NumberColumn count={60} value={m} onChange={(v) => apply(day, h, v)} align="left" />
           </View>
-
-          <Text style={{ color: c.secondary, fontSize: 15, marginTop: 12, marginBottom: 8, paddingHorizontal: 4 }}>{t('after.day')}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 4 }}>
-            {days.map((d) => (
-              <Pressable
-                key={d}
-                onPress={() => setDay(d)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: d === day }}
-                style={{ borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: d === day ? c.accent : c.fill }}
-              >
-                <Text style={{ fontSize: 13, fontWeight: '500', color: d === day ? '#fff' : c.label }}>{dayLabel(d, days, t)}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
 
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-            <Pressable onPress={() => close(() => onChoose(null))} style={({ pressed }) => ({ flex: 1, borderRadius: 12, paddingVertical: 12, backgroundColor: c.fill, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ color: c.label, fontSize: 17, fontWeight: '500' }}>{t('after.now')}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => close(() => onChoose(afterValue(day, h, m)))}
-              style={({ pressed }) => ({ flex: 1, borderRadius: 12, paddingVertical: 12, backgroundColor: c.accent, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}
-            >
-              <Text style={{ color: '#fff', fontSize: 17, fontWeight: '600' }}>{t('after.show')}</Text>
-            </Pressable>
+            {days.map((d, i) => {
+              // A day picked in the date row takes the third pill's place
+              const other = custom && i === 2
+              const on = other || d === day
+              return (
+                <Pressable
+                  key={d}
+                  onPress={() => apply(d, h, m)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  style={{ flex: 1, alignItems: 'center', borderRadius: 999, paddingVertical: 10, backgroundColor: on ? c.accent : c.fill }}
+                >
+                  <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: on ? '#fff' : c.label }}>
+                    {other ? t('after.otherDay') : dayLabel(d, days, t)}
+                  </Text>
+                </Pressable>
+              )
+            })}
           </View>
+          <Pressable
+            onPress={pickDate}
+            accessibilityRole="button"
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: c.surface }}
+          >
+            <Text style={{ color: c.label, fontSize: 17 }}>{t('after.day')}</Text>
+            <Text style={{ color: c.accent, fontSize: 17 }}>{dateText}</Text>
+          </Pressable>
         </>
       )}
     </BottomSheet>
@@ -151,8 +185,11 @@ export function TimeControl() {
   const c = useColors()
   const { picked, after, setTime } = useAfter()
   const [open, setOpen] = useState(false)
-  // The chosen time (what the countdowns run from), not where "Earlier" made the list start
-  const label = afterLabel(picked ?? after, t)
+  // The chosen time (what the countdowns run from), not where "Earlier" made the list start; the short form only when the long one doesn't fit
+  const at = picked ?? after
+  const long = afterLabel(at, t)
+  const [shortFor, setShortFor] = useState<string | null>(null)
+  const label = shortFor === long ? afterLabel(at, t, true) : long
   const tone = after ? c.accent : c.label
   return (
     <>
@@ -161,23 +198,20 @@ export function TimeControl() {
         accessibilityRole="button"
         accessibilityLabel={t('after.dialog')}
         hitSlop={6}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.5 : 1, flexShrink: 1 })}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.5 : 1, flexShrink: 1 })}
       >
-        <ClockIcon size={20} color={tone} />
-        <Text numberOfLines={1} style={{ color: tone, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'], flexShrink: 1 }}>
+        <ClockIcon size={16} color={tone} />
+        <Text
+          numberOfLines={1}
+          onTextLayout={(e) => {
+            if (label === long && e.nativeEvent.lines[0] && e.nativeEvent.lines[0].text.length < long.length) setShortFor(long)
+          }}
+          style={{ color: tone, fontSize: 13, fontWeight: '500', fontVariant: ['tabular-nums'], flexShrink: 1 }}
+        >
           {label}
         </Text>
       </Pressable>
-      {open && (
-        <TimeSheet
-          initial={picked}
-          onClose={() => setOpen(false)}
-          onChoose={(v) => {
-            setTime(v)
-            setOpen(false)
-          }}
-        />
-      )}
+      {open && <TimeSheet initial={picked} onClose={() => setOpen(false)} onApply={setTime} />}
     </>
   )
 }
@@ -197,7 +231,7 @@ export function ToolbarChip({ label, on, onPress }: { label: string; on: boolean
   )
 }
 
-/** Header row of a departures card: the time control and "⋯ Earlier" (one more row per tap) */
+/** Header row of a departures card: the time control and "Earlier" (one more row per tap) */
 export default function AfterFilter({ stopIds, routeIds = null, extra, hideEarlier = false }: { stopIds: string[]; routeIds?: string[] | null; extra?: ReactNode; hideEarlier?: boolean }) {
   const t = useT()
   const c = useColors()
@@ -207,8 +241,12 @@ export default function AfterFilter({ stopIds, routeIds = null, extra, hideEarli
   const key = earlierKey(stopIds, routeIds, after)
   const [noneFor, setNoneFor] = useState<string | null>(null)
   const none = noneFor === key
+  const flash = useSharedValue(0)
+  const flashStyle = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(flash.value, [0, 1], ['transparent', c.accent]) }))
+  const flashText = useAnimatedStyle(() => ({ color: interpolateColor(flash.value, [0, 1], [c.accent, '#ffffff']) }))
   const earlier = async () => {
     if (busy || stopIds.length === 0) return
+    flash.value = 1
     setBusy(true)
     try {
       const found = await findEarlier(stopIds, routeIds, after)
@@ -218,6 +256,7 @@ export default function AfterFilter({ stopIds, routeIds = null, extra, hideEarli
       // Network hiccup: leave the list as it is
     } finally {
       setBusy(false)
+      flash.value = withTiming(0, { duration: 600 })
     }
   }
   return (
@@ -225,7 +264,7 @@ export default function AfterFilter({ stopIds, routeIds = null, extra, hideEarli
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
+        gap: 6,
         paddingHorizontal: SPACE.gutter,
         paddingVertical: 10,
         borderBottomWidth: 0.5,
@@ -236,16 +275,11 @@ export default function AfterFilter({ stopIds, routeIds = null, extra, hideEarli
       <View style={{ flex: 1 }} />
       {extra}
       {!none && !hideEarlier && (
-        <Pressable
-          onPress={earlier}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel={t('after.showEarlier')}
-          hitSlop={6}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: busy ? 0.5 : pressed ? 0.6 : 1 })}
-        >
-          {busy ? <ActivityIndicator size="small" color={c.accent} /> : /* web: a text ⋯ (text-lg leading-none), not an icon */ <Text style={{ color: c.accent, fontSize: 18, lineHeight: 18 }}>⋯</Text>}
-          <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{t('after.earlier')}</Text>
+        // A one-shot, not a toggle: plain text at rest, a pill that lights up while it loads and then fades back
+        <Pressable onPress={earlier} disabled={busy} accessibilityRole="button" accessibilityLabel={t('after.showEarlier')} hitSlop={6}>
+          <Animated.View style={[{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }, flashStyle]}>
+            <Animated.Text style={[{ fontSize: 13, fontWeight: '500' }, flashText]}>{t('after.earlier')}</Animated.Text>
+          </Animated.View>
         </Pressable>
       )}
     </View>

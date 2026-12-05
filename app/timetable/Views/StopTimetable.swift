@@ -96,7 +96,7 @@ struct StopTimetable: View {
                 // Every day is its own section under its own label; the shown day's empty section says so (never a bare "Tomorrow" under "Today")
                 if !days.allSatisfy({ $0.hours.isEmpty }), let first = days.first, first.hours.isEmpty {
                     Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
-                    Text("No departures").font(.system(size: 15)).foregroundStyle(Theme.secondary)
+                    Text(shownDay == today ? "No more departures today" : "No departures").font(.system(size: 15)).foregroundStyle(Theme.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: stopCardHeaderHeight)
                 }
                 ForEach(days.filter { !$0.hours.isEmpty }, id: \.day) { day in
