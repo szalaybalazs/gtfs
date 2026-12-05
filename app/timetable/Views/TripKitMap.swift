@@ -44,6 +44,7 @@ struct TripKitMap: View {
             vehicles: vehicles,
             selectedVehicleId: selection == .vehicle(trip.tripId) ? trip.tripId : nil,
             interactive: interactive,
+            showsUserLocation: big,
             showsCompass: big,
             onRegionChange: { shown = $0 },
             onTapStop: { onSelect($0.selection) },
