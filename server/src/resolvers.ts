@@ -109,7 +109,10 @@ function regionalLines(): any[] {
            WHERE t.route_id = r.route_id AND ${BUDAPEST}) GROUP BY r.route_short_name)`
       )
       .all() as any[];
+    // The Children's Railway has no line name in the feed (its routes are "Sz 30129" ...): one line, "GyV"
+    const gyv = db.query(`SELECT * FROM routes WHERE route_id = (SELECT MIN(route_id) FROM routes WHERE agency_id = '1743')`).get() as any;
     return [
+      ...(gyv ? [{ ...formatRoute({ ...gyv, route_short_name: "GyV", route_long_name: "Gyermekvasút" }), color: gyv.route_color || "1C4281", textColor: gyv.route_text_color || "FFFFFF" }] : []),
       ...trains.map((r) => ({ ...formatRoute(r), color: r.route_color || "1C4281", textColor: r.route_text_color || "FFFFFF" })),
       ...buses.map(formatRoute),
     ];
@@ -251,7 +254,10 @@ const routeIdSet = (): Set<string> => memo("routeIds", () => new Set((db.query("
 const regionalIndex = (): VariantIndex =>
   memo("regionalVariants", () => {
     const rows = db
-      .query("SELECT route_id, agency_id, route_short_name FROM routes WHERE agency_id IN ('198', 'hkir_V') AND route_short_name GLOB '[A-Za-z0-9]*' ORDER BY route_id")
+      .query(
+        `SELECT route_id, agency_id, CASE WHEN agency_id = '1743' THEN 'GyV' ELSE route_short_name END AS route_short_name FROM routes
+         WHERE (agency_id IN ('198', 'hkir_V') AND route_short_name GLOB '[A-Za-z0-9]*') OR agency_id = '1743' ORDER BY route_id`
+      )
       .all() as any[];
     const byName = new Map<string, string[]>();
     for (const r of rows) {

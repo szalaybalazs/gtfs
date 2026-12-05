@@ -7,7 +7,9 @@ type Routeish = { type?: RouteType | null; color?: string | null; routeId?: stri
 const isRegional = (r: Routeish) => r.kind === 'regional' || (!r.kind && /^hkir_V/.test(r.routeId ?? ''))
 /** HÉV lines are H5 … H9; any other rail is a MÁV / GYSEV train */
 const isHev = (r: Routeish) => r.kind === 'hev' || (!r.kind && r.type === 'RAIL' && /^H/.test(r.shortName ?? ''))
-const isTrain = (r: Routeish) => r.kind === 'train' || (!r.kind && r.type === 'RAIL' && !isHev(r))
+/** The Children's Railway (GyV) is a tourist line: under Other, not with the trains */
+const isGyv = (r: Routeish) => r.shortName === 'GyV'
+const isTrain = (r: Routeish) => !isGyv(r) && (r.kind === 'train' || (!r.kind && r.type === 'RAIL' && !isHev(r)))
 
 /**
  * Line categories in BKK's order, with BKK's colour coding.
