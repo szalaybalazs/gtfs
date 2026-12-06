@@ -103,10 +103,15 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                     withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo(Self.topID, anchor: .top) }
                 }
                 }
-                .background { (expanded ? Theme.canvas : Theme.surface).animation(.smooth(duration: 0.3), value: expanded) }
-                .environment(\.headerBare, !expanded)
+                                .environment(\.headerBare, !expanded)
                 .environment(\.headerCloseRoom, true)
-                .environment(\.headerClose, { selection = nil })
+                .overlay(alignment: .topTrailing) {
+                    // Fixed in the corner like a system sheet's X (it doesn't scroll away); only when pulled up
+                    SheetCloseButton { selection = nil }
+                        .padding(.top, 30).padding(.trailing, 26)
+                        .opacity(expanded ? 1 : 0).allowsHitTesting(expanded).accessibilityHidden(!expanded)
+                        .animation(.easeInOut(duration: 0.2), value: expanded)
+                }
                 .toolbar(.hidden, for: .navigationBar)
                 .transitDestinations()
             }
@@ -134,6 +139,8 @@ private struct MapCardSheet<Card: View>: ViewModifier {
             .onChange(of: detent) { _, d in if d != .large { path = NavigationPath() } }
             .presentationDetents(expandable ? [small, .large] : [small], selection: $detent)
             .presentationDragIndicator(.visible)
+            // The sheet's own background (not the scroll view's): it also fills under the home indicator when scrolled to the end
+            .presentationBackground { (expanded ? Theme.canvas : Theme.surface).animation(.smooth(duration: 0.3), value: expanded) }
             .presentationContentInteraction(.resizes)
             .presentationBackgroundInteraction(.enabled(upThrough: small))
         }
@@ -150,10 +157,8 @@ extension View {
     /// changes no layout (a height from zero made the trip map and every row lay out and draw mid-animation: 200-600 ms stalls)
     func cardPage(_ expanded: Bool) -> some View {
         environment(\.cardPageHidden, !expanded)
-            // Fades in at once but out only after the sheet has slid down (the detent flips when the drag is released, while the
-            // sheet is still moving: hiding it then made the page vanish mid-slide)
-            .opacity(expanded ? 1 : 0)
-            .animation(expanded ? .easeOut(duration: 0.12) : .easeIn(duration: 0.15).delay(0.4), value: expanded)
+            // Never faded or removed (no GPU work, nothing to time against the slide): the card's button is drawn over its
+            // top instead (the callers give the page zIndex -1), and the page is revealed as the sheet grows
             .allowsHitTesting(expanded).accessibilityHidden(!expanded)
     }
 }
@@ -168,8 +173,9 @@ struct SheetCloseButton: View {
                 .accessibilityLabel(tr("Close"))
         } else {
             Button(action: action) {
-                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.secondary)
-                    .frame(width: 26, height: 26).background(Theme.fill, in: Circle())
+                // What the system's own sheets draw before iOS 26
+                Image(systemName: "xmark.circle.fill").font(.system(size: 26)).symbolRenderingMode(.palette)
+                    .foregroundStyle(Theme.secondary, Theme.fill)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(tr("Close"))
@@ -238,7 +244,7 @@ struct VehicleCard: View {
             .cardSmallPart()
             // The page over the hidden button's place, so neither moves the header
             if let target = tripTarget {
-                TripBody(target: target, model: model).cardPage(expanded).padding(.top, -50)
+                TripBody(target: target, model: model).cardPage(expanded).padding(.top, -50).zIndex(-1)
             }
         }
         .preference(key: CardExpandableKey.self, value: tripTarget != nil)
@@ -284,7 +290,7 @@ struct StopCard: View {
             }
             .cardSmallPart()
             StationDetailView(target: StationTarget(stationId: stationId, from: stopId), embedded: true)
-                .cardPage(expanded).padding(.top, -50)
+                .cardPage(expanded).padding(.top, -50).zIndex(-1)
         }
         .preference(key: CardExpandableKey.self, value: true)
         .task(id: stationId) {
