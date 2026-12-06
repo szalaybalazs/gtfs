@@ -16,7 +16,6 @@ struct HomeView: View {
     /// into a new order (long press, then drag) and filed in folders. Nothing opens while it is on.
     @State private var editing = false
     @State private var removing: Favorite?
-    @State private var dragging: String?
     @State private var folderPrompt: FolderPrompt?
     @State private var folderName = ""
 
@@ -72,15 +71,18 @@ struct HomeView: View {
             .animation(.easeInOut(duration: 0.25), value: editing)
         }
         .toolbar {
-            if !store.favorites.isEmpty || !store.folders.isEmpty || editing {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(editing ? "Done" : "Edit") { editing.toggle(); dragging = nil }
-                        .fontWeight(editing ? .semibold : .regular)
-                }
-            }
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
-                    .accessibilityLabel("Settings")
+                if editing {
+                    Button("Done") { editing = false }.fontWeight(.semibold)
+                } else {
+                    Menu {
+                        if !store.favorites.isEmpty || !store.folders.isEmpty {
+                            Button("Edit", systemImage: "arrow.up.arrow.down") { editing = true }
+                        }
+                        NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                        .accessibilityLabel("Menu")
+                }
             }
         }
         .confirmationDialog(tr("Remove from favourites"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -166,19 +168,14 @@ struct HomeView: View {
     /// Favourite rows: one joined card normally; in edit mode separate, slightly smaller cards with a remove badge.
     @ViewBuilder private func rows(_ items: [Favorite]) -> some View {
         if editing {
-            VStack(spacing: 8) {
-                ForEach(items) { fav in
-                    FavoriteCard(fav: fav, link: false)
-                        .padding(.trailing, 28)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(alignment: .trailing) { moveMenu(fav).padding(.trailing, 8) }
-                        .overlay(alignment: .topLeading) { removeBadge(fav).offset(x: -6, y: -6) }
-                        .padding(.horizontal, 8)
-                        .reorderable(fav, dragging: $dragging)
-                        .transition(.opacity)
-                }
+            ReorderGroup(items: items, tiles: false) { fav in
+                FavoriteCard(fav: fav, link: false)
+                    .padding(.top, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(alignment: .topLeading) { removeBadge(fav).offset(x: -16, y: -16) }
+                    .overlay(alignment: .topTrailing) { moveMenu(fav).offset(x: 16, y: -16) }
+                    .padding(.horizontal, 8)
             }
         } else {
             Card {
@@ -187,19 +184,20 @@ struct HomeView: View {
         }
     }
 
-    /// The Lines tiles; in edit mode a little smaller, each with a remove badge and the folder menu on a long press.
-    private func tiles(_ items: [Favorite]) -> some View {
-        TileGrid {
-            ForEach(items) { f in
+    /// The Lines tiles; in edit mode a little smaller, each with a remove badge and a folder button.
+    @ViewBuilder private func tiles(_ items: [Favorite]) -> some View {
+        if editing {
+            ReorderGroup(items: items, tiles: true) { f in
                 if let r = f.route {
-                    if editing {
-                        RouteTile(line: r.line)
-                            .scaleEffect(0.88)
-                            .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(alignment: .topLeading) { removeBadge(f) }
-                            .reorderable(f, dragging: $dragging)
-                            .contextMenu { moveButtons(f) }
-                    } else {
+                    RouteTile(line: r.line)
+                        .scaleEffect(0.88)
+                        .overlay(alignment: .topLeading) { removeBadge(f).offset(x: -14, y: -14) }
+                }
+            }
+        } else {
+            TileGrid {
+                ForEach(items) { f in
+                    if let r = f.route {
                         NavigationLink(value: RouteTarget(line: r.line)) { RouteTile(line: r.line) }
                             .buttonStyle(.plain)
                     }
@@ -208,24 +206,28 @@ struct HomeView: View {
         }
     }
 
+    /// Edit-mode corner badge, like the Home Screen's: a small translucent grey circle with a dark glyph, in a 44 pt target.
+    private func badge(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(Color(white: 0.15))
+            .frame(width: 28, height: 28)
+            .background(Circle().fill(Color(white: 0.86).opacity(0.92)))
+            .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    /// Minus badge: asks before the favourite goes.
     private func removeBadge(_ fav: Favorite) -> some View {
-        Button { removing = fav } label: {
-            Image(systemName: "xmark.circle.fill")
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, Color(.systemGray))
-                .font(.system(size: 22))
-                .background(Circle().fill(Theme.canvas).padding(2))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(tr("Remove from favourites"))
+        Button { removing = fav } label: { badge("minus") }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr("Remove from favourites"))
     }
 
     private func moveMenu(_ fav: Favorite) -> some View {
-        Menu { moveButtons(fav) } label: {
-            Image(systemName: "folder").font(.system(size: 17)).foregroundStyle(Theme.secondary)
-                .frame(width: 32, height: 44).contentShape(Rectangle())
-        }
-        .accessibilityLabel("Move to folder")
+        Menu { moveButtons(fav) } label: { badge("folder") }
+            .accessibilityLabel("Move to folder")
     }
 
     @ViewBuilder private func moveButtons(_ fav: Favorite) -> some View {
@@ -262,40 +264,194 @@ struct HomeView: View {
 
 // MARK: Drag to reorder (edit mode)
 
-extension View {
-    /// Long press lifts it (system drag and drop, so the page still scrolls and nothing else waits on the touch); passing
-    /// over another favourite of the same shape (row or tile) takes that one's place and folder, live.
-    fileprivate func reorderable(_ fav: Favorite, dragging: Binding<String?>) -> some View {
-        onDrag {
-            dragging.wrappedValue = fav.id
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            return NSItemProvider(object: fav.id as NSString)
+/// A group of favourites (rows, or line tiles) in edit mode. Press and hold one, then drag: the item itself lifts and
+/// follows the finger, the others make way as it passes them (live), and it settles where it is let go. A finger that
+/// moves before the hold completes fails the long press, so the page scrolls; while an item is lifted the page holds still.
+private struct ReorderGroup<Item: View>: View {
+    let items: [Favorite]
+    let tiles: Bool
+    @ViewBuilder var item: (Favorite) -> Item
+
+    @State private var space = UUID()
+    @State private var frames: [String: CGRect] = [:]
+    @State private var draggingId: String?
+    /// The lifted item's layout origin when it was lifted, and how far the finger has moved since
+    @State private var start: CGPoint = .zero
+    @State private var translation: CGSize = .zero
+
+    var body: some View {
+        Group {
+            if tiles {
+                TileGrid { ForEach(items) { cell($0) } }
+            } else {
+                VStack(spacing: 8) { ForEach(items) { cell($0) } }
+            }
         }
-        .onDrop(of: [.text], delegate: ReorderDrop(target: fav, dragging: dragging))
+        .coordinateSpace(.named(space))
+        // One UIKit long press for the whole group, on a layer that never moves while rows do (a recognizer attached to the
+        // row itself lost its touch as soon as the row lifted and re-rendered, and never ended: that froze the page)
+        .overlay {
+            HoldLayer(passThrough: onBadge, began: lift, changed: move, ended: drop)
+        }
+        // Edit mode left (or the group gone) mid-drag: nothing stays lifted
+        .onDisappear { draggingId = nil; translation = .zero }
+    }
+
+    private func cell(_ fav: Favorite) -> some View {
+        let lifted = draggingId == fav.id
+        return item(fav)
+            // The lifted item's own measurement includes its offset (a feedback loop that pinned the main thread, the
+            // freeze): while lifted its place is tracked in `slot` instead
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { if draggingId != fav.id { frames[fav.id] = $0 } }
+            .offset(x: lifted && tiles ? start.x + translation.width - slot.x : 0,
+                    y: lifted ? start.y + translation.height - slot.y : 0)
+            .scaleEffect(lifted ? (tiles ? 1.08 : 1.03) : 1)
+            .shadow(color: .black.opacity(lifted ? 0.22 : 0), radius: 12, y: 5)
+            .zIndex(lifted ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: lifted)
+    }
+
+    /// Touch-down point of the current hold, in the group's space
+    @State private var touchStart: CGPoint = .zero
+    /// Where the lifted item's place in the layout is now (it moves as neighbours trade places with it)
+    @State private var slot: CGPoint = .zero
+
+    private func lift(at p: CGPoint) {
+        guard draggingId == nil, let fav = items.first(where: { frames[$0.id]?.contains(p) == true }),
+              let frame = frames[fav.id] else { return }
+        draggingId = fav.id; start = frame.origin; slot = frame.origin; translation = .zero; touchStart = p
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    private func move(to p: CGPoint) {
+        guard let id = draggingId, let fav = items.first(where: { $0.id == id }) else { return }
+        translation = CGSize(width: p.x - touchStart.x, height: p.y - touchStart.y)
+        swapIfPassed(fav)
+    }
+
+    /// The corner badges (minus, folder) keep their own taps: the hold layer lets touches there through.
+    private func onBadge(_ p: CGPoint) -> Bool {
+        frames.values.contains { f in
+            let corners = [CGPoint(x: f.minX, y: f.minY), CGPoint(x: f.maxX, y: f.minY)]
+            return corners.contains { hypot($0.x - p.x, $0.y - p.y) < 30 }
+        }
+    }
+
+    /// Finger lifted (or the touch cancelled): settle into the place it now has.
+    private func drop() {
+        guard let id = draggingId else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.smooth(duration: 0.25)) { translation = CGSize(width: slot.x - start.x, height: slot.y - start.y) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            if draggingId == id { draggingId = nil; translation = .zero }
+        }
+    }
+
+    /// Rows: the lifted row's centre passed its neighbour's middle. Tiles: its centre is over another tile. They trade places.
+    private func swapIfPassed(_ fav: Favorite) {
+        guard let i = items.firstIndex(where: { $0.id == fav.id }), let mine = frames[fav.id] else { return }
+        let centre = CGPoint(x: start.x + translation.width + mine.width / 2, y: start.y + translation.height + mine.height / 2)
+        let target: Favorite?
+        if tiles {
+            target = items.first { $0.id != fav.id && frames[$0.id]?.contains(centre) == true }
+        } else if i + 1 < items.count, let next = frames[items[i + 1].id], centre.y > next.midY {
+            target = items[i + 1]
+        } else if i > 0, let prev = frames[items[i - 1].id], centre.y < prev.midY {
+            target = items[i - 1]
+        } else {
+            target = nil
+        }
+        guard let target, let theirs = frames[target.id] else { return }
+        let store = FavoritesStore.shared
+        guard let from = store.favorites.firstIndex(where: { $0.id == fav.id }),
+              let to = store.favorites.firstIndex(where: { $0.id == target.id }) else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        if tiles { slot = theirs.origin }
+        else if theirs.minY > slot.y { slot.y += theirs.height + 8 }
+        else { slot.y = theirs.minY }
+        // Moving down: lands just after the target; up: just before it
+        let before = from < to ? (to + 1 < store.favorites.count ? store.favorites[to + 1].id : nil) : target.id
+        withAnimation(.easeInOut(duration: 0.2)) { store.move(id: fav.id, before: before) }
     }
 }
 
-private struct ReorderDrop: DropDelegate {
-    let target: Favorite
-    @Binding var dragging: String?
 
-    @MainActor func dropEntered(info: DropInfo) {
-        let store = FavoritesStore.shared
-        guard let id = dragging, id != target.id,
-              let from = store.favorites.firstIndex(where: { $0.id == id }),
-              let to = store.favorites.firstIndex(where: { $0.id == target.id }),
-              (store.favorites[from].kind == .line) == (target.kind == .line) else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
-        // Moving down: lands after the target; up: before it
-        let before = from < to ? (to + 1 < store.favorites.count ? store.favorites[to + 1].id : nil) : target.id
-        withAnimation(.easeInOut(duration: 0.25)) { store.move(id: id, into: target.folder, before: before) }
+
+/// A clear UIKit marker under the group whose long press lives on the page's own UIScrollView (found by walking up from
+/// the marker), limited to touches inside the group. A recognizer on a view hosted inside SwiftUI content was hit-tested
+/// but never received the touch (SwiftUI's hosting view keeps it), so the scroll view, which always gets the touch, hosts it.
+/// UIKit arbitrates it with the scroll view's own pan: a finger that moves before the hold completes fails it and the page
+/// scrolls; once it has begun, the pan cannot start. Every way it finishes (ended, cancelled, failed) reports `ended`, and
+/// the recognizer is removed with the marker (edit mode left), so nothing can stay stuck.
+private struct HoldLayer: UIViewRepresentable {
+    let passThrough: (CGPoint) -> Bool
+    let began: (CGPoint) -> Void
+    let changed: (CGPoint) -> Void
+    let ended: () -> Void
+
+    final class Marker: UIView {
+        weak var coordinator: Coordinator?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            coordinator?.attach(to: window == nil ? nil : enclosingScrollView())
+        }
+        private func enclosingScrollView() -> UIScrollView? {
+            var v = superview
+            while let view = v, !(view is UIScrollView) { v = view.superview }
+            return v as? UIScrollView
+        }
     }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: HoldLayer
+        weak var marker: Marker?
+        private var recognizer: UILongPressGestureRecognizer?
+        private var lifted = false
+        init(_ parent: HoldLayer) { self.parent = parent }
 
-    func performDrop(info: DropInfo) -> Bool {
-        dragging = nil
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        return true
+        func attach(to scrollView: UIScrollView?) {
+            if let r = recognizer { r.view?.removeGestureRecognizer(r); recognizer = nil }
+            if lifted { lifted = false; parent.ended() }
+            guard let scrollView else { return }
+            let r = UILongPressGestureRecognizer(target: self, action: #selector(handle(_:)))
+            r.minimumPressDuration = 0.25
+            r.allowableMovement = 10
+            r.delegate = self
+            scrollView.addGestureRecognizer(r)
+            recognizer = r
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let marker else { return false }
+            let p = touch.location(in: marker)
+            return marker.bounds.contains(p) && !parent.passThrough(p)
+        }
+
+        @objc func handle(_ r: UILongPressGestureRecognizer) {
+            guard let marker else { return }
+            let p = r.location(in: marker)
+            switch r.state {
+            case .began: lifted = true; parent.began(p)
+            case .changed: parent.changed(p)
+            case .ended, .cancelled, .failed:
+                if lifted { lifted = false; parent.ended() }
+            default: break
+            }
+        }
     }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> Marker {
+        let v = Marker()
+        v.backgroundColor = .clear
+        v.isUserInteractionEnabled = false
+        v.coordinator = context.coordinator
+        context.coordinator.marker = v
+        return v
+    }
+
+    func updateUIView(_ v: Marker, context: Context) { context.coordinator.parent = self }
+
+    static func dismantleUIView(_ v: Marker, coordinator: Coordinator) { coordinator.attach(to: nil) }
 }
