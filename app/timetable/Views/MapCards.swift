@@ -165,6 +165,10 @@ extension View {
                 let revealed = (proxy.bounds(of: .scrollView)?.height ?? .infinity) - (proxy.frame(in: .scrollView).minY + 50)
                 return content.opacity(min(1, max(0, (revealed - 40) / 160)))
             }
+            // The part under the button (the page's heading or its skeleton, wider than the button) isn't drawn until the
+            // button has gone: a plain rectangle mask, nothing is removed
+            .mask { VStack(spacing: 0) { Color.clear.frame(height: expanded ? 0 : 50); Color.black } }
+            .animation(.easeInOut(duration: 0.3), value: expanded)
             .allowsHitTesting(expanded).accessibilityHidden(!expanded)
     }
 }
@@ -202,8 +206,6 @@ private struct ExpandButton: View {
         Button { expand.run() } label: {
             RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                // Opaque behind the rounded corners: the page under the button (its heading, its skeleton) never shows there
-                .background(Theme.surface)
                 // Pulled up: shrinks towards its label and fades (transform + opacity only: a blur here cost frames on battery saver)
                 .scaleEffect(x: hidden ? 0.35 : 1, y: hidden ? 0.6 : 1, anchor: .leading)
                 .opacity(hidden ? 0 : 1)
