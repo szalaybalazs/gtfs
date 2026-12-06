@@ -66,7 +66,6 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     @State private var detent: PresentationDetent = .height(200)
     @State private var expandable = false
     @State private var scrolled = false
-    @State private var fade: Double = 1
     @Namespace private var titleSpace
     private var small: PresentationDetent { .height(height) }
     private var expanded: Bool { detent == .large && expandable }
@@ -88,7 +87,6 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                     if let shown = selection ?? shown {
                         card(shown)
                             .id(Self.topID)
-                            .opacity(fade)
                             .padding(.horizontal, 16)
                             .padding(.top, Self.top)
                             .padding(.bottom, Self.bottom)
@@ -98,18 +96,14 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                 .scrollDisabled(!expanded)
                 // Lowered from full height by any path: back to the top card, sliding with the sheet
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, s in scrolled = s }
-                // Lowered from full height while scrolled: fade out, jump to the top unseen, fade back in (no second motion)
+                // Lowered from full height while scrolled: scrolls back to the top card while the sheet slides down
+                // (nothing is hidden or removed on the way, so the content never blinks out mid-slide)
                 .onChange(of: detent) { _, d in
-                    guard d != .large else { fade = 1; return }
-                    guard scrolled else { return }
-                    withAnimation(.easeOut(duration: 0.12)) { fade = 0 } completion: {
-                        var t = Transaction(); t.disablesAnimations = true
-                        withTransaction(t) { proxy.scrollTo(Self.topID, anchor: .top) }
-                        withAnimation(.easeIn(duration: 0.2)) { fade = 1 }
-                    }
+                    guard d != .large, scrolled else { return }
+                    withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo(Self.topID, anchor: .top) }
                 }
                 }
-                .background(expanded ? Theme.canvas : Theme.surface)
+                .background { (expanded ? Theme.canvas : Theme.surface).animation(.smooth(duration: 0.3), value: expanded) }
                 .environment(\.headerBare, !expanded)
                 .environment(\.headerCloseRoom, true)
                 .environment(\.headerClose, { selection = nil })
@@ -156,7 +150,11 @@ extension View {
     /// changes no layout (a height from zero made the trip map and every row lay out and draw mid-animation: 200-600 ms stalls)
     func cardPage(_ expanded: Bool) -> some View {
         environment(\.cardPageHidden, !expanded)
-            .opacity(expanded ? 1 : 0).allowsHitTesting(expanded).accessibilityHidden(!expanded)
+            // Fades in at once but out only after the sheet has slid down (the detent flips when the drag is released, while the
+            // sheet is still moving: hiding it then made the page vanish mid-slide)
+            .opacity(expanded ? 1 : 0)
+            .animation(expanded ? .easeOut(duration: 0.12) : .easeIn(duration: 0.15).delay(0.4), value: expanded)
+            .allowsHitTesting(expanded).accessibilityHidden(!expanded)
     }
 }
 
@@ -192,11 +190,10 @@ private struct ExpandButton: View {
         Button { expand.run() } label: {
             RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                // Pulled up: shrinks into its label and dissolves (blur + fade), springing back out when lowered
-                .scaleEffect(x: hidden ? 0.35 : 1, y: hidden ? 0.6 : 1)
-                .blur(radius: hidden ? 8 : 0)
+                // Pulled up: shrinks towards its label and fades (transform + opacity only: a blur here cost frames on battery saver)
+                .scaleEffect(x: hidden ? 0.35 : 1, y: hidden ? 0.6 : 1, anchor: .leading)
                 .opacity(hidden ? 0 : 1)
-                .animation(.spring(duration: 0.4, bounce: 0.25), value: hidden)
+                .animation(.easeInOut(duration: 0.3), value: hidden)
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!hidden).accessibilityHidden(hidden)
