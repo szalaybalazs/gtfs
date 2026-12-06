@@ -230,7 +230,7 @@ export default function AfterFilter({
           type="button"
           onClick={earlier}
           disabled={busy}
-          className={`rounded-full px-2.5 py-0.5 text-[13px] font-medium transition-colors duration-500 ease-out ${busy ? 'bg-accent text-white duration-0' : 'bg-transparent text-accent'} active:opacity-60`}
+          className={`rounded-full px-2.5 py-0.5 text-[13px] font-medium transition-colors ease-out ${busy ? 'bg-accent text-white duration-0' : 'bg-transparent text-accent duration-500'} active:opacity-60`}
           aria-label={t('after.showEarlier')}
         >
           {t('after.earlier')}

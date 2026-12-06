@@ -272,7 +272,7 @@ struct StationDetailView: View {
                         .background(Theme.accent.opacity(earlierFlash ? 1 : 0), in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(earlierBusy)
+                // No .disabled here: it dims the label while loading, which flickered against the flash (loadEarlier ignores taps while busy)
             }
         }
         .padding(.horizontal, 16)
