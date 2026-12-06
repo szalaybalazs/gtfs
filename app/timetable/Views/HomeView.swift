@@ -101,7 +101,8 @@ private struct ReorderableCard: View {
         Card {
             RowList(data: items, id: \.id, raised: { $0.id == draggingId }) { fav in
                 let dragging = draggingId == fav.id
-                FavoriteCard(fav: fav, link: draggingId == nil)
+                // The link stays the same view during a drag: swapping it out would tear down the view the press is on
+                FavoriteCard(fav: fav)
                     .background(dragging ? Theme.surface : Color.clear)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frames[fav.id] = $0 }
                     // Follows the finger whatever the layout does underneath (rows moving aside shift its own place too)
@@ -109,35 +110,30 @@ private struct ReorderableCard: View {
                     .scaleEffect(dragging ? 1.03 : 1)
                     .shadow(color: .black.opacity(dragging ? 0.2 : 0), radius: 12, y: 4)
                     .animation(.easeOut(duration: 0.15), value: dragging)
-                    .highPriorityGesture(reorder(fav))
+                    .gesture(reorder(fav))
             }
         }
         .coordinateSpace(name: Self.space)
         .removeDialog($removing)
     }
 
-    private func reorder(_ fav: Favorite) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.25)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space)))
-            .onChanged { value in
-                guard case .second(true, let drag) = value else { return }
-                if draggingId == nil {
-                    guard let frame = frames[fav.id] else { return }
-                    draggingId = fav.id; startMinY = frame.minY; translation = 0
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                }
-                guard draggingId == fav.id, let drag else { return }
-                translation = drag.translation.height
-                swapIfPassed(fav)
-            }
-            .onEnded { _ in
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                // Held and let go without moving: the way to take it off Home
-                if abs(translation) < 6, items.contains(where: { $0.id == fav.id }) { removing = fav }
-                withAnimation(.smooth(duration: 0.25)) { translation = startMinY - (frames[draggingId ?? ""]?.minY ?? startMinY) }
-                // After the finger lifts, so the row's own link doesn't also take the touch
-                DispatchQueue.main.async { draggingId = nil; translation = 0 }
-            }
+    private func reorder(_ fav: Favorite) -> HoldThenDrag {
+        HoldThenDrag(space: Self.space, began: {
+            guard let frame = frames[fav.id] else { return }
+            draggingId = fav.id; startMinY = frame.minY; translation = 0
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }, changed: { t in
+            guard draggingId == fav.id else { return }
+            translation = t.height
+            swapIfPassed(fav)
+        }, ended: { moved in
+            guard draggingId == fav.id else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            // Held and let go without moving: the way to take it off Home
+            if !moved { removing = fav }
+            withAnimation(.smooth(duration: 0.25)) { translation = startMinY - (frames[fav.id]?.minY ?? startMinY) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { draggingId = nil; translation = 0 }
+        })
     }
 
     /// The dragged row's centre has passed the middle of its neighbour: they trade places
@@ -187,7 +183,6 @@ private struct ReorderableTiles: View {
                     let dragging = draggingId == f.id
                     NavigationLink(value: RouteTarget(line: r.line)) { RouteTile(line: r.line) }
                         .buttonStyle(.plain)
-                        .allowsHitTesting(draggingId == nil)
                         .contentShape(Rectangle())
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frames[f.id] = $0 }
                         .offset(x: dragging ? start.x + translation.width - (frames[f.id]?.minX ?? start.x) : 0,
@@ -196,7 +191,7 @@ private struct ReorderableTiles: View {
                         .shadow(color: .black.opacity(dragging ? 0.25 : 0), radius: 10, y: 4)
                         .zIndex(dragging ? 1 : 0)
                         .animation(.easeOut(duration: 0.15), value: dragging)
-                        .highPriorityGesture(reorder(f))
+                        .gesture(reorder(f))
                 }
             }
         }
@@ -204,27 +199,23 @@ private struct ReorderableTiles: View {
         .removeDialog($removing)
     }
 
-    private func reorder(_ fav: Favorite) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.25)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space)))
-            .onChanged { value in
-                guard case .second(true, let drag) = value else { return }
-                if draggingId == nil {
-                    guard let frame = frames[fav.id] else { return }
-                    draggingId = fav.id; start = frame.origin; translation = .zero
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                }
-                guard draggingId == fav.id, let drag else { return }
-                translation = drag.translation
-                swapIfOver(fav)
-            }
-            .onEnded { _ in
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                if hypot(translation.width, translation.height) < 6 { removing = fav }
-                let here = frames[draggingId ?? ""]?.origin ?? start
-                withAnimation(.smooth(duration: 0.25)) { translation = CGSize(width: here.x - start.x, height: here.y - start.y) }
-                DispatchQueue.main.async { draggingId = nil; translation = .zero }
-            }
+    private func reorder(_ fav: Favorite) -> HoldThenDrag {
+        HoldThenDrag(space: Self.space, began: {
+            guard let frame = frames[fav.id] else { return }
+            draggingId = fav.id; start = frame.origin; translation = .zero
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }, changed: { t in
+            guard draggingId == fav.id else { return }
+            translation = t
+            swapIfOver(fav)
+        }, ended: { moved in
+            guard draggingId == fav.id else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if !moved { removing = fav }
+            let here = frames[fav.id]?.origin ?? start
+            withAnimation(.smooth(duration: 0.25)) { translation = CGSize(width: here.x - start.x, height: here.y - start.y) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { draggingId = nil; translation = .zero }
+        })
     }
 
     /// The dragged tile's centre is over another one: it takes that place
@@ -237,6 +228,49 @@ private struct ReorderableTiles: View {
             FavoritesStore.shared.move(id: fav.id, before: j + 1 < items.count ? items[j + 1].id : nil)
         } else {
             FavoritesStore.shared.move(id: fav.id, before: items[j].id)
+        }
+    }
+}
+
+
+/// Press and hold, then drag: a UIKit long press (which keeps reporting the finger after it fires), so it takes part in UIKit's
+/// own arbitration with the page's scroll view and the links. A finger that moves before the hold completes fails it and the
+/// page scrolls; a quick tap fails it and the link opens; once it fires it cancels the link's touch and keeps the scroll view out.
+/// (SwiftUI's LongPressGesture.sequenced(before: DragGesture(minimumDistance: 0)) as a high-priority gesture froze Home on iOS 18.)
+struct HoldThenDrag: UIGestureRecognizerRepresentable {
+    let space: String
+    let began: () -> Void
+    /// How far the finger is from where the hold fired
+    let changed: (CGSize) -> Void
+    /// Whether the finger moved noticeably after the hold fired (false: held and let go)
+    let ended: (_ moved: Bool) -> Void
+
+    final class Coordinator { var start: CGPoint = .zero; var moved = false }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let r = UILongPressGestureRecognizer()
+        r.minimumPressDuration = 0.3
+        r.allowableMovement = 8
+        return r
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        let p = context.converter.location(in: .named(space))
+        let c = context.coordinator
+        switch recognizer.state {
+        case .began:
+            c.start = p; c.moved = false
+            began()
+        case .changed:
+            let t = CGSize(width: p.x - c.start.x, height: p.y - c.start.y)
+            if hypot(t.width, t.height) >= 6 { c.moved = true }
+            changed(t)
+        case .ended:
+            ended(c.moved)
+        case .cancelled, .failed:
+            ended(true)
+        default: break
         }
     }
 }
