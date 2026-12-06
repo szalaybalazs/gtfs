@@ -437,3 +437,13 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   Unlike the trip's map there is nothing special to show on it.
 - **Idea:** draw the shapes of the lines that run through the stop and show only those lines' vehicles.
 - **Done when:** the stop's map shows its lines and their live vehicles, and nothing else.
+
+## T-33: Custom tabs on Home (favourites)
+
+- **Status:** todo
+- **Added:** 2026-12-06 (owner)
+- **Area:** `app/` (`HomeView`, `FavoritesStore`), later `web/` and Android
+- **Idea:** the user makes their own tabs on Home (e.g. "Work", "Home") and switches between them; each tab holds its own
+  favourites (and folders, once T-34's folders exist). Tabs can be renamed, reordered and deleted, in Home's edit mode.
+- **Done when:** a favourite can live in a custom tab, the tab choice is remembered, and the widgets' favourite picker still
+  lists everything.
