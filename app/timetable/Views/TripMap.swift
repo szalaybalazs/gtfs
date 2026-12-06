@@ -53,16 +53,18 @@ struct TripMiniMap: View {
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .accessibilityLabel(tr("Trip map"))
             .accessibilityAddTraits(.isButton)
-            .fullScreenCover(isPresented: $full) {
+            .sheet(isPresented: $full) {
                 NavigationStack {
                     TripFullMap(trip: trip, vehicle: vehicle, path: path, color: color, region: region, initial: picked)
                         .transitDestinations()
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button(tr("Close")) { full = false }
-                            }
+                        // No header: the system's X in the corner instead of a "Close" button
+                        .toolbar(.hidden, for: .navigationBar)
+                        .overlay(alignment: .topTrailing) {
+                            SheetCloseButton { full = false }.padding(.top, 20).padding(.trailing, 16)
                         }
                 }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
             }
         }
     }
