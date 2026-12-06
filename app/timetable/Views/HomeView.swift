@@ -309,17 +309,22 @@ private struct ReorderGroup<Item: View>: View {
             .shadow(color: .black.opacity(lifted ? 0.22 : 0), radius: 12, y: 5)
             .zIndex(lifted ? 1 : 0)
             .animation(.easeOut(duration: 0.15), value: lifted)
+            // The lifted item follows the finger: its layout place and offset change together at a swap, so neither may
+            // animate (an animated place drew it back at its old spot, then slid it over: the "respawn" jump)
+            .transaction { if lifted && !settling { $0.animation = nil } }
     }
 
     /// Touch-down point of the current hold, in the group's space
     @State private var touchStart: CGPoint = .zero
     /// Where the lifted item's place in the layout is now (it moves as neighbours trade places with it)
     @State private var slot: CGPoint = .zero
+    /// The finger is up and the item is gliding into its place: this one move may animate
+    @State private var settling = false
 
     private func lift(at p: CGPoint) {
         guard draggingId == nil, let fav = items.first(where: { frames[$0.id]?.contains(p) == true }),
               let frame = frames[fav.id] else { return }
-        draggingId = fav.id; start = frame.origin; slot = frame.origin; translation = .zero; touchStart = p
+        settling = false; draggingId = fav.id; start = frame.origin; slot = frame.origin; translation = .zero; touchStart = p
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
@@ -341,9 +346,10 @@ private struct ReorderGroup<Item: View>: View {
     private func drop() {
         guard let id = draggingId else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        settling = true
         withAnimation(.smooth(duration: 0.25)) { translation = CGSize(width: slot.x - start.x, height: slot.y - start.y) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            if draggingId == id { draggingId = nil; translation = .zero }
+            if draggingId == id { draggingId = nil; translation = .zero; settling = false }
         }
     }
 
