@@ -57,6 +57,8 @@ struct RowList<Data: RandomAccessCollection, ID: Hashable, Row: View>: View {
     let id: KeyPath<Data.Element, ID>
     /// For long lists (search results, a busy stop's lines board): only rows near the screen are built, without row animations.
     var lazy = false
+    /// Drawn above the others (a row being dragged)
+    var raised: (Data.Element) -> Bool = { _ in false }
     @ViewBuilder var row: (Data.Element) -> Row
 
     var body: some View {
@@ -87,6 +89,7 @@ struct RowList<Data: RandomAccessCollection, ID: Hashable, Row: View>: View {
                     }
                     row(item)
                 }
+                .zIndex(raised(item) ? 1 : 0)
                 // Leaving: fade out in place, and the rows below close up (the card clips, so nothing may slide out sideways).
                 // Arriving: slide in from above.
                 .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)), removal: .opacity))
