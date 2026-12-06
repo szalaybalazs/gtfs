@@ -157,8 +157,14 @@ extension View {
     /// changes no layout (a height from zero made the trip map and every row lay out and draw mid-animation: 200-600 ms stalls)
     func cardPage(_ expanded: Bool) -> some View {
         environment(\.cardPageHidden, !expanded)
-            // Never faded or removed (no GPU work, nothing to time against the slide): the card's button is drawn over its
-            // top instead (the callers give the page zIndex -1), and the page is revealed as the sheet grows
+            // Never removed and never timed: its opacity is a function of how much of it the sheet has uncovered below the
+            // button, so it is invisible at the small size and eases in as you pull (and out as you lower), at any speed.
+            // A visual effect is evaluated when the geometry changes, not on every state change: no extra view updates.
+            .visualEffect { content, proxy in
+                // The page's own top is 50 pt below this frame's (it sits over the button's place)
+                let revealed = (proxy.bounds(of: .scrollView)?.height ?? .infinity) - (proxy.frame(in: .scrollView).minY + 50)
+                return content.opacity(min(1, max(0, (revealed - 40) / 160)))
+            }
             .allowsHitTesting(expanded).accessibilityHidden(!expanded)
     }
 }
@@ -196,6 +202,8 @@ private struct ExpandButton: View {
         Button { expand.run() } label: {
             RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.accent)
                 .frame(maxWidth: .infinity, minHeight: 50)
+                // Opaque behind the rounded corners: the page under the button (its heading, its skeleton) never shows there
+                .background(Theme.surface)
                 // Pulled up: shrinks towards its label and fades (transform + opacity only: a blur here cost frames on battery saver)
                 .scaleEffect(x: hidden ? 0.35 : 1, y: hidden ? 0.6 : 1, anchor: .leading)
                 .opacity(hidden ? 0 : 1)
