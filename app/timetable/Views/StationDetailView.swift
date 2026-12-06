@@ -386,6 +386,7 @@ private struct PlatformMiniMap: View {
     let stationId: String
     let platforms: [Platform]
     let current: String?
+    @State private var full = false
 
     var body: some View {
         let placed = platforms.filter { $0.lat != nil && $0.lon != nil }
@@ -407,6 +408,22 @@ private struct PlatformMiniMap: View {
                     .frame(height: 220)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .allowsHitTesting(false)
+                    // Tapping the small map opens the same map, free to move, as a bottom sheet (as the trip's map does)
+                    .overlay { Color.clear.contentShape(Rectangle()).onTapGesture { full = true } }
+                    .accessibilityLabel(tr("Map"))
+                    .accessibilityAddTraits(.isButton)
+            }
+            .sheet(isPresented: $full) {
+                NavigationStack {
+                    AppMapView(initialRegion: region, regionID: "full|\(current ?? "")", stops: stops, interactive: true)
+                        .ignoresSafeArea(edges: .bottom)
+                        .toolbar(.hidden, for: .navigationBar)
+                        .overlay(alignment: .topTrailing) {
+                            SheetCloseButton { full = false }.padding(.top, 20).padding(.trailing, 16)
+                        }
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
             }
         }
     }

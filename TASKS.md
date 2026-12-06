@@ -427,3 +427,13 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Seen:** Home favourite Deák Ferenc tér → station → departure → trip → Back, on the Redmi 9A: SIGSEGV (null pointer) in
   `libmaplibre.so`, main thread, from its run-loop callback. Crash reports (`app_crash` in the Apk Lambda's log) should
   show it if it recurs.
+
+## T-32: Stop map: show the lines through the stop and their vehicles
+
+- **Status:** todo
+- **Added:** 2026-12-06 (owner)
+- **Area:** `app/` (`PlatformMiniMap` in `StationDetailView.swift`, and its bottom-sheet version), later `web/` and Android
+- **Today:** a stop or stop group's map shows only its platforms; tapping it opens the same map as a bottom sheet, free to move.
+  Unlike the trip's map there is nothing special to show on it.
+- **Idea:** draw the shapes of the lines that run through the stop and show only those lines' vehicles.
+- **Done when:** the stop's map shows its lines and their live vehicles, and nothing else.
