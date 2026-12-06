@@ -45,13 +45,15 @@ struct TripMiniMap: View {
             TripKitMap(trip: trip, vehicle: vehicle, path: path, color: color, big: false, region: region, interactive: false) {
                 picked = $0; full = true
             } onMapTap: {
+                // A tap on the map itself: nothing selected (a stop picked earlier must not come back)
+                picked = nil
                 full = true
             }
             .frame(height: 180)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .accessibilityLabel(tr("Trip map"))
             .accessibilityAddTraits(.isButton)
-            .sheet(isPresented: $full) {
+            .fullScreenCover(isPresented: $full) {
                 NavigationStack {
                     TripFullMap(trip: trip, vehicle: vehicle, path: path, color: color, region: region, initial: picked)
                         .transitDestinations()
@@ -61,8 +63,6 @@ struct TripMiniMap: View {
                             }
                         }
                 }
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
             }
         }
     }
