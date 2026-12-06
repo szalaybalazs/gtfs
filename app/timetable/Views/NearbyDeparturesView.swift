@@ -246,6 +246,8 @@ private struct FreezeButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // A copy for the keyframe closure: it is Sendable and can't read the main-actor environment property
+        let reduce = reduceMotion
         Button {
             withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 0.7)) { frozen.toggle() }
         } label: {
@@ -253,7 +255,7 @@ private struct FreezeButton: View {
                 Image("snow").resizable().renderingMode(.template).scaledToFit().frame(width: 16, height: 16)
                     .rotationEffect(.degrees(reduceMotion ? 0 : (frozen ? 60 : 0)))
                     .keyframeAnimator(initialValue: 1.0, trigger: frozen) { view, s in
-                        view.scaleEffect(reduceMotion ? 1 : s)
+                        view.scaleEffect(reduce ? 1 : s)
                     } keyframes: { _ in
                         SpringKeyframe(1.25, duration: 0.12)
                         SpringKeyframe(1.0, duration: 0.25)
