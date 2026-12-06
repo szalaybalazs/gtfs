@@ -447,3 +447,16 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   favourites (and folders, once T-34's folders exist). Tabs can be renamed, reordered and deleted, in Home's edit mode.
 - **Done when:** a favourite can live in a custom tab, the tab choice is remembered, and the widgets' favourite picker still
   lists everything.
+
+## T-34: Favourite folders
+
+- **Status:** done (iOS, 2026-12-06); web and Android not yet
+- **Added:** 2026-12-06 (owner)
+- **Area:** `app/` (`HomeView`, `FavoritesStore`)
+- **What:** Home's Edit button (next to the gear) turns on edit mode: favourites become separate rounded cards and slightly
+  smaller tiles, each with an X (asks before removing); long press then drag reorders them live (system drag and drop, with
+  haptics); dropping on a favourite in a folder files it there. "New folder" makes a folder; its menu renames, moves it
+  up/down or deletes it (its favourites go back to the top level). Each favourite's folder button moves it in or out.
+  Outside edit mode a folder is a section that folds away when its heading is tapped.
+- **Storage:** `Favorite.folder` (optional, so "favorites-v2" stays readable by the web and widgets) plus
+  "favorite-folders-v1" (id, name, collapsed; array order = Home order). Export/import carry `folders`; the web ignores them.

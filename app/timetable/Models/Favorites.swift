@@ -43,6 +43,8 @@ struct Favorite: Codable, Hashable, Identifiable {
     var headsigns: [String]?
     var stopIds: [String]?
     var from: String?
+    /// The folder it is filed in on Home (`FavoriteFolder.id`); nil: top level. iOS only so far; the web ignores it.
+    var folder: String?
 
     /// The id the web derives from the content (so both apps agree on duplicates).
     static func makeId(_ f: Favorite) -> String {
@@ -81,6 +83,14 @@ struct Favorite: Codable, Hashable, Identifiable {
     }
 }
 
+/// A named group of favourites on Home. Kept apart from the favourites (key "favorite-folders-v1") so "favorites-v2"
+/// stays the list the web and the widgets read.
+struct FavoriteFolder: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var collapsed = false
+}
+
 @MainActor
 @Observable
 final class FavoritesStore {
@@ -89,6 +99,9 @@ final class FavoritesStore {
 
     private let defaults: UserDefaults
     private(set) var favorites: [Favorite]
+    /// In their order on Home
+    private(set) var folders: [FavoriteFolder]
+    nonisolated private static let foldersKey = "favorite-folders-v1"
 
     /// Favourites live in the App Group defaults so the widgets can read them. `legacy` is where older versions
     /// kept them: copied over once, when the group has none yet.
@@ -98,6 +111,10 @@ final class FavoritesStore {
             defaults.set(old, forKey: Self.key)
         }
         favorites = Self.read(from: defaults)
+        folders = defaults.data(forKey: Self.foldersKey).flatMap { try? JSONDecoder().decode([FavoriteFolder].self, from: $0) } ?? []
+        // A folder that is gone (never expected): its favourites go back to the top level
+        let known = Set(folders.map(\.id))
+        for i in favorites.indices where favorites[i].folder.map({ !known.contains($0) }) == true { favorites[i].folder = nil }
     }
 
     /// The saved favourites, for code that is not on the main actor (the widgets).
@@ -149,6 +166,63 @@ final class FavoritesStore {
         save()
     }
 
+    /// Files a favourite in a folder (nil: the top level), at the end of it.
+    func setFolder(_ id: String, _ folder: String?) {
+        guard let i = favorites.firstIndex(where: { $0.id == id }), favorites[i].folder != folder else { return }
+        withAnimation(.easeInOut(duration: 0.35)) {
+            var f = favorites.remove(at: i); f.folder = folder; favorites.append(f)
+        }
+        save()
+    }
+
+    /// Drag-and-drop across groups: takes the target's folder, then the place just before it.
+    func move(id: String, into folder: String?, before targetId: String?) {
+        guard let i = favorites.firstIndex(where: { $0.id == id }) else { return }
+        favorites[i].folder = folder
+        move(id: id, before: targetId)
+    }
+
+    @discardableResult
+    func addFolder(_ name: String) -> FavoriteFolder {
+        let f = FavoriteFolder(id: UUID().uuidString, name: name)
+        withAnimation(.easeInOut(duration: 0.35)) { folders.append(f) }
+        saveFolders()
+        return f
+    }
+
+    func renameFolder(_ id: String, _ name: String) {
+        guard let i = folders.firstIndex(where: { $0.id == id }) else { return }
+        folders[i].name = name
+        saveFolders()
+    }
+
+    func toggleCollapsed(_ id: String) {
+        guard let i = folders.firstIndex(where: { $0.id == id }) else { return }
+        withAnimation(.easeInOut(duration: 0.25)) { folders[i].collapsed.toggle() }
+        saveFolders()
+    }
+
+    /// One place up (-1) or down (+1)
+    func moveFolder(_ id: String, by step: Int) {
+        guard let i = folders.firstIndex(where: { $0.id == id }), folders.indices.contains(i + step) else { return }
+        withAnimation(.easeInOut(duration: 0.35)) { folders.swapAt(i, i + step) }
+        saveFolders()
+    }
+
+    /// The folder goes; its favourites stay, at the top level.
+    func deleteFolder(_ id: String) {
+        withAnimation(.easeInOut(duration: 0.35)) {
+            for i in favorites.indices where favorites[i].folder == id { favorites[i].folder = nil }
+            folders.removeAll { $0.id == id }
+        }
+        saveFolders()
+        save()
+    }
+
+    private func saveFolders() {
+        if let data = try? JSONEncoder().encode(folders) { defaults.set(data, forKey: Self.foldersKey) }
+    }
+
     func remove(at offsets: IndexSet) {
         withAnimation(.easeInOut(duration: 0.35)) { favorites.remove(atOffsets: offsets) }
         save()
@@ -158,8 +232,8 @@ final class FavoritesStore {
 
     /// All favourites as JSON, to move to another device or the web app.
     func exportJSON() -> String {
-        struct Export: Encodable { let app = "budapestgone"; let version = 2; let favorites: [Favorite] }
-        guard let data = try? Self.encoder.encode(Export(favorites: favorites)) else { return "" }
+        struct Export: Encodable { let app = "budapestgone"; let version = 2; let favorites: [Favorite]; let folders: [FavoriteFolder] }
+        guard let data = try? Self.encoder.encode(Export(favorites: favorites, folders: folders)) else { return "" }
         return String(data: data, encoding: .utf8) ?? ""
     }
 
@@ -178,6 +252,15 @@ final class FavoritesStore {
             valid.append(f)
         }
         if valid.isEmpty && !list.isEmpty { return nil }
+        // Folders (iOS exports): ones not here yet are added; favourites filed in an unknown folder go to the top level
+        if let object = any as? [String: Any], let raw = object["folders"],
+           let d = try? JSONSerialization.data(withJSONObject: raw), let incoming = try? JSONDecoder().decode([FavoriteFolder].self, from: d) {
+            var ids = Set(folders.map(\.id))
+            let new = incoming.filter { ids.insert($0.id).inserted }
+            if !new.isEmpty { folders += new; saveFolders() }
+        }
+        let folderIds = Set(folders.map(\.id))
+        for i in valid.indices where valid[i].folder.map({ !folderIds.contains($0) }) == true { valid[i].folder = nil }
         var known = Set(favorites.map(\.id))
         let added = valid.filter { known.insert($0.id).inserted }
         if !added.isEmpty { favorites += added; save() }

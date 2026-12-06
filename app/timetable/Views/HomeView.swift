@@ -12,6 +12,18 @@ struct HomeView: View {
     @Environment(AppSettings.self) private var settings
     @State private var store = FavoritesStore.shared
     @State private var model = StationsViewModel()
+    /// Edit mode (the bar's Edit button): favourites become separate cards and tiles with a remove badge, can be dragged
+    /// into a new order (long press, then drag) and filed in folders. Nothing opens while it is on.
+    @State private var editing = false
+    @State private var removing: Favorite?
+    @State private var dragging: String?
+    @State private var folderPrompt: FolderPrompt?
+    @State private var folderName = ""
+
+    private enum FolderPrompt: Identifiable {
+        case new, rename(FavoriteFolder)
+        var id: String { if case .rename(let f) = self { return f.id } else { return "new" } }
+    }
 
     var body: some View {
         TabPage(title: "Home", tab: 0, refresh: {
@@ -22,45 +34,209 @@ struct HomeView: View {
             await fresh
         }) {
             VStack(spacing: 24) {
-                if store.favorites.isEmpty {
+                if store.favorites.isEmpty && store.folders.isEmpty {
                     Text("Tap the star on a line or a stop to pin it here.")
                         .foregroundStyle(Theme.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                let lines = store.ofKind(.line)
+                let top = store.favorites.filter { $0.folder == nil }
+                let lines = top.filter { $0.kind == .line }
                 if !lines.isEmpty {
                     VStack(spacing: 0) {
                         SectionTitle("Lines")
-                        ReorderableTiles(items: lines)
+                        tiles(lines)
                     }
                 }
-                let fromStops = store.favorites.filter { $0.kind == .lineStop || $0.kind == .lines }
+                let fromStops = top.filter { $0.kind == .lineStop || $0.kind == .lines }
                 if !fromStops.isEmpty {
-                    section("Lines from stops", "fromStops", fromStops)
+                    VStack(spacing: 0) { SectionTitle("Lines from stops"); rows(fromStops) }
                 }
-                let stops = store.favorites.filter { $0.kind == .station || $0.kind == .stop }
-                if !stops.isEmpty { section("Stops", "stops", stops) }
+                let stops = top.filter { $0.kind == .station || $0.kind == .stop }
+                if !stops.isEmpty {
+                    VStack(spacing: 0) { SectionTitle("Stops"); rows(stops) }
+                }
+                ForEach(store.folders) { folder($0) }
+                if editing {
+                    Button { folderName = ""; folderPrompt = .new } label: {
+                        Label("New folder", systemImage: "folder.badge.plus").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
                 nearby
             }
             // Favourites added, removed or reordered: sections and line badges move instead of jumping (rows: RowList)
-            .animation(.easeInOut(duration: 0.35), value: store.favorites.map(\.id))
+            .animation(.easeInOut(duration: 0.35), value: store.favorites.map { "\($0.id)/\($0.folder ?? "")" })
+            .animation(.easeInOut(duration: 0.35), value: store.folders)
+            .animation(.easeInOut(duration: 0.25), value: editing)
         }
         .toolbar {
+            if !store.favorites.isEmpty || !store.folders.isEmpty || editing {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(editing ? "Done" : "Edit") { editing.toggle(); dragging = nil }
+                        .fontWeight(editing ? .semibold : .regular)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { SettingsView() } label: { Image(systemName: "gearshape") }
                     .accessibilityLabel("Settings")
+            }
+        }
+        .confirmationDialog(tr("Remove from favourites"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .hidden, presenting: removing) { fav in
+            Button(tr("Remove from favourites"), role: .destructive) { store.toggle(fav); removing = nil }
+        }
+        .alert(folderPromptTitle, isPresented: Binding(get: { folderPrompt != nil }, set: { if !$0 { folderPrompt = nil } })) {
+            TextField("Folder name", text: $folderName)
+            Button("Cancel", role: .cancel) { folderPrompt = nil }
+            Button("Save") {
+                let name = folderName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty {
+                    switch folderPrompt {
+                    case .new: store.addFolder(name)
+                    case .rename(let f): store.renameFolder(f.id, name)
+                    case nil: break
+                    }
+                }
+                folderPrompt = nil
             }
         }
         .transitDestinations()
         .task(id: settings.nearbyRadius) { await model.loadNearby(radius: settings.nearbyRadius) }
     }
 
-    private func section(_ title: LocalizedStringKey, _ key: String, _ items: [Favorite]) -> some View {
+    private var folderPromptTitle: String {
+        if case .rename = folderPrompt { return tr("Rename folder") }
+        return tr("New folder")
+    }
+
+    // MARK: Groups
+
+    /// A folder: a heading that folds it away (outside edit mode), then its line tiles and its rows.
+    @ViewBuilder private func folder(_ f: FavoriteFolder) -> some View {
+        let items = store.favorites.filter { $0.folder == f.id }
+        let lines = items.filter { $0.kind == .line }
+        let others = items.filter { $0.kind != .line }
+        let open = editing || !f.collapsed
         VStack(spacing: 0) {
-            SectionTitle(title)
-            ReorderableCard(items: items)
+            HStack(spacing: 8) {
+                Image(systemName: "folder").foregroundStyle(Theme.secondary)
+                Text(verbatim: f.name).font(.system(size: 20, weight: .bold)).lineLimit(1)
+                if !open { Text(verbatim: "\(items.count)").foregroundStyle(Theme.secondary) }
+                Spacer(minLength: 8)
+                if editing {
+                    Menu {
+                        Button("Rename", systemImage: "pencil") { folderName = f.name; folderPrompt = .rename(f) }
+                        if store.folders.first?.id != f.id {
+                            Button("Move up", systemImage: "arrow.up") { store.moveFolder(f.id, by: -1) }
+                        }
+                        if store.folders.last?.id != f.id {
+                            Button("Move down", systemImage: "arrow.down") { store.moveFolder(f.id, by: 1) }
+                        }
+                        Button("Delete folder", systemImage: "trash", role: .destructive) { store.deleteFolder(f.id) }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").font(.system(size: 20))
+                    }
+                    .accessibilityLabel("Edit folder")
+                } else {
+                    Image(systemName: "chevron.down").foregroundStyle(Theme.secondary)
+                        .rotationEffect(.degrees(f.collapsed ? -90 : 0))
+                }
+            }
+            .padding(.horizontal, 4)
+            .padding(.bottom, 8)
+            .contentShape(Rectangle())
+            .onTapGesture { if !editing { store.toggleCollapsed(f.id) } }
+            .accessibilityAddTraits(editing ? [] : .isButton)
+            if open {
+                VStack(spacing: 12) {
+                    if !lines.isEmpty { tiles(lines) }
+                    if !others.isEmpty { rows(others) }
+                    if items.isEmpty {
+                        Text("Empty folder. Use the folder button on a favourite to move it here.")
+                            .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Favourite rows: one joined card normally; in edit mode separate, slightly smaller cards with a remove badge.
+    @ViewBuilder private func rows(_ items: [Favorite]) -> some View {
+        if editing {
+            VStack(spacing: 8) {
+                ForEach(items) { fav in
+                    FavoriteCard(fav: fav, link: false)
+                        .padding(.trailing, 28)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(alignment: .trailing) { moveMenu(fav).padding(.trailing, 8) }
+                        .overlay(alignment: .topLeading) { removeBadge(fav).offset(x: -6, y: -6) }
+                        .padding(.horizontal, 8)
+                        .reorderable(fav, dragging: $dragging)
+                        .transition(.opacity)
+                }
+            }
+        } else {
+            Card {
+                RowList(data: items, id: \.id) { FavoriteCard(fav: $0) }
+            }
+        }
+    }
+
+    /// The Lines tiles; in edit mode a little smaller, each with a remove badge and the folder menu on a long press.
+    private func tiles(_ items: [Favorite]) -> some View {
+        TileGrid {
+            ForEach(items) { f in
+                if let r = f.route {
+                    if editing {
+                        RouteTile(line: r.line)
+                            .scaleEffect(0.88)
+                            .contentShape(.dragPreview, RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(alignment: .topLeading) { removeBadge(f) }
+                            .reorderable(f, dragging: $dragging)
+                            .contextMenu { moveButtons(f) }
+                    } else {
+                        NavigationLink(value: RouteTarget(line: r.line)) { RouteTile(line: r.line) }
+                            .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func removeBadge(_ fav: Favorite) -> some View {
+        Button { removing = fav } label: {
+            Image(systemName: "xmark.circle.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, Color(.systemGray))
+                .font(.system(size: 22))
+                .background(Circle().fill(Theme.canvas).padding(2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tr("Remove from favourites"))
+    }
+
+    private func moveMenu(_ fav: Favorite) -> some View {
+        Menu { moveButtons(fav) } label: {
+            Image(systemName: "folder").font(.system(size: 17)).foregroundStyle(Theme.secondary)
+                .frame(width: 32, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Move to folder")
+    }
+
+    @ViewBuilder private func moveButtons(_ fav: Favorite) -> some View {
+        Section("Move to folder") {
+            if fav.folder != nil {
+                Button("Top level", systemImage: "arrow.up.to.line") { store.setFolder(fav.id, nil) }
+            }
+            ForEach(store.folders.filter { $0.id != fav.folder }) { f in
+                Button { store.setFolder(fav.id, f.id) } label: { Label(f.name, systemImage: "folder") }
+            }
+            Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; folderPrompt = .new }
         }
     }
 
@@ -84,193 +260,42 @@ struct HomeView: View {
     }
 }
 
-
-/// A section's favourites in a card. Press and hold a row, then drag: the whole row lifts and follows the finger, the others
-/// make way as it passes them (live, with a tick for each step), and it settles where it is let go. No mode to switch on.
-private struct ReorderableCard: View {
-    let items: [Favorite]
-    @State private var frames: [String: CGRect] = [:]
-    @State private var draggingId: String?
-    /// The dragged row's layout top when it was lifted, and how far the finger has moved since
-    @State private var startMinY: CGFloat = 0
-    @State private var translation: CGFloat = 0
-    @State private var removing: Favorite?
-    private static let space = "favoriteReorder"
-
-    var body: some View {
-        Card {
-            RowList(data: items, id: \.id, raised: { $0.id == draggingId }) { fav in
-                let dragging = draggingId == fav.id
-                // The link stays the same view during a drag: swapping it out would tear down the view the press is on
-                FavoriteCard(fav: fav)
-                    .background(dragging ? Theme.surface : Color.clear)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frames[fav.id] = $0 }
-                    // Follows the finger whatever the layout does underneath (rows moving aside shift its own place too)
-                    .offset(y: dragging ? startMinY + translation - (frames[fav.id]?.minY ?? startMinY) : 0)
-                    .scaleEffect(dragging ? 1.03 : 1)
-                    .shadow(color: .black.opacity(dragging ? 0.2 : 0), radius: 12, y: 4)
-                    .animation(.easeOut(duration: 0.15), value: dragging)
-                    .gesture(reorder(fav))
-            }
-        }
-        .coordinateSpace(name: Self.space)
-        .removeDialog($removing)
-    }
-
-    private func reorder(_ fav: Favorite) -> HoldThenDrag {
-        HoldThenDrag(space: Self.space, began: {
-            guard let frame = frames[fav.id] else { return }
-            draggingId = fav.id; startMinY = frame.minY; translation = 0
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        }, changed: { t in
-            guard draggingId == fav.id else { return }
-            translation = t.height
-            swapIfPassed(fav)
-        }, ended: { moved in
-            guard draggingId == fav.id else { return }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            // Held and let go without moving: the way to take it off Home
-            if !moved { removing = fav }
-            withAnimation(.smooth(duration: 0.25)) { translation = startMinY - (frames[fav.id]?.minY ?? startMinY) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { draggingId = nil; translation = 0 }
-        })
-    }
-
-    /// The dragged row's centre has passed the middle of its neighbour: they trade places
-    private func swapIfPassed(_ fav: Favorite) {
-        guard let i = items.firstIndex(where: { $0.id == fav.id }), let mine = frames[fav.id] else { return }
-        let centre = startMinY + translation + mine.height / 2
-        if i + 1 < items.count, let next = frames[items[i + 1].id], centre > next.midY {
-            let after = i + 2 < items.count ? items[i + 2].id : nil
-            UISelectionFeedbackGenerator().selectionChanged()
-            FavoritesStore.shared.move(id: fav.id, before: after)
-        } else if i > 0, let prev = frames[items[i - 1].id], centre < prev.midY {
-            UISelectionFeedbackGenerator().selectionChanged()
-            FavoritesStore.shared.move(id: fav.id, before: items[i - 1].id)
-        }
-    }
-}
-
+// MARK: Drag to reorder (edit mode)
 
 extension View {
-    /// "Remove from favourites" for what was pressed and held without being dragged
-    fileprivate func removeDialog(_ favorite: Binding<Favorite?>) -> some View {
-        confirmationDialog(tr("Remove from favourites"), isPresented: Binding(get: { favorite.wrappedValue != nil }, set: { if !$0 { favorite.wrappedValue = nil } }),
-                           titleVisibility: .hidden) {
-            Button(tr("Remove from favourites"), role: .destructive) {
-                if let f = favorite.wrappedValue { FavoritesStore.shared.toggle(f) }
-                favorite.wrappedValue = nil
-            }
-        }
-    }
-}
-
-/// The Lines tiles, reordered like the rows: press and hold a tile, drag it over the others, let go to drop it (let go without
-/// moving to remove it).
-private struct ReorderableTiles: View {
-    let items: [Favorite]
-    @State private var frames: [String: CGRect] = [:]
-    @State private var draggingId: String?
-    @State private var start: CGPoint = .zero
-    @State private var translation: CGSize = .zero
-    @State private var removing: Favorite?
-    private static let space = "tileReorder"
-
-    var body: some View {
-        TileGrid {
-            ForEach(items) { f in
-                if let r = f.route {
-                    let dragging = draggingId == f.id
-                    NavigationLink(value: RouteTarget(line: r.line)) { RouteTile(line: r.line) }
-                        .buttonStyle(.plain)
-                        .contentShape(Rectangle())
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frames[f.id] = $0 }
-                        .offset(x: dragging ? start.x + translation.width - (frames[f.id]?.minX ?? start.x) : 0,
-                                y: dragging ? start.y + translation.height - (frames[f.id]?.minY ?? start.y) : 0)
-                        .scaleEffect(dragging ? 1.08 : 1)
-                        .shadow(color: .black.opacity(dragging ? 0.25 : 0), radius: 10, y: 4)
-                        .zIndex(dragging ? 1 : 0)
-                        .animation(.easeOut(duration: 0.15), value: dragging)
-                        .gesture(reorder(f))
-                }
-            }
-        }
-        .coordinateSpace(name: Self.space)
-        .removeDialog($removing)
-    }
-
-    private func reorder(_ fav: Favorite) -> HoldThenDrag {
-        HoldThenDrag(space: Self.space, began: {
-            guard let frame = frames[fav.id] else { return }
-            draggingId = fav.id; start = frame.origin; translation = .zero
+    /// Long press lifts it (system drag and drop, so the page still scrolls and nothing else waits on the touch); passing
+    /// over another favourite of the same shape (row or tile) takes that one's place and folder, live.
+    fileprivate func reorderable(_ fav: Favorite, dragging: Binding<String?>) -> some View {
+        onDrag {
+            dragging.wrappedValue = fav.id
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        }, changed: { t in
-            guard draggingId == fav.id else { return }
-            translation = t
-            swapIfOver(fav)
-        }, ended: { moved in
-            guard draggingId == fav.id else { return }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            if !moved { removing = fav }
-            let here = frames[fav.id]?.origin ?? start
-            withAnimation(.smooth(duration: 0.25)) { translation = CGSize(width: here.x - start.x, height: here.y - start.y) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { draggingId = nil; translation = .zero }
-        })
-    }
-
-    /// The dragged tile's centre is over another one: it takes that place
-    private func swapIfOver(_ fav: Favorite) {
-        guard let i = items.firstIndex(where: { $0.id == fav.id }), let mine = frames[fav.id] else { return }
-        let centre = CGPoint(x: start.x + translation.width + mine.width / 2, y: start.y + translation.height + mine.height / 2)
-        guard let j = items.indices.first(where: { $0 != i && frames[items[$0].id]?.contains(centre) == true }) else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
-        if j > i {
-            FavoritesStore.shared.move(id: fav.id, before: j + 1 < items.count ? items[j + 1].id : nil)
-        } else {
-            FavoritesStore.shared.move(id: fav.id, before: items[j].id)
+            return NSItemProvider(object: fav.id as NSString)
         }
+        .onDrop(of: [.text], delegate: ReorderDrop(target: fav, dragging: dragging))
     }
 }
 
+private struct ReorderDrop: DropDelegate {
+    let target: Favorite
+    @Binding var dragging: String?
 
-/// Press and hold, then drag: a UIKit long press (which keeps reporting the finger after it fires), so it takes part in UIKit's
-/// own arbitration with the page's scroll view and the links. A finger that moves before the hold completes fails it and the
-/// page scrolls; a quick tap fails it and the link opens; once it fires it cancels the link's touch and keeps the scroll view out.
-/// (SwiftUI's LongPressGesture.sequenced(before: DragGesture(minimumDistance: 0)) as a high-priority gesture froze Home on iOS 18.)
-struct HoldThenDrag: UIGestureRecognizerRepresentable {
-    let space: String
-    let began: () -> Void
-    /// How far the finger is from where the hold fired
-    let changed: (CGSize) -> Void
-    /// Whether the finger moved noticeably after the hold fired (false: held and let go)
-    let ended: (_ moved: Bool) -> Void
-
-    final class Coordinator { var start: CGPoint = .zero; var moved = false }
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
-        let r = UILongPressGestureRecognizer()
-        r.minimumPressDuration = 0.3
-        r.allowableMovement = 8
-        return r
+    @MainActor func dropEntered(info: DropInfo) {
+        let store = FavoritesStore.shared
+        guard let id = dragging, id != target.id,
+              let from = store.favorites.firstIndex(where: { $0.id == id }),
+              let to = store.favorites.firstIndex(where: { $0.id == target.id }),
+              (store.favorites[from].kind == .line) == (target.kind == .line) else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        // Moving down: lands after the target; up: before it
+        let before = from < to ? (to + 1 < store.favorites.count ? store.favorites[to + 1].id : nil) : target.id
+        withAnimation(.easeInOut(duration: 0.25)) { store.move(id: id, into: target.folder, before: before) }
     }
 
-    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        let p = context.converter.location(in: .named(space))
-        let c = context.coordinator
-        switch recognizer.state {
-        case .began:
-            c.start = p; c.moved = false
-            began()
-        case .changed:
-            let t = CGSize(width: p.x - c.start.x, height: p.y - c.start.y)
-            if hypot(t.width, t.height) >= 6 { c.moved = true }
-            changed(t)
-        case .ended:
-            ended(c.moved)
-        case .cancelled, .failed:
-            ended(true)
-        default: break
-        }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        return true
     }
 }
