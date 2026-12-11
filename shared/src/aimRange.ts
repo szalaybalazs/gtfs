@@ -1,7 +1,9 @@
 import { storage } from './platform'
 import { useCallback, useSyncExternalStore } from 'react'
 
-/** How far the Nearby tab looks, in metres: the platforms around you, and the length of the compass cone. */
+/** Nearby lists the platforms this close, in metres, unless you are pointing */
+export const NEAR = 500
+/** The length of the compass cone, in metres (only for pointing) */
 export const RANGES = [100, 200, 300, 500, 750, 1000] as const
 export type Range = (typeof RANGES)[number]
 

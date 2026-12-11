@@ -6,7 +6,7 @@ import { CompassIcon, LocationIcon, RangeIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import { gql, NEARBY_STATIONS_QUERY, type NearbyStations } from '@gone/shared/api'
 import { inCone } from '@gone/shared/aim'
-import { ANGLES, RANGES, WIDTHS, useAimRange, useAimWidth, type Range, type Width } from '@gone/shared/aimRange'
+import { ANGLES, NEAR, RANGES, WIDTHS, useAimRange, useAimWidth, type Range, type Width } from '@gone/shared/aimRange'
 import Menu from '../components/Menu'
 import { distance, formatDistance } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
@@ -28,9 +28,10 @@ export default function NearbyDeparturesPage() {
   const [range, setRange] = useAimRange()
   const [width, setWidth] = useAimWidth()
   const angle = ANGLES[width]
+  const reach = Math.max(range, NEAR) + 100
   const stations = useQuery({
-    queryKey: ['hereStations', here && [Math.round(here.lat * 2000), Math.round(here.lon * 2000)], range],
-    queryFn: () => gql<NearbyStations>(NEARBY_STATIONS_QUERY, { ...here!, radius: range + 100 }),
+    queryKey: ['hereStations', here && [Math.round(here.lat * 2000), Math.round(here.lon * 2000)], reach],
+    queryFn: () => gql<NearbyStations>(NEARBY_STATIONS_QUERY, { ...here!, radius: reach }),
     enabled: !!here,
     staleTime: 5 * 60_000,
     placeholderData: (prev) => prev,
@@ -49,7 +50,7 @@ export default function NearbyDeparturesPage() {
     [stations.data],
   )
   const stopIds = useMemo(
-    () => (here ? spots.filter((p) => (pointing ? inCone(here, p, heading, range, angle) : distance(here, p) <= range)).map((p) => p.stopId) : []),
+    () => (here ? spots.filter((p) => (pointing ? inCone(here, p, heading, range, angle) : distance(here, p) <= NEAR)).map((p) => p.stopId) : []),
     [spots, here, pointing, heading, range, angle],
   )
   const toggleAim = () => {
@@ -75,7 +76,7 @@ export default function NearbyDeparturesPage() {
       <LocationIcon filled={!!here} className={`h-5 w-5 ${location.loading ? 'animate-pulse' : ''}`} />
     </button>
   )
-  const message = location.error ? location.error : !here ? t('nearby.finding') : stations.isSuccess && stopIds.length === 0 ? pointing ? t('nearbyDep.noneAim') : t('nearbyDep.none', { n: range }) : null
+  const message = location.error ? location.error : !here ? t('nearby.finding') : stations.isSuccess && stopIds.length === 0 ? pointing ? t('nearbyDep.noneAim') : t('nearbyDep.none', { n: NEAR }) : null
 
   return (
     <div className="min-h-dvh">
@@ -84,19 +85,22 @@ export default function NearbyDeparturesPage() {
         menu
         trailing={
           <span className="flex items-center">
-          <Menu
-            label={t('nearbyDep.range')}
-            value={String(range)}
-            options={RANGES.map((r) => ({ value: String(r), title: formatDistance(r) }))}
-            onChange={(v) => setRange(Number(v) as Range)}
-            more={{
-              label: t('nearbyDep.width'),
-              value: width,
-              options: WIDTHS.map((w) => ({ value: w, title: t(`nearbyDep.width.${w}`) })),
-              onChange: (v) => setWidth(v as Width),
-            }}
-            icon={<RangeIcon className="h-6 w-6" />}
-          />
+          {/* The cone's settings, only while there is a cone */}
+          {pointing && (
+            <Menu
+              label={t('nearbyDep.range')}
+              value={String(range)}
+              options={RANGES.map((r) => ({ value: String(r), title: formatDistance(r) }))}
+              onChange={(v) => setRange(Number(v) as Range)}
+              more={{
+                label: t('nearbyDep.width'),
+                value: width,
+                options: WIDTHS.map((w) => ({ value: w, title: t(`nearbyDep.width.${w}`) })),
+                onChange: (v) => setWidth(v as Width),
+              }}
+              icon={<RangeIcon className="h-6 w-6" />}
+            />
+          )}
           {hasCompass() && (
             <button
               type="button"

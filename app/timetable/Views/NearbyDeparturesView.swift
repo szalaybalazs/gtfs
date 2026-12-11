@@ -21,16 +21,21 @@ final class NearbyDeparturesModel {
     /// Where you are, and every platform within reach (for the aim map and its filter).
     private(set) var here: CLLocationCoordinate2D?
     private(set) var spots: [AimSpot] = []
-    /// Platforms this close count as "here"; also the cone's length (the Range setting)
+    /// Platforms this close count as "here"
+    static let near = 500.0
+    /// The cone's length (the Range setting, only for pointing)
     var radius = 500.0
+    /// The cone the list follows, nil when not pointing
+    private var aim: AimCone?
     static let ranges: [Double] = [100, 200, 300, 500, 750, 1000]
 
     /// The platforms to list: those right here, or (aiming) those inside the cone.
     func refreshStops(aim: AimCone?) {
+        self.aim = aim
         guard let here else { return }
         let next: [String]
         if let aim { next = spots.filter { aim.contains($0.coordinate, from: here) }.map(\.stopId) }
-        else { next = spots.filter { Geo.distance(here, $0.coordinate) <= radius }.map(\.stopId) }
+        else { next = spots.filter { Geo.distance(here, $0.coordinate) <= Self.near }.map(\.stopId) }
         if next != stopIds { stopIds = next }
     }
 
@@ -45,16 +50,17 @@ final class NearbyDeparturesModel {
         }
         self.here = here
         if !shown { phase = .loading }
+        let reach = max(radius, Self.near) + 100
         // The local snapshot has every platform position: no round trip when it is ready
-        if let local = await StopsSnapshotStore.shared.spots(near: here, radius: radius + 100) {
+        if let local = await StopsSnapshotStore.shared.spots(near: here, radius: reach) {
             spots = local
             names = Dictionary(spots.map { ($0.stopId, $0.name) }, uniquingKeysWith: { a, _ in a })
-            refreshStops(aim: nil)
+            refreshStops(aim: aim)
             phase = .ready
             return
         }
         do {
-            let data = try await Network.shared.fetch(NearbyStationsQuery(lat: here.latitude, lon: here.longitude, radius: radius + 100))
+            let data = try await Network.shared.fetch(NearbyStationsQuery(lat: here.latitude, lon: here.longitude, radius: reach))
             let stations = data.stationsByRadius.map(Station.init)
             spots = stations.flatMap { st in
                 st.platforms.compactMap { p -> AimSpot? in
@@ -63,7 +69,7 @@ final class NearbyDeparturesModel {
                 }
             }
             names = Dictionary(spots.map { ($0.stopId, $0.name) }, uniquingKeysWith: { a, _ in a })
-            refreshStops(aim: nil)
+            refreshStops(aim: aim)
             phase = .ready
         } catch {
             if !shown { phase = .failed }
@@ -100,7 +106,7 @@ struct NearbyDeparturesView: View {
                 case .ready:
                     if aiming, let at = here.here { aimPanel(at) }
                     if here.stopIds.isEmpty {
-                        message(aiming ? tr("No stops in this direction. Turn your phone towards a stop to see its departures.") : tr("No stops with departures within \(Int(range)) m."))
+                        message(aiming ? tr("No stops in this direction. Turn your phone towards a stop to see its departures.") : tr("No stops with departures within \(Int(NearbyDeparturesModel.near)) m."))
                     } else if !departures.loaded {
                         Card { SkeletonDepartureRows(count: 6) }
                     } else {
@@ -112,20 +118,25 @@ struct NearbyDeparturesView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker(selection: $range) {
-                        ForEach(NearbyDeparturesModel.ranges, id: \.self) { m in
-                            Text(m >= 1000 ? "1 km" : "\(Int(m)) m").tag(m)
-                        }
-                    } label: { Text("Range") }
-                    .pickerStyle(.inline)
-                    Picker(selection: $width) {
-                        ForEach(AimCone.widths, id: \.degrees) { w in Text(w.name).tag(w.degrees) }
-                    } label: { Text("Width") }
-                    .pickerStyle(.inline)
-                } label: { NavIcon(systemName: "circle.circle") }
-                    .accessibilityLabel(tr("Range"))
+            // The cone's settings, only while there is a cone
+            if aiming {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Picker(selection: $range) {
+                            ForEach(NearbyDeparturesModel.ranges, id: \.self) { m in
+                                Text(m >= 1000 ? "1 km" : "\(Int(m)) m").tag(m)
+                            }
+                        } label: { Text("Range") }
+                        .pickerStyle(.inline)
+                        Picker(selection: $width) {
+                            ForEach(AimCone.widths, id: \.degrees) { w in Text(w.name).tag(w.degrees) }
+                        } label: { Text("Width") }
+                        .pickerStyle(.inline)
+                    } label: { NavIcon(systemName: "circle.circle") }
+                        .accessibilityLabel(tr("Range"))
+                }
+                // Two round buttons: side by side iOS 26 would join them in one capsule
+                if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {

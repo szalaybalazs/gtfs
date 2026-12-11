@@ -1,5 +1,5 @@
 import { inCone } from '@gone/shared/aim'
-import { ANGLES, RANGES, WIDTHS, useAimRange, useAimWidth, type Range, type Width } from '@gone/shared/aimRange'
+import { ANGLES, NEAR, RANGES, WIDTHS, useAimRange, useAimWidth, type Range, type Width } from '@gone/shared/aimRange'
 import { distance, formatDistance } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { useDepartures } from '@gone/shared/useDepartures'
@@ -28,7 +28,7 @@ export default function Nearby() {
   const [range, setRange] = useAimRange()
   const [width, setWidth] = useAimWidth()
   const angle = ANGLES[width]
-  const { location, stations } = useNearbyStations(range + 100)
+  const { location, stations } = useNearbyStations(Math.max(range, NEAR) + 100)
   const here = location.coords
   const compass = useCompass()
   const [aiming, setAiming] = useState(false)
@@ -45,7 +45,7 @@ export default function Nearby() {
     [stations],
   )
   const stopIds = useMemo(
-    () => (here ? spots.filter((p) => (pointing ? inCone(here, p, heading, range, angle) : distance(here, p) <= range)).map((p) => p.stopId) : []),
+    () => (here ? spots.filter((p) => (pointing ? inCone(here, p, heading, range, angle) : distance(here, p) <= NEAR)).map((p) => p.stopId) : []),
     [spots, here, pointing, heading, range, angle],
   )
   const departures = useDepartures(stopIds, { limit: 40, enabled: stopIds.length > 0 })
@@ -81,7 +81,7 @@ export default function Nearby() {
       : stopIds.length === 0
         ? pointing
           ? t('nearbyDep.noneAim')
-          : t('nearbyDep.none', { n: range })
+          : t('nearbyDep.none', { n: NEAR })
         : null
   const iconButton = (Glyph: ComponentType<IconProps>, label: string, onPress: () => void, on = false) => (
     <Pressable onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
@@ -98,7 +98,8 @@ export default function Nearby() {
         onRefresh={refresh}
         trailing={
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            {iconButton(RangeIcon, t('nearbyDep.range'), () => setMenu(true))}
+            {/* The cone's settings, only while there is a cone */}
+            {pointing && iconButton(RangeIcon, t('nearbyDep.range'), () => setMenu(true))}
             {iconButton(CompassIcon, t(aiming ? 'nearbyDep.stopAim' : 'nearbyDep.aim'), toggleAim, aiming)}
           </View>
         }
