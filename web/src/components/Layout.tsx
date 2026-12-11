@@ -45,6 +45,8 @@ export default function Layout() {
     const idx = historyIdx()
     let frame = 0
     const read = () => {
+      // The next page can be on screen before this stops watching: its heading isn't this page's
+      if (historyIdx() !== idx) return
       const text = document.querySelector('header h1')?.textContent?.trim() || document.querySelector('main h1')?.textContent?.trim()
       if (text) setPageTitle(idx, text)
     }

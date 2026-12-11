@@ -25,8 +25,8 @@ export default function JourneyPage() {
       <NavBar
         title={
           <span className="tabular-nums">
-            {clock(baseMs, j.departure)} – {clock(baseMs, j.arrival)}
-            <span className="ml-2 text-[17px] font-normal tracking-normal text-secondary">{durationText(t, j.arrival - j.departure)}</span>
+            {clock(baseMs, j.departure)} – {clock(baseMs, j.arrival)}{' '}
+            <span className="ml-1 text-[17px] font-normal tracking-normal text-secondary">{durationText(t, j.arrival - j.departure)}</span>
           </span>
         }
       />
