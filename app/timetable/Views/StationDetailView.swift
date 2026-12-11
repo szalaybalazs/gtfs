@@ -449,9 +449,7 @@ private struct PlatformMiniMap: View {
                     AppMapView(initialRegion: region, regionID: "full|\(current ?? "")", stops: stops, interactive: true)
                         .ignoresSafeArea(edges: .bottom)
                         .toolbar(.hidden, for: .navigationBar)
-                        .overlay(alignment: .topTrailing) {
-                            SheetCloseButton { full = false }.padding(.top, 20).padding(.trailing, 16)
-                        }
+                        .fullMapClose { full = false }
                 }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)

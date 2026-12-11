@@ -143,7 +143,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                 .overlay(alignment: .topTrailing) {
                     // Fixed in the corner like a system sheet's X (it doesn't scroll away); only when pulled up
                     SheetCloseButton { selection = nil }
-                        .padding(.top, 30).padding(.trailing, 26)
+                        .padding(.top, 30 - SheetCloseButton.reach).padding(.trailing, 26 - SheetCloseButton.reach)
                         .opacity(expanded ? 1 : 0).allowsHitTesting(expanded).accessibilityHidden(!expanded)
                         .animation(.easeInOut(duration: 0.2), value: expanded)
                 }
@@ -208,7 +208,14 @@ extension View {
 /// The sheet's close button: a round X, glass on iOS 26 like the system's own sheets.
 struct SheetCloseButton: View {
     let action: () -> Void
+    /// Touch room around the drawn button on every side (place it this much further out)
+    static let reach: CGFloat = 10
     var body: some View {
+        button
+            // A bigger target than the button it draws
+            .padding(Self.reach).contentShape(Rectangle()).onTapGesture(perform: action)
+    }
+    @ViewBuilder private var button: some View {
         if #available(iOS 26, *) {
             Button(action: action) { Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).frame(width: 16, height: 16) }
                 .buttonStyle(.glass).buttonBorderShape(.circle).tint(nil)
@@ -221,6 +228,21 @@ struct SheetCloseButton: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(tr("Close"))
+        }
+    }
+}
+
+extension View {
+    /// A map that fills a sheet: the X in the corner, and the whole strip along the top (the grabber's and the X's row) closes it
+    /// too, as an easy target. Nothing is drawn there: the map shows through.
+    func fullMapClose(_ close: @escaping () -> Void) -> some View {
+        overlay(alignment: .top) {
+            Color.clear.frame(height: 64).frame(maxWidth: .infinity)
+                .contentShape(Rectangle()).onTapGesture(perform: close)
+                .accessibilityHidden(true)
+                .overlay(alignment: .topTrailing) {
+                    SheetCloseButton(action: close).padding(.top, 20 - SheetCloseButton.reach).padding(.trailing, 16 - SheetCloseButton.reach)
+                }
         }
     }
 }

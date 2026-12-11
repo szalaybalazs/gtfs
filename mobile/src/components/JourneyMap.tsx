@@ -184,7 +184,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
                 <StopCard stop={stop} qc={qc} />
               ) : (
                 <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: 12 }}>
-                  <JourneySummary planned={live} now={null} />
+                  <JourneySummary chosen planned={live} now={null} />
                 </View>
               )}
             </MapCard>

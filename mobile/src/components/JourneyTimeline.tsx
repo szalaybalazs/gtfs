@@ -57,11 +57,9 @@ export default function JourneyTimeline({ live }: { live: LiveJourney }) {
 
 function Age({ at }: { at: number }) {
   const t = useT()
-  const c = useColors()
   const now = useNow(1_000)
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={t('plan.liveTimes')}>
-      <LiveIcon size={14} color={c.secondary} />
       <RefreshedAge seconds={(now.getTime() - at) / 1000} />
     </View>
   )

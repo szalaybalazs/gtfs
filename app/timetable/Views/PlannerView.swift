@@ -216,14 +216,15 @@ struct JourneyCard: View {
             }
             legs
             if let r = j.rides.first { FirstRide(ride: r) }
-            HStack(spacing: 6) {
-                Text(caption).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1)
+            let labels = j.labels.filter { $0 != .hurry }
+            if caption != nil || !labels.isEmpty { HStack(spacing: 6) {
+                if let caption { Text(caption).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
                 Spacer(minLength: 4)
-                ForEach(j.labels.filter { $0 != .hurry }, id: \.self) { l in
+                ForEach(labels, id: \.self) { l in
                     Text(l.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
                         .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accent.opacity(0.12), in: Capsule())
                 }
-            }
+            } }
             if !bare { switch j.warning {
             case .hurry: HurryNow(journey: j)
             case .risky(let stop):
@@ -237,11 +238,13 @@ struct JourneyCard: View {
         .contentShape(Rectangle())
     }
 
-    private var caption: String {
-        let walk = tr("\(max(1, Int((Double(journey.walkS) / 60).rounded()))) min walk")
+    /// When to leave, and the walking of the whole journey to compare options by. Not on the chosen journey: there it read as
+    /// one walk (its walks have their own minutes on the line above and in the list of stops).
+    private var caption: String? {
+        let walk = bare ? nil : tr("\(max(1, Int((Double(journey.walkS) / 60).rounded()))) min walk")
         guard countdown else { return walk }
         let m = Int((journey.departure.timeIntervalSince(now) / 60).rounded(.down))
-        return (m <= 0 ? tr("Leave now") : tr("Leave in \(m) min")) + " · " + walk
+        return [m <= 0 ? tr("Leave now") : tr("Leave in \(m) min"), walk].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Walks of two minutes and more, and the lines

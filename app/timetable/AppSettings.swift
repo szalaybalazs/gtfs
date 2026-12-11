@@ -75,7 +75,15 @@ final class AppSettings {
             // The widgets follow the app's language choice through the App Group
             SharedDefaults.suite.set(language.rawValue, forKey: L10n.key)
             WidgetCenter.shared.reloadAllTimelines()
+            Self.systemLanguage(language)
         }
+    }
+
+    /// The system's own texts (the Back button, system sheets) follow the app's language too, from the next launch: iOS reads
+    /// them in the language of `AppleLanguages`, which is the phone's unless the app sets its own.
+    private static func systemLanguage(_ language: AppLanguage) {
+        if language == .auto { UserDefaults.standard.removeObject(forKey: "AppleLanguages") }
+        else { UserDefaults.standard.set([L10n.code(of: language)], forKey: "AppleLanguages") }
     }
 
     var appearance: AppAppearance {
@@ -110,7 +118,9 @@ final class AppSettings {
         walkKmh = Self.walkSpeeds.contains(pace) ? pace : 5
         hiddenMarkers = Set((defaults.stringArray(forKey: "hidden-marks") ?? []).compactMap(Marker.init(rawValue:)))
         departuresView = defaults.string(forKey: "departures-view").flatMap(DeparturesView.init(rawValue:)) ?? .lines
-        language = defaults.string(forKey: L10n.key).flatMap(AppLanguage.init(rawValue:)) ?? .auto
+        let language = defaults.string(forKey: L10n.key).flatMap(AppLanguage.init(rawValue:)) ?? .auto
+        self.language = language
+        Self.systemLanguage(language)
         appearance = defaults.string(forKey: "appearance").flatMap(AppAppearance.init(rawValue:)) ?? .auto
         let radius = defaults.integer(forKey: "nearby-radius")
         nearbyRadius = Self.radii.contains(radius) ? radius : 1000

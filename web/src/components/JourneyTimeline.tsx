@@ -48,7 +48,6 @@ function Age({ at, label }: { at: number; label: string }) {
   }, [])
   return (
     <span className="flex items-center gap-1.5 text-[15px] text-secondary" role="status" aria-label={label}>
-      <LiveIcon className="h-3.5 w-3.5" />
       <RefreshedAge seconds={(now - at) / 1000} />
     </span>
   )

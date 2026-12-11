@@ -14,7 +14,7 @@ import RouteBadge from './RouteBadge'
 const CHIPS = ['fastest', 'fewest-transfers', 'least-walking', 'robust', 'walk'] as const
 
 /** A journey in a few lines: its lines in order, the first departure, when to leave and the one warning (web's JourneySummary) */
-export default function JourneySummary({ planned, now }: { planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** ms, set when leaving now: "Leave in 5 min" */ now: number | null }) {
+export default function JourneySummary({ planned, now, chosen }: { planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** ms, set when leaving now: "Leave in 5 min" */ now: number | null; /** The chosen journey (the map's card), not one of the options */ chosen?: boolean }) {
   const t = useT()
   const c = useColors()
   const { journey: j, baseMs } = planned
@@ -24,7 +24,8 @@ export default function JourneySummary({ planned, now }: { planned: Pick<Planned
   const warning = journeyWarning(j)
   const third = [
     inMin == null ? null : inMin <= 0 ? t('plan.leaveNow') : t('plan.leaveIn', { n: inMin }),
-    j.walkS >= 30 && j.rides > 0 ? t('plan.walkMin', { n: Math.max(1, minutes(j.walkS)) }) : null,
+    // The whole journey's walking, to compare options by; not on the chosen one, where it read as one walk
+    !chosen && j.walkS >= 30 && j.rides > 0 ? t('plan.walkMin', { n: Math.max(1, minutes(j.walkS)) }) : null,
   ].filter(Boolean)
   const chips = CHIPS.filter((x) => j.labels.includes(x))
   const before = first && plannedTime(first, 'dep')

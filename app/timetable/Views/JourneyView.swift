@@ -119,7 +119,7 @@ struct JourneyView: View {
                 JourneyFullMap(model: model)
                     .transitDestinations()
                     .toolbar(.hidden, for: .navigationBar)
-                    .overlay(alignment: .topTrailing) { SheetCloseButton { full = false }.padding(.top, 20).padding(.trailing, 16) }
+                    .fullMapClose { full = false }
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -138,7 +138,7 @@ private struct JourneyTimeline: View {
         VStack(spacing: 12) {
             SectionTitle(title: "Details", cardTitle: card) {
                 if let updated = model.updated, journey.rides.contains(where: \.live) {
-                    HStack(spacing: 6) { LiveIcon(size: 12).foregroundStyle(Theme.secondary); RefreshedAge(updated: updated) }
+                    RefreshedAge(updated: updated)
                         .accessibilityElement(children: .combine).accessibilityLabel("Live times")
                 }
             }

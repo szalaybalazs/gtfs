@@ -31,10 +31,12 @@ enum L10n {
 
     /// The language code in use: the picked one, else the device's if we have it, else English.
     static var code: String {
-        if language != .auto { return language == .pt ? "pt-PT" : language.rawValue }
+        if language != .auto { return code(of: language) }
         let preferred = Bundle.main.preferredLocalizations.first ?? "en"
         return preferred.hasPrefix("hu") ? "hu" : preferred.hasPrefix("pt") ? "pt-PT" : "en"
     }
+
+    static func code(of language: AppLanguage) -> String { language == .pt ? "pt-PT" : language.rawValue }
 
     static var locale: Locale { Locale(identifier: code) }
 

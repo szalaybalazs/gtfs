@@ -59,9 +59,7 @@ struct TripMiniMap: View {
                         .transitDestinations()
                         // No header: the system's X in the corner instead of a "Close" button
                         .toolbar(.hidden, for: .navigationBar)
-                        .overlay(alignment: .topTrailing) {
-                            SheetCloseButton { full = false }.padding(.top, 20).padding(.trailing, 16)
-                        }
+                        .fullMapClose { full = false }
                 }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
