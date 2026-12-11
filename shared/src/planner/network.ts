@@ -171,7 +171,8 @@ export type TripDelay = (tripId: string, date: string) => number | null | undefi
 /** How far into the next morning the following service day's trips are included */
 const NEXT_DAY_UNTIL = 8 * 3600
 
-export function buildTimetable(net: Network, date: string, delay?: TripDelay | null): Timetable {
+/** `delayRoutes`: the only routes `delay` has anything for (others keep their trip ids undecoded, which is slow on a phone) */
+export function buildTimetable(net: Network, date: string, delay?: TripDelay | null, delayRoutes?: Set<string> | null): Timetable {
   const { data } = net
   const day = dayNumber(date)
   const cal = data.calendar
@@ -182,7 +183,7 @@ export function buildTimetable(net: Network, date: string, delay?: TripDelay | n
   let total = 0
   for (const route of data.routes) {
     const { profiles, trips } = routeTrips(route)
-    const ids = delay ? routeTripIds(route) : null
+    const ids = delay && (!delayRoutes || delayRoutes.has(route.routeId)) ? routeTripIds(route) : null
     for (let p = 0; p < route.patterns.length; p++) {
       const pat = route.patterns[p]
       const len = pat.stops.length
@@ -197,8 +198,8 @@ export function buildTimetable(net: Network, date: string, delay?: TripDelay | n
         for (let o = 0; o < 3; o++) {
           if (!(r & (1 << o))) continue
           let s = trips.start[t] + (o - 1) * 86_400
-          if (delay) {
-            const d = delay(ids![t], dates[o])
+          if (delay && ids) {
+            const d = delay(ids[t], dates[o])
             if (d === null) continue
             if (d) s += d
           }

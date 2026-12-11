@@ -1,4 +1,4 @@
-import { routeString, routeTripIds } from '../schedule/decode'
+import { routeString, routeTripIds, routeTrips } from '../schedule/decode'
 import { cleanHeadsign, localDate, serviceBase, type RouteBook } from '../schedule/engine'
 import { exactBounds, hubBounds, INF, type HubTable } from './bounds'
 import { buildTimetable, dateOfDay, footpath, metres, stopsNear, timetableFor, type Network, type Timetable, type TripDelay } from './network'
@@ -87,6 +87,8 @@ export type PlanQuery = {
   settings?: Partial<PlannerSettings>
   /** realtime hook: a per-trip shift or cancellation (see `delaysFromRealtime`); the day's timetable is then rebuilt for this query */
   delay?: TripDelay | null
+  /** the routes `delay` knows about (default: ask it for every trip) */
+  delayRoutes?: Set<string> | null
 }
 
 export type StopRef = { stopId: string; name: string; lat: number; lon: number }
@@ -136,8 +138,11 @@ export type RideLeg = {
   to: StopRef
   dep: number
   arr: number
+  /** seconds the trip runs late in this plan (0: as scheduled, or nothing live known); dep and arr include it */
+  delayS: number
   /** stops passed between boarding and alighting */
   stopsBetween: number
+  via: StopRef[]
 }
 export type Leg = WalkLeg | RideLeg
 export type Label = 'fastest' | 'hurry' | 'fewest-transfers' | 'least-walking' | 'robust' | 'walk'
@@ -216,7 +221,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
   const date = localDate(q.departAt)
   const baseMs = serviceBase(date)
   const T = Math.ceil((q.departAt - baseMs) / 1000)
-  const tt: Timetable = q.delay ? buildTimetable(net, date, q.delay) : timetableFor(net, date)
+  const tt: Timetable = q.delay ? buildTimetable(net, date, q.delay, q.delayRoutes) : timetableFor(net, date)
   const ws = workspace(net, tt)
   const runs0 = ws.runs
   const { lines } = tt
@@ -459,7 +464,9 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
         to: stopRef(alightStop(r)),
         dep: depOf(r),
         arr: arrOf(r),
+        delayS: line.start[r.trip] - (routeTrips(route).trips.start[line.trip[r.trip]] + line.day[r.trip] * 86_400),
         stopsBetween: r.alight - r.board - 1,
+        via: Array.from(pattern.stops.subarray(r.board + 1, r.alight), stopRef),
       })
     })
     if (j.rides.length) {
@@ -479,6 +486,59 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
       hurry: j.kind === 'hurry' ? { gainS: safeBest ? safeBest.arr - j.arr : null, safeArrival: safeBest ? safeBest.arr : null, needS: j.effort } : null,
       legs,
     }
+  }
+}
+
+/** How far before the wanted arrival a departure is looked for, and how much earlier the extra searches leave */
+const ARRIVE_LOOKBACK_S = 5 * 3600
+const ARRIVE_EARLIER_S = [600, 1500]
+
+/**
+ * "Be there by `arriveBy`" (ms): the latest departure whose plain search still arrives in time (a bisection, to the minute:
+ * leaving later never arrives earlier), planned in full there and a little earlier. Only journeys in time are kept, one per
+ * route (its latest departure), latest departure first.
+ */
+export function planArriveBy(net: Network, book: RouteBook | null, q: Omit<PlanQuery, 'departAt'> & { arriveBy: number }): PlanResult {
+  const at = (departAt: number, alternatives: boolean) => planJourneys(net, book, { ...q, departAt, settings: { ...q.settings, alternatives } })
+  const inTime = (r: PlanResult, j: Journey) => r.baseMs + j.arrival * 1000 <= q.arriveBy
+  let lo = 0, hi = ARRIVE_LOOKBACK_S / 60, runs = 0 // minutes before arriveBy: hi is assumed to work
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    const r = at(q.arriveBy - mid * 60_000, false)
+    runs += r.runs
+    if (r.journeys.some((j) => inTime(r, j))) hi = mid
+    else lo = mid + 1
+  }
+  const latest = q.arriveBy - hi * 60_000
+  const base = at(latest, true)
+  const found = new Map<string, Journey>()
+  for (const r of [base, ...ARRIVE_EARLIER_S.map((s) => at(latest - s * 1000, true))]) {
+    runs += r.runs
+    const shift = Math.round((r.baseMs - base.baseMs) / 1000)
+    for (const j0 of r.journeys) {
+      if (!inTime(r, j0)) continue
+      const j = shift ? shifted(j0, shift) : j0
+      const key = j.legs.map((l) => (l.kind === 'ride' ? l.lineId : '')).join('>')
+      const old = found.get(key)
+      if (!old || j.departure > old.departure) found.set(key, j)
+    }
+  }
+  const journeys = [...found.values()].sort((a, b) => b.departure - a.departure || a.arrival - b.arrival)
+  return { baseMs: base.baseMs, date: base.date, journeys: journeys.slice(0, q.settings?.maxOptions ?? DEFAULT_SETTINGS.maxOptions), runs }
+}
+
+/** The same journey counted from another day's midnight */
+function shifted(j: Journey, s: number): Journey {
+  return {
+    ...j,
+    departure: j.departure + s,
+    arrival: j.arrival + s,
+    hurry: j.hurry && { ...j.hurry, safeArrival: j.hurry.safeArrival == null ? null : j.hurry.safeArrival + s },
+    legs: j.legs.map((l) =>
+      l.kind === 'ride'
+        ? { ...l, dep: l.dep + s, arr: l.arr + s }
+        : { ...l, start: l.start + s, connection: l.connection && { ...l.connection, ifMissedArrival: l.connection.ifMissedArrival == null ? null : l.connection.ifMissedArrival + s } },
+    ),
   }
 }
 

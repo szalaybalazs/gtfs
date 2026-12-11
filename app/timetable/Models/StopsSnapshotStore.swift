@@ -92,6 +92,17 @@ actor StopsSnapshotStore {
         return out.isEmpty ? nil : (version, out)
     }
 
+    /// Every platform with its position, for the journey planner.
+    func plannerStops() async -> [PlannerStop] {
+        await loadFromDisk()
+        return stations.flatMap { st in
+            st.platforms.compactMap { p in
+                guard let lat = p.lat, let lon = p.lon else { return nil }
+                return PlannerStop(stopId: p.stopId, station: st.stationId, name: p.name ?? st.name, lat: lat, lon: lon)
+            }
+        }
+    }
+
     private var names: (version: String?, map: [String: String])?
     /// Each stop's name (its stop group's), for the offline schedule's live-only trips; empty until a snapshot is loaded.
     func stopNames() async -> [String: String] {

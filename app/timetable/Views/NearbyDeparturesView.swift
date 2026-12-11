@@ -84,7 +84,7 @@ struct NearbyDeparturesView: View {
     @AppStorage("nearbyWidth") private var width = 70.0
 
     var body: some View {
-        TabPage(title: "Nearby", tab: 4, refresh: {
+        TabPage(title: "Nearby", tab: -1, refresh: {
             await here.locate()
             guard !here.stopIds.isEmpty else { return }
             await FreshRequest.$on.withValue(true) { await departures.load(DeparturesRequest(stopIds: here.stopIds, limit: 40, hours: 2)) }

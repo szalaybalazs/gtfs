@@ -1,0 +1,408 @@
+//
+//  PlannerView.swift
+//  timetable
+//
+//  Plan tab: from A to B with the timetable on the device (web/src/pages/PlanPage.tsx; engine: Models/Planner).
+//
+
+import SwiftUI
+import MapKit
+import Flow
+
+struct PlannerView: View {
+    @Environment(AppSettings.self) private var settings
+    @State private var model = PlannerViewModel.shared
+    @State private var picking: End?
+    @State private var choosingTime = false
+
+    private enum End: Int, Identifiable { case from, to; var id: Int { rawValue } }
+
+    var body: some View {
+        TabPage(title: "Plan", tab: 4, refresh: { await FreshRequest.$on.withValue(true) { await model.refresh(walkKmh: settings.walkKmh) } }) {
+            VStack(spacing: 16) {
+                ends
+                timeRow
+                results
+            }
+        }
+        .transitDestinations()
+        .navigationDestination(for: Journey.self) { JourneyView(journey: $0) }
+        .sheet(item: $picking) { end in
+            PlacePicker(title: end == .from ? "From" : "To", recent: model.recent) { picked in
+                if case .place(let p) = picked { model.remember(p) }
+                if end == .from { model.from = picked } else { model.to = picked }
+                picking = nil
+                // The other end is still open: straight on to it
+                if end == .from, model.to == nil { Task { try? await Task.sleep(for: .milliseconds(450)); picking = .to } }
+            }
+        }
+        .sheet(isPresented: $choosingTime) { PlanTimeSheet(time: model.time) { model.time = $0 } }
+        .task(id: model.key(settings.walkKmh)) { await model.run(walkKmh: settings.walkKmh) }
+    }
+
+    private var ends: some View {
+        Card {
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    endRow("From", model.from, symbol: "circle", end: .from)
+                    Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale).padding(.leading, 48)
+                    endRow("To", model.to, symbol: "mappin", end: .to)
+                }
+                Button { withAnimation(.easeInOut(duration: 0.2)) { model.swap() } } label: {
+                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.accent)
+                        .frame(width: 52, height: 96).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Swap")
+            }
+        }
+    }
+
+    private func endRow(_ title: LocalizedStringKey, _ value: PlanEnd?, symbol: String, end: End) -> some View {
+        Button { picking = end } label: {
+            HStack(spacing: 12) {
+                Image(systemName: value == .here ? "location.fill" : symbol).font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.accent).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                    Text(value?.name ?? tr("Choose a place")).font(.system(size: 17, weight: value == nil ? .regular : .medium))
+                        .foregroundStyle(value == nil ? Theme.secondary : .primary).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.leading, 16)
+            .frame(height: 56)
+        }
+        .buttonStyle(RowButtonStyle())
+    }
+
+    private var timeRow: some View {
+        HStack(spacing: 8) {
+            chip(timeLabel, symbol: "clock") { choosingTime = true }
+            Menu {
+                Picker("Walking speed", selection: Binding(get: { settings.walkKmh }, set: { settings.walkKmh = $0 })) {
+                    ForEach(AppSettings.walkSpeeds, id: \.self) { Text("\(Self.speed($0)) · \(Int($0)) km/h").tag($0) }
+                }
+            } label: { chipLabel(Self.speed(settings.walkKmh), symbol: "figure.walk") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Walking speed")
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func chip(_ text: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { chipLabel(text, symbol: symbol) }.buttonStyle(.plain)
+    }
+    private func chipLabel(_ text: String, symbol: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
+            Text(text).font(.system(size: 15, weight: .medium))
+            Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.secondary)
+        }
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(Theme.surface, in: Capsule())
+    }
+
+    static func speed(_ kmh: Double) -> String { kmh <= 4 ? tr("Slow") : kmh <= 5 ? tr("Normal") : kmh <= 6 ? tr("Fast") : tr("Very fast") }
+
+    private var timeLabel: String {
+        func when(_ d: Date) -> String {
+            ServiceTime.localDay(d) == ServiceTime.localDay(Date()) ? TimeFormat.clock(d)
+                : d.formatted(Date.FormatStyle(locale: L10n.locale, timeZone: TimeFormat.budapest).weekday(.abbreviated)) + " " + TimeFormat.clock(d)
+        }
+        switch model.time {
+        case .now: return tr("Leave now")
+        case .leave(let t): return tr("Leave at \(when(t))")
+        case .arrive(let t): return tr("Arrive by \(when(t))")
+        }
+    }
+
+    @ViewBuilder private var results: some View {
+        switch model.state {
+        case .idle:
+            note(tr("Choose where you’re going."))
+        case .loading:
+            Card { SkeletonDepartureRows(count: 5) }
+        case .noLocation:
+            note(tr("Your location isn’t available. Choose a starting place."))
+        case .noSchedule:
+            note(tr("The timetable isn’t on this device yet. Planning works once it has downloaded."))
+        case .ready:
+            if model.journeys.isEmpty { note(tr("No journey found. Try another time or other stops.")) }
+            else {
+                TimelineView(.periodic(from: .now, by: 10)) { context in
+                    VStack(spacing: 12) {
+                        ForEach(model.journeys) { j in
+                            NavigationLink(value: j) { JourneyCard(journey: j, now: context.date, countdown: model.time == .now) }.buttonStyle(.plain)
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.3), value: model.journeys.map(\.id))
+                }
+                if case .arrive = model.time { EmptyView() } else {
+                    Button { Task { await model.more(walkKmh: settings.walkKmh) } } label: {
+                        Text("Later").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
+                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(.plain).disabled(model.loadingLater)
+                }
+            }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(24)
+    }
+}
+
+/// "1 h 12 min" from an hour on (a whole journey's length), else "32 min".
+func journeyMinutes(_ seconds: TimeInterval) -> String {
+    let m = max(1, Int((seconds / 60).rounded()))
+    return m >= 60 ? tr("\(m / 60) h \(m % 60) min") : tr("\(m) min")
+}
+
+extension Journey.Label {
+    var title: String {
+        switch self {
+        case .fastest: tr("Fastest")
+        case .hurry: tr("Hurry")
+        case .fewestTransfers: tr("Fewest changes")
+        case .leastWalking: tr("Least walking")
+        case .robust: tr("Safe changes")
+        case .walk: tr("Walk")
+        }
+    }
+}
+
+struct JourneyCard: View {
+    let journey: Journey
+    let now: Date
+    var countdown = true
+
+    var body: some View {
+        let j = journey
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(TimeFormat.clock(j.departure)) – \(TimeFormat.clock(j.arrival))").font(.system(size: 20, weight: .bold)).monospacedDigit()
+                Spacer(minLength: 8)
+                Text(journeyMinutes(j.arrival.timeIntervalSince(j.departure))).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
+            }
+            legs
+            HStack(spacing: 6) {
+                Text(caption).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1)
+                Spacer(minLength: 4)
+                ForEach(j.labels.filter { $0 != .hurry }, id: \.self) { l in
+                    Text(l.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
+                        .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accent.opacity(0.12), in: Capsule())
+                }
+            }
+            if let hint = HurryHint(j) { hint }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
+    private var caption: String {
+        let walk = tr("\(max(1, Int((Double(journey.walkS) / 60).rounded()))) min walk")
+        guard countdown else { return walk }
+        let m = Int((journey.departure.timeIntervalSince(now) / 60).rounded(.down))
+        return (m <= 0 ? tr("Leave now") : tr("Leave in \(m) min")) + " · " + walk
+    }
+
+    /// Walks of two minutes and more, and the lines
+    private var legs: some View {
+        HFlow(itemSpacing: 6, rowSpacing: 6) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
+                HStack(spacing: 6) {
+                    if i > 0 { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.secondary.opacity(0.6)) }
+                    switch part {
+                    case .walk(let w):
+                        HStack(spacing: 2) {
+                            Image(systemName: "figure.walk").font(.system(size: 14))
+                            Text("\(Int((Double(w.seconds) / 60).rounded(.up)))").font(.system(size: 13, weight: .medium)).monospacedDigit()
+                        }
+                        .foregroundStyle(Theme.secondary)
+                    case .ride(let r):
+                        LineBadge(line: r.line, fit: true)
+                            .overlay(alignment: .topTrailing) {
+                                if r.delay >= 60 { Circle().fill(Theme.late).frame(width: 8, height: 8).offset(x: 3, y: -3) }
+                            }
+                    }
+                }
+            }
+        }
+    }
+    private var parts: [Journey.Leg] {
+        journey.legs.filter { if case .walk(let w) = $0 { w.seconds >= 120 || w.role == .direct } else { true } }
+    }
+}
+
+/// What hurrying gives, on a journey that needs it: where to be sooner, by how much, what it gains and what a miss costs.
+struct HurryHint: View {
+    let text: String
+    init?(_ j: Journey) {
+        let hurried = j.legs.compactMap { leg -> (Journey.Walk, Journey.Connection)? in
+            if case .walk(let w) = leg, let c = w.connection, c.needS > 0 { (w, c) } else { nil }
+        }
+        guard j.hurry, let (w, c) = hurried.max(by: { $0.1.needS < $1.1.needS }) else { return nil }
+        let pace = c.hurryKmh.formatted(.number.precision(.fractionLength(0...1)).locale(L10n.locale))
+        let need = max(1, Int((Double(c.needS) / 60).rounded(.up)))
+        var s = tr("Be at \(w.to.name ?? "") \(need) min sooner (\(pace) km/h)")
+        if let g = j.gainS { s += ": " + tr("arrive \(g / 60) min earlier") }
+        if let miss = c.ifMissed { s += ". " + tr("Miss it: \(TimeFormat.clock(miss))") }
+        text = s
+    }
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "figure.run").font(.system(size: 14, weight: .semibold))
+            Text(text).font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Theme.accent)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+/// Leave now, leave at or arrive by.
+private struct PlanTimeSheet: View {
+    @State var time: PlanTime
+    let done: (PlanTime) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var mode = 0
+    @State private var date = Date()
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Picker("", selection: $mode) {
+                    Text("Leave now").tag(0); Text("Leave at").tag(1); Text("Arrive by").tag(2)
+                }
+                .pickerStyle(.segmented)
+                DatePicker("", selection: $date, in: Date().addingTimeInterval(-3600)...Date().addingTimeInterval(6 * 86_400), displayedComponents: [.date, .hourAndMinute])
+                    .datePickerStyle(.wheel).labelsHidden()
+                    .environment(\.locale, L10n.locale).environment(\.timeZone, TimeFormat.budapest)
+                    .disabled(mode == 0).opacity(mode == 0 ? 0.3 : 1)
+                Spacer(minLength: 0)
+            }
+            .padding(16)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { done(mode == 0 ? .now : mode == 1 ? .leave(date) : .arrive(date)); dismiss() }.fontWeight(.semibold)
+                }
+            }
+        }
+        .presentationDetents([.height(360)])
+        .onAppear {
+            switch time {
+            case .now: mode = 0
+            case .leave(let t): mode = 1; date = t
+            case .arrive(let t): mode = 2; date = t
+            }
+        }
+    }
+}
+
+/// Choosing an end: my location, recent places, stops, addresses.
+private struct PlacePicker: View {
+    let title: LocalizedStringKey
+    let recent: [PlanPlace]
+    let pick: (PlanEnd) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var stops: [Station] = []
+    @State private var addresses = AddressSearch()
+    @FocusState private var focused: Bool
+
+    private var searching: Bool { !text.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    SearchField(prompt: "Stop or address", text: $text).focused($focused)
+                    if searching { found } else { suggestions }
+                }
+                .padding(16)
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .background(Theme.canvas)
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+        .onAppear { focused = true }
+        .task(id: text) {
+            addresses.search(text)
+            guard searching else { stops = []; return }
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            stops = Array((await StopsSnapshotStore.shared.search(text) ?? []).prefix(12))
+        }
+    }
+
+    private var suggestions: some View {
+        VStack(spacing: 20) {
+            Card { row(symbol: "location.fill", name: tr("My location")) { pick(.here) } }
+            if !recent.isEmpty {
+                VStack(spacing: 0) {
+                    SectionTitle("Recent")
+                    Card {
+                        RowList(data: recent, id: \.self) { p in
+                            row(symbol: p.stationId == nil ? "mappin" : "clock", name: p.name, detail: p.detail) { pick(.place(p)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var found: some View {
+        if !stops.isEmpty {
+            VStack(spacing: 0) {
+                SectionTitle("Stops")
+                Card {
+                    RowList(data: stops, id: \.stationId) { st in
+                        Button { pick(.place(PlanPlace(name: st.name, lat: st.lat, lon: st.lon, stationId: st.stationId))) } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(st.name).font(.system(size: 17, weight: .medium)).lineLimit(1)
+                                LineBadges(lines: st.routes, limit: 8)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10)
+                        }
+                        .buttonStyle(RowButtonStyle())
+                    }
+                }
+            }
+        }
+        if !addresses.results.isEmpty {
+            VStack(spacing: 0) {
+                SectionTitle("Addresses and places")
+                Card {
+                    RowList(data: addresses.results, id: \.self) { c in
+                        row(symbol: "mappin", name: c.title, detail: c.subtitle) { Task { if let p = await addresses.place(c) { pick(.place(p)) } } }
+                    }
+                }
+            }
+        }
+        if stops.isEmpty && addresses.results.isEmpty { ContentUnavailableView.search(text: text) }
+    }
+
+    private func row(symbol: String, name: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).foregroundStyle(Theme.accent).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).font(.system(size: 17)).lineLimit(1)
+                    if let detail, !detail.isEmpty { Text(detail).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+        }
+        .buttonStyle(RowButtonStyle())
+    }
+}

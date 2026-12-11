@@ -13,6 +13,7 @@ import {
   Menu,
   Navigation,
   NavigationSolid,
+  Path,
   Refresh,
   Rows,
   Search,
@@ -49,6 +50,14 @@ export const CompassIcon = (props: P) => (
 
 export const LocationIcon = ({ filled, ...props }: P & { filled?: boolean }) =>
   filled ? <NavigationSolid {...a(props)} /> : <Navigation {...a(props)} />
+export const PlanIcon = (props: P) => <Path {...a(props)} />
+/** A walking figure (Mynaui has none), drawn in its stroke style */
+export const WalkIcon = (props: P) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden {...props}>
+    <circle cx="13" cy="4.5" r="1.75" />
+    <path d="m7 21 3-5.5M17 21l-1.5-5-3.5-3 1-4.5M12 8.5 8.5 10 7.5 13.5M13 8.5l2 3 3 1" />
+  </svg>
+)
 export const SearchIcon = (props: P) => <Search {...a(props)} />
 export const ChevronIcon = (props: P) => <ChevronRight {...a(props)} />
 export const UpDownIcon = (props: P) => <ArrowUpDown {...a(props)} />

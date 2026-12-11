@@ -210,7 +210,6 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
   const { value, unit, justLeft, left, still } = reading(d, now, fixed)
   const far = hours ? hoursAndMinutes((timeOf(d) - now.getTime()) / 1000, t) : null
   const tone = toneOf(c, status)
-  // BKK's legend marks, as on web: h-4 w-4 text-secondary (the wheelchair one h-3.5)
   return (
     <Pressable
       onPressIn={() => void prefetchTrip(qc, d.tripId, d.serviceDate)}
@@ -220,23 +219,23 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
-        paddingHorizontal: SPACE.gutter,
+        paddingLeft: SPACE.gutter,
+        paddingRight: 10,
         paddingVertical: SPACE.row,
         backgroundColor: mine ? `${c.accent}1a` : pressed ? c.fill : undefined,
         borderBottomWidth: last ? 0 : 0.5,
         borderBottomColor: c.separator,
       })}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, opacity: justLeft || left ? 0.45 : 1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, opacity: justLeft || left ? 0.45 : 1 }}>
         {d.route && <RouteBadge route={d.route} />}
         <View style={{ flex: 1, minWidth: 0 }}>
           {mine && <Text style={{ color: c.accent, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>{t('departures.yourTrip')}</Text>}
           <Text numberOfLines={2} textBreakStrategy="simple" style={{ color: c.label, fontSize: 17, fontWeight: '500' }}>
             {breakable(d.headsign) ?? '—'}
           </Text>
-          {/* The trip's marks, then the time: the scheduled one struck through when it differs, the real one coloured + live */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, marginTop: 2 }}>
+          {/* The trip's marks (one size), then the time. Too narrow for both: the time moves under them as a whole */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, marginTop: 2 }}>
             {d.terminates && (
               <Text style={{ backgroundColor: c.fill, borderRadius: 6, paddingHorizontal: 6, color: c.secondary, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>
                 {t('departures.arrives')}
@@ -244,21 +243,24 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
             )}
             {d.frontDoor && shows('frontDoor') && <MarkIcon mark="frontDoor" size={16} color={c.secondary} label={t('legend.frontDoor')} />}
             {d.onRequest && shows('demand') && <MarkIcon mark="demand" size={16} color={c.secondary} label={t('legend.demand')} />}
-            {d.wheelchairAccessible === 'AVAILABLE' && shows('lowFloor') && <MarkIcon mark="lowFloor" size={14} color={c.secondary} label={t('common.wheelchair')} />}
+            {d.wheelchairAccessible === 'AVAILABLE' && shows('lowFloor') && <MarkIcon mark="lowFloor" size={16} color={c.secondary} label={t('common.wheelchair')} />}
             {d.bikesAllowed === 'ALLOWED' && shows('bikes') && <MarkIcon mark="bikes" size={16} color={c.secondary} label={t('common.bikes')} />}
-            {(status === 'late' || status === 'early') && (
-              <Text style={{ color: c.secondary, fontSize: 15, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>
-                {formatTime(new Date(time.getTime() - delay! * 1000))}
+            {/* The scheduled time struck through when it differs, the real one coloured, the live mark: never apart */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 2 }}>
+              {(status === 'late' || status === 'early') && (
+                <Text style={{ color: c.secondary, fontSize: 13, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>
+                  {formatTime(new Date(time.getTime() - delay! * 1000))}
+                </Text>
+              )}
+              <Text style={{ color: status === 'scheduled' ? c.secondary : tone, fontSize: 15, fontVariant: ['tabular-nums'] }} accessibilityLabel={`${formatTime(time)} ${t(statusLabel[status])}`}>
+                {formatTime(time)}
               </Text>
-            )}
-            <Text style={{ color: status === 'scheduled' ? c.secondary : tone, fontSize: 15, fontVariant: ['tabular-nums'] }} accessibilityLabel={`${formatTime(time)} ${t(statusLabel[status])}`}>
-              {formatTime(time)}
-            </Text>
-            {status !== 'scheduled' && <LiveIcon size={14} color={tone} label={t(statusLabel[status])} />}
+              {status !== 'scheduled' && <LiveIcon size={14} color={tone} label={t(statusLabel[status])} />}
+            </View>
           </View>
         </View>
         {/* Countdown stays plain (grey once gone); colour lives on the time line. As on web: at least 56 wide, with a
-            14 px gutter on its right that holds the live mark, so live and scheduled numbers line up */}
+            14 px gutter on its right that holds the live mark, so live and scheduled numbers line up; the chevron follows at once */}
         <View style={{ alignItems: 'flex-end', minWidth: 56, paddingRight: 14 }}>
           {status !== 'scheduled' && <LiveIcon size={12} color={c.secondary} style={{ position: 'absolute', top: 0, right: 0 }} />}
           <RollingNumber value={far?.value ?? value} still={still} style={{ color: left ? c.secondary : c.label, fontSize: 24, fontWeight: '700' }} />

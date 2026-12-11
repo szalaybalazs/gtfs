@@ -48,6 +48,17 @@ struct StationsView: View {
             VStack(spacing: 16) {
                 SearchField(prompt: "Search stops", text: $searchText)
                 if !searching {
+                    Card {
+                        NavigationLink { NearbyDeparturesView() } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "location").foregroundStyle(Theme.accent)
+                                Text("Departures around you").font(.system(size: 17)).frame(maxWidth: .infinity, alignment: .leading)
+                                Chevron()
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                        }
+                        .buttonStyle(RowButtonStyle())
+                    }
                     LocationBar(model: model, radius: settings.nearbyRadius)
                 }
                 if searching || !model.locationAvailable {

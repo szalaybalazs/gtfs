@@ -6,13 +6,14 @@ import { useT, type MessageKey } from '@gone/shared/i18n'
 import { preloadMap } from '../lib/lazyPages'
 import { standalone, TAB_SWITCH, useTabLink } from '../lib/tabNav'
 import CategoryIcon from './CategoryIcon'
-import { BusIcon, CloseIcon, GearIcon, HomeIcon, LocationIcon, MapIcon, PinIcon } from './Icons'
+import { BusIcon, CloseIcon, GearIcon, HomeIcon, LocationIcon, MapIcon, PinIcon, PlanIcon } from './Icons'
 
 const MenuContext = createContext<() => void>(() => {})
 export const useOpenMenu = () => useContext(MenuContext)
 
 const LINKS: { to: string; label: MessageKey; icon: ReactNode }[] = [
   { to: '/', label: 'nav.home', icon: <HomeIcon className="h-5 w-5" /> },
+  { to: '/plan', label: 'nav.plan', icon: <PlanIcon className="h-5 w-5" /> },
   { to: '/routes', label: 'nav.routes', icon: <BusIcon className="h-5 w-5" /> },
   { to: '/stops', label: 'tab.stops', icon: <PinIcon className="h-5 w-5" /> },
   { to: '/departures', label: 'tab.nearby', icon: <LocationIcon className="h-5 w-5" /> },
@@ -23,10 +24,11 @@ const LINKS: { to: string; label: MessageKey; icon: ReactNode }[] = [
 /** The five tabs along the bottom on phones. `also` are other paths that belong to the same tab. */
 const TABS: { to: string; label: MessageKey; icon: ReactNode; also?: string[] }[] = [
   { to: '/', label: 'nav.home', icon: <HomeIcon className="h-6 w-6" /> },
-  { to: '/stops', label: 'tab.stops', icon: <PinIcon className="h-6 w-6" />, also: ['/stations'] },
+  { to: '/plan', label: 'nav.plan', icon: <PlanIcon className="h-6 w-6" /> },
+  // "Nearby" (/departures) opens from the top of the Stops page
+  { to: '/stops', label: 'tab.stops', icon: <PinIcon className="h-6 w-6" />, also: ['/stations', '/departures'] },
   { to: '/routes', label: 'nav.routes', icon: <BusIcon className="h-6 w-6" />, also: ['/lines'] },
   { to: '/map', label: 'nav.map', icon: <MapIcon className="h-6 w-6" /> },
-  { to: '/departures', label: 'tab.nearby', icon: <LocationIcon className="h-6 w-6" /> },
 ]
 
 export const TOP_LEVEL = new Set(LINKS.map((l) => l.to))

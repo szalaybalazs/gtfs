@@ -11,6 +11,7 @@
 //  Departures are computed here from the schedule plus the /realtime deltas; nil means "use the API".
 //
 
+import CoreLocation
 import Foundation
 import Compression
 import Network
@@ -141,7 +142,8 @@ actor ScheduleStore {
         let calendar = try JSONDecoder().decode(ScheduleCalendar.self, from: calData)
         let meta = try RouteBook.meta(routeTable: routesData)
         var routes: [ScheduleRoute] = []
-        for s in m.shards.values {
+        // In a fixed order: the planner's ties depend on it
+        for (_, s) in m.shards.sorted(by: { $0.key.compare($1.key, options: .numeric) == .orderedAscending }) {
             guard let d = files[s.key] else { throw ScheduleError(message: "missing shard") }
             routes += try ScheduleDecoder.decodeShard(d)
         }
@@ -333,6 +335,49 @@ actor ScheduleStore {
         return ScheduleEngine.timetable(data, book: book, stopId: stopId, routeId: routeId, days: days)
     }
 
+    // MARK: Journey planner
+
+    private var network: PlannerNetwork?
+
+    /// Journeys from the stored schedule, with the delays known for the stops `seen` journeys use (asked for first);
+    /// nil while there is no schedule on the device. `time`: leave at, or be there by.
+    func journeys(_ q: JourneyQuery, _ time: PlanTime, seen: [Journey] = []) async -> [Journey]? {
+        loadFromDisk()
+        guard let book, data != nil else { return nil }
+        let stops = Set(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 })
+        if !stops.isEmpty { await fetchFresh(Array(stops), fresh: FreshRequest.on) }
+        let positions = network == nil || network!.data !== data ? await StopsSnapshotStore.shared.plannerStops() : []
+        guard let data else { return nil }
+        if network == nil || network!.data !== data {
+            guard !positions.isEmpty else { return nil }
+            network = PlannerNetwork(data: data, stops: positions)
+        }
+        guard let network, !Task.isCancelled else { return nil }
+        let delays = stops.isEmpty ? nil : PlannerDelays(currentRealtime(stops.sorted()), routes: Set(seen.flatMap(\.rides).flatMap { book.routeVariants($0.line.routeId) }))
+        switch time {
+        case .now: return JourneyPlanner.plan(network, book: book, q, departAt: Foundation.Date(), delays: delays)
+        case .leave(let t): return JourneyPlanner.plan(network, book: book, q, departAt: t, delays: delays)
+        case .arrive(let t): return JourneyPlanner.plan(network, book: book, q, arriveBy: t)
+        }
+    }
+
+    private var ridePaths: (key: String, regional: Bool, paths: RidePath)?
+
+    /// The way each ride of a journey takes on the map, by its place in the legs: along the stored line shapes.
+    func paths(_ journey: Journey) async -> [Int: [CLLocationCoordinate2D]] {
+        let rides = journey.legs.enumerated().compactMap { i, leg in if case .ride(let r) = leg { (i, r) } else { nil } }
+        let regional = rides.contains { $0.1.line.routeId.hasPrefix("hkir_V") }
+        let key = (try? Data(contentsOf: manifestURL)).flatMap { try? JSONDecoder().decode(ScheduleManifest.self, from: $0) }?.lines?.key ?? ""
+        if ridePaths?.key != key || (regional && ridePaths?.regional == false) {
+            ridePaths = (key, regional, RidePath([Self.storedLines(), regional ? await regionalLines() : nil]))
+        }
+        guard let book, let stored = ridePaths?.paths else { return [:] }
+        return Dictionary(uniqueKeysWithValues: rides.map { i, r in
+            let stops = ([r.from] + r.via + [r.to]).map { PathPoint(x: $0.lon, y: $0.lat) }
+            return (i, stored.path(routeIds: book.routeVariants(r.line.routeId), type: r.line.type, stops: stops).map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) })
+        })
+    }
+
     // MARK: Realtime: a live subscription
     //
     // Lists say which stops they show (`watch`) and are told when new deltas arrive; the store alone asks /realtime, while
@@ -499,12 +544,12 @@ actor ScheduleStore {
     }
 
     /// Pull to refresh: asks for the newest data for these stops now, and waits for it.
-    func fetchFresh(_ stops: [String]) async {
+    func fetchFresh(_ stops: [String], fresh: Bool = true) async {
         let all = stops.sorted()
         await withTaskGroup(of: ([String], ScheduleRealtime?).self) { group in
             for start in stride(from: 0, to: all.count, by: 60) {
                 let chunk = Array(all[start..<min(start + 60, all.count)])
-                group.addTask { (chunk, await self.fetchRealtime(chunk, fresh: true)) }
+                group.addTask { (chunk, await self.fetchRealtime(chunk, fresh: fresh)) }
             }
             for await (chunk, rt) in group { apply(rt, to: chunk) }
         }

@@ -94,8 +94,16 @@ final class AppSettings {
         didSet { defaults.set(animateNumbers, forKey: "animate-numbers") }
     }
 
+    static let walkSpeeds: [Double] = [4, 5, 6, 7]
+    /// Your walking pace, for the journey planner and the leave-now reminder.
+    var walkKmh: Double {
+        didSet { defaults.set(walkKmh, forKey: "walk-kmh") }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        let pace = defaults.double(forKey: "walk-kmh")
+        walkKmh = Self.walkSpeeds.contains(pace) ? pace : 5
         hiddenMarkers = Set((defaults.stringArray(forKey: "hidden-marks") ?? []).compactMap(Marker.init(rawValue:)))
         departuresView = defaults.string(forKey: "departures-view").flatMap(DeparturesView.init(rawValue:)) ?? .lines
         language = defaults.string(forKey: L10n.key).flatMap(AppLanguage.init(rawValue:)) ?? .auto

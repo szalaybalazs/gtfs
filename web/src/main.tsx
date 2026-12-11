@@ -17,6 +17,8 @@ import NearbyDeparturesPage from './pages/NearbyDeparturesPage'
 import AlertsPage from './pages/AlertsPage'
 import LinesPage from './pages/LinesPage'
 import RoutesPage from './pages/RoutesPage'
+import PlanPage from './pages/PlanPage'
+import JourneyPage from './pages/JourneyPage'
 import SettingsPage from './pages/SettingsPage'
 import StopPage from './pages/StopPage'
 import StopsPage from './pages/StopsPage'
@@ -44,6 +46,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/ux" element={<UxMapPage />} />
           <Route element={<Layout />}>
             <Route path="/" element={<HomePage />} />
+            <Route path="/plan" element={<PlanPage />} />
+            <Route path="/plan/journey" element={<JourneyPage />} />
             <Route path="/routes" element={<RoutesPage />} />
             <Route path="/routes/:routeId" element={<RouteDetailsPage />} />
             <Route path="/lines" element={<LinesPage />} />

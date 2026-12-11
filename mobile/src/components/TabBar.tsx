@@ -1,0 +1,62 @@
+import { Tabs } from 'expo-router'
+import { useEffect, type ComponentProps } from 'react'
+import { Pressable, Text, useWindowDimensions, View } from 'react-native'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useColors } from '../theme'
+
+type Props = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0]
+
+const PILL = { width: 56, height: 30 }
+// The edge in front runs ahead and the one behind follows, so the highlight stretches on its way and settles at once
+const LEAD = { stiffness: 420, damping: 34, mass: 0.8 }
+const TRAIL = { stiffness: 190, damping: 25, mass: 0.8 }
+
+/** The tab bar: a highlight behind the chosen tab's icon that slides to the next one picked (no ripple from the touch) */
+export default function TabBar({ state, descriptors, emitter, navigateToTab }: Props) {
+  const c = useColors()
+  const insets = useSafeAreaInsets()
+  const reduced = useReducedMotion()
+  const { width } = useWindowDimensions()
+  const slot = (width - insets.left - insets.right) / state.routes.length
+  const at = slot * (state.index + 0.5) - PILL.width / 2
+  const left = useSharedValue(at)
+  const right = useSharedValue(at + PILL.width)
+  useEffect(() => {
+    const onward = at > left.value
+    left.value = reduced ? at : withSpring(at, onward ? TRAIL : LEAD)
+    right.value = reduced ? at + PILL.width : withSpring(at + PILL.width, onward ? LEAD : TRAIL)
+  }, [at, left, right, reduced])
+  const pill = useAnimatedStyle(() => ({ transform: [{ translateX: left.value }], width: Math.max(PILL.height, right.value - left.value) }))
+  return (
+    <View style={{ backgroundColor: c.surface, borderTopWidth: 0.5, borderTopColor: c.separator, paddingTop: 7, paddingBottom: insets.bottom + 7, paddingLeft: insets.left, paddingRight: insets.right }}>
+      <View style={{ flexDirection: 'row' }} accessibilityRole="tablist">
+        <Animated.View style={[{ position: 'absolute', top: 0, left: 0, height: PILL.height, borderRadius: PILL.height / 2, backgroundColor: `${c.accent}24` }, pill]} />
+        {state.routes.map((route, i) => {
+          const { options } = descriptors[route.key]
+          const on = i === state.index
+          const color = on ? c.accent : c.secondary
+          return (
+            <Pressable
+              key={route.key}
+              onPress={() => {
+                const e = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true })
+                if (!on && !e.defaultPrevented) navigateToTab(route.key)
+              }}
+              onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={options.title}
+              style={{ flex: 1, alignItems: 'center' }}
+            >
+              <View style={{ height: PILL.height, justifyContent: 'center' }}>{options.tabBarIcon?.({ focused: on, color, size: 24 })}</View>
+              <Text numberOfLines={1} style={{ color, fontSize: 11, fontWeight: on ? '600' : '500', marginTop: 3 }}>
+                {options.title}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
+    </View>
+  )
+}

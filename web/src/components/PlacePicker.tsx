@@ -1,0 +1,94 @@
+import { useDeferredValue, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useT } from '@gone/shared/i18n'
+import { addRecentPlace, useRecentPlaces, type PlanEnd, type PlanPlace } from '@gone/shared/planner/places'
+import type { Coords } from '@gone/shared/platform'
+import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
+import { ClockIcon, LocationIcon, PinIcon, SearchIcon } from './Icons'
+import RouteBadge from './RouteBadge'
+
+const MAX_RESULTS = 30
+const ROW = 'flex w-full items-center gap-3 px-gutter py-row text-left active:bg-fill'
+
+/** Full-height choice of one end of a journey: the device's position, places picked lately, stop groups by name. */
+export default function PlacePicker({ title, here, onPick, onClose }: { title: string; here: Coords | null; onPick: (end: PlanEnd) => void; onClose: () => void }) {
+  const t = useT()
+  const [text, setText] = useState('')
+  const query = useDeferredValue(text.trim())
+  const recent = useRecentPlaces()
+  const stations = useMemo<SnapshotStation[]>(
+    () => (query ? searchStations(query) : here ? stationsNear(here.lat, here.lon, 1000).map((x) => x.station) : []).slice(0, MAX_RESULTS),
+    [query, here],
+  )
+  const pick = (p: PlanPlace) => {
+    addRecentPlace(p)
+    onPick(p)
+  }
+  return createPortal(
+    <div className="fixed inset-0 z-[1150] flex flex-col bg-canvas pt-[env(safe-area-inset-top)]" role="dialog" aria-label={title}>
+      <div className="mx-auto w-full max-w-2xl px-gutter pb-2">
+        <div className="flex h-11 items-center justify-between">
+          <h2 className="text-[17px] font-semibold">{title}</h2>
+          <button type="button" onClick={onClose} className="-mr-2 rounded-md p-2 text-[17px] text-accent active:opacity-50">
+            {t('common.cancel')}
+          </button>
+        </div>
+        <div className="flex h-9 items-center gap-1.5 rounded-[10px] bg-fill px-2 text-secondary">
+          <SearchIcon className="h-4 w-4 shrink-0" />
+          <input
+            type="search"
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={t('search.stops')}
+            autoComplete="off"
+            className="w-full bg-transparent text-[17px] text-label outline-none placeholder:text-secondary"
+          />
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+        <div className="mx-auto max-w-2xl space-y-gutter px-gutter pt-2">
+          {!query && (
+            <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
+              <li>
+                <button type="button" className={ROW} onClick={() => onPick('here')}>
+                  <LocationIcon className="h-5 w-5 shrink-0 text-accent" />
+                  <span className="text-[17px] font-medium">{t('plan.myLocation')}</span>
+                </button>
+              </li>
+              {recent.map((p) => (
+                <li key={`${p.stationId ?? ''}|${p.name}|${p.lat}|${p.lon}`}>
+                  <button type="button" className={ROW} onClick={() => pick(p)}>
+                    <ClockIcon className="h-5 w-5 shrink-0 text-secondary" aria-label={t('plan.recent')} />
+                    <span className="truncate text-[17px]">{p.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {stations.length > 0 && (
+            <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
+              {stations.map((s) => (
+                <li key={s.stationId}>
+                  <button type="button" className={ROW} onClick={() => pick({ name: s.name, lat: s.lat, lon: s.lon, stationId: s.stationId })}>
+                    <PinIcon className="h-5 w-5 shrink-0 text-secondary" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[17px] font-medium">{s.name}</span>
+                      <span className="mt-1 flex h-6 flex-wrap gap-1 overflow-hidden">
+                        {s.routes.filter(Boolean).map((r) => (
+                          <RouteBadge key={r.routeId} route={r} />
+                        ))}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {query && stations.length === 0 && <p className="p-6 text-center text-secondary">{t('search.noStopMatch', { q: query })}</p>}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}

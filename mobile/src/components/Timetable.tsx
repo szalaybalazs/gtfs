@@ -95,13 +95,12 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
       >
         {/* On one baseline: the snowflake (a drawing, not a letter) stands on it, as tall as the letter beside other minutes */}
         <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-          <Text
-            numberOfLines={1}
-            style={{ color: c.label, fontSize: 17, fontWeight: '500', fontVariant: ['tabular-nums'], textDecorationLine: e.accessible && underline ? 'underline' : 'none', ...style }}
-          >
-            {minute}
-            {mod && !hasSnow(mod) ? <Text style={{ fontSize: MOD_SIZE, fontWeight: '600' }}>{mod}</Text> : null}
-          </Text>
+          <Underlined on={e.accessible && underline} color={style?.color ?? c.label}>
+            <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, lineHeight: 22, fontWeight: '500', fontVariant: ['tabular-nums'], ...style }}>
+              {minute}
+              {mod && !hasSnow(mod) ? <Text style={{ fontSize: MOD_SIZE, fontWeight: '600' }}>{mod}</Text> : null}
+            </Text>
+          </Underlined>
           {mod && hasSnow(mod) ? (
             <View style={{ marginLeft: 1 }}>
               <SnowIcon size={SNOW_SIZE} color={style?.color ?? c.label} />
@@ -175,7 +174,9 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
       {/* What the underline means: only needed when the accessibility mark is shown */}
       {underline && entries.some((e) => e.accessible) && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
-          <Text style={{ color: c.label, fontSize: 15, fontWeight: '600', textDecorationLine: 'underline' }}>00</Text>
+          <Underlined on color={c.label}>
+            <Text style={{ color: c.label, fontSize: 15, lineHeight: 20, fontWeight: '600' }}>00</Text>
+          </Underlined>
           <Text style={{ color: c.secondary, fontSize: 13 }}>{t('common.wheelchair')}</Text>
         </View>
       )}
@@ -184,6 +185,16 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
         onClose={() => setMenu(false)}
         groups={[{ label: t('after.day'), value: String(day), options: Array.from({ length: DAYS }, (_, i) => ({ value: String(today + i), title: dayLabel(today + i) })), onChange: (v) => pick(Number(v)) }]}
       />
+    </View>
+  )
+}
+
+/** A line 2 px under the digits: Android draws its own underline touching them. The text needs a lineHeight with ~5 px under the baseline. */
+function Underlined({ on, color, children }: { on: boolean; color: string; children: ReactNode }) {
+  return (
+    <View>
+      {children}
+      {on && <View style={{ position: 'absolute', left: 0, right: 0, bottom: 1.5, height: 1, backgroundColor: color }} />}
     </View>
   )
 }
