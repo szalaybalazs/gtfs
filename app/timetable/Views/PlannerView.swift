@@ -207,23 +207,25 @@ struct JourneyCard: View {
     var body: some View {
         let j = journey
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\(TimeFormat.clock(j.departure)) – \(TimeFormat.clock(j.arrival))").font(.system(size: 20, weight: .bold)).monospacedDigit()
+                // In the map's sheet the duration follows the times: the corner is the X's once the sheet is pulled up
+                if bare { duration }
                 Spacer(minLength: 8)
-                Text(journeyMinutes(j.arrival.timeIntervalSince(j.departure))).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
-                    // The sheet's X is in this corner
-                    .padding(.trailing, bare ? 44 : 0)
+                if !bare { duration }
             }
-            legs
-            if let r = j.rides.first { FirstRide(ride: r) }
             let labels = j.labels.filter { $0 != .hurry }
-            if caption != nil || !labels.isEmpty { HStack(spacing: 6) {
+            if bare {
+                // No caption here: the labels go beside the lines instead of on a row of their own
+                HStack(alignment: .top, spacing: 6) { legs; Spacer(minLength: 4); chips(labels) }
+            } else {
+                legs
+            }
+            if let r = j.rides.first { FirstRide(ride: r) }
+            if !bare, caption != nil || !labels.isEmpty { HStack(spacing: 6) {
                 if let caption { Text(caption).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
                 Spacer(minLength: 4)
-                ForEach(labels, id: \.self) { l in
-                    Text(l.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
-                        .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accent.opacity(0.12), in: Capsule())
-                }
+                chips(labels)
             } }
             if !bare { switch j.warning {
             case .hurry: HurryNow(journey: j)
@@ -236,6 +238,17 @@ struct JourneyCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(bare ? Color.clear : Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contentShape(Rectangle())
+    }
+
+    private var duration: some View {
+        Text(journeyMinutes(journey.arrival.timeIntervalSince(journey.departure))).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
+    }
+
+    private func chips(_ labels: [Journey.Label]) -> some View {
+        ForEach(labels, id: \.self) { l in
+            Text(l.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
+                .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accent.opacity(0.12), in: Capsule())
+        }
     }
 
     /// When to leave, and the walking of the whole journey to compare options by. Not on the chosen journey: there it read as
