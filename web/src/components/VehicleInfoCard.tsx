@@ -9,7 +9,8 @@ import { RefreshedAge } from './RefreshedAge'
 import RouteBadge from './RouteBadge'
 
 /**
- * Header card for a vehicle's run: line, destination, which vehicle, delay and the age of its position.
+ * Header card for a vehicle's run: line, destination, which vehicle, then how it is now: delay, accessibility and the age
+ * of its position.
  * The top of the trip page, and (`bare`) the map's bottom card.
  */
 export default function VehicleInfoCard({
@@ -44,7 +45,8 @@ export default function VehicleInfoCard({
   const name = vehicleName(model ?? null)
   // No destination: the vehicle's type is the title
   const title = headsign ? t('trip.headsign', { to: headsign }) : (name ?? t('map.unknownDestination'))
-  const details = [headsign ? name : null, formatPlate(plate ?? null)].filter(Boolean).join(' · ')
+  const type = headsign ? name : null
+  const number = formatPlate(plate ?? null)
   return (
     <section className={bare ? '' : 'rounded-2xl bg-surface p-gutter'}>
       <div className={`flex items-center gap-2 ${bare ? 'pr-10' : ''}`}>
@@ -56,15 +58,21 @@ export default function VehicleInfoCard({
           {via && t.rich('trip.via', { stops: <span className="text-label">{via}</span> })}
         </p>
       )}
-      {(details || accessible) && (
-        <p className="mt-1 flex items-center gap-2 text-[15px] text-secondary">
-          {details && <span className="truncate">{details}</span>}
-          {accessible && <MarkIcon mark="lowFloor" label={t('common.wheelchair')} />}
+      {/* A long type gives way, the plate never does */}
+      {(type || number) && (
+        <p className="mt-1 flex text-[15px] text-secondary">
+          {type && <span className="truncate">{type}</span>}
+          {number && <span className="shrink-0 whitespace-pre">{type ? ` · ${number}` : number}</span>}
         </p>
       )}
-      {(status || age != null) && (
+      {(status || accessible || age != null) && (
         <div className="mt-1.5 flex min-h-[20px] items-center gap-2 text-[15px]">
           {status}
+          {accessible && (
+            <span className="flex text-secondary">
+              <MarkIcon mark="lowFloor" label={t('common.wheelchair')} />
+            </span>
+          )}
           {age != null && <RefreshedAge seconds={age} />}
         </div>
       )}

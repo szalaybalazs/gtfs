@@ -12,8 +12,8 @@ import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
 
 /**
- * Header card for a vehicle's run (web's VehicleInfoCard): line, destination, via, which vehicle, delay and the age of its
- * position. The top of the trip page, and (`bare`) the map's bottom card.
+ * Header card for a vehicle's run (web's VehicleInfoCard): line, destination, via, which vehicle, then how it is now:
+ * delay, accessibility and the age of its position. The top of the trip page, and (`bare`) the map's bottom card.
  */
 export default function VehicleInfoCard({
   route,
@@ -47,7 +47,8 @@ export default function VehicleInfoCard({
   const name = vehicleName(model ?? null)
   // No destination: the vehicle's type is the title
   const title = headsign ? t('trip.headsign', { to: headsign }) : (name ?? t('map.unknownDestination'))
-  const details = [headsign ? name : null, formatPlate(plate ?? null)].filter(Boolean).join(' · ')
+  const type = headsign ? name : null
+  const number = formatPlate(plate ?? null)
   return (
     <View style={bare ? undefined : { backgroundColor: c.surface, borderRadius: 16, padding: SPACE.gutter }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -59,20 +60,22 @@ export default function VehicleInfoCard({
           {via ? t.rich('trip.via', { stops: <Text style={{ color: c.label }}>{via}</Text> }) : ''}
         </Text>
       )}
-      {(details || accessible) && (
-        <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {details ? (
+      {/* A long type gives way, the plate never does */}
+      {(type || number) && (
+        <View style={{ marginTop: 4, flexDirection: 'row' }}>
+          {type ? (
             <Text numberOfLines={1} style={{ flexShrink: 1, color: c.secondary, fontSize: 15 }}>
-              {details}
+              {type}
             </Text>
           ) : null}
-          {/* web: MarkIcon lowFloor at 1.1em of 15 px, text-secondary */}
-          {accessible && <MarkIcon mark="lowFloor" size={16.5} color={c.secondary} label={t('common.wheelchair')} />}
+          {number ? <Text style={{ flexShrink: 0, color: c.secondary, fontSize: 15 }}>{type ? ` · ${number}` : number}</Text> : null}
         </View>
       )}
-      {(status || age != null) && (
+      {(status || accessible || age != null) && (
         <View style={{ marginTop: 6, minHeight: 20, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           {status}
+          {/* web: MarkIcon lowFloor at 1.1em of 15 px, text-secondary */}
+          {accessible && <MarkIcon mark="lowFloor" size={16.5} color={c.secondary} label={t('common.wheelchair')} />}
           {age != null && <RefreshedAge seconds={age} />}
         </View>
       )}

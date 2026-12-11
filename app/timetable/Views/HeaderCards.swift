@@ -72,7 +72,7 @@ private struct HeaderSurface: ViewModifier {
     }
 }
 
-/// Line, destination, via, which vehicle, delay and the age of its position.
+/// Line, destination, via, which vehicle, then how it is now: delay, accessibility and the age of its position.
 struct VehicleHeader<Status: View>: View {
     let route: LineRef?
     let headsign: String?
@@ -92,7 +92,7 @@ struct VehicleHeader<Status: View>: View {
     var body: some View {
         let name = vehicleName(model)
         let marked = wheelchair && settings.shows(.lowFloor)
-        let details = [headsign != nil ? name : nil, plate].compactMap { $0 }.joined(separator: " · ")
+        let type = headsign != nil ? name : nil
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 if let route { LineBadge(line: route) }
@@ -105,16 +105,18 @@ struct VehicleHeader<Status: View>: View {
             if let v = via ?? nil {
                 Text(v).font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(1)
             }
-            if !details.isEmpty || marked {
-                HStack(spacing: 8) {
-                    Text(details.isEmpty ? " " : details).lineLimit(1)
-                    if wheelchair { MarkerIcon(marker: .lowFloor, label: tr("Accessible")) }
+            if type != nil || plate != nil {
+                // A long type gives way, the plate never does
+                HStack(spacing: 0) {
+                    if let type { Text(type) }
+                    if let plate { Text(type == nil ? plate : " · \(plate)").layoutPriority(1) }
                 }
-                .font(.system(size: 15)).foregroundStyle(Theme.secondary)
+                .font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(1)
             }
-            if hasStatus || updated != nil {
+            if hasStatus || updated != nil || marked {
                 HStack(spacing: 8) {
                     status.font(.system(size: 15))
+                    if marked { MarkerIcon(marker: .lowFloor, label: tr("Accessible")) }
                     Spacer(minLength: 0)
                     if let updated { RefreshedAge(updated: updated) }
                 }
