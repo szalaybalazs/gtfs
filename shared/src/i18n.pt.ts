@@ -134,6 +134,8 @@ export const pt: Record<MessageKey, Message> = {
   'home.tab.empty': 'Este separador ainda está vazio. A estrela de uma linha ou paragem adiciona-a aqui.',
   'home.editLines': 'Editar linhas',
   'settings.homeNearby': 'Paragens próximas no Início',
+  'settings.tabByPlace': 'Mudar de separador conforme o local',
+  'settings.tabByPlaceHint': 'O Início abre no separador com a paragem guardada mais próxima de si, se houver uma a menos de 1 km. A sua localização só é lida com a app aberta.',
   'dep.last': 'Última partida: {time}',
   'common.cancel': 'Cancelar',
   'fav.remove': 'Remover',

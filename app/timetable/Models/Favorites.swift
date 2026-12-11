@@ -107,6 +107,12 @@ final class FavoritesStore {
     private(set) var tab = FavoriteTab.main.id
     nonisolated private static let tabsKey = "favorite-tabs-v1"
     nonisolated private static let tabKey = "home-tab"
+    /// Home is in edit mode (kept here for `TabByPlace`)
+    @ObservationIgnored var editing = false
+    @ObservationIgnored var pickedAt: Date {
+        get { defaults.object(forKey: "home-tab-picked") as? Date ?? .distantPast }
+        set { defaults.set(newValue, forKey: "home-tab-picked") }
+    }
 
     /// Favourites live in the App Group defaults so the widgets can read them. `legacy` is where older versions
     /// kept them: copied over once, when the group has none yet.
@@ -188,7 +194,8 @@ final class FavoritesStore {
     }
 
     /// The favourites of the tab Home is on
-    var shown: [Favorite] { favorites.filter { Self.tabId($0, tabs) == tab } }
+    var shown: [Favorite] { favorites(on: tab) }
+    func favorites(on tab: String) -> [Favorite] { favorites.filter { Self.tabId($0, tabs) == tab } }
     /// Every line saved as a badge
     var lines: [LineRef] { favorites.filter { $0.kind == .badges }.flatMap { $0.routes ?? [] }.map(\.line) }
 
@@ -245,11 +252,16 @@ final class FavoritesStore {
 
     // MARK: Tabs
 
-    func selectTab(_ id: String) { write(animated: false) { tab = id } }
+    /// `byHand`: the user picked it, rather than `TabByPlace`, which leaves a picked tab alone for a while.
+    func selectTab(_ id: String, byHand: Bool = true) {
+        if byHand { pickedAt = Date() }
+        write(animated: false) { tab = id }
+    }
 
     /// Adds a tab and switches to it.
     func addTab(_ name: String) {
         let new = FavoriteTab(id: UUID().uuidString, name: name)
+        pickedAt = Date()
         write { tabs.append(new); tab = new.id }
     }
 

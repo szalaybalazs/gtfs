@@ -89,6 +89,10 @@ final class AppSettings {
     var homeNearby: Bool {
         didSet { defaults.set(homeNearby, forKey: "home-nearby") }
     }
+    /// Whether Home opens on the tab nearest to you (`TabByPlace`; off by default).
+    var tabByPlace: Bool {
+        didSet { defaults.set(tabByPlace, forKey: TabByPlace.key) }
+    }
     /// Countdowns and "Updated Ns ago" roll their digits when they change (on by default; off for a plain swap).
     var animateNumbers: Bool {
         didSet { defaults.set(animateNumbers, forKey: "animate-numbers") }
@@ -111,6 +115,7 @@ final class AppSettings {
         let radius = defaults.integer(forKey: "nearby-radius")
         nearbyRadius = Self.radii.contains(radius) ? radius : 1000
         homeNearby = defaults.object(forKey: "home-nearby") as? Bool ?? true
+        tabByPlace = defaults.bool(forKey: TabByPlace.key)
         animateNumbers = defaults.object(forKey: "animate-numbers") as? Bool ?? true
         // Older versions kept the language only in the app's own defaults: copy it for the widgets
         if SharedDefaults.suite.string(forKey: L10n.key) == nil { SharedDefaults.suite.set(language.rawValue, forKey: L10n.key) }

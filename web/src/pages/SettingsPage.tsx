@@ -10,6 +10,7 @@ import { useState } from 'react'
 import NavBar from '../components/NavBar'
 import { useFavorites } from '@gone/shared/favorites'
 import { useHomeNearby } from '@gone/shared/homeNearby'
+import { useTabByPlace } from '@gone/shared/tabByPlace'
 import { intlLocale, useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '@gone/shared/i18n'
 import { getTheme, setTheme, type Theme } from '../lib/theme'
 import { resetSchedule, useSchedule } from '@gone/shared/schedule/store'
@@ -65,8 +66,9 @@ export default function SettingsPage() {
   const [language, setLanguage] = useLocaleSetting()
   const [radius, setRadius] = useNearbyRadius()
   const [animateNumbers, setAnimateNumbers] = useAnimateNumbers()
-  const { favorites, clear, exportJson, importJson } = useFavorites()
+  const { favorites, tabs, clear, exportJson, importJson } = useFavorites()
   const [homeNearby, setHomeNearby] = useHomeNearby()
+  const [tabByPlace, setTabByPlace] = useTabByPlace()
   const schedule = useSchedule()
   // Short status under the favourites card ("Copied", "Added 3", …)
   const [favNote, setFavNote] = useState<string | null>(null)
@@ -139,6 +141,16 @@ export default function SettingsPage() {
             <span className="text-[17px]">{t('settings.homeNearby')}</span>
             <input type="checkbox" className="h-6 w-11 accent-accent" checked={homeNearby} onChange={(e) => setHomeNearby(e.target.checked)} aria-label={t('settings.homeNearby')} />
           </div>
+          {/* Only with tabs to switch between */}
+          {tabs.length > 1 && (
+            <div className="mt-2 flex items-center justify-between gap-3 rounded-2xl bg-surface py-3 pr-4 pl-4">
+              <div>
+                <div className="text-[17px]">{t('settings.tabByPlace')}</div>
+                <div className="text-[13px] text-secondary">{t('settings.tabByPlaceHint')}</div>
+              </div>
+              <input type="checkbox" className="h-6 w-11 shrink-0 accent-accent" checked={tabByPlace} onChange={(e) => setTabByPlace(e.target.checked)} aria-label={t('settings.tabByPlace')} />
+            </div>
+          )}
           {/* How far "Nearby stops" looks; wider helps where stops are sparse */}
           <div className="mt-2 flex items-center justify-between rounded-2xl bg-surface py-1 pr-1 pl-4">
             <span className="text-[17px]">{t('settings.radius')}</span>

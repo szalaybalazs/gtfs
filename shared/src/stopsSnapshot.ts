@@ -78,9 +78,19 @@ export function snapshotStopName(stopId: string): string | null {
   return names.map.get(stopId) ?? null
 }
 
-/** A stop group as the snapshot has it now (its platforms and lines), null until loaded or when unknown. */
-export function snapshotStation(stationId: string): SnapshotStation | null {
-  return state.stations.find((s) => s.stationId === stationId) ?? null
+let groups: { stations: SnapshotStation[]; map: Map<string, SnapshotStation> } | null = null
+/**
+ * A stop group as the snapshot has it now (its platforms and lines), by its id or a member stop's (as the API accepts);
+ * null until loaded or when unknown.
+ */
+export function snapshotStation(id: string): SnapshotStation | null {
+  if (groups?.stations !== state.stations) {
+    const map = new Map<string, SnapshotStation>()
+    for (const st of state.stations) for (const s of st.stops ?? []) map.set(s.stopId, st)
+    for (const st of state.stations) map.set(st.stationId, st)
+    groups = { stations: state.stations, map }
+  }
+  return groups.map.get(id) ?? null
 }
 
 /** `ready` = loaded and carrying lines (usable for lists); otherwise keep using the API. */

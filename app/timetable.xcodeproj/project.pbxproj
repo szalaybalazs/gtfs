@@ -78,9 +78,9 @@
 		C0DEA11C0DE000000000002C /* LiveIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LiveIcon.swift; path = timetable/Views/LiveIcon.swift; sourceTree = SOURCE_ROOT; };
 		C0DEA11C0DE000000000002E /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; name = Localizable.xcstrings; path = timetable/Localizable.xcstrings; sourceTree = SOURCE_ROOT; };
 		C0DEA11C0DE0000000000030 /* TripActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TripActivity.swift; path = timetable/Models/TripActivity.swift; sourceTree = SOURCE_ROOT; };
-		C0DEA11C0DE0000000000036 /* ScheduleEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScheduleEngine.swift; path = timetable/Models/Schedule/ScheduleEngine.swift; sourceTree = SOURCE_ROOT; };
-		C0DEA11C0DE0000000000034 /* ScheduleDecode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScheduleDecode.swift; path = timetable/Models/Schedule/ScheduleDecode.swift; sourceTree = SOURCE_ROOT; };
 		C0DEA11C0DE0000000000032 /* ScheduleFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScheduleFiles.swift; path = timetable/Models/Schedule/ScheduleFiles.swift; sourceTree = SOURCE_ROOT; };
+		C0DEA11C0DE0000000000034 /* ScheduleDecode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScheduleDecode.swift; path = timetable/Models/Schedule/ScheduleDecode.swift; sourceTree = SOURCE_ROOT; };
+		C0DEA11C0DE0000000000036 /* ScheduleEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ScheduleEngine.swift; path = timetable/Models/Schedule/ScheduleEngine.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */

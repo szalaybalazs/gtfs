@@ -49,6 +49,14 @@ struct SettingsView: View {
                     ForEach(AppSettings.radii, id: \.self) { Text("\($0) m").tag($0) }
                 }
             }
+            // Only with tabs to switch between
+            if favorites.tabs.count > 1 {
+                Section {
+                    Toggle("Switch Home tabs by place", isOn: $settings.tabByPlace)
+                } footer: {
+                    Text("Home opens on the tab with the saved stop nearest to you, if one is within 1 km. Your location is only read while the app is open.")
+                }
+            }
             Section("Departures") {
                 Picker("Stop group view", selection: $settings.departuresView) {
                     ForEach(DeparturesView.allCases) { Text($0.title).tag($0) }

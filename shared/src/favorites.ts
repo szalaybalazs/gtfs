@@ -37,6 +37,9 @@ export function favoriteId(f: FavoriteDraft): string {
 const KEY = 'favorites-v2'
 const TABS_KEY = 'favorite-tabs-v1'
 const TAB_KEY = 'home-tab'
+/** When a tab was last picked by hand (ms): `tabByPlace.ts` leaves it alone for a while */
+const PICKED_KEY = 'home-tab-picked'
+const picked = () => storage.setItem(PICKED_KEY, String(Date.now()))
 const MAIN_TAB: FavoriteTab = { id: 'main', name: '' }
 
 type State = { favorites: Favorite[]; tabs: FavoriteTab[]; tab: string }
@@ -162,12 +165,16 @@ export const favoriteActions = {
   setLines(id: string, routes: RouteRef[]) {
     update(id, (f) => (f.kind === 'badges' ? { ...f, routes } : f))
   },
-  selectTab(tab: string) {
+  /** `byHand`: the user picked it, rather than `useOpenTabByPlace` */
+  selectTab(tab: string, byHand = true) {
+    if (byHand) picked()
     write({ tab })
   },
+  pickedAt: () => Number(storage.getItem(PICKED_KEY)) || 0,
   /** Adds a tab and switches to it */
   addTab(name: string) {
     const tab = { id: newId(), name }
+    picked()
     write({ tabs: [...read().tabs, tab], tab: tab.id })
   },
   renameTab(id: string, name: string) {

@@ -246,6 +246,7 @@ private struct FreezeButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+         
         // A copy for the keyframe closure: it is Sendable and can't read the main-actor environment property
         let reduce = reduceMotion
         Button {

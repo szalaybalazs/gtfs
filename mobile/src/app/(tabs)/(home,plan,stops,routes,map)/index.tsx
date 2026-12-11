@@ -2,6 +2,7 @@ import { useFavorites } from '@gone/shared/favorites'
 import { useHomeNearby } from '@gone/shared/homeNearby'
 import { useT } from '@gone/shared/i18n'
 import { useNearbyRadius } from '@gone/shared/nearbyRadius'
+import { useOpenTabByPlace } from '@gone/shared/tabByPlace'
 import { useSchedule } from '@gone/shared/schedule/store'
 import { useNearbyStations } from '@gone/shared/useNearbyStops'
 import { useQueryClient } from '@tanstack/react-query'
@@ -22,6 +23,7 @@ export default function Home() {
   const c = useColors()
   const qc = useQueryClient()
   const { favorites, shown, tabs, tab, selectTab } = useFavorites()
+  useOpenTabByPlace()
   const [nearby] = useHomeNearby()
   const [refreshing, setRefreshing] = useState(false)
   const [refreshes, setRefreshes] = useState(0)

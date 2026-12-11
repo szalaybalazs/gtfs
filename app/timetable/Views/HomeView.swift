@@ -82,6 +82,7 @@ struct HomeView: View {
                 tabPrompt = nil
             }
         }
+        .onChange(of: editing) { _, on in store.editing = on }
         .sheet(item: $editingLines) { LinesEditor(id: $0.id, routes: $0.routes ?? []) }
         .transitDestinations()
         .task(id: settings.homeNearby ? settings.nearbyRadius : 0) {

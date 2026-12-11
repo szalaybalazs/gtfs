@@ -10,6 +10,7 @@ import RouteBadge from '../components/RouteBadge'
 import { TAB_SWITCH, useTabLink } from '../lib/tabNav'
 import { useFavorites, type Favorite, type FavoriteTab } from '@gone/shared/favorites'
 import { useHomeNearby } from '@gone/shared/homeNearby'
+import { useOpenTabByPlace } from '@gone/shared/tabByPlace'
 import { useT } from '@gone/shared/i18n'
 
 const MoreIcon = () => (
@@ -32,6 +33,7 @@ export default function HomePage() {
   const { favorites, tabs, tab, shown } = fav
   const [nearby] = useHomeNearby()
   const [editing, setEditing] = useState(false)
+  useOpenTabByPlace(editing)
   /** The Lines card whose lines are being edited */
   const [linesOf, setLinesOf] = useState<string | null>(null)
   const linesCard = shown.find((f): f is Extract<Favorite, { kind: 'badges' }> => f.id === linesOf && f.kind === 'badges')

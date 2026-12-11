@@ -7,6 +7,7 @@ import { formatDistance } from '@gone/shared/geo'
 import { intlLocale, useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '@gone/shared/i18n'
 import { RADII, useNearbyRadius, type Radius } from '@gone/shared/nearbyRadius'
 import { useHomeNearby } from '@gone/shared/homeNearby'
+import { useTabByPlace } from '@gone/shared/tabByPlace'
 import { resetSchedule, useSchedule } from '@gone/shared/schedule/store'
 import { useShownMarks, type ShownMark } from '@gone/shared/shownMarks'
 import { useThemeSetting, type Theme } from '@gone/shared/themeSetting'
@@ -57,10 +58,11 @@ export default function Settings() {
   const [language, setLanguage] = useLocaleSetting()
   const [radius, setRadius] = useNearbyRadius()
   const [homeNearby, setHomeNearby] = useHomeNearby()
+  const [tabByPlace, setTabByPlace] = useTabByPlace()
   const [animateNumbers, setAnimateNumbers] = useAnimateNumbers()
   const [view, setView] = useDeparturesView()
   const { shows, toggle } = useShownMarks()
-  const { favorites, clear, exportJson, importJson } = useFavorites()
+  const { favorites, tabs, clear, exportJson, importJson } = useFavorites()
   const schedule = useSchedule()
   const [update, setUpdate] = useState<'checking' | 'latest' | 'downloading' | 'failed' | null>(null)
   // The newer APK's link, once a check found one
@@ -142,6 +144,12 @@ export default function Settings() {
           <Row label={t('settings.homeNearby')}>
             <Switch value={homeNearby} onValueChange={setHomeNearby} trackColor={{ true: c.accent, false: c.fill }} thumbColor="#ffffff" accessibilityLabel={t('settings.homeNearby')} />
           </Row>
+          {/* Only with tabs to switch between */}
+          {tabs.length > 1 && (
+            <Row label={t('settings.tabByPlace')} note={t('settings.tabByPlaceHint')}>
+              <Switch value={tabByPlace} onValueChange={setTabByPlace} trackColor={{ true: c.accent, false: c.fill }} thumbColor="#ffffff" accessibilityLabel={t('settings.tabByPlace')} />
+            </Row>
+          )}
           <Row label={t('settings.animateNumbers')}>
             <Switch value={animateNumbers} onValueChange={setAnimateNumbers} trackColor={{ true: c.accent, false: c.fill }} thumbColor="#ffffff" accessibilityLabel={t('settings.animateNumbers')} />
           </Row>

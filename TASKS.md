@@ -524,3 +524,11 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Do:** `npx expo prebuild -p android` (app.json changed), `scripts/release.sh build`, install over the released app (same key, no
   uninstall). Check: Home tabs and dragging, the Lines card, the map opening at your place, the timetable's colours, the widget's
   configuration screen.
+
+## T-40: Home opens on the tab for where you are
+
+- **Status:** done (2026-12-11) on iOS (checked in the simulator), web (checked in the browser) and Android (compiled only, not yet on the phone)
+- **Added:** 2026-12-11 (owner)
+- **Area:** `shared/src/tabByPlace.ts`, `app/timetable/Models/TabByPlace.swift` (keep them in step)
+- **How:** a setting, off by default, shown with two or more tabs. As the app opens, Home goes to the tab with the saved stop
+  nearest to you (within 1 km). A tab picked by hand stays for 30 minutes. The location is only read while the app is open.

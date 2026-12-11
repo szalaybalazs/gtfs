@@ -34,12 +34,17 @@ struct timetableApp: App {
                 .task {
                     await ScheduleStore.shared.refreshIfNeeded()
                 }
+                .task { await TabByPlace.open() }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .background { TripFollower.shared.scheduleRefresh() }
+                    if phase == .background {
+                        TripFollower.shared.scheduleRefresh()
+                        TabByPlace.left = true
+                    }
                     if phase == .active {
                         Task { await TripFollower.shared.update() }
                         Task { await ScheduleStore.shared.refreshRealtimeNow() }
                         Task { _ = await LocationManager.shared.currentLocation() }
+                        if TabByPlace.left { Task { await TabByPlace.open() } }
                         Task {
                             await ScheduleStore.shared.refreshIfNeeded()
                         }
