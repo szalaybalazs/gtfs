@@ -61,16 +61,18 @@ function network(all: All, kind: string, type: string, agencies: string[], o: { 
      GROUP BY r.route_color, t.shape_id ORDER BY n DESC, t.shape_id`,
     ...agencies
   );
-  const byColor = new Map<string, string[]>();
-  for (const s of shapes) byColor.set(s.color || "888888", [...(byColor.get(s.color || "888888") ?? []), s.shape_id]);
-  return [...byColor].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([color, ids]) => ({
+  const byColor = new Map<string, Point[][]>();
+  for (const s of shapes) byColor.set(s.color || "888888", [...(byColor.get(s.color || "888888") ?? []), pathOf(all, s.shape_id)]);
+  // Judged over all colours together: a fast train's shortcut may run along another line's track
+  const drawn = kind === "train" ? shortcutFilter([...byColor.values()].flat()) : (p: Point[]) => [p];
+  return [...byColor].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([color, paths]) => ({
     type,
     feature: {
       type: "Feature",
       properties: { type, color: `#${color}`, kind },
       geometry: {
         type: "MultiLineString",
-        coordinates: newParts(ids.map((id) => pathOf(all, id)), o.cell).map((q) => round(simplify(q, o.tolerance), o.digits)),
+        coordinates: newParts(paths.flatMap(drawn), o.cell).map((q) => round(simplify(q, o.tolerance), o.digits)),
       },
     },
   }));
@@ -78,6 +80,63 @@ function network(all: All, kind: string, type: string, agencies: string[], o: { 
 
 /** A degree of latitude is this many degrees of longitude in Hungary */
 const LON = 1.48;
+/** Degrees of latitude to metres */
+const M = 111_000;
+
+/**
+ * Most trains have no track in the feed, only straight lines from stop to stop: a fast train's cut across the land from city to
+ * city, while the stopping trains' follow the railway. So a straight stretch is left out when shorter ones already lead from
+ * its start to its end without much of a detour (and when it is very long: abroad, where nothing else runs).
+ */
+function shortcutFilter(paths: Point[][]): (path: Point[]) => Point[][] {
+  const CELL = 0.003, DETOUR = 1.3, SLACK_M = 500, LONGEST_M = 30_000;
+  const node = ([x, y]: Point) => Math.round(x / (CELL * LON)) * 2 ** 20 + Math.round(y / CELL);
+  const length = (a: Point, b: Point) => Math.hypot((b[0] - a[0]) / LON, b[1] - a[1]) * M;
+  const key = (a: Point, b: Point) => [node(a), node(b)].sort((m, n) => m - n).join("|");
+  const stretches = new Map<string, { a: number; b: number; m: number }>();
+  for (const p of paths) for (let i = 1; i < p.length; i++) {
+    const a = node(p[i - 1]), b = node(p[i]);
+    if (a !== b && !stretches.has(key(p[i - 1], p[i]))) stretches.set(key(p[i - 1], p[i]), { a, b, m: length(p[i - 1], p[i]) });
+  }
+  const graph = new Map<number, [number, number][]>();
+  /** Whether the stretches so far lead from a to b within `limit` metres */
+  const reaches = (a: number, b: number, limit: number) => {
+    const best = new Map([[a, 0]]), open: [number, number][] = [[a, 0]];
+    while (open.length) {
+      let k = 0;
+      for (let i = 1; i < open.length; i++) if (open[i][1] < open[k][1]) k = i;
+      const [at, m] = open[k];
+      open[k] = open[open.length - 1];
+      open.pop();
+      if (at === b) return true;
+      if (m > best.get(at)!) continue;
+      for (const [to, d] of graph.get(at) ?? []) {
+        if (m + d > limit || m + d >= (best.get(to) ?? Infinity)) continue;
+        best.set(to, m + d);
+        open.push([to, m + d]);
+      }
+    }
+    return false;
+  };
+  const left = new Set<string>();
+  for (const [k, { a, b, m }] of [...stretches].sort((x, y) => x[1].m - y[1].m || (x[0] < y[0] ? -1 : 1))) {
+    if (m > LONGEST_M || (m > 1000 && reaches(a, b, m * DETOUR + SLACK_M))) {
+      left.add(k);
+      continue;
+    }
+    graph.set(a, [...(graph.get(a) ?? []), [b, m]]);
+    graph.set(b, [...(graph.get(b) ?? []), [a, m]]);
+  }
+  return (p) => {
+    const out: Point[][] = [p.slice(0, 1)];
+    for (let i = 1; i < p.length; i++) {
+      if (left.has(key(p[i - 1], p[i]))) out.push([p[i]]);
+      else out.at(-1)!.push(p[i]);
+    }
+    return out.filter((q) => q.length > 1);
+  };
+}
+
 /** Shorter leftovers (m) are slivers where two drawings of the same road part a little */
 const MIN_PART_M = 150;
 
@@ -116,7 +175,7 @@ function newParts(paths: Iterable<Point[]>, cell: number): Point[][] {
     if (part.length > 1) parts.push(part);
     for (const c of cells) drawn.add(c);
   }
-  const metres = (q: Point[]) => q.slice(1).reduce((n, p, i) => n + Math.hypot((p[0] - q[i][0]) / LON, p[1] - q[i][1]) * 111_000, 0);
+  const metres = (q: Point[]) => q.slice(1).reduce((n, p, i) => n + Math.hypot((p[0] - q[i][0]) / LON, p[1] - q[i][1]) * M, 0);
   return parts.filter((q) => metres(q) > MIN_PART_M);
 }
 
