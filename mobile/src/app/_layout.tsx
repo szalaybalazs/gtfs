@@ -37,7 +37,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
         <StatusBar style="auto" />
-        {/* Every page lives inside the tabs ((tabs)/(home,stops,routes,map,nearby)/…), so the tab bar stays */}
+        {/* Every page lives inside the tabs ((tabs)/(home,plan,stops,routes,map)/…), so the tab bar stays */}
         <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
           <Stack.Screen name="(tabs)" />
         </Stack>

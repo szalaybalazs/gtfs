@@ -1,0 +1,81 @@
+import { useT } from '@gone/shared/i18n'
+import type { RideLeg } from '@gone/shared/planner/plan'
+import { clock, durationText } from '@gone/shared/planner/text'
+import { journeyWarning, minutes, plannedTime, rideRoute, rideStatus, stopPhrase, type PlannedJourney } from '@gone/shared/planner/usePlanner'
+import { Fragment } from 'react'
+import { Text, View } from 'react-native'
+import { toneOf } from '../lib/status'
+import { useColors } from '../theme'
+import HurryNow from './HurryNow'
+import { ChevronIcon, WalkIcon } from './Icons'
+import LiveIcon from './LiveIcon'
+import RouteBadge from './RouteBadge'
+
+const CHIPS = ['fastest', 'fewest-transfers', 'least-walking', 'robust', 'walk'] as const
+
+/** A journey in a few lines: its lines in order, the first departure, when to leave and the one warning (web's JourneySummary) */
+export default function JourneySummary({ planned, now }: { planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** ms, set when leaving now: "Leave in 5 min" */ now: number | null }) {
+  const t = useT()
+  const c = useColors()
+  const { journey: j, baseMs } = planned
+  const first = j.legs.find((l): l is RideLeg => l.kind === 'ride')
+  const shown = j.legs.filter((l) => l.kind === 'ride' || l.durationS >= 120 || l.role === 'direct')
+  const inMin = now == null ? null : Math.floor((baseMs + j.departure * 1000 - now) / 60_000)
+  const warning = journeyWarning(j)
+  const third = [
+    inMin == null ? null : inMin <= 0 ? t('plan.leaveNow') : t('plan.leaveIn', { n: inMin }),
+    j.walkS >= 30 && j.rides > 0 ? t('plan.walkMin', { n: Math.max(1, minutes(j.walkS)) }) : null,
+  ].filter(Boolean)
+  const chips = CHIPS.filter((x) => j.labels.includes(x))
+  const before = first && plannedTime(first, 'dep')
+  const tone = first ? toneOf(c, rideStatus(first)) : c.label
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+        <Text style={{ flexShrink: 1, color: c.label, fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+          {clock(baseMs, j.departure)} – {clock(baseMs, j.arrival)}
+        </Text>
+        <Text style={{ color: c.secondary, fontSize: 17 }}>{durationText(t, j.arrival - j.departure)}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, rowGap: 6 }}>
+        {shown.map((l, i) => (
+          <Fragment key={i}>
+            {i > 0 && <ChevronIcon size={14} color={c.secondary} style={{ opacity: 0.6 }} />}
+            {l.kind === 'ride' ? (
+              <RouteBadge route={rideRoute(l)} />
+            ) : (
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <WalkIcon size={20} color={c.secondary} />
+                <Text style={{ color: c.secondary, fontSize: 15 }}>{Math.max(1, minutes(l.durationS))}</Text>
+              </View>
+            )}
+          </Fragment>
+        ))}
+      </View>
+      {first && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+            <Text style={{ color: tone, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{clock(baseMs, first.dep)}</Text>
+            {first.live && <LiveIcon size={12} color={tone} label={t('plan.liveTimes')} />}
+          </View>
+          {before != null && <Text style={{ color: c.secondary, fontSize: 13, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>{clock(baseMs, before)}</Text>}
+          <Text numberOfLines={1} style={{ flex: 1, color: c.secondary, fontSize: 15 }}>
+            {first.from.name}
+          </Text>
+        </View>
+      )}
+      {(third.length > 0 || chips.length > 0) && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 6 }}>
+          <Text style={{ marginRight: 'auto', color: c.secondary, fontSize: 15 }}>{third.join(' · ')}</Text>
+          {chips.map((x) => (
+            <View key={x} style={{ borderRadius: 999, backgroundColor: `${c.accent}1a`, paddingHorizontal: 10, paddingVertical: 2 }}>
+              <Text style={{ color: c.accent, fontSize: 13, fontWeight: '500' }}>{t(`plan.label.${x}`)}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+      <HurryNow planned={planned} />
+      {warning?.kind === 'risky' && <Text style={{ color: c.warn, fontSize: 15, fontWeight: '500' }}>{t('plan.riskyAt', { stop: stopPhrase(t.locale, warning.stop) })}</Text>}
+    </View>
+  )
+}

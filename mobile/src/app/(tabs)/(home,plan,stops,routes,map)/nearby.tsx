@@ -17,7 +17,7 @@ import { markFresh } from '../../../platform'
 import { useColors } from '../../../theme'
 
 /**
- * Nearby tab: the platforms right around you and what leaves from them next, soonest first (web's NearbyDeparturesPage).
+ * Nearby (from the Stops page): the platforms right around you and what leaves from them next, soonest first (web's NearbyDeparturesPage).
  * With the compass on, the platforms are those you point the phone at, nearest first. Stops come from the stored stops
  * snapshot, departures from the offline schedule.
  */
@@ -93,6 +93,7 @@ export default function Nearby() {
     <>
       <Screen
         title={t('tab.nearby')}
+        back
         refreshing={refreshing}
         onRefresh={refresh}
         trailing={

@@ -1,0 +1,216 @@
+import { parseAfter } from '@gone/shared/afterTime'
+import { intlLocale, useT, type MessageKey, type TFunction } from '@gone/shared/i18n'
+import { setPlanForm, setWalkKmh, usePlanForm, useWalkKmh, WALK_SPEEDS, type PlanEnd, type PlanMode, type WalkKmh } from '@gone/shared/planner/places'
+import { selectJourney, usePlanner } from '@gone/shared/planner/usePlanner'
+import { useActive } from '@gone/shared/platform'
+import { formatTime, localParts, TIME_ZONE } from '@gone/shared/time'
+import { useNow } from '@gone/shared/useTimetable'
+import { router } from 'expo-router'
+import { useRef, useState } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import { TimeSheet } from '../../../components/AfterFilter'
+import { ChevronIcon, ClockIcon, LocationIcon, PinIcon, UpDownIcon } from '../../../components/Icons'
+import JourneySummary from '../../../components/JourneySummary'
+import PickerSheet from '../../../components/PickerSheet'
+import PlacePicker from '../../../components/PlacePicker'
+import { Screen } from '../../../components/Screen'
+import { useGeolocation } from '../../../lib/useGeolocation'
+import { SPACE, useColors } from '../../../theme'
+
+const MODES: { value: PlanMode; label: MessageKey }[] = [
+  { value: 'now', label: 'plan.leaveNow' },
+  { value: 'depart', label: 'plan.leaveAt' },
+  { value: 'arrive', label: 'plan.arriveBy' },
+]
+/** "18:40", with the day unless it is today */
+function timeText(t: TFunction, at: number, now: number) {
+  const day = (ms: number) => localParts(new Date(ms)).date
+  const time = formatTime(new Date(at))
+  if (day(at) === day(now)) return time
+  if (day(at) === day(now + 86_400_000)) return `${t('day.tomorrow')} ${time}`
+  return `${new Date(at).toLocaleDateString(intlLocale(), { weekday: 'short', month: 'short', day: 'numeric', timeZone: TIME_ZONE })} ${time}`
+}
+
+/** Plan tab: from A to B with the offline engine: the two ends, when, and the journeys found (web's PlanPage) */
+export default function Plan() {
+  const t = useT()
+  const c = useColors()
+  const form = usePlanForm()
+  const walkKmh = useWalkKmh()
+  const needsHere = form.from === 'here' || form.to === 'here'
+  const geo = useGeolocation(needsHere)
+  const here = geo.coords
+  const resolve = (e: PlanEnd) => (e === 'here' ? (here ? { lat: here.lat, lon: here.lon, name: t('plan.myLocation') } : null) : e)
+  const { status, journeys, canLater, later } = usePlanner({ from: resolve(form.from), to: resolve(form.to), mode: form.mode, at: form.at, walkKmh, active: useActive() })
+  const now = useNow(15_000).getTime()
+  const [picking, setPicking] = useState<'from' | 'to' | null>(null)
+  const [timeOpen, setTimeOpen] = useState(false)
+  /** The time sheet's value so far; undefined: untouched, null: "Now" */
+  const chosen = useRef<string | null | undefined>(undefined)
+  const [sheet, setSheet] = useState<'time' | 'speed' | null>(null)
+
+  const at = form.at ?? now
+  const setMode = (mode: PlanMode) => {
+    // Leave: the next five minutes; arrive: an hour from now
+    const start = Math.ceil((Date.now() + (mode === 'arrive' ? 3_600_000 : 0)) / 300_000) * 300_000
+    setPlanForm({ mode, at: mode === 'now' ? null : (form.at ?? start) })
+  }
+  const whenLabel = form.mode === 'now' ? t('plan.leaveNow') : t(form.mode === 'depart' ? 'plan.leaveAtTime' : 'plan.arriveByTime', { time: timeText(t, at, now) })
+  const card = { backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' } as const
+
+  const endRow = (which: 'from' | 'to') => {
+    const end = form[which]
+    return (
+      <Pressable
+        onPress={() => setPicking(which)}
+        android_ripple={{ color: c.fill }}
+        accessibilityRole="button"
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: SPACE.row, paddingLeft: SPACE.gutter, paddingRight: 8, borderTopWidth: which === 'to' ? 0.5 : 0, borderTopColor: c.separator }}
+      >
+        {end === 'here' ? <LocationIcon size={20} color={c.accent} /> : <PinIcon size={20} color={c.secondary} />}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ color: c.secondary, fontSize: 13 }}>{t(which === 'from' ? 'plan.from' : 'plan.to')}</Text>
+          <Text numberOfLines={1} style={{ color: end ? c.label : c.secondary, fontSize: 17, fontWeight: '500' }}>
+            {end === 'here' ? t('plan.myLocation') : (end?.name ?? t('plan.choose'))}
+          </Text>
+        </View>
+      </Pressable>
+    )
+  }
+  /** A setting in the opened time card: its name and the value, which opens a sheet */
+  const choice = (label: string, value: string, open: () => void) => (
+    <Pressable onPress={open} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}>
+      <Text style={{ color: c.label, fontSize: 17 }}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <Text style={{ color: c.accent, fontSize: 17 }}>{value}</Text>
+        <UpDownIcon size={16} color={c.accent} />
+      </View>
+    </Pressable>
+  )
+
+  const message =
+    status === 'missing'
+      ? t('plan.noSchedule')
+      : status === 'idle'
+        ? needsHere && !here
+          ? (geo.error ?? t('nearby.finding'))
+          : t('plan.pickEnds')
+        : status === 'done' && journeys.length === 0
+          ? t('plan.none')
+          : null
+
+  return (
+    <>
+      <Screen title={t('nav.plan')}>
+        <View style={{ gap: SPACE.gutter, marginTop: -8 }}>
+          <View style={{ ...card, flexDirection: 'row', alignItems: 'center' }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              {endRow('from')}
+              {endRow('to')}
+            </View>
+            <Pressable onPress={() => setPlanForm({ from: form.to, to: form.from })} accessibilityRole="button" accessibilityLabel={t('plan.swap')} hitSlop={6} style={({ pressed }) => ({ marginRight: 12, borderRadius: 999, padding: 10, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}>
+              <UpDownIcon size={20} color={c.label} />
+            </Pressable>
+          </View>
+
+          <View style={card}>
+            <Pressable onPress={() => setTimeOpen(!timeOpen)} android_ripple={{ color: c.fill }} accessibilityRole="button" accessibilityState={{ expanded: timeOpen }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}>
+              <ClockIcon size={20} color={c.secondary} />
+              <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 17, fontWeight: '500' }}>
+                {whenLabel}
+              </Text>
+              <ChevronIcon size={16} color={c.secondary} style={{ opacity: 0.6, transform: [{ rotate: timeOpen ? '-90deg' : '90deg' }] }} />
+            </Pressable>
+            {timeOpen && (
+              <View style={{ gap: 12, borderTopWidth: 0.5, borderTopColor: c.separator, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}>
+                <View accessibilityRole="radiogroup" accessibilityLabel={t('plan.when')} style={{ flexDirection: 'row', gap: 8 }}>
+                  {MODES.map((m) => {
+                    const on = m.value === form.mode
+                    return (
+                      <Pressable key={m.value} onPress={() => setMode(m.value)} accessibilityRole="radio" accessibilityState={{ checked: on }} style={{ flex: 1, alignItems: 'center', borderRadius: 999, paddingVertical: 9, paddingHorizontal: 4, backgroundColor: on ? c.accent : c.fill }}>
+                        <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: on ? '#ffffff' : c.label }}>
+                          {t(m.label)}
+                        </Text>
+                      </Pressable>
+                    )
+                  })}
+                </View>
+                {form.mode !== 'now' && choice(t('plan.time'), timeText(t, at, now), () => setSheet('time'))}
+                {choice(t('plan.walkSpeed'), t(`plan.speed.${walkKmh}` as MessageKey), () => setSheet('speed'))}
+              </View>
+            )}
+          </View>
+
+          {message && <Text style={{ ...card, padding: SPACE.gutter, color: c.secondary, fontSize: 15 }}>{message}</Text>}
+          {(status === 'loading' || status === 'planning') && (
+            <View style={{ gap: SPACE.gutter }} accessibilityLabel={status === 'loading' ? t('plan.scheduleLoading') : t('common.loading')}>
+              {status === 'loading' && <Text style={{ paddingHorizontal: 4, color: c.secondary, fontSize: 15 }}>{t('plan.scheduleLoading')}</Text>}
+              {[0, 1, 2].map((i) => (
+                <View key={i} style={{ ...card, gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}>
+                  <View style={{ height: 24, width: '40%', borderRadius: 6, backgroundColor: c.fill }} />
+                  <View style={{ height: 24, width: '60%', borderRadius: 6, backgroundColor: c.fill }} />
+                  <View style={{ height: 16, width: '50%', borderRadius: 6, backgroundColor: c.fill }} />
+                </View>
+              ))}
+            </View>
+          )}
+          {journeys.map((p) => (
+            <View key={`${p.baseMs}|${p.key}`} style={card}>
+              <Pressable
+                onPress={() => {
+                  selectJourney(p)
+                  router.push('/journey')
+                }}
+                android_ripple={{ color: c.fill }}
+                accessibilityRole="button"
+                style={{ paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}
+              >
+                <JourneySummary planned={p} now={form.mode === 'now' ? now : null} />
+              </Pressable>
+            </View>
+          ))}
+          {status === 'done' && canLater && (
+            <Pressable onPress={later} accessibilityRole="button" style={({ pressed }) => ({ alignItems: 'center', borderRadius: 999, paddingVertical: 13, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}>
+              <Text style={{ color: c.label, fontSize: 15, fontWeight: '600' }}>{t('plan.later')}</Text>
+            </Pressable>
+          )}
+        </View>
+      </Screen>
+      {picking && (
+        <PlacePicker
+          title={t(picking === 'from' ? 'plan.from' : 'plan.to')}
+          here={here}
+          onClose={() => setPicking(null)}
+          onPick={(end) => {
+            // Picking what the other end already is swaps them
+            const other = picking === 'from' ? 'to' : 'from'
+            const o = form[other]
+            const same = end === 'here' ? o === 'here' : end && o && o !== 'here' && end.name === o.name && end.lat === o.lat
+            setPlanForm(same ? { [picking]: end, [other]: form[picking] } : { [picking]: end })
+            setPicking(null)
+          }}
+        />
+      )}
+      {sheet === 'time' && (
+        <TimeSheet
+          initial={new Date(at)}
+          // Planned once the sheet closes, not for every number the wheels pass
+          onApply={(v) => (chosen.current = v)}
+          onClose={() => {
+            const v = chosen.current
+            chosen.current = undefined
+            setSheet(null)
+            if (v === undefined) return
+            const time = parseAfter({ after: v }).picked
+            setPlanForm(time ? { at: time.getTime() } : { mode: 'now', at: null })
+          }}
+        />
+      )}
+      <PickerSheet
+        visible={sheet === 'speed'}
+        onClose={() => setSheet(null)}
+        groups={[{ label: t('plan.walkSpeed'), value: String(walkKmh), options: WALK_SPEEDS.map((v) => ({ value: String(v), title: `${t(`plan.speed.${v}` as MessageKey)} · ${t('plan.kmh', { n: v })}` })), onChange: (v) => setWalkKmh(Number(v) as WalkKmh) }]}
+      />
+    </>
+  )
+}

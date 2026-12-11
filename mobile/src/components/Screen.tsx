@@ -1,10 +1,12 @@
+import { router } from 'expo-router'
 import type { ReactNode } from 'react'
-import { RefreshControl, ScrollView, Text, View, type ViewStyle } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, Text, View, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
+import { BackIcon } from './Icons'
 
-/** A tab's page: large title, scrolling content on the grouped background, pull to refresh */
-export function Screen({ title, trailing, children, refreshing, onRefresh }: { title: string; trailing?: ReactNode; children: ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
+/** A tab's page: large title, scrolling content on the grouped background, pull to refresh. `back`: opened from another page */
+export function Screen({ title, trailing, children, refreshing, onRefresh, back }: { title: string; back?: boolean; trailing?: ReactNode; children: ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
   const c = useColors()
   const insets = useSafeAreaInsets()
   return (
@@ -14,6 +16,11 @@ export function Screen({ title, trailing, children, refreshing, onRefresh }: { t
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={insets.top} /> : undefined}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 }}>
+        {back && (
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => ({ marginLeft: -6, padding: 10, opacity: pressed ? 0.5 : 1 })}>
+            <BackIcon size={24} color={c.label} />
+          </Pressable>
+        )}
         <Text style={{ flex: 1, color: c.label, fontSize: 34, fontWeight: '700' }}>{title}</Text>
         {trailing}
       </View>

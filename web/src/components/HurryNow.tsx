@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useT } from '@gone/shared/i18n'
 import { hurryText, journeyWarning, type PlannedJourney } from '@gone/shared/planner/usePlanner'
-import { clock } from '../lib/planText'
+import { clock } from '@gone/shared/planner/text'
 import { WalkIcon } from './Icons'
 
 /** "Reach the stop within 11 min…": only for what has to be done now, catching the first vehicle (a risky change later is said at that change) */

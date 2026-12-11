@@ -73,12 +73,16 @@ export type TripOverlay = {
   stops: TripMapStop[]
 }
 
-const IMAGES = {
+export const MAP_IMAGES = {
   'vehicle-arrow': { source: require('../../assets/map/vehicle-arrow.png'), sdf: true },
   badge: { source: require('../../assets/map/badge.png'), sdf: true },
   disc: { source: require('../../assets/map/disc.png'), sdf: true },
   // Web's live mark for trip time labels; live-none is an empty pixel
   live: { source: require('../../assets/map/live.png') },
+  // The same in the status colours (a journey's stops)
+  'live-onTime': { source: require('../../assets/map/live-ontime.png') },
+  'live-late': { source: require('../../assets/map/live-late.png') },
+  'live-early': { source: require('../../assets/map/live-early.png') },
   'live-none': { source: require('../../assets/map/live-none.png') },
   // Transparent, 18 px: a stop dot and a little air, short of its own label (which starts 9.3 px out); only for collision
   // The winter lines' snow icon inside a badge or disc
@@ -91,8 +95,8 @@ const IMAGES = {
 const START_ZOOM = 15.5
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 const round5 = (n: number) => Math.round(n * 1e5) / 1e5
-const tripPath = (id: string, date?: string) => `/trip/${encodeURIComponent(id)}${date ? `?date=${date}` : ''}`
-const stationPath = (l: StationLink) => `/station/${encodeURIComponent(l.stationId)}${stationQuery(l)}`
+export const tripPath = (id: string, date?: string) => `/trip/${encodeURIComponent(id)}${date ? `?date=${date}` : ''}`
+export const stationPath = (l: StationLink) => `/station/${encodeURIComponent(l.stationId)}${stationQuery(l)}`
 const viewOf = (e: ViewStateChangeEvent): MapView => {
   const [west, south, east, north] = e.bounds
   return { center: { lon: e.center[0], lat: e.center[1] }, zoom: e.zoom, bounds: { west, south, east, north } }
@@ -385,7 +389,7 @@ export default function TransitMap({
           onRegionIsChanging={onMoving}
         >
           <Camera ref={camera} initialViewState={initial} />
-          <Images images={IMAGES} />
+          <Images images={MAP_IMAGES} />
 
           {/* Both always there, empty until their data arrives: MapLibre puts a layer added later on top, so a path fetched
               after the map appeared would cover the stops and vehicles */}
@@ -525,7 +529,7 @@ export default function TransitMap({
   )
 }
 
-function RoundButton({ onPress, label, children, style, c }: { onPress: () => void; label: string; children: ReactNode; style?: object; c: Colors }) {
+export function RoundButton({ onPress, label, children, style, c }: { onPress: () => void; label: string; children: ReactNode; style?: object; c: Colors }) {
   return (
     <Pressable
       onPress={onPress}
@@ -544,7 +548,7 @@ function RoundButton({ onPress, label, children, style, c }: { onPress: () => vo
 
 type CardProps = { qc: ReturnType<typeof useQueryClient> }
 
-function StopCard({ stop: s, qc }: CardProps & { stop: StopSelection }) {
+export function StopCard({ stop: s, qc }: CardProps & { stop: StopSelection }) {
   const t = useT()
   const c = useColors()
   const stationId = s.link.stationId
@@ -563,7 +567,7 @@ function StopCard({ stop: s, qc }: CardProps & { stop: StopSelection }) {
   )
 }
 
-function VehicleCard({ v, qc }: CardProps & { v: VehiclePosition }) {
+export function VehicleCard({ v, qc }: CardProps & { v: VehiclePosition }) {
   const t = useT()
   const c = useColors()
   // Ticks every second, so the age counts up between refreshes

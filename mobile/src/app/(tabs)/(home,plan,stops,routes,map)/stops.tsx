@@ -1,9 +1,11 @@
 import { useT } from '@gone/shared/i18n'
 import { useStationList } from '@gone/shared/useStationList'
+import { router } from 'expo-router'
 import { useState } from 'react'
-import { ActivityIndicator, FlatList, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { SearchIcon } from '../../../components/Icons'
+import Chevron from '../../../components/Chevron'
+import { LocationIcon, SearchIcon } from '../../../components/Icons'
 import { Message } from '../../../components/Screen'
 import StationRow from '../../../components/StationRow'
 import { SPACE, useColors } from '../../../theme'
@@ -30,6 +32,15 @@ export default function Stops() {
           returnKeyType="search"
         />
       </View>
+      {!search && (
+        <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface }}>
+          <Pressable onPress={() => router.push('/nearby')} android_ripple={{ color: c.fill }} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}>
+            <LocationIcon size={20} color={c.accent} />
+            <Text style={{ flex: 1, color: c.label, fontSize: 17, fontWeight: '500' }}>{t('stops.nearbyRow')}</Text>
+            <Chevron />
+          </Pressable>
+        </View>
+      )}
     </View>
   )
   const empty = list.locating ? (

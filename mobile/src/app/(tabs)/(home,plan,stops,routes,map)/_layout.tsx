@@ -8,10 +8,10 @@ import { Stack } from 'expo-router'
 export const unstable_settings = {
   anchor: 'index',
   home: { anchor: 'index' },
+  plan: { anchor: 'plan' },
   stops: { anchor: 'stops' },
   routes: { anchor: 'routes' },
   map: { anchor: 'map' },
-  nearby: { anchor: 'nearby' },
 }
 
 export default function TabStack() {

@@ -9,11 +9,12 @@ import * as M from '@mynaui/icons-react'
 const NAMES = ['ArrowLeft', 'ArrowLeftRight', 'ArrowRight', 'ArrowUpDown', 'Bell', 'Bike', 'Calendar', 'Check', 'ChevronDown', 'ChevronLeft',
   'ChevronRight', 'ChevronUp', 'ChevronsRight', 'Circle', 'CircleHalf', 'Clipboard', 'ClockCircle', 'Cog', 'Copy', 'Crosshair', 'Danger',
   'DangerTriangle', 'DotsVertical', 'ExternalLink', 'Grid', 'GridOne', 'Home', 'InfoCircle', 'LayersThree', 'LetterPCircle', 'Map', 'MapPin',
-  'Menu', 'Minus', 'Moon', 'Navigation', 'NavigationSolid', 'OneCircle', 'Pause', 'Plus', 'Refresh', 'Rows', 'Search', 'Snow', 'Snowflake',
+  'Menu', 'Minus', 'Moon', 'Navigation', 'NavigationSolid', 'OneCircle', 'Path', 'Pause', 'Plus', 'Refresh', 'Rows', 'Search', 'Snow', 'Snowflake',
   'SquareHalf', 'Star', 'StarSolid', 'Sun', 'Telephone', 'Train', 'Trash', 'Wheelchair', 'X']
 // web/src/components/Icons.tsx's own drawings
 const CUSTOM = {
   Range: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>',
+  Walk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4.5" r="1.75"/><path d="m7 21 3-5.5M17 21l-1.5-5-3.5-3 1-4.5M12 8.5 8.5 10 7.5 13.5M13 8.5l2 3 3 1"/></svg>',
   Compass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/></svg>',
 }
 const clean = (x) => x.replace(' width="24" height="24"', '').replace(/><\/(path|circle|rect)>/g, '/>')

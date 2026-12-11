@@ -96,7 +96,7 @@ function NumberColumn({ count, value, onChange, align }: { count: number; value:
  * "Other day" for a later one) and a row opening the system date dialog for any day. Changes apply as they're made,
  * so closing the sheet any way keeps them; "Now" goes back to the clock.
  */
-function TimeSheet({ initial, onClose, onApply }: { initial: Date | null; onClose: () => void; onApply: (value: string | null) => void }) {
+export function TimeSheet({ initial, onClose, onApply }: { initial: Date | null; onClose: () => void; onApply: (value: string | null) => void }) {
   const t = useT()
   const c = useColors()
   const insets = useSafeAreaInsets()
@@ -129,7 +129,7 @@ function TimeSheet({ initial, onClose, onApply }: { initial: Date | null; onClos
       {(close) => (
         <>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingBottom: 8 }}>
-            <Pressable onPress={() => close(() => onApply(null))} hitSlop={10}>
+            <Pressable onPress={() => close(() => (onApply(null), onClose()))} hitSlop={10}>
               <Text style={{ color: c.accent, fontSize: 17 }}>{t('after.now')}</Text>
             </Pressable>
             <Pressable onPress={() => close()} hitSlop={10}>

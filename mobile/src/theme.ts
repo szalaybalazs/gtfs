@@ -16,6 +16,7 @@ const LIGHT = {
   realtime: '#2563eb',
   alert: '#fff1a6',
   alertText: '#3d2e00',
+  warn: '#c2410c',
 }
 const DARK: typeof LIGHT = {
   canvas: '#000000',
@@ -31,6 +32,7 @@ const DARK: typeof LIGHT = {
   realtime: '#60a5fa',
   alert: '#3f3210',
   alertText: '#f6e7c3',
+  warn: '#fb923c',
 }
 export type Colors = typeof LIGHT
 

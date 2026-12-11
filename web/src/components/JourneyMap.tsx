@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { stationQuery } from '@gone/shared/mapData'
-import { journeyStops, journeyStopSelection } from '@gone/shared/planner/journeyMap'
+import { boxWith, journeyShape, journeyStops, journeyStopSelection, usesRegional } from '@gone/shared/planner/journeyMap'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
-import { pathLines, ridePath } from '@gone/shared/planner/ridePath'
-import { scheduleEngine, useRegionalLines, useScheduleLines } from '@gone/shared/schedule/store'
+import { pathLines } from '@gone/shared/planner/ridePath'
+import { useRegionalLines, useScheduleLines } from '@gone/shared/schedule/store'
 import { LIVE_ICON_HTML, statusCss } from '@gone/shared/realtimeStatus'
 import { useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { formatTime } from '@gone/shared/time'
@@ -39,43 +39,12 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
   // 'journey', 'veh:<id>' or a stop's key; null: no card
   const [selected, setSelected] = useState<string | null>('journey')
   const container = useRef<HTMLDivElement>(null)
-  const regional = useRegionalLines(journey.legs.some((l) => l.kind === 'ride' && l.routeId.startsWith('hkir_V')))
+  const regional = useRegionalLines(usesRegional(journey))
   const stored = useScheduleLines()
   const paths = useMemo(() => pathLines([stored, regional]), [stored, regional])
-  const { data, bounds } = useMemo(() => {
-    const features: GeoJSON.Feature[] = []
-    const all: LngLat[] = []
-    const at = (p: { lat: number; lon: number }): LngLat => [p.lon, p.lat]
-    const line = (coordinates: LngLat[], properties: Record<string, string>) => {
-      all.push(...coordinates)
-      features.push({ type: 'Feature', properties, geometry: { type: 'LineString', coordinates } })
-    }
-    const point = (p: LngLat, properties: Record<string, string>) => features.push({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: p } })
-    for (const l of journey.legs) {
-      if (l.kind === 'walk') line([at(l.from), at(l.to)], { kind: 'walk' })
-      else {
-        const color = hex(l.color, '#666666')
-        const ids = scheduleEngine()?.book.routeVariants(l.routeId) ?? [l.routeId]
-        line(ridePath(paths, ids, l.type ?? undefined, [l.from, ...l.via, l.to].map(at)), { kind: 'ride', color })
-        for (const v of l.via) point(at(v), { kind: 'via' })
-      }
-    }
-    const legs = journey.legs
-    if (legs.length) {
-      point(at(legs[0].from), { kind: 'end', color: '#0a84ff' })
-      point(at(legs[legs.length - 1].to), { kind: 'end', color: '#ff3b30' })
-    }
-    const lons = all.map((p) => p[0]), lats = all.map((p) => p[1])
-    return {
-      data: { type: 'FeatureCollection', features } as GeoJSON.FeatureCollection,
-      bounds: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)] as [number, number, number, number],
-    }
-  }, [journey, paths])
+  const { data, bounds } = useMemo(() => journeyShape(journey, paths), [journey, paths])
   // With the vehicles coming to where you board (those known as the map opens)
-  const [wide] = useState(() => {
-    const at = vehicles.map((v): LngLat => [v.longitude, v.latitude])
-    return [Math.min(bounds[0], ...at.map((p) => p[0])), Math.min(bounds[1], ...at.map((p) => p[1])), Math.max(bounds[2], ...at.map((p) => p[0])), Math.max(bounds[3], ...at.map((p) => p[1]))] as [number, number, number, number]
-  })
+  const [wide] = useState(() => boxWith(bounds, vehicles.map((v): LngLat => [v.longitude, v.latitude])))
   const map = useGlMap(container, { bounds: wide, padding: onClose ? { top: 70, right: 70, bottom: 250, left: 40 } : 36, interactive: !!onClose })
   useGeoJson(map, 'journey', data, LAYERS)
   useEffect(() => {
