@@ -7,13 +7,14 @@ Reproduce the sizes locally: `node scripts/build-schedule.ts` (no uploads).
 
 | Path | Cache | What |
 |---|---|---|
-| `schedule/manifest.json` | 30 s | The current version: `{format, version, builtAt, feed, buckets, stops:{key,count}, calendar:{key}, routes:{key,count}, stations:{key,bytes}, lines:{key,bytes}, shards:{"0":{key,bytes}…}}` |
+| `schedule/manifest.json` | 30 s | The current version: `{format, version, builtAt, feed, buckets, stops:{key,count}, calendar:{key}, routes:{key,count}, stations:{key,bytes}, lines:{key,bytes}, regionalLines:{key,bytes}, shards:{"0":{key,bytes}…}}` |
 | `schedule/s/<hash>.br` | immutable | One route shard (64 buckets). Brotli, served with `Content-Encoding: br` |
 | `schedule/stops/<hash>.br` | immutable | JSON array of stop ids. Index = the stop number used in shards. Append-only |
 | `schedule/calendar/<hash>.br` | immutable | `{base, masks[], services[]}`, see below |
 | `schedule/routes/<hash>.br` | immutable | Route table, JSON: `[[rawId, lineId, shortName, type, color, textColor]…]`, see below |
 | `schedule/stations/<hash>.br` | immutable | Stops snapshot (every operator's stop groups, stops, directions, lines), JSON v3, see below |
-| `schedule/lines/<hash>.br` | immutable | Line shapes for the map: a GeoJSON FeatureCollection, one simplified path per BKK line and direction, properties `{routeId, name, type, color}` (`src/common/routeLines.ts`) |
+| `schedule/lines/<hash>.br` | immutable | Line shapes for the map: a GeoJSON FeatureCollection, simplified paths of BKK and HÉV lines per direction and of every train line in the country (track that only fast trains skip straight across is left out), properties `{routeId, name, type, color}` (`src/common/routeLines.ts`). ~100 KB |
+| `schedule/regional/<hash>.br` | immutable | The same for Volán (`regionalLines` in the manifest), ~236 KB. Not part of an update: an app downloads it when the map shows Volán lines |
 | `schedule/manifests/<time>-<version>.json` | | Every manifest, kept to diff versions |
 | `history/<time>.json`, `history/latest.json` | | Per-import summary of what changed (analysis data) |
 

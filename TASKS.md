@@ -8,15 +8,16 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Status:** todo
 - **Added:** 2026-11-26
 - **Area:** `app/` (widgets, `Models/Schedule/`)
-- **Problem:** the widgets are a separate process and cannot read the app's stored schedule files, so they still call the API
-  and can hit a Lambda cold start.
+- **Problem:** the app itself has the offline schedule. Its widgets don't: they are a separate process and cannot read the app's
+  stored files, so they still call the API and can hit a Lambda cold start. (Android's widget already reads the stored schedule.)
 - **Idea:** store the schedule in an App Group container that both the app and the widgets can read, and have the widgets use the
   same departures engine, with realtime from `/realtime`.
 - **Done when:** a widget shows departures from the stored schedule, and still works when `/realtime` is unreachable.
 
 ## T-2: Line shapes on the map without a connection
 
-- **Status:** done (2026-11-26): published as `schedule/lines/`, loaded by iOS and web; needs a deploy and a new import
+- **Status:** done (2026-11-26): published as `schedule/lines/`, loaded by iOS and web. 2026-12-11: trains (whole country) in the same
+  file, Volán in `schedule/regional/`, downloaded only when that layer is on; needs a deploy and a new import
 - **Added:** 2026-11-26
 - **Area:** `app/` (`ViewModels/MapViewModel.swift`), possibly `server/` (publisher) and `web/`
 - **Problem:** line shapes come from the API (`routeLines`). They are not in the offline files, so offline they show only if
@@ -231,9 +232,9 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-16: Android home-screen widget and deep links
 
-- **Status:** doing (2026-11-27): the widget shows the first two favourites with clock times from the stored schedule + realtime,
+- **Status:** doing (2026-12-11): favourites are picked per widget in a configuration screen; not run on a phone yet (T-39).
+  Before that (2026-11-27): the widget shows the first two favourites with clock times from the stored schedule + realtime,
   redraws when the app goes to the background and on ↻, added from Settings; deep links budapestgone://station?id=… work.
-  Left: picking which favourites (configuration screen); checked only on the emulator.
 - **Added:** 2026-11-27
 - **Area:** `mobile/`
 - **Do:** a widget like iOS "Departures" (two favourites, countdowns), configured by picking favourites. Prefer
@@ -260,7 +261,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-19: Timetable view without realtime data
 
-- **Status:** iOS done (2026-11-29): scheduled times only, from the offline schedule; web and Android todo (see T-27)
+- **Status:** done (iOS 2026-11-29, web and Android 2026-12-11): scheduled times only, from the offline schedule
 - **Added:** 2026-11-28
 - **Area:** timetable views (web, iOS, Android)
 - **Idea:** consider showing only scheduled times there. The timetable is read for the pattern you can rely on in the long run,
@@ -377,7 +378,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-27: Android: stops on the map and the timetable from the offline schedule
 
-- **Status:** map stops done (2026-11-29); timetable todo
+- **Status:** done: map stops 2026-11-29, timetable 2026-12-11 (`shared/src/schedule/timetable.ts`); not run on a phone yet (T-39)
 - **Added:** 2026-11-29 (from Gemini's code review)
 - **Area:** `mobile/` (`TransitMap.tsx`, `Timetable.tsx`), maybe `shared/` for web too
 - **Problem:** the map asks the API for stops on every new area, and the timetable view asks it once per line every 15 s,
@@ -440,7 +441,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-33: Custom tabs on Home (favourites)
 
-- **Status:** todo
+- **Status:** done (2026-12-11) on iOS, web and Android. Tabs replace folders (T-34); the tab row is hidden while there is only one.
+  Line badges are one "Lines" card per tab, moved and removed like any favourite. "Nearby stops on Home" is a setting.
 - **Added:** 2026-12-06 (owner)
 - **Area:** `app/` (`HomeView`, `FavoritesStore`), later `web/` and Android
 - **Idea:** the user makes their own tabs on Home (e.g. "Work", "Home") and switches between them; each tab holds its own
@@ -450,7 +452,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-34: Favourite folders
 
-- **Status:** done (iOS, 2026-12-06); web and Android not yet
+- **Status:** replaced by tabs (T-33) on 2026-12-11; iOS turns existing folders into tabs once
 - **Added:** 2026-12-06 (owner)
 - **Area:** `app/` (`HomeView`, `FavoritesStore`)
 - **What:** Home's Edit button (next to the gear) turns on edit mode: favourites become separate rounded cards and slightly
@@ -460,3 +462,64 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   Outside edit mode a folder is a section that folds away when its heading is tapped.
 - **Storage:** `Favorite.folder` (optional, so "favorites-v2" stays readable by the web and widgets) plus
   "favorite-folders-v1" (id, name, collapsed; array order = Home order). Export/import carry `folders`; the web ignores them.
+
+## T-35: iOS: Live Activity for a followed trip
+
+- **Status:** todo
+- **Added:** 2026-12-11 (owner: "a really great idea", experimental for now)
+- **Area:** `app/` (trip page, widget extension)
+- **Idea:** "Follow" on a trip page: the lock screen and Dynamic Island show the delay, the stops left and "get off at the next stop".
+- **First version:** counts down from the timetable and refreshes while the app is open. Updates in the background need push
+  messages from the server: decide once the first version has been used (must stay in the free AWS tier).
+- **Done when:** a followed trip counts down on the lock screen with the app closed, and ends by itself at the chosen stop.
+
+## T-36: Leave-now reminder
+
+- **Status:** todo
+- **Added:** 2026-12-11 (owner, experimental for now)
+- **Area:** `app/` first, then Android
+- **Idea:** pick a departure and get a local notification when it is time to walk to the stop (distance and walking speed as in the
+  planner, `shared/docs/planner.md`). No server. It uses the scheduled time: a delay that appears later is not included.
+- **Done when:** the notification comes at the right minute with the app closed, and can be cancelled from the departure.
+
+## T-37: A to B planner: from prototype to app
+
+- **Status:** doing: engine prototype done (2026-12-11, `shared/src/planner/`, `shared/docs/planner.md`), no UI
+- **Added:** 2026-12-11 (owner)
+- **Area:** `shared/src/planner/`, `web/` first, then Android and a Swift port for iOS
+- **Idea:** your own walking speed instead of one average, several different routes, and "hurry" hints: where a minute made up on
+  foot catches an earlier connection, and what it gains.
+- **Known:** median 8 ms, p95 29 ms per plan on the Mac; same results as an independent search (162/162). In 26% of random trips hurrying pays:
+  8 min gained for 1.3 min made up (medians). A quick interchange estimate isn't needed, since the real answer takes under 10 ms.
+- **Open:** walking distance is the straight line × 1.3 (no streets, no metro depth): calibrate on real walks. Delays are untested.
+  BKK and HÉV only until T-38.
+- **Done when:** the web app plans between two places or stops and shows the hurry hints.
+
+## T-38: Trains and Volán in the offline schedule
+
+- **Status:** todo: measured (2026-12-11), the owner decides
+- **Added:** 2026-12-11 (owner)
+- **Area:** `server/` (publisher), `shared/src/schedule/`, `app/timetable/Models/Schedule/`
+- **Why:** those stops would no longer wait for the API (slow cold start), and the planner could use trains.
+- **Measured (Brotli 11, all that both iOS and browsers unpack by themselves):**
+  | Data | Today's layout | By columns |
+  |---|---|---|
+  | BKK + HÉV (today's shards) | 804 KB | 438 KB |
+  | Trains, whole country | ~150 KB | ~95 KB |
+  | Volán around Budapest | | 80-105 KB |
+  | Volán, whole country | | 0.9-1.1 MB |
+
+  xz is 1-3% smaller but only iOS unpacks it; zstd is 5-8% larger. How the data is laid out matters far more than the algorithm.
+- **Suggested:** separate files next to BKK's. Trains and Volán around Budapest always; all of Volán only when switched on (it took 72 MB of
+  memory when loaded). Everything together is then smaller than today's download.
+- **Needs:** schedule format 2, decoders in TypeScript and Swift, line grouping moved to `common/routeVariants.ts`, an engine that reads
+  several datasets.
+
+## T-39: Try the December Android build on the phone
+
+- **Status:** todo: waits for disk space on the Mac (a release build needs several GB; 2026-12-11: under 1 GB free)
+- **Added:** 2026-12-11
+- **Area:** `mobile/`
+- **Do:** `npx expo prebuild -p android` (app.json changed), `scripts/release.sh build`, install over the released app (same key, no
+  uninstall). Check: Home tabs and dragging, the Lines card, the map opening at your place, the timetable's colours, the widget's
+  configuration screen.

@@ -38,8 +38,9 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   unused `rest`); anything else is new.
 - `node scripts/build-schedule.ts [sqlite]`: runs the real publish code in dry-run mode on the local `timetable.sqlite` and prints
   sizes (shards ~785 KB, routes ~1.5 KB, stations ~960 KB brotli; ~1–2.5 min). Uploads nothing.
-- `npx tsx scripts/check-schedule-parity.ts`: the web engine vs the GraphQL `departures` resolver on the local sqlite, 600
-  schedule-only cases + 12 with synthetic realtime fed through both paths. Must print `612/612 identical`. Run after changing the
+- `npx tsx scripts/check-schedule-parity.ts`: the web engine vs the GraphQL `departures` resolver on the local sqlite, 704
+  schedule-only cases (with the `atLeast` look-ahead to the next day) + 12 with synthetic realtime fed through both paths. Must print
+  `716/716 cases identical`. Run after changing the
   resolver, the encoder or either engine. Takes ~45 s (most of it building the schedule).
 - `node scripts/check-schedule-stability.ts`: checks that shards stay byte-identical when the dictionaries only grow.
 - `npx tsx scripts/serve-schedule.ts`: local stand-in for `/schedule/*` (built through the real publish code, S3 calls captured)
@@ -48,6 +49,7 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   scheduleURL http://127.0.0.1:4002` (delete it afterwards).
 - Local GraphQL: `SQLITE_PATH=timetable.sqlite npx tsx src/server.ts` (port 4000; `pnpm dev` wraps it in `sst shell` for secrets).
   Without the BKK key the realtime refresh fails quietly and answers are schedule-only.
+- `npx tsx scripts/try-planner.ts`: the journey planner prototype on the local sqlite (see `shared/docs/planner.md`).
 - Deploy: `AWS_PROFILE=akos pnpm run deploy` (runs `check:schema` then `sst deploy --stage production`), Docker (Colima) must be
   running for the import image, `ALERT_EMAIL` exported (the address already subscribed can be read with
   `aws sns list-subscriptions --query "Subscriptions[?Protocol=='email' && contains(TopicArn,'Alerts')].Endpoint" --output text`;

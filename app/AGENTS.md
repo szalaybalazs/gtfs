@@ -21,14 +21,15 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   `/realtime` (same rules as web), returns the offline part of a request plus the stops it doesn't cover.
 - `ScheduleEngine` mirrors `shared/src/schedule/engine.ts` line by line; keep them in step. There is no test target for it:
   parity with web was checked by compiling `ScheduleDecode.swift` + `ScheduleEngine.swift` on macOS with small stubs (`LineRef`,
-  `Departure`, `DeparturesRequest`, `TimeFormat`) against cases dumped from the web engine (331/331 identical, 2026-11-26). The
-  harness lived in a scratch folder; recreate it if the engine changes.
+  `Departure`, `DeparturesRequest`, `TimeFormat`) against cases dumped from the web engine (1148/1148 identical, 2026-12-11: departures with
+  `atLeast` and realtime, last departure, timetable). The harness lived in a scratch folder; recreate it if the engine changes.
 - Realtime is a live subscription: lists call `ScheduleStore.watch(stops)` (through the `DeparturesViewModel.updates`
   hook) and are told when deltas arrive; only the store asks `/realtime`, while someone watches (every 10 s; failures retry
   after 1, 2, 4, 8 s; 5 s timeout; refetch on foreground and network change). `at: null` answers and answers older than the
   one held are ignored; deltas apply for up to 90 s. `departures` never waits for `/realtime` (except pull to refresh).
   One log line per request: `log show --predicate 'subsystem == "BudapestGONE"'` (Console.app on a phone).
-- The stop timetable shows scheduled times only (`ScheduleEngine.timetable`, iOS only so far), refreshed daily.
+- The stop timetable shows scheduled times only (`ScheduleEngine.timetable`, shared: `schedule/timetable.ts`), refreshed
+  daily. Trips that end at the stop are left out unless nothing else comes.
   A day menu (7 days) and an "Earlier" toggle (today) sit above it; the "i" by the heading says the times are scheduled.
 - `DeparturesViewModel.load`: offline part shown at once; other operators' stops fetched from GraphQL and merged in
   (dedupe by id, sort by time then trip, re-cut by limit/perLine); on failure the offline part (and last good API rows) stay.
