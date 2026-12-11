@@ -267,6 +267,16 @@ final class FavoritesStore {
         write { pin(); tabs.swapAt(i, i + step) }
     }
 
+    /// Puts a tab before another one (nil: last)
+    func moveTab(_ id: String, before: String?) {
+        guard let i = tabs.firstIndex(where: { $0.id == id }), id != before else { return }
+        write {
+            pin()
+            let t = tabs.remove(at: i)
+            tabs.insert(t, at: before.flatMap { b in tabs.firstIndex { $0.id == b } } ?? tabs.count)
+        }
+    }
+
     /// Deletes a tab (never the last one); its favourites go to the first one left.
     func removeTab(_ id: String) {
         guard tabs.count > 1 else { return }

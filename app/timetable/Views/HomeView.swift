@@ -234,28 +234,130 @@ struct HomeTabs: View {
     var edit: ((FavoriteTab) -> AnyView)?
     var add: (() -> Void)?
 
+    private static let spacing: CGFloat = 8
+    @State private var space = UUID()
+    @State private var frames: [String: CGRect] = [:]
+    @State private var drag: Drag?
+
+    /// The lifted tab, as in `ReorderList` but sideways: its place follows from the finger and the other tabs' widths alone
+    private struct Drag {
+        let id: String
+        let touch: CGFloat, left: CGFloat
+        let others: [String]
+        let slots: [CGFloat]
+        var index: Int
+        var x: CGFloat
+        var settling = false
+    }
+
+    private var order: [FavoriteTab] {
+        guard let drag, let lifted = store.tabs.first(where: { $0.id == drag.id }) else { return store.tabs }
+        var list = store.tabs.filter { $0.id != drag.id }
+        list.insert(lifted, at: min(drag.index, list.count))
+        return list
+    }
+
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(store.tabs) { t in
-                    let on = t.id == store.tab
-                    if on, let edit {
-                        Menu { edit(t) } label: { chip(t.title, on: true, symbol: "ellipsis") }
-                            .accessibilityLabel("Tab options")
-                    } else {
-                        Button { store.selectTab(t.id) } label: { chip(t.title, on: on) }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(on ? .isSelected : [])
+            HStack(spacing: Self.spacing) {
+                HStack(spacing: Self.spacing) { ForEach(order) { cell($0) } }
+                    .coordinateSpace(.named(space))
+                    .overlay {
+                        if edit != nil, store.tabs.count > 1 {
+                            HoldLayer(horizontal: true, passThrough: onMenu, began: lift, changed: move, ended: drop)
+                        }
                     }
-                }
+                    // The lifted tab passes over "New tab", not under it
+                    .zIndex(1)
                 if let add {
                     Button(action: add) { chip(tr("New tab"), on: false, symbol: "plus") }.buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
+            // Room for the lifted tab's shadow
+            .padding(.vertical, 10)
         }
+        .padding(.vertical, -10)
         .padding(.horizontal, -16)
         .sensoryFeedback(.selection, trigger: store.tab)
+        .onChange(of: edit == nil) { drag = nil }
+        .onDisappear { drag = nil }
+    }
+
+    private func cell(_ t: FavoriteTab) -> some View {
+        let lifted = drag?.id == t.id
+        return tab(t)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { if drag == nil { frames[t.id] = $0 } }
+            .offset(x: lifted ? drag!.x - drag!.slots[drag!.index] : 0)
+            .scaleEffect(lifted ? 1.06 : 1)
+            .shadow(color: .black.opacity(lifted ? 0.22 : 0), radius: 8, y: 3)
+            .zIndex(lifted ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: lifted)
+            .transaction { if lifted && drag?.settling != true { $0.animation = nil } }
+    }
+
+    @ViewBuilder private func tab(_ t: FavoriteTab) -> some View {
+        let on = t.id == store.tab
+        if on, let edit {
+            // Only the dots open the menu: over the whole tab it would open before a hold could lift it
+            chip(t.title, on: true, symbol: "ellipsis")
+                .overlay(alignment: .trailing) {
+                    Menu { edit(t) } label: { Color.clear.frame(width: Self.menuWidth, height: 36).contentShape(Rectangle()) }
+                        .accessibilityLabel("Tab options")
+                }
+        } else if edit != nil {
+            // Not a Button: it keeps the touch, so a hold never lifted the tab
+            chip(t.title, on: on)
+                .onTapGesture { store.selectTab(t.id) }
+                .accessibilityAddTraits(.isButton)
+        } else {
+            Button { store.selectTab(t.id) } label: { chip(t.title, on: on) }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+        }
+    }
+
+    private static let menuWidth: CGFloat = 40
+
+    /// The selected tab's dots keep their own taps
+    private func onMenu(_ p: CGPoint) -> Bool {
+        guard let f = frames[store.tab] else { return false }
+        return f.contains(p) && p.x > f.maxX - Self.menuWidth
+    }
+
+    private func lift(at p: CGPoint) {
+        guard drag == nil, let i = store.tabs.firstIndex(where: { frames[$0.id]?.contains(p) == true }), let frame = frames[store.tabs[i].id] else { return }
+        let id = store.tabs[i].id, others = store.tabs.map(\.id).filter { $0 != id }
+        var slots: [CGFloat] = [0]
+        for other in others { slots.append(slots.last! + (frames[other]?.width ?? 0) + Self.spacing) }
+        drag = Drag(id: id, touch: p.x, left: frame.minX, others: others, slots: slots, index: i, x: frame.minX)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    private func move(to p: CGPoint) {
+        guard var d = drag, !d.settling else { return }
+        d.x = d.left + p.x - d.touch
+        let nearest = d.slots.indices.min { abs(d.slots[$0] - d.x) < abs(d.slots[$1] - d.x) } ?? d.index
+        // Clearly nearer, so a finger resting on the border doesn't flip it
+        if nearest != d.index, abs(d.slots[nearest] - d.x) + 8 < abs(d.slots[d.index] - d.x) {
+            d.index = nearest
+            UISelectionFeedbackGenerator().selectionChanged()
+            withAnimation(.easeInOut(duration: 0.2)) { drag = d }
+        } else {
+            drag = d
+        }
+    }
+
+    private func drop() {
+        guard let d = drag, !d.settling else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        drag?.settling = true
+        withAnimation(.smooth(duration: 0.25)) { drag?.x = d.slots[d.index] }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            guard drag?.id == d.id else { return }
+            if store.tabs.map(\.id) != order.map(\.id) { store.moveTab(d.id, before: d.index < d.others.count ? d.others[d.index] : nil) }
+            drag = nil
+        }
     }
 
     private func chip(_ title: String, on: Bool, symbol: String? = nil) -> some View {
@@ -411,6 +513,8 @@ private struct ReorderList<Item: View>: View {
 /// scrolls; once it has begun, the pan cannot start. Every way it finishes (ended, cancelled, failed) reports `ended`, and
 /// the recognizer is removed with the marker (edit mode left), so nothing can stay stuck.
 private struct HoldLayer: UIViewRepresentable {
+    /// Inside a row that scrolls sideways: the edges that scroll are its left and right
+    var horizontal = false
     let passThrough: (CGPoint) -> Bool
     let began: (CGPoint) -> Void
     let changed: (CGPoint) -> Void
@@ -481,7 +585,18 @@ private struct HoldLayer: UIViewRepresentable {
 
         @objc private func scrollAtEdge() {
             guard let r = recognizer, let marker, let page = r.view as? UIScrollView else { return }
-            let inset = page.adjustedContentInset, band: CGFloat = 70
+            let inset = page.adjustedContentInset
+            if parent.horizontal {
+                let band: CGFloat = 40, x = r.location(in: page).x - page.contentOffset.x
+                let speed = x < band ? max(-1, (x - band) / band) : x > page.bounds.width - band ? min(1, (x - page.bounds.width + band) / band) : 0
+                let lowest = -inset.left, highest = max(lowest, page.contentSize.width - page.bounds.width + inset.right)
+                let to = min(max(page.contentOffset.x + speed * 6, lowest), highest)
+                guard speed != 0, to != page.contentOffset.x else { return }
+                page.contentOffset.x = to
+                parent.changed(r.location(in: marker))
+                return
+            }
+            let band: CGFloat = 70
             let y = r.location(in: page).y - page.contentOffset.y
             let top = inset.top + band, bottom = page.bounds.height - inset.bottom - band
             let speed = y < top ? max(-1, (y - top) / band) : y > bottom ? min(1, (y - bottom) / band) : 0
