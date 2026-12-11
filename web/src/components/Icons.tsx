@@ -12,8 +12,8 @@ import {
   MapPin,
   Menu,
   Navigation,
+  NavigationOne,
   NavigationSolid,
-  Path,
   Refresh,
   Rows,
   Search,
@@ -50,7 +50,8 @@ export const CompassIcon = (props: P) => (
 
 export const LocationIcon = ({ filled, ...props }: P & { filled?: boolean }) =>
   filled ? <NavigationSolid {...a(props)} /> : <Navigation {...a(props)} />
-export const PlanIcon = (props: P) => <Path {...a(props)} />
+/** The tilted arrow; the upright one is your location */
+export const PlanIcon = (props: P) => <NavigationOne {...a(props)} />
 /** A walking figure (Mynaui has none), drawn in its stroke style */
 export const WalkIcon = (props: P) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden {...props}>

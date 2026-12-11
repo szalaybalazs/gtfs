@@ -6,13 +6,13 @@ import { useT, type MessageKey } from '@gone/shared/i18n'
 import { preloadMap } from '../lib/lazyPages'
 import { standalone, TAB_SWITCH, useTabLink } from '../lib/tabNav'
 import CategoryIcon from './CategoryIcon'
-import { BusIcon, GearIcon, HomeIcon, LocationIcon, MapIcon, PinIcon, PlanIcon } from './Icons'
+import { BusIcon, GearIcon, HomeIcon, MapIcon, PinIcon, PlanIcon, RangeIcon } from './Icons'
 
 /** The side menu, in the order of the phone's tabs */
 const LINKS: { to: string; label: MessageKey; icon: ReactNode; also?: string[] }[] = [
   { to: '/', label: 'nav.home', icon: <HomeIcon className="h-5 w-5" /> },
   { to: '/stops', label: 'tab.stops', icon: <PinIcon className="h-5 w-5" />, also: ['/stations'] },
-  { to: '/departures', label: 'tab.nearby', icon: <LocationIcon className="h-5 w-5" /> },
+  { to: '/departures', label: 'tab.nearby', icon: <RangeIcon className="h-5 w-5" /> },
   { to: '/routes', label: 'nav.routes', icon: <BusIcon className="h-5 w-5" />, also: ['/lines'] },
   { to: '/map', label: 'nav.map', icon: <MapIcon className="h-5 w-5" /> },
   { to: '/plan', label: 'nav.plan', icon: <PlanIcon className="h-5 w-5" /> },
