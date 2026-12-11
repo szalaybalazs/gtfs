@@ -17,6 +17,14 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     private var last: CLLocation?
     private var timeout: Task<Void, Never>?
 
+    /// The last position this device had, kept between launches: where the map opens until a new fix comes.
+    private static let lastKey = "last-position"
+    var lastKnown: CLLocationCoordinate2D? {
+        if let here = last ?? manager.location { return here.coordinate }
+        guard let p = UserDefaults.standard.array(forKey: Self.lastKey) as? [Double], p.count == 2 else { return nil }
+        return CLLocationCoordinate2D(latitude: p[1], longitude: p[0])
+    }
+
     override init() {
         super.init()
         manager.delegate = self
@@ -84,6 +92,7 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         let location = locations.last
         Task { @MainActor in
             last = location
+            if let c = location?.coordinate { UserDefaults.standard.set([c.longitude, c.latitude], forKey: Self.lastKey) }
             finish(location?.coordinate)
         }
     }

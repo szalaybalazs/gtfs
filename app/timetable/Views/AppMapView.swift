@@ -14,21 +14,24 @@ import MapKit
 
 // MARK: Data
 
-/// A polyline. Same `id` with changed geometry/style is updated in place.
+/// Polylines of one look, drawn as one overlay. Same `id` with changed geometry/style is updated in place.
 struct MapLine: Identifiable {
     let id: String
-    let coordinates: [CLLocationCoordinate2D]
+    let parts: [[CLLocationCoordinate2D]]
     let color: Color
     let width: CGFloat
     /// Worked out once here, not on every map update.
     fileprivate let signature: String
 
     init(id: String, coordinates: [CLLocationCoordinate2D], color: Color, width: CGFloat) {
-        self.id = id; self.coordinates = coordinates; self.color = color; self.width = width
-        if let f = coordinates.first, let l = coordinates.last {
-            let m = coordinates[coordinates.count / 2]
-            signature = "\(coordinates.count)|\(f.latitude)|\(f.longitude)|\(m.latitude)|\(m.longitude)|\(l.latitude)|\(l.longitude)|\(width)|\(color.description)"
-        } else { signature = "\(id)|0" }
+        self.init(id: id, parts: [coordinates], color: color, width: width)
+    }
+
+    init(id: String, parts: [[CLLocationCoordinate2D]], color: Color, width: CGFloat) {
+        self.id = id; self.parts = parts.filter { $0.count > 1 }; self.color = color; self.width = width
+        var h = Hasher()
+        for p in self.parts { h.combine(p.count); for c in [p[0], p[p.count / 2], p[p.count - 1]] { h.combine(c.latitude); h.combine(c.longitude) } }
+        signature = "\(h.finalize())|\(width)|\(color.description)"
     }
 }
 
@@ -103,15 +106,10 @@ struct AppMapView: UIViewRepresentable {
     var handle: MapHandle?
     /// The camera came to rest.
     var onRegionChange: ((MKCoordinateRegion) -> Void)?
-    /// Latitude span below which platforms are shown; reported the moment the zoom crosses it (during the gesture, not after).
-    var platformSpan: Double = 0
-    var onPlatformZoom: ((Bool) -> Void)?
-    /// Latitude span below which vehicles are full discs (at or above it, dots). Reported live, like platformSpan.
-    var compactSpan: Double = 0
-    var onCompactZoom: ((Bool) -> Void)?
-    /// Latitude span below which stop markers carry their line badges. Reported live too, so labels appear as the zoom crosses it.
-    var badgeSpan: Double = 0
-    var onBadgeZoom: ((Bool) -> Void)?
+    /// Latitude spans at which the caller shows something else; `onSpan` gets the current one the moment the zoom crosses any of
+    /// them (during the gesture, not after).
+    var spanSteps: [Double] = []
+    var onSpan: ((Double) -> Void)?
     var onTapStop: ((MapStop) -> Void)?
     var onTapVehicle: ((MapVehicle) -> Void)?
     /// Tapped anywhere that isn't a stop or a vehicle.
@@ -156,26 +154,29 @@ struct AppMapView: UIViewRepresentable {
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: AppMapView?
         var regionID: String?
-        private var polylines: [String: (StyledPolyline, String)] = [:]
+        private var polylines: [String: (StyledLines, String)] = [:]
         private var stopAnns: [String: StopAnnotation] = [:]
         private var vehicleAnns: [String: VehicleAnnotation] = [:]
 
         // MARK: Sync (diff by id, so late data is picked up and nothing is rebuilt needlessly)
 
         func syncLines(_ map: MKMapView, _ lines: [MapLine]) {
-            var remove: [MKOverlay] = [], add: [StyledPolyline] = []
+            var remove: [MKOverlay] = [], add: [StyledLines] = []
             let ids = Set(lines.map(\.id))
             for (id, entry) in polylines where !ids.contains(id) { remove.append(entry.0); polylines[id] = nil }
-            for l in lines where l.coordinates.count > 1 {
+            for l in lines where !l.parts.isEmpty {
                 let sig = l.signature
                 if let old = polylines[l.id], old.1 == sig { continue }
                 if let old = polylines[l.id] { remove.append(old.0) }
-                let p = StyledPolyline(coordinates: l.coordinates, count: l.coordinates.count)
+                let p = StyledLines(l.parts.map { MKPolyline(coordinates: $0, count: $0.count) })
                 p.color = UIColor(l.color); p.width = l.width
                 polylines[l.id] = (p, sig); add.append(p)
             }
-            if !remove.isEmpty { map.removeOverlays(remove) }
             if !add.isEmpty { map.addOverlays(add) }
+            guard !remove.isEmpty else { return }
+            // Replaced ones stay until the new ones are drawn, so lines don't blink after each pan
+            if add.isEmpty { map.removeOverlays(remove) }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak map] in map?.removeOverlays(remove) } }
         }
 
         func syncStops(_ map: MKMapView, _ stops: [MapStop]) {
@@ -284,33 +285,21 @@ struct AppMapView: UIViewRepresentable {
             }
         }
 
-        /// Fires continuously while zooming; only reports when the platform/group switch flips.
-        var lastPlatformZoom: Bool?
-        var lastCompact: Bool?
-        var lastBadges: Bool?
+        /// Fires continuously while zooming; only reports when the zoom crosses one of the steps.
+        private var lastStep: Int?
         func mapViewDidChangeVisibleRegion(_ map: MKMapView) {
             turnArrows(map)
             guard let parent else { return }
             let span = map.region.span.latitudeDelta
-            if parent.platformSpan > 0 {
-                let p = span < parent.platformSpan
-                if p != lastPlatformZoom { lastPlatformZoom = p; parent.onPlatformZoom?(p) }
-            }
-            if parent.compactSpan > 0 {
-                let c = span >= parent.compactSpan
-                if c != lastCompact { lastCompact = c; parent.onCompactZoom?(c) }
-            }
-            if parent.badgeSpan > 0 {
-                let b = span < parent.badgeSpan
-                if b != lastBadges { lastBadges = b; parent.onBadgeZoom?(b) }
-            }
+            let step = parent.spanSteps.filter { span >= $0 }.count
+            if step != lastStep { lastStep = step; parent.onSpan?(span) }
         }
 
         // MARK: Views
 
         func mapView(_ map: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-            guard let p = overlay as? StyledPolyline else { return MKOverlayRenderer(overlay: overlay) }
-            let r = MKPolylineRenderer(polyline: p)
+            guard let p = overlay as? StyledLines else { return MKOverlayRenderer(overlay: overlay) }
+            let r = MKMultiPolylineRenderer(multiPolyline: p)
             r.strokeColor = p.color
             r.lineWidth = p.width
             r.lineJoin = .round; r.lineCap = .round
@@ -364,7 +353,7 @@ final class SizedMapView: MKMapView {
     }
 }
 
-final class StyledPolyline: MKPolyline {
+final class StyledLines: MKMultiPolyline {
     var color: UIColor = .systemBlue
     var width: CGFloat = 3
 }

@@ -224,21 +224,51 @@ enum ScheduleEngine {
         return (scheduled + Double(delay ?? 0), delay)
     }
 
-    /// Departures from the stops the schedule has (see `ScheduleData.covers`).
+    /// How far `atLeast` looks for departures (as in the resolver and the shared engine)
+    private static let lookAheadHours = 36.0
+
+    /// Departures from the stops the schedule has (see `ScheduleData.covers`). When fewer than `atLeast` are within `hours`,
+    /// the next ones further ahead.
     static func departures(_ data: ScheduleData, book: RouteBook, rt: ScheduleRealtime, request r: DeparturesRequest,
                            now: Date = Date(), stopName: (String) -> String?) -> [Departure] {
+        let limit = min(max(1, r.limit), r.perLine != nil ? 400 : 200)
+        let hours = min(max(1, r.hours ?? 3), 6)
+        let fill = min(r.atLeast ?? 0, limit, 20)
+        let rows = within(data, book: book, rt: rt, request: r, now: now, limit: limit, hours: Double(hours), stopName: stopName)
+        return rows.count < fill
+            ? within(data, book: book, rt: rt, request: r, now: now, limit: fill, hours: lookAheadHours, stopName: stopName) : rows
+    }
+
+    /// "Last departure" shows when it is at most this far away
+    private static let lastSoon: TimeInterval = 2 * 3600
+
+    /// When the last departure of the day leaves (of these lines, or of any at these stops), if that is soon; nil otherwise. The
+    /// day ends at 3:00; service that goes on through the night within 90 minutes has no last one.
+    static func lastDeparture(_ data: ScheduleData, book: RouteBook, rt: ScheduleRealtime, stopIds: [String], routeIds: [String]?,
+                              now: Date = Date()) -> Date? {
+        func look(from: Date?, hours: Double, limit: Int) -> [Departure] {
+            within(data, book: book, rt: rt, request: DeparturesRequest(stopIds: stopIds, routeIds: routeIds, limit: limit, after: from),
+                   now: now, limit: limit, hours: hours, stopName: { _ in nil })
+        }
+        guard let last = look(from: nil, hours: lastSoon / 3600, limit: 1000).last?.departure, last > now else { return nil }
+        let dayEnd = ServiceTime.base(ServiceTime.localDay(now.addingTimeInterval(-3 * 3600)) + 1) + 3 * 3600
+        let until = max(dayEnd, last.timeIntervalSince1970 + 90 * 60)
+        // From a minute after the last one (the window starts a minute before `after`)
+        let from = last.timeIntervalSince1970 + 120
+        guard until > from else { return last }
+        return look(from: Date(timeIntervalSince1970: from), hours: (until - from) / 3600, limit: 1).isEmpty ? last : nil
+    }
+
+    private static func within(_ data: ScheduleData, book: RouteBook, rt: ScheduleRealtime, request r: DeparturesRequest,
+                               now: Date, limit: Int, hours: Double, stopName: (String) -> String?) -> [Departure] {
         let stopIds = Array(r.stopIds.prefix(60))
         let routeSet: Set<String>? = (r.routeIds?.isEmpty ?? true) ? nil : Set(book.expand(Array(r.routeIds!.prefix(60))))
         let perLine = r.perLine.map { min(max(1, $0), 10) }
-        let limit = min(max(1, r.limit), perLine != nil ? 400 : 200)
-        let hours = min(max(1, r.hours ?? 3), 6)
         guard !stopIds.isEmpty else { return [] }
         let start = (r.after ?? now).timeIntervalSince1970
-        let from = start - 60, to = start + Double(hours) * 3600
+        let from = start - 60, to = start + hours * 3600
         let fromDay = ServiceTime.localDay(Date(timeIntervalSince1970: from))
-        var days: [Int] = []
-        for d in [fromDay - 1, fromDay, ServiceTime.localDay(Date(timeIntervalSince1970: to))] where !days.contains(d) { days.append(d) }
-        let windows = days.map { day -> (day: Int, date: String, compact: String, base: TimeInterval, lo: Int, hi: Int) in
+        let windows = (fromDay - 1 ... ServiceTime.localDay(Date(timeIntervalSince1970: to))).map { day -> (day: Int, date: String, compact: String, base: TimeInterval, lo: Int, hi: Int) in
             let base = ServiceTime.base(day)
             let date = ServiceTime.isoDate(day)
             return (day, date, date.replacingOccurrences(of: "-", with: ""), base,

@@ -28,6 +28,8 @@ private struct ScheduleManifest: Codable {
     let routes: Ref
     /// Line shapes for the map (absent in manifests published before it)
     let lines: Ref?
+    /// The same for Volán buses: big, so loaded only when the map draws them
+    let regionalLines: Ref?
     let shards: [String: Shard]
 
     var files: [String] { [stops.key, calendar.key, routes.key, stations.key] + (lines.map { [$0.key] } ?? []) + shards.keys.sorted().map { shards[$0]!.key } }
@@ -89,6 +91,22 @@ actor ScheduleStore {
         guard let md = try? Data(contentsOf: directory.appendingPathComponent("manifest.json")),
               let key = (try? JSONDecoder().decode(ScheduleManifest.self, from: md))?.lines?.key else { return nil }
         return try? Data(contentsOf: directory.appendingPathComponent(key.replacingOccurrences(of: "/", with: "_")))
+    }
+
+    /// Volán's line shapes (GeoJSON): downloaded when first drawn (~240 KB) and kept until the schedule has other ones. Offline,
+    /// the copy kept from before.
+    func regionalLines() async -> Data? {
+        let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("regional-lines.geojson")
+        let kept = try? Data(contentsOf: file)
+        guard let md = try? Data(contentsOf: manifestURL),
+              let key = (try? JSONDecoder().decode(ScheduleManifest.self, from: md))?.regionalLines?.key else { return kept }
+        let keptKey = "schedule.regional"
+        if let kept, UserDefaults.standard.string(forKey: keptKey) == key { return kept }
+        guard let (d, r) = try? await session.data(from: Self.origin.appendingPathComponent(key)),
+              (r as? HTTPURLResponse)?.statusCode == 200, r.mimeType != "text/html" else { return kept }
+        let plain = Self.plain(d, isShard: false)
+        if (try? plain.write(to: file, options: .atomic)) != nil { UserDefaults.standard.set(key, forKey: keptKey) }
+        return plain
     }
 
     init() {
@@ -295,6 +313,15 @@ actor ScheduleStore {
         let names = await StopsSnapshotStore.shared.stopNames()
         let local = ScheduleEngine.departures(data, book: book, rt: currentRealtime(covered), request: req) { names[$0] }
         return DeparturesViewModel.OfflinePart(departures: local, otherStopIds: r.stopIds.filter { !covered.contains($0) })
+    }
+
+    /// The day's last departure of these lines (any when nil) from these stops, when it leaves within two hours; nil also when
+    /// other operators' stops are among them (the schedule can't tell what comes later there).
+    func lastDeparture(stopIds: [String], routeIds: [String]?) -> Foundation.Date? {
+        loadFromDisk()
+        guard let data, let book, !stopIds.isEmpty, data.covers(stopIds).count == stopIds.count,
+              data.calendar.covers(day: ServiceTime.localDay(Foundation.Date().addingTimeInterval(20 * 3600))) else { return nil }
+        return ScheduleEngine.lastDeparture(data, book: book, rt: currentRealtime(stopIds), stopIds: stopIds, routeIds: routeIds)
     }
 
     /// One line's scheduled calls at a stop on these service days; nil when the schedule can't answer (the API then).

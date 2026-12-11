@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Flow
 import TimetableAPI
 
 /// How many upcoming departures a favourite row shows.
@@ -87,6 +88,7 @@ private struct LineTimesRow: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let groups = runs(departures, now: context.date, shownBefore: onScreen.ids)
             let runs = keyed(groups, before: onScreen.runOf)
+            let breaks = dayBreaks(groups.flatMap(\.times), from: context.date, now: context.date)
             let _ = {
                 onScreen.ids = Set(groups.flatMap { $0.times.map(\.id) })
                 onScreen.runOf = Dictionary(runs.flatMap { r in r.times.map { ($0.id, r.key) } }, uniquingKeysWith: { a, _ in a })
@@ -110,8 +112,14 @@ private struct LineTimesRow: View {
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                                     ForEach(Array(g.times.enumerated()), id: \.element.id) { _, d in
                                         // A time that leaves fades out and the ones after it slide left; one that returns fades in and the rest slide right
-                                        ShortTime(departure: d, now: context.date)
-                                            .transition(.opacity)
+                                        // The first one of the next day says so ("Tomorrow 05:12")
+                                        HStack(alignment: .firstTextBaseline, spacing: 0) {
+                                            if let day = breaks[d.id] {
+                                                Text(day).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.secondary).fixedSize()
+                                            }
+                                            ShortTime(departure: d, now: context.date)
+                                        }
+                                        .transition(.opacity)
                                     }
                                 }
                                 .animation(.easeInOut(duration: 0.35), value: g.times.map(\.id))
@@ -232,10 +240,12 @@ struct FavoriteCard: View {
 
     var body: some View {
         switch fav.kind {
-        case .line:
-            if let route = fav.route {
-                HStack { LineBadge(line: route.line); Spacer() }.padding(.horizontal, 16).padding(.vertical, 12)
+        case .line, .badges:
+            HFlow(itemSpacing: 8, rowSpacing: 8) {
+                ForEach(fav.routes ?? [fav.route].compactMap { $0 }, id: \.routeId) { LineBadge(line: $0.line) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).padding(.vertical, 12)
         default:
             let title = fav.kind == .lineStop ? (fav.stopName ?? "") : fav.kind == .station ? (current?.name ?? fav.name ?? "") : (fav.name ?? "")
             let towards: String? = {
@@ -253,7 +263,12 @@ struct FavoriteCard: View {
             let fallback = fav.kind == .lineStop ? (fav.route.map { [$0.line] } ?? [])
                 : fav.kind == .station && current != nil ? current!.routes : (fav.routes ?? []).map(\.line)
             let card = FavoriteCardBody(title: title, subtitle: subtitle, link: link, alertsFor: (routeIds ?? [], stopIds)) {
-                LineTimesRow(departures: model.departures, pending: !model.loaded, fallback: fallback)
+                VStack(alignment: .leading, spacing: 0) {
+                    LineTimesRow(departures: model.departures, pending: !model.loaded, fallback: fallback)
+                    LastDepartureReader(stopIds: stopIds, routeIds: routeIds) { text in
+                        Text(text).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.secondary).padding(.top, 6)
+                    }
+                }
             }
             Group {
                 if link {
@@ -276,7 +291,7 @@ struct FavoriteSheet: View {
 
     private func title(_ k: Favorite.Kind) -> String {
         switch k {
-        case .line: return tr("Just the line")
+        case .line, .badges: return tr("Just the line")
         case .lineStop: return tr("This line from this stop")
         case .stop: return tr("The whole stop")
         case .lines: return tr("These lines from here")
@@ -288,6 +303,8 @@ struct FavoriteSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
+                    // Which tab of Home it goes to
+                    if store.tabs.count > 1 { HomeTabs(store: store) }
                     ForEach(options) { option in
                         let saved = store.has(option.id)
                         Button { store.toggle(option) } label: {

@@ -55,9 +55,9 @@ struct TripView: View {
     }
 
     /// Stops 1...n are folded when more than 10 are behind the vehicle: the first stop and the last two before it stay.
-    static func foldEnd(_ stops: [TripStop], now: Date) -> Int? {
-        guard let next = stops.firstIndex(where: { $0.departure > now }), next > 10 else { return nil }
-        return next - 3
+    static func foldEnd(_ stops: [TripStop], vehicle: TripVehicle?, now: Date) -> Int? {
+        let next = TripPhase(stops, vehicle: vehicle, now: now).nextIndex
+        return next > 10 ? next - 3 : nil
     }
 
     /// "34 min · 12.4 km · 23 stops": the distance follows the route shape when there is one, else straight lines between stops (marked ~).
@@ -79,29 +79,40 @@ struct TripView: View {
 struct TripBody: View {
     let target: TripTarget
     let model: TripViewModel
-    /// Stops 1...foldEnd are folded away. Decided once, when the trip first loads (the vehicle moving on doesn't fold more); a tap opens them for good.
-    @State private var foldEnd: Int?
-    @State private var foldChecked = false
+    /// In the map's sheet, where one body serves every vehicle tapped
+    var card = false
+    /// Stops 1...end of this trip are folded away (nil: none). Decided once, when the trip first loads (the vehicle moving on
+    /// doesn't fold more); a tap opens them for good. Another trip (another vehicle tapped on the map) is decided anew.
+    @State private var fold: (trip: String, end: Int?)?
     @Environment(\.cardPageHidden) private var pageHidden
 
     var body: some View {
         Group {
-            if let message = model.state.errorMessage, model.trip == nil {
-                ErrorView(message: message) { await model.load(tripId: target.tripId, serviceDate: target.serviceDate) }
-            } else if let trip = model.trip {
+            // The model still holds the last vehicle's trip for a moment after another one is tapped
+            let trip = model.trip.flatMap { $0.tripId == target.tripId ? $0 : nil }
+            if let message = model.state.errorMessage, trip == nil {
+                headed { ErrorView(message: message) { await model.load(tripId: target.tripId, serviceDate: target.serviceDate) } }
+            } else if let trip {
                 TimelineView(.periodic(from: .now, by: pageHidden ? 3600 : 1)) { context in
                     content(trip, now: context.date)
                 }
             } else if model.loaded {
-                Text("This trip is no longer available.").foregroundStyle(Theme.secondary).padding(24)
+                headed { Text("This trip is no longer available.").foregroundStyle(Theme.secondary).padding(24) }
             } else {
-                SkeletonStopList(count: 8)
+                headed { SkeletonStopList(count: 8) }
             }
         }
         .onChange(of: model.trip?.tripId, initial: true) { _, id in
-            guard id != nil, !foldChecked, let trip = model.trip else { return }
-            foldChecked = true
-            foldEnd = TripView.foldEnd(trip.stops, now: Date())
+            guard let id, fold?.trip != id, let trip = model.trip else { return }
+            fold = (id, TripView.foldEnd(trip.stops, vehicle: model.vehicle, now: Date()))
+        }
+    }
+
+    /// In the map's sheet the heading is always there (the button's label turns into it), whatever is under it
+    @ViewBuilder private func headed<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            if card || !model.loaded { SectionTitle("Stops", cardTitle: true) }
+            content()
         }
     }
 
@@ -116,7 +127,7 @@ struct TripBody: View {
         let hasSeconds = stops.contains { TimeFormat.hasSeconds($0.arrival) || TimeFormat.hasSeconds($0.departure) }
         // More than 10 greyed-out stops: keep the first and the last two before the vehicle (and the stop you came from), fold the rest
         // (Before it is decided, the current position stands in for it so the first frame is already folded.)
-        let end = foldChecked ? foldEnd : TripView.foldEnd(stops, now: now)
+        let end = fold?.trip == trip.tripId ? fold!.end : TripView.foldEnd(stops, vehicle: model.vehicle, now: now)
         let fromIndex = stops.firstIndex { $0.stopId == target.from }
         func isFolded(_ i: Int) -> Bool { if let end { return i >= 1 && i <= end && i != fromIndex } else { return false } }
         // How far along the vehicle is between the stop it left and the next one, 0...1; the line is faded up to that point
@@ -132,14 +143,14 @@ struct TripBody: View {
         func run(_ i: Int) -> Int { var n = 0; while isFolded(i + n) { n += 1 }; return n }
         return VStack(spacing: 24) {
             VStack(spacing: 0) {
-                if let r = trip.route { AlertsSection(routeIds: [r.routeId], gapBelow: 24) }
+                if let r = trip.route { AlertsSection(routeIds: [r.routeId], gapBelow: 24).modifier(CardReveal()) }
                 SectionTitle("Stops", cardTitle: true)
                 Card {
                     VStack(spacing: 0) {
                         ForEach(Array(stops.enumerated()), id: \.element.id) { i, stop in
                             if isFolded(i) {
                                 if !isFolded(i - 1) {
-                                    FoldRow(count: run(i), color: color, indented: reference != nil) { withAnimation { foldEnd = nil; foldChecked = true } }
+                                    FoldRow(count: run(i), color: color, indented: reference != nil) { withAnimation { fold = (trip.tripId, nil) } }
                                 }
                             } else {
                                 TripStopRow(

@@ -7,7 +7,7 @@ public class DeparturesQuery: GraphQLQuery {
   public static let operationName: String = "Departures"
   public static let operationDocument: ApolloAPI.OperationDocument = .init(
     definition: .init(
-      #"query Departures($stopIds: [ID!]!, $routeIds: [ID!], $limit: Int, $hours: Int, $after: DateTime, $arrivals: Boolean, $perLine: Int) { departures(stopIds: $stopIds, routeIds: $routeIds, limit: $limit, hours: $hours, after: $after, arrivals: $arrivals, perLine: $perLine) { __typename tripId serviceDate stopId headsign arrival departure arrivalDelay departureDelay realtime wheelchairAccessible bikesAllowed frontDoor onRequest terminates route { __typename routeId shortName color textColor type } } }"#
+      #"query Departures($stopIds: [ID!]!, $routeIds: [ID!], $limit: Int, $hours: Int, $after: DateTime, $arrivals: Boolean, $perLine: Int, $atLeast: Int) { departures(stopIds: $stopIds, routeIds: $routeIds, limit: $limit, hours: $hours, after: $after, arrivals: $arrivals, perLine: $perLine, atLeast: $atLeast) { __typename tripId serviceDate stopId headsign arrival departure arrivalDelay departureDelay realtime wheelchairAccessible bikesAllowed frontDoor onRequest terminates route { __typename routeId shortName color textColor type } } }"#
     ))
 
   public var stopIds: [ID]
@@ -17,6 +17,7 @@ public class DeparturesQuery: GraphQLQuery {
   public var after: GraphQLNullable<DateTime>
   public var arrivals: GraphQLNullable<Bool>
   public var perLine: GraphQLNullable<Int>
+  public var atLeast: GraphQLNullable<Int>
 
   public init(
     stopIds: [ID],
@@ -25,7 +26,8 @@ public class DeparturesQuery: GraphQLQuery {
     hours: GraphQLNullable<Int>,
     after: GraphQLNullable<DateTime>,
     arrivals: GraphQLNullable<Bool>,
-    perLine: GraphQLNullable<Int>
+    perLine: GraphQLNullable<Int>,
+    atLeast: GraphQLNullable<Int>
   ) {
     self.stopIds = stopIds
     self.routeIds = routeIds
@@ -34,6 +36,7 @@ public class DeparturesQuery: GraphQLQuery {
     self.after = after
     self.arrivals = arrivals
     self.perLine = perLine
+    self.atLeast = atLeast
   }
 
   public var __variables: Variables? { [
@@ -43,7 +46,8 @@ public class DeparturesQuery: GraphQLQuery {
     "hours": hours,
     "after": after,
     "arrivals": arrivals,
-    "perLine": perLine
+    "perLine": perLine,
+    "atLeast": atLeast
   ] }
 
   public struct Data: TimetableAPI.SelectionSet {
@@ -59,7 +63,8 @@ public class DeparturesQuery: GraphQLQuery {
         "hours": .variable("hours"),
         "after": .variable("after"),
         "arrivals": .variable("arrivals"),
-        "perLine": .variable("perLine")
+        "perLine": .variable("perLine"),
+        "atLeast": .variable("atLeast")
       ]),
     ] }
 

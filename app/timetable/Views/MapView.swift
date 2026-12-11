@@ -36,19 +36,21 @@ private struct StopMarker: Identifiable, Hashable, Sendable {
 }
 
 struct MapView: View {
-    /// Only until the location fix arrives (or without permission): central Budapest
+    /// Where it opens when this device has never had a position (no permission): central Budapest
     private static let center = CLLocationCoordinate2D(latitude: 47.4979, longitude: 19.0402)
 
     @State private var model = MapViewModel()
     @State private var handle = MapHandle()
-    @State private var region = MKCoordinateRegion(center: MapView.center, span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012))
+    @State private var region = MKCoordinateRegion(center: LocationManager.shared.lastKnown ?? MapView.center, span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012))
+    /// The first fix has been applied (the page's task runs again each time the tab shows)
+    @State private var centred = false
     @State private var layers = MapLayers()
     @State private var selection: MapSelection?
     /// Stops inside the visible area (plus a margin), capped, for both modes; computed off the main thread when the view settles.
     @State private var groupStops: [StopMarker] = []
     @State private var platformStops: [StopMarker] = []
-    /// Platforms or groups, switched the instant the zoom crosses the threshold (during the gesture).
-    @State private var platformMode = false
+    /// The zoom as of the last step it crossed, live during the gesture: decides what is shown (`span` is the settled one, for loading).
+    @State private var liveSpan = 0.012
     /// Lines in view, thinned to the zoom: drawing every point of every line exhausts Metal buffers and crashes MapKit.
     @State private var visibleLines: [LineFeature] = []
     /// What the map is given, derived when its sources change (not in body, which runs on every selection).
@@ -57,14 +59,23 @@ struct MapView: View {
     private nonisolated static let maxStops = 150
     private var span: Double { region.span.latitudeDelta }
     /// Group markers from here, single platforms when closer still (web: GROUPS_ZOOM / STOPS_ZOOM).
+    private static let stopsSpan = 0.06
     private static let platformSpan = 0.004
-    /// Vehicles collapse to dots at this latitude span and wider (live, as the zoom crosses it).
+    /// Vehicles collapse to dots at this latitude span and wider, and go at the next.
     private static let compactSpan = 0.02
-    @State private var vehiclesCompact = false
-    /// Zoomed in far enough for line badges under stop dots (live, as the zoom crosses it)
+    private static let vehiclesSpan = 0.25
+    /// Zoomed in far enough for line badges under stop dots
     private static let badgeSpan = 0.012
-    @State private var badgesZoom = false
-    private var showVehicles: Bool { layers.vehicles && span < 0.25 }
+    /// City lines are a blot from further out; trains, HÉV and Volán stay, they go across the country
+    private static let cityLinesSpan = 0.5
+    private static let spanSteps = [platformSpan, badgeSpan, compactSpan, stopsSpan, vehiclesSpan, cityLinesSpan]
+    private var platformMode: Bool { liveSpan < Self.platformSpan }
+    private var badgesZoom: Bool { liveSpan < Self.badgeSpan }
+    private var vehiclesCompact: Bool { liveSpan >= Self.compactSpan }
+    private var showVehicles: Bool { layers.vehicles && liveSpan < Self.vehiclesSpan }
+    private func shows(_ c: LineCategory) -> Bool {
+        layers.kinds.contains(c) && (liveSpan < Self.cityLinesSpan || [.train, .hev, .regional].contains(c))
+    }
     /// Re-work out the visible lines when the view, the line data or the layer changes.
     private var linesKey: String {
         "\(region.center.latitude)|\(region.center.longitude)|\(span)|\(model.lines.count)|\(layers.lines)"
@@ -106,9 +117,7 @@ struct MapView: View {
                        selectedVehicleId: { if case .vehicle(let id) = selection { id } else { nil } }(),
                        showsUserLocation: true, showsScale: true, handle: handle,
                        onRegionChange: { region = $0 },
-                       platformSpan: Self.platformSpan, onPlatformZoom: { platformMode = $0 },
-                       compactSpan: Self.compactSpan, onCompactZoom: { vehiclesCompact = $0 },
-                       badgeSpan: Self.badgeSpan, onBadgeZoom: { badgesZoom = $0 },
+                       spanSteps: Self.spanSteps, onSpan: { liveSpan = $0 },
                        onTapStop: { selection = $0.selection },
                        onTapVehicle: { selection = $0.selection })
                 // Under the floating tab bar (iOS 26) too. Before it, a map under the bar takes the bar's background away
@@ -127,12 +136,16 @@ struct MapView: View {
             .padding(.trailing, 12).padding(.bottom, 12)
         }
         // An overlay, not a safe-area inset: an inset resizes the map, which made it jump when a card opened or closed
-        // Opens on the user's position at the same zoom, once a fix comes (the system location dot is already on)
+        // Opened on the last known position; moves to the new fix once it comes, unless the map has been moved by then
         .task {
+            let opened = region.center
             guard let here = await LocationManager.shared.currentLocation() else { return }
             // The map is attached to the handle a moment after the view appears; a cached fix can come before that
             for _ in 0..<40 where handle.map == nil { try? await Task.sleep(nanoseconds: 50_000_000) }
-            handle.map?.setCenter(here, animated: false)
+            guard !centred, let map = handle.map else { return }
+            centred = true
+            let still = abs(region.center.latitude - opened.latitude) < 0.0005 && abs(region.center.longitude - opened.longitude) < 0.0005
+            if still { map.setCenter(here, animated: false) }
         }
         .mapCardSheet(selection: $selection) { card(for: $0) }
         .onChange(of: selection) { _, new in
@@ -149,12 +162,16 @@ struct MapView: View {
             .onChange(of: vehicleShape) { _, _ in rebuildVehicles() }
             .onChange(of: layers.kinds) { _, _ in rebuildVehicles(); rebuildLines() }
             .onChange(of: layers.lines) { _, _ in rebuildLines() }
+            .onChange(of: liveSpan < Self.cityLinesSpan) { _, _ in rebuildLines() }
             .onAppear { rebuildVehicles() }
     }
 
     private func withLoaders<V: View>(_ v: V) -> some View {
         v
         .task(id: layers.lines) { if layers.lines { await model.loadLines() } }
+        .task(id: layers.lines && layers.kinds.contains(.regional)) {
+            if layers.lines && layers.kinds.contains(.regional) { await model.loadRegionalLines() }
+        }
         // Vehicles: right away when the view settles (after a pan or zoom), then every 10 s while the layer is on
         .task(id: vehiclesKey) {
             guard showVehicles else { return }
@@ -172,13 +189,13 @@ struct MapView: View {
         }
         // Stops are fetched whenever the view is close enough (whatever the layer switch says), so switching it on is instant
         .task(id: stationsKey) {
-            if span < 0.06 { await model.loadStations(region) }
+            if span < Self.stopsSpan { await model.loadStations(region) }
         }
         // Debounced: the visible subset is worked out off the main thread once the view has settled
         .task(id: linesKey) {
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard !Task.isCancelled else { return }
-            guard layers.lines, span < 0.25 else { visibleLines = []; rebuildLines(); return }
+            guard layers.lines else { visibleLines = []; rebuildLines(); return }
             let lines = model.lines, region = region
             let out = await Task.detached { MapView.thinned(lines, region: region) }.value
             if !Task.isCancelled { visibleLines = out; rebuildLines() }
@@ -186,7 +203,8 @@ struct MapView: View {
         .task(id: stopsKey) {
             try? await Task.sleep(nanoseconds: 100_000_000)
             guard !Task.isCancelled else { return }
-            guard span < 0.06 else { groupStops = []; platformStops = []; return }
+            // Further out they are hidden (by the live zoom), and kept for zooming back in
+            guard span < Self.stopsSpan else { return }
             let stations = model.stations, region = region
             async let groups = Task.detached { MapView.stopMarkers(stations, region: region, platforms: false) }.value
             async let platforms = Task.detached { MapView.stopMarkers(stations, region: region, platforms: true) }.value
@@ -197,13 +215,17 @@ struct MapView: View {
 
     // MARK: Map data (plain values for AppMapView)
 
-    /// Every line in its own colour, under everything else; thinner when zoomed out, metro a bit bolder.
+    /// Every line in its own colour, under everything else; thinner when zoomed out, metro a bit bolder. One overlay per
+    /// category and colour: thousands of separate ones are more than MapKit can take.
     /// Rebuilt only when lines, layers or the zoom change, never for a selection.
     private func rebuildLines() {
-        guard layers.lines && span < 0.25 else { lineItems = []; return }
+        guard layers.lines else { lineItems = []; return }
         let base: Double = span > 0.1 ? 1.2 : span > 0.03 ? 2 : 3
-        lineItems = visibleLines.filter { layers.kinds.contains($0.category) }.map {
-            MapLine(id: "\($0.id)", coordinates: $0.coordinates, color: Color(hex: $0.colorHex).opacity(0.85), width: $0.category == .metro ? base + 1 : base)
+        let looks = Dictionary(grouping: visibleLines.filter { shows($0.category) }) { "\($0.category)|\($0.colorHex)" }
+        // The country's networks under the city's lines
+        func order(_ c: LineCategory) -> Int { c == .regional ? 0 : c == .train ? 1 : c == .metro ? 3 : 2 }
+        lineItems = looks.sorted { (order($0.value[0].category), $0.key) < (order($1.value[0].category), $1.key) }.map { key, parts in
+            MapLine(id: key, parts: parts.map(\.coordinates), color: Color(hex: parts[0].colorHex).opacity(0.85), width: parts[0].category == .metro ? base + 1 : base)
         }
     }
 
@@ -213,7 +235,7 @@ struct MapView: View {
     }
 
     private var mapStops: [MapStop] {
-        guard layers.stops else { return [] }
+        guard layers.stops, liveSpan < Self.stopsSpan else { return [] }
         return (platformMode ? platformStops : groupStops).map { m in
             let sel = selection == .station(m.stationId, stopId: m.stopId)
             // Zoomed in (and for every single platform): the first few line badges under the dot; further out, a plain dot
@@ -233,6 +255,8 @@ struct MapView: View {
         var points = 0
         for l in lines {
             guard let first = l.coordinates.first else { continue }
+            // Too short to see at this zoom
+            if l.maxLat - l.minLat < minStep && l.maxLon - l.minLon < minStep { continue }
             // Whole line outside the view: skip without walking its points
             if l.maxLat < c.latitude - latHalf || l.minLat > c.latitude + latHalf || l.maxLon < c.longitude - lonHalf || l.minLon > c.longitude + lonHalf { continue }
             var kept = [first], last = first, touches = false
@@ -244,7 +268,7 @@ struct MapView: View {
             guard touches, kept.count > 1 else { continue }
             points += kept.count
             if points > 60_000 { break }
-            out.append(LineFeature(id: l.id, routeId: l.routeId, category: l.category, colorHex: l.colorHex, coordinates: kept))
+            out.append(LineFeature(category: l.category, colorHex: l.colorHex, coordinates: kept))
         }
         return out
     }

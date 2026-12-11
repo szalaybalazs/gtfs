@@ -37,6 +37,34 @@ extension EnvironmentValues {
     var cardExpand: CardExpand { get { self[CardExpandKey.self] } set { self[CardExpandKey.self] = newValue } }
 }
 
+/// Parts of a card's page that sit where the button's label passes on its way to the heading (service alerts, the buttons by
+/// the heading): they fade in once it has passed, and go at once when the sheet is lowered. Elsewhere they just show.
+struct CardReveal: ViewModifier {
+    var active = true
+    var delay = 0.25
+    @Environment(\.cardTitleSpace) private var titleSpace
+    @Environment(\.cardExpanded) private var expanded
+
+    func body(content: Content) -> some View {
+        let shown = !active || titleSpace == nil || expanded
+        content.opacity(shown ? 1 : 0)
+            .animation(shown ? .easeOut(duration: 0.25).delay(delay) : .easeIn(duration: 0.1), value: shown)
+    }
+}
+
+extension View {
+    /// A page pushed inside the sheet: none of the card's own arrangements apply (its heading would wait for a button's label)
+    func notACard() -> some View {
+        environment(\.cardTitleSpace, nil).environment(\.cardPageHidden, false).environment(\.cardExpanded, false)
+    }
+}
+
+/// The stop page under a card shows the timetable (the card's header then uses its colours)
+struct TimetableShownKey: PreferenceKey {
+    static var defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 /// The card has a page to pull up into
 private struct CardExpandableKey: PreferenceKey {
     static var defaultValue = false
@@ -165,10 +193,7 @@ extension View {
                 let revealed = (proxy.bounds(of: .scrollView)?.height ?? .infinity) - (proxy.frame(in: .scrollView).minY + 50)
                 return content.opacity(min(1, max(0, (revealed - 40) / 160)))
             }
-            // The part under the button (the page's heading or its skeleton, wider than the button) isn't drawn until the
-            // button has gone: a plain rectangle mask, nothing is removed
-            .mask { VStack(spacing: 0) { Color.clear.frame(height: expanded ? 0 : 50); Color.black } }
-            .animation(.easeInOut(duration: 0.3), value: expanded)
+            // (What sits under the button shows only once pulled up: see CardReveal)
             .allowsHitTesting(expanded).accessibilityHidden(!expanded)
     }
 }
@@ -254,7 +279,7 @@ struct VehicleCard: View {
             .cardSmallPart()
             // The page over the hidden button's place, so neither moves the header
             if let target = tripTarget {
-                TripBody(target: target, model: model).cardPage(expanded).padding(.top, -50).zIndex(-1)
+                TripBody(target: target, model: model, card: true).cardPage(expanded).padding(.top, -50).zIndex(-1)
             }
         }
         .preference(key: CardExpandableKey.self, value: tripTarget != nil)
@@ -282,6 +307,7 @@ struct StopCard: View {
     var time: (at: Date, status: RealtimeStatus)? = nil
     @Environment(\.cardExpanded) private var expanded
     @State private var loaded: Station?
+    @State private var timetable = false
     private var shown: Station? { station ?? loaded }
     private var platform: Platform? { shown?.platforms.first { $0.stopId == stopId } }
 
@@ -289,7 +315,7 @@ struct StopCard: View {
         VStack(spacing: 12) {
             VStack(spacing: 8) {
             if let platform {
-                StopHeader(name: platform.name ?? shown?.name, headsigns: platform.headsigns, routes: platform.routes, time: time)
+                StopHeader(name: platform.name ?? shown?.name, headsigns: platform.headsigns, routes: platform.routes, recolor: timetable, time: time)
             } else if let shown, stopId == nil {
                 StopHeader(name: shown.name, note: tr("\(shown.platforms.filter { !$0.routes.isEmpty }.count) stops in this group"),
                            routes: shown.routes, compact: true, time: time)
@@ -299,9 +325,12 @@ struct StopCard: View {
                 ExpandButton(title: "Departures", hidden: expanded)
             }
             .cardSmallPart()
+            // Another stop is another page: "Show more", "Earlier", a chosen time and the timetable don't carry over
             StationDetailView(target: StationTarget(stationId: stationId, from: stopId), embedded: true)
+                .id("\(stationId)|\(stopId ?? "")")
                 .cardPage(expanded).padding(.top, -50).zIndex(-1)
         }
+        .onPreferenceChange(TimetableShownKey.self) { timetable = $0 }
         .preference(key: CardExpandableKey.self, value: true)
         .task(id: stationId) {
             guard station == nil else { return }

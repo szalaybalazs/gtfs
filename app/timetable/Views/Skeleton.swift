@@ -73,25 +73,22 @@ struct SkeletonDepartureRows: View {
 struct SkeletonStopList: View {
     var count = 8
     var body: some View {
-        VStack(spacing: 0) {
-            SectionTitle("Stops")
-            Card {
-                VStack(spacing: 0) {
-                    ForEach(0..<count, id: \.self) { i in
-                        HStack(spacing: 0) {
-                            ZStack {
-                                Rectangle().fill(Theme.fill).frame(width: 8)
-                                    .padding(.top, i == 0 ? 24 : 0).padding(.bottom, i == count - 1 ? 24 : 0)
-                                Circle().fill(Theme.surface).overlay(Circle().strokeBorder(Theme.fill, lineWidth: 2)).frame(width: 10, height: 10)
-                            }
-                            .frame(width: 28, height: 48).padding(.leading, 12).padding(.trailing, 6)
-                            SkeletonBar(width: CGFloat(110 + (i * 53) % 110))
-                            Spacer()
+        Card {
+            VStack(spacing: 0) {
+                ForEach(0..<count, id: \.self) { i in
+                    HStack(spacing: 0) {
+                        ZStack {
+                            Rectangle().fill(Theme.fill).frame(width: 8)
+                                .padding(.top, i == 0 ? 24 : 0).padding(.bottom, i == count - 1 ? 24 : 0)
+                            Circle().fill(Theme.surface).overlay(Circle().strokeBorder(Theme.fill, lineWidth: 2)).frame(width: 10, height: 10)
                         }
+                        .frame(width: 28, height: 48).padding(.leading, 12).padding(.trailing, 6)
+                        SkeletonBar(width: CGFloat(110 + (i * 53) % 110))
+                        Spacer()
                     }
                 }
-                .padding(.vertical, 8)
             }
+            .padding(.vertical, 8)
         }
         .skeleton()
     }

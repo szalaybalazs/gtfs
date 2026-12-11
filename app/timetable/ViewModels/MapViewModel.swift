@@ -11,18 +11,16 @@ import MapKit
 import Observation
 import TimetableAPI
 
-/// One line + direction of the Lines layer.
-struct LineFeature: Identifiable {
-    let id: Int
-    let routeId: String
+/// One stretch of the Lines layer: a line + direction, or a part of the trains' or Volán's network.
+struct LineFeature {
     let category: LineCategory
     let colorHex: String
     let coordinates: [CLLocationCoordinate2D]
     /// Bounding box, so a view can skip lines far away without walking their points.
     let minLat: Double, maxLat: Double, minLon: Double, maxLon: Double
 
-    init(id: Int, routeId: String, category: LineCategory, colorHex: String, coordinates: [CLLocationCoordinate2D]) {
-        self.id = id; self.routeId = routeId; self.category = category; self.colorHex = colorHex; self.coordinates = coordinates
+    init(category: LineCategory, colorHex: String, coordinates: [CLLocationCoordinate2D]) {
+        self.category = category; self.colorHex = colorHex; self.coordinates = coordinates
         minLat = coordinates.map(\.latitude).min() ?? 0; maxLat = coordinates.map(\.latitude).max() ?? 0
         minLon = coordinates.map(\.longitude).min() ?? 0; maxLon = coordinates.map(\.longitude).max() ?? 0
     }
@@ -53,6 +51,7 @@ final class MapViewModel {
     private(set) var stations: [Station] = []
     private(set) var lines: [LineFeature] = []
     private var linesRequested = false
+    private var regionalRequested = false
 
     /// Vehicles are re-fetched this often; they glide to the new spot over the same time.
     static let refreshSeconds: Double = 10
@@ -131,8 +130,15 @@ final class MapViewModel {
         if bytes == nil { bytes = await linesFromAPI() }
         guard let bytes else { return }
         // Decoding the whole GeoJSON takes a while: off the main thread
-        let out = await Task.detached { Self.parseLines(bytes) }.value
-        lines = out
+        lines += await Task.detached { Self.parseLines(bytes) }.value
+    }
+
+    /// Volán's network: a file of its own, only for those who show it.
+    func loadRegionalLines() async {
+        guard !regionalRequested else { return }
+        regionalRequested = true
+        guard let bytes = await ScheduleStore.shared.regionalLines() else { regionalRequested = false; return }
+        lines += await Task.detached { Self.parseLines(bytes) }.value
     }
 
     private func linesFromAPI() async -> Data? {
@@ -171,7 +177,7 @@ final class MapViewModel {
                 for pl in polylines {
                     var coords = [CLLocationCoordinate2D](repeating: CLLocationCoordinate2D(), count: pl.pointCount)
                     pl.getCoordinates(&coords, range: NSRange(location: 0, length: pl.pointCount))
-                    out.append(LineFeature(id: out.count, routeId: line.routeId, category: category, colorHex: color, coordinates: coords))
+                    out.append(LineFeature(category: category, colorHex: color, coordinates: coords))
                 }
             }
         }

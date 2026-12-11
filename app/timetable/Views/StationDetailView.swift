@@ -76,7 +76,8 @@ struct StationDetailView: View {
             arrivals: arrivals || target.from != nil,
             perLine: board ? 4 : nil,
             // "Show more" also looks further ahead (the server's default is 3 hours, its most 6)
-            hours: more > 0 ? min(6, 3 + more) : nil
+            hours: more > 0 ? min(6, 3 + more) : nil,
+            atLeast: 10
         )
     }
 
@@ -114,6 +115,7 @@ struct StationDetailView: View {
                 VStack(spacing: 0) {
                     AlertsSection(routeIds: multi ? target.lines : (fromPlatform?.routes ?? station.routes).map(\.routeId),
                                   stopIds: fromPlatform.map { [$0.stopId] } ?? platforms.map(\.stopId), gapBelow: 24)
+                        .modifier(CardReveal())
                     departuresSection
                 }
                 platformsSection
@@ -133,9 +135,13 @@ struct StationDetailView: View {
                     Card { VStack(alignment: .leading, spacing: 8) { SkeletonBar(width: 220, height: 24); SkeletonBar(width: 140) }
                         .frame(maxWidth: .infinity, alignment: .leading).padding(16) }.skeleton()
                 }
-                Card { SkeletonDepartureRows(count: 6) }
+                VStack(spacing: 0) {
+                    SectionTitle("Departures", cardTitle: true)
+                    Card { SkeletonDepartureRows(count: 6) }
+                }
             }
         }
+        .preference(key: TimetableShownKey.self, value: timetableOn)
     }
 
     /// What the star can save here (web: StationPage favoriteOptions).
@@ -193,7 +199,7 @@ struct StationDetailView: View {
                 } else {
                     // A second-resolution clock drives the countdowns; a chosen time stays fixed
                     TimelineView(.periodic(from: .now, by: pageHidden || reference != nil ? 3600 : 1)) { context in
-                        departureRows(now: reference ?? context.date)
+                        departureRows(now: reference ?? context.date, clock: context.date)
                     }
                 }
                 }
@@ -314,16 +320,21 @@ struct StationDetailView: View {
     }
 
     @ViewBuilder
-    private func departureRows(now: Foundation.Date) -> some View {
+    private func departureRows(now: Foundation.Date, clock: Foundation.Date) -> some View {
         let fixed = reference != nil
         let all = distinctDepartures()
         let visible = tracker.visible(all, now: now, reference: earlier ?? reference)
         if visible.isEmpty {
             Text("No departures").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
         } else if board {
-            let rows = LineBoardGrouping.rows(visible)
+            // Lines that only go again the next day are at the bottom, under its banner
+            let rows = LineBoardGrouping.rows(visible).map { row in (row: row, day: dayBreak(before: now, at: row.list[0].time, now: clock)) }
+            let sorted = rows.filter { $0.day == nil } + rows.filter { $0.day != nil }
+            let firstLater = sorted.first { $0.day != nil }?.row.key
             // In the map's sheet only rows near the screen are built: hundreds of them stalled pulling it up
-            RowList(data: rows, id: \.key, lazy: embedded) { row in
+            RowList(data: sorted, id: \.row.key, lazy: embedded) { item in
+                let row = item.row
+                if let day = item.day, row.key == firstLater { DayBanner(title: day) }
                 TransitLink(value: StationTarget(
                     stationId: target.stationId, from: row.list[0].stopId,
                     lines: row.list[0].route.map { [$0.routeId] } ?? [], reference: reference
@@ -335,8 +346,10 @@ struct StationDetailView: View {
         } else {
             // Rows still counting down after leaving don't use up a slot
             let leaving = fixed ? 0 : visible.filter { $0.time < now }.count
+            let breaks = dayBreaks(visible, from: earlier ?? now, now: clock)
             // Not lazy, even in the map's sheet: the list is capped (20 a page), and lazy rows don't animate in
             RowList(data: Array(visible.prefix(shown + leaving)), id: \.id) { d in
+                if let b = breaks[d.id] { DayBanner(title: b) }
                 TransitLink(value: TripTarget(tripId: d.tripId, serviceDate: d.serviceDate, from: d.stopId, route: d.route, headsign: d.headsign)) {
                     DepartureRow(departure: d, now: now, fixed: fixed, mine: d.tripId == target.trip)
                 }
@@ -344,6 +357,7 @@ struct StationDetailView: View {
             }
             // "Show more" and "Earlier": new rows slide in (at the end, or at the top) rather than appear in one frame
             .animation(.smooth(duration: 0.35), value: "\(visible.first?.id ?? "")|\(min(visible.count, shown + leaving))")
+            if !fixed && earlier == nil { LastDepartureRow(stopIds: request.stopIds, routeIds: request.routeIds) }
             // Always offered (later departures), until it is looking as far ahead as the server allows and has nothing more
             if all.count >= shown || more < 3 {
                 Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)

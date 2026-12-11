@@ -16,6 +16,7 @@ query RouteById($routeId: ID!) {
     }
     directions {
       headsign
+      headsigns
       directionId
       stops {
         stopId

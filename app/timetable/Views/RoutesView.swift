@@ -133,7 +133,7 @@ struct RoutesView: View {
         .task {
             if !model.loaded || model.routes.allSatisfy({ $0.desc == nil }) { await model.load() }
             // Favourite lines are the likeliest next tap: have their pages ready
-            for f in store.ofKind(.line) { if let r = f.route { RouteCache.prefetch(r.line.routeId) } }
+            for r in store.lines { RouteCache.prefetch(r.routeId) }
         }
         .transitDestinations()
     }

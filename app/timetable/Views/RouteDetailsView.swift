@@ -31,7 +31,7 @@ struct RouteDetailsView: View {
     }
 
     private var request: DeparturesRequest? {
-        model.stop.map { DeparturesRequest(stopIds: [$0.stopId], routeIds: [id], limit: 60 * (1 + more), after: reference, hours: min(6, Int((Double(90 * (1 + more)) / 60).rounded(.up)))) }
+        model.stop.map { DeparturesRequest(stopIds: [$0.stopId], routeIds: [id], limit: 60 * (1 + more), after: reference, hours: min(6, Int((Double(90 * (1 + more)) / 60).rounded(.up))), atLeast: 20) }
     }
 
     private var favoriteOptions: [Favorite] {
@@ -149,7 +149,8 @@ struct RouteDetailsView: View {
         }
     }
 
-    /// This line's departures at the chosen stop, the next 90 minutes.
+    /// This line's departures at the chosen stop: the next 90 minutes, or the next 5 when fewer leave by then (a train that goes
+    /// every two hours, or the last one has gone).
     private func departuresSection(stop: RouteDirection.StopRef) -> some View {
         VStack(spacing: 0) {
             SectionTitle(title: "Departures", timetableNote: timetableOn) { viewSwitch }
@@ -171,13 +172,16 @@ struct RouteDetailsView: View {
                         let end = now.addingTimeInterval(Double(90 * (1 + more)) * 60)
                         // Switching stop / direction: keep the previous rows up until the new ones answer (a moment later), so the card doesn't collapse and refill
                         let current = departures.loadedStopIds == [stop.stopId]
-                        // Only this direction: not arrivals ending here, nor trips headed for the other direction's destination
-                        let opposite = model.otherDirection.map(\.headsign).flatMap { $0 == model.direction?.headsign ? nil : $0 }
-                        let list = tracker.visible(departures.departures, now: now, reference: reference).filter { $0.time <= end && !$0.terminates && $0.headsign != opposite && (!current || $0.stopId == stop.stopId) }
+                        // Only this direction: not arrivals ending here, nor trips headed for the other direction's destinations
+                        let opposite = Set(model.otherDirection?.headsigns ?? []).subtracting(model.direction?.headsigns ?? [])
+                        let all = tracker.visible(departures.departures, now: now, reference: reference).filter { !$0.terminates && !opposite.contains($0.headsign ?? "") && (!current || $0.stopId == stop.stopId) }
+                        let list = Array(all.prefix(max(all.prefix { $0.time <= end }.count, 5 * (1 + more))))
+                        let breaks = dayBreaks(list, from: now, now: tick.date)
                         if list.isEmpty {
                             Text("No departures").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
                         } else {
                             RowList(data: list, id: \.id) { d in
+                                if let b = breaks[d.id] { DayBanner(title: b) }
                                 NavigationLink(value: TripTarget(tripId: d.tripId, serviceDate: d.serviceDate, from: d.stopId, route: d.route, headsign: d.headsign)) {
                                     DepartureRow(departure: d, now: now, fixed: reference != nil)
                                 }
@@ -187,7 +191,8 @@ struct RouteDetailsView: View {
                             .animation(.smooth(duration: 0.35), value: list.count)
 
                         }
-                        if 90 * (1 + more) < 360 {
+                        if reference == nil { LastDepartureRow(stopIds: [stop.stopId], routeIds: [id]) }
+                        if 90 * (1 + more) < 360 || all.count > list.count {
                         Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
                         Button { more += 1 } label: {
                             Text("Show more").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)

@@ -85,6 +85,10 @@ final class AppSettings {
     var nearbyRadius: Int {
         didSet { defaults.set(nearbyRadius, forKey: "nearby-radius") }
     }
+    /// Whether Home lists the nearby stops under the favourites (on by default).
+    var homeNearby: Bool {
+        didSet { defaults.set(homeNearby, forKey: "home-nearby") }
+    }
     /// Countdowns and "Updated Ns ago" roll their digits when they change (on by default; off for a plain swap).
     var animateNumbers: Bool {
         didSet { defaults.set(animateNumbers, forKey: "animate-numbers") }
@@ -98,6 +102,7 @@ final class AppSettings {
         appearance = defaults.string(forKey: "appearance").flatMap(AppAppearance.init(rawValue:)) ?? .auto
         let radius = defaults.integer(forKey: "nearby-radius")
         nearbyRadius = Self.radii.contains(radius) ? radius : 1000
+        homeNearby = defaults.object(forKey: "home-nearby") as? Bool ?? true
         animateNumbers = defaults.object(forKey: "animate-numbers") as? Bool ?? true
         // Older versions kept the language only in the app's own defaults: copy it for the widgets
         if SharedDefaults.suite.string(forKey: L10n.key) == nil { SharedDefaults.suite.set(language.rawValue, forKey: L10n.key) }

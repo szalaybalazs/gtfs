@@ -1618,23 +1618,6 @@
         }
       }
     },
-    "Lines from stops" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Járatok megállókból"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Linhas a partir de paragens"
-          }
-        }
-      }
-    },
     "Lines view" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4072,57 +4055,6 @@
         }
       }
     },
-    "New folder" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Új mappa"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nova pasta"
-          }
-        }
-      }
-    },
-    "Rename folder" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mappa átnevezése"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mudar o nome da pasta"
-          }
-        }
-      }
-    },
-    "Folder name" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mappa neve"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nome da pasta"
-          }
-        }
-      }
-    },
     "Cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4174,121 +4106,223 @@
         }
       }
     },
-    "Move up" : {
+    "New tab" : {
       "extractionState" : "manual",
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Feljebb"
+            "value" : "Új fül"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mover para cima"
+            "value" : "Novo separador"
           }
         }
       }
     },
-    "Move down" : {
+    "Tab name" : {
       "extractionState" : "manual",
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lejjebb"
+            "value" : "Fül neve"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mover para baixo"
+            "value" : "Nome do separador"
           }
         }
       }
     },
-    "Delete folder" : {
+    "Rename tab" : {
       "extractionState" : "manual",
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mappa törlése"
+            "value" : "Fül átnevezése"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apagar pasta"
+            "value" : "Mudar o nome do separador"
           }
         }
       }
     },
-    "Edit folder" : {
+    "Tab options" : {
       "extractionState" : "manual",
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mappa szerkesztése"
+            "value" : "Fül beállításai"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Editar pasta"
+            "value" : "Opções do separador"
           }
         }
       }
     },
-    "Empty folder. Use the folder button on a favourite to move it here." : {
+    "Move left" : {
       "extractionState" : "manual",
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Üres mappa. Egy kedvenc mappa gombjával teheted ide."
+            "value" : "Balra"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pasta vazia. Use o botão de pasta de um favorito para o mover para aqui."
+            "value" : "Mover para a esquerda"
           }
         }
       }
     },
-    "Move to folder" : {
+    "Move right" : {
       "extractionState" : "manual",
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Áthelyezés mappába"
+            "value" : "Jobbra"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mover para pasta"
+            "value" : "Mover para a direita"
           }
         }
       }
     },
-    "Top level" : {
+    "Delete tab" : {
       "extractionState" : "manual",
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Legfelső szint"
+            "value" : "Fül törlése"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nível superior"
+            "value" : "Eliminar separador"
+          }
+        }
+      }
+    },
+    "Its favourites move to the “%@” tab." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A kedvencei a(z) „%@” fülre kerülnek."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os favoritos passam para o separador “%@”."
+          }
+        }
+      }
+    },
+    "Move to tab" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Áthelyezés másik fülre"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover para o separador"
+          }
+        }
+      }
+    },
+    "Nothing on this tab yet. The star on a line or a stop adds it here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezen a fülön még nincs semmi. A vonalak és megállók csillagával ide teheted őket."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este separador ainda está vazio. A estrela de uma linha ou paragem adiciona-a aqui."
+          }
+        }
+      }
+    },
+    "Edit lines" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vonalak szerkesztése"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar linhas"
+          }
+        }
+      }
+    },
+    "Nearby stops on Home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Közeli megállók a kezdőlapon"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paragens próximas no Início"
+          }
+        }
+      }
+    },
+    "Last departure: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utolsó indulás: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última partida: %@"
           }
         }
       }

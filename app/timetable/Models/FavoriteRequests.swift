@@ -27,7 +27,7 @@ extension Favorite {
     func makeRequest(longer: Bool = false) -> DeparturesRequest {
         DeparturesRequest(stopIds: departureStopIds, routeIds: departureRouteIds,
                           limit: kind == .stop || kind == .station ? 40 : kind == .lines ? 30 : longer ? 16 : 8,
-                          hours: 6) // limit caps the count; a rare line still reaches its next departures
+                          hours: 6, atLeast: 3) // limit caps the count; a rare line still reaches its next departures
     }
 
     var departuresRequest: DeparturesRequest { makeRequest() }

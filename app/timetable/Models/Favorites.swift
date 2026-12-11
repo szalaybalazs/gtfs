@@ -2,7 +2,7 @@
 //  Favorites.swift
 //  timetable
 //
-//  Favourites in UserDefaults, same JSON shape as the web app (web/src/lib/favorites.ts, key "favorites-v2").
+//  Favourites and Home's tabs in UserDefaults, same JSON shape as the web app (shared/src/favorites.ts; keep them in step).
 //
 
 import Foundation
@@ -25,11 +25,12 @@ struct FavRoute: Codable, Hashable {
     var line: LineRef { LineRef(routeId: routeId, shortName: shortName, color: color, textColor: textColor, type: type) }
 }
 
-/// One favourite. `kind` is "line", "lineStop", "stop", "lines" or "station"; the other fields depend on it
-/// (all optional here, so anything the web wrote decodes). "station" is a whole stop group as itself (no line list):
+/// One favourite; the other fields depend on `kind` (all optional here, so anything the web wrote decodes). "badges" is the
+/// "Lines" card, a set of line badges (at most one per tab); "line" only what a star button offers (it goes into that card)
+/// and how single lines were saved before. "station" is a whole stop group as itself (no line list):
 /// it opens the plain stop group page, and its card follows the group's current platforms and lines.
 struct Favorite: Codable, Hashable, Identifiable {
-    enum Kind: String, Codable { case line, lineStop, stop, lines, station }
+    enum Kind: String, Codable { case line, badges, lineStop, stop, lines, station }
 
     var kind: Kind
     var id: String
@@ -43,13 +44,14 @@ struct Favorite: Codable, Hashable, Identifiable {
     var headsigns: [String]?
     var stopIds: [String]?
     var from: String?
-    /// The folder it is filed in on Home (`FavoriteFolder.id`); nil: top level. iOS only so far; the web ignores it.
-    var folder: String?
+    /// The Home tab it is on; absent or unknown means the first one
+    var tab: String?
 
     /// The id the web derives from the content (so both apps agree on duplicates).
     static func makeId(_ f: Favorite) -> String {
         switch f.kind {
         case .line: return "line:\(f.route?.routeId ?? "")"
+        case .badges: return "badges:\(f.tab ?? "")"
         case .lineStop: return "lineStop:\(f.route?.routeId ?? ""):\(f.stopId ?? "")"
         case .lines: return "lines:\((f.routes ?? []).map(\.routeId).sorted().joined(separator: ",")):\(f.from ?? f.stationId ?? "")"
         case .stop: return "stop:\(f.stopId ?? "")"
@@ -83,12 +85,12 @@ struct Favorite: Codable, Hashable, Identifiable {
     }
 }
 
-/// A named group of favourites on Home. Kept apart from the favourites (key "favorite-folders-v1") so "favorites-v2"
-/// stays the list the web and the widgets read.
-struct FavoriteFolder: Codable, Hashable, Identifiable {
+/// A tab on Home. The first one always exists and may have no name of its own ('').
+struct FavoriteTab: Codable, Hashable, Identifiable {
+    static let main = FavoriteTab(id: "main", name: "")
     var id: String
     var name: String
-    var collapsed = false
+    var title: String { name.isEmpty ? tr("Home") : name }
 }
 
 @MainActor
@@ -98,10 +100,13 @@ final class FavoritesStore {
     nonisolated private static let key = "favorites-v2"
 
     private let defaults: UserDefaults
-    private(set) var favorites: [Favorite]
-    /// In their order on Home
-    private(set) var folders: [FavoriteFolder]
-    nonisolated private static let foldersKey = "favorite-folders-v1"
+    /// In Home's order, all tabs together
+    private(set) var favorites: [Favorite] = []
+    private(set) var tabs: [FavoriteTab] = [.main]
+    /// The tab Home is on
+    private(set) var tab = FavoriteTab.main.id
+    nonisolated private static let tabsKey = "favorite-tabs-v1"
+    nonisolated private static let tabKey = "home-tab"
 
     /// Favourites live in the App Group defaults so the widgets can read them. `legacy` is where older versions
     /// kept them: copied over once, when the group has none yet.
@@ -110,11 +115,24 @@ final class FavoritesStore {
         if let legacy, legacy !== defaults, defaults.string(forKey: Self.key) == nil, let old = legacy.string(forKey: Self.key) {
             defaults.set(old, forKey: Self.key)
         }
-        favorites = Self.read(from: defaults)
-        folders = defaults.data(forKey: Self.foldersKey).flatMap { try? JSONDecoder().decode([FavoriteFolder].self, from: $0) } ?? []
-        // A folder that is gone (never expected): its favourites go back to the top level
-        let known = Set(folders.map(\.id))
-        for i in favorites.indices where favorites[i].folder.map({ !known.contains($0) }) == true { favorites[i].folder = nil }
+        Self.foldersToTabs(defaults)
+        let saved = defaults.string(forKey: Self.tabsKey).flatMap { try? JSONDecoder().decode([FavoriteTab].self, from: Data($0.utf8)) } ?? []
+        tabs = saved.isEmpty ? [.main] : saved
+        favorites = Self.tidy(Self.read(from: defaults), tabs)
+        let last = defaults.string(forKey: Self.tabKey)
+        tab = tabs.first { $0.id == last }?.id ?? tabs[0].id
+    }
+
+    /// The folders Home had before its tabs become tabs, once.
+    private static func foldersToTabs(_ defaults: UserDefaults) {
+        struct Folder: Decodable { let id: String; let name: String }
+        guard let data = defaults.data(forKey: "favorite-folders-v1") else { return }
+        defaults.removeObject(forKey: "favorite-folders-v1")
+        guard let folders = try? JSONDecoder().decode([Folder].self, from: data), !folders.isEmpty,
+              defaults.string(forKey: tabsKey) == nil, let text = defaults.string(forKey: key),
+              let tabs = try? encoder.encode([.main] + folders.map { FavoriteTab(id: $0.id, name: $0.name) }) else { return }
+        defaults.set(String(decoding: tabs, as: UTF8.self), forKey: tabsKey)
+        defaults.set(text.replacingOccurrences(of: "\"folder\":", with: "\"tab\":"), forKey: key)
     }
 
     /// The saved favourites, for code that is not on the main actor (the widgets).
@@ -124,12 +142,26 @@ final class FavoritesStore {
             .flatMap { try? JSONDecoder().decode([Favorite].self, from: $0) } ?? []
     }
 
-    private func save() {
-        if let data = try? Self.encoder.encode(favorites), let text = String(data: data, encoding: .utf8) {
-            defaults.set(text, forKey: Self.key)
+    private static func tabId(_ f: Favorite, _ tabs: [FavoriteTab]) -> String {
+        tabs.contains { $0.id == f.tab } ? f.tab! : tabs[0].id
+    }
+
+    /// One Lines card per tab, with each line once: where single line favourites (how they were saved before) or a second
+    /// Lines card (moved from another tab, or imported) are found, their lines join the tab's first one. Empty ones go.
+    private static func tidy(_ list: [Favorite], _ tabs: [FavoriteTab]) -> [Favorite] {
+        var out: [Favorite] = [], cards: [String: Int] = [:]
+        for f in list {
+            guard f.kind == .line || f.kind == .badges else { out.append(f); continue }
+            let tab = tabId(f, tabs)
+            if cards[tab] == nil {
+                cards[tab] = out.count
+                out.append(Favorite(kind: .badges, id: "badges:\(tab)", routes: [], tab: tab))
+            }
+            let i = cards[tab]!
+            for r in f.kind == .line ? [f.route].compactMap({ $0 }) : f.routes ?? []
+            where !out[i].routes!.contains(where: { $0.routeId == r.routeId }) { out[i].routes!.append(r) }
         }
-        WidgetCenter.shared.reloadAllTimelines()
-        WidgetCenter.shared.invalidateConfigurationRecommendations()
+        return out.filter { $0.kind != .badges || !$0.routes!.isEmpty }
     }
 
     private static let encoder: JSONEncoder = {
@@ -138,132 +170,142 @@ final class FavoritesStore {
         return e
     }()
 
-    func has(_ id: String) -> Bool { favorites.contains { $0.id == id } }
-
-    func toggle(_ f: Favorite) {
-        // Animated, so a row leaves (and joins) the list gracefully rather than at once
-        withAnimation(.easeInOut(duration: 0.35)) {
-            if has(f.id) { favorites.removeAll { $0.id == f.id } } else { favorites.append(f) }
+    /// Applies a change and saves; animated, so rows leave, join and move gracefully rather than at once.
+    private func write(animated: Bool = true, _ change: () -> Void) {
+        let old = favorites
+        withAnimation(animated ? .easeInOut(duration: 0.35) : nil) {
+            change()
+            favorites = Self.tidy(favorites, tabs)
+            if !tabs.contains(where: { $0.id == tab }) { tab = tabs[0].id }
         }
-        save()
+        func text(_ v: some Encodable) -> String? { (try? Self.encoder.encode(v)).map { String(decoding: $0, as: UTF8.self) } }
+        defaults.set(text(tabs), forKey: Self.tabsKey)
+        defaults.set(tab, forKey: Self.tabKey)
+        guard favorites != old else { return }
+        defaults.set(text(favorites), forKey: Self.key)
+        WidgetCenter.shared.reloadAllTimelines()
+        WidgetCenter.shared.invalidateConfigurationRecommendations()
     }
 
-    /// Drag-to-reorder: the order here is the order on Home and in a widget's favourite picker.
-    func move(from source: IndexSet, to destination: Int) {
-        favorites.move(fromOffsets: source, toOffset: destination)
-        save()
+    /// The favourites of the tab Home is on
+    var shown: [Favorite] { favorites.filter { Self.tabId($0, tabs) == tab } }
+    /// Every line saved as a badge
+    var lines: [LineRef] { favorites.filter { $0.kind == .badges }.flatMap { $0.routes ?? [] }.map(\.line) }
+
+    /// Whether a star is on (a line is saved when any Lines card has it)
+    func has(_ id: String) -> Bool {
+        id.hasPrefix("line:") ? lines.contains { "line:\($0.routeId)" == id } : favorites.contains { $0.id == id }
     }
 
-    /// Drag-and-drop: move the favourite with `id` to just before the one with `targetId` (or to the end when nil).
+    /// Star on or off. New ones go to the tab Home is on: lines into its Lines card, the rest to the end.
+    func toggle(_ f: Favorite) {
+        let had = has(f.id)
+        write {
+            if f.kind == .line {
+                if had {
+                    for i in favorites.indices where favorites[i].kind == .badges { favorites[i].routes?.removeAll { $0.routeId == f.route?.routeId } }
+                } else {
+                    // Joins the tab's Lines card; a first one goes on top (`tidy` merges them)
+                    var new = f; new.tab = tab
+                    if shown.contains(where: { $0.kind == .badges }) { favorites.append(new) } else { favorites.insert(new, at: 0) }
+                }
+            } else if had {
+                favorites.removeAll { $0.id == f.id }
+            } else {
+                var new = f; new.tab = tab
+                favorites.append(new)
+            }
+        }
+    }
+
+    func remove(_ id: String) { write { favorites.removeAll { $0.id == id } } }
+
+    /// Puts a favourite before another one of its tab (nil: last).
     func move(id: String, before targetId: String?) {
         guard id != targetId, let from = favorites.firstIndex(where: { $0.id == id }) else { return }
-        let item = favorites.remove(at: from)
-        if let targetId, let to = favorites.firstIndex(where: { $0.id == targetId }) {
+        // The drag has already shown it there
+        write(animated: false) {
+            let item = favorites.remove(at: from)
+            let to = targetId.flatMap { t in favorites.firstIndex { $0.id == t } } ?? favorites.count
             favorites.insert(item, at: to)
-        } else {
-            favorites.append(item)
         }
-        save()
     }
 
-    /// Files a favourite in a folder (nil: the top level), at the end of it.
-    func setFolder(_ id: String, _ folder: String?) {
-        guard let i = favorites.firstIndex(where: { $0.id == id }), favorites[i].folder != folder else { return }
-        withAnimation(.easeInOut(duration: 0.35)) {
-            var f = favorites.remove(at: i); f.folder = folder; favorites.append(f)
-        }
-        save()
-    }
-
-    /// Drag-and-drop across groups: takes the target's folder, then the place just before it.
-    func move(id: String, into folder: String?, before targetId: String?) {
+    /// Moves a favourite to the end of another tab (a Lines card joins the one there).
+    func moveToTab(_ id: String, _ tab: String) {
         guard let i = favorites.firstIndex(where: { $0.id == id }) else { return }
-        favorites[i].folder = folder
-        move(id: id, before: targetId)
+        write { var f = favorites.remove(at: i); f.tab = tab; favorites.append(f) }
     }
 
-    @discardableResult
-    func addFolder(_ name: String) -> FavoriteFolder {
-        let f = FavoriteFolder(id: UUID().uuidString, name: name)
-        withAnimation(.easeInOut(duration: 0.35)) { folders.append(f) }
-        saveFolders()
-        return f
+    /// The lines of a Lines card, reordered or with some taken out (none: the card goes).
+    func setLines(_ id: String, _ routes: [FavRoute]) {
+        guard let i = favorites.firstIndex(where: { $0.id == id }) else { return }
+        write { favorites[i].routes = routes }
     }
 
-    func renameFolder(_ id: String, _ name: String) {
-        guard let i = folders.firstIndex(where: { $0.id == id }) else { return }
-        folders[i].name = name
-        saveFolders()
+    // MARK: Tabs
+
+    func selectTab(_ id: String) { write(animated: false) { tab = id } }
+
+    /// Adds a tab and switches to it.
+    func addTab(_ name: String) {
+        let new = FavoriteTab(id: UUID().uuidString, name: name)
+        write { tabs.append(new); tab = new.id }
     }
 
-    func toggleCollapsed(_ id: String) {
-        guard let i = folders.firstIndex(where: { $0.id == id }) else { return }
-        withAnimation(.easeInOut(duration: 0.25)) { folders[i].collapsed.toggle() }
-        saveFolders()
+    func renameTab(_ id: String, _ name: String) {
+        guard let i = tabs.firstIndex(where: { $0.id == id }) else { return }
+        write { tabs[i].name = name }
     }
 
-    /// One place up (-1) or down (+1)
-    func moveFolder(_ id: String, by step: Int) {
-        guard let i = folders.firstIndex(where: { $0.id == id }), folders.indices.contains(i + step) else { return }
-        withAnimation(.easeInOut(duration: 0.35)) { folders.swapAt(i, i + step) }
-        saveFolders()
+    /// Those without a tab of their own are on the first one: pinned there before another one becomes the first.
+    private func pin() { for i in favorites.indices { favorites[i].tab = Self.tabId(favorites[i], tabs) } }
+
+    /// One place to the left (-1) or right (+1)
+    func moveTab(_ id: String, by step: Int) {
+        guard let i = tabs.firstIndex(where: { $0.id == id }), tabs.indices.contains(i + step) else { return }
+        write { pin(); tabs.swapAt(i, i + step) }
     }
 
-    /// The folder goes; its favourites stay, at the top level.
-    func deleteFolder(_ id: String) {
-        withAnimation(.easeInOut(duration: 0.35)) {
-            for i in favorites.indices where favorites[i].folder == id { favorites[i].folder = nil }
-            folders.removeAll { $0.id == id }
+    /// Deletes a tab (never the last one); its favourites go to the first one left.
+    func removeTab(_ id: String) {
+        guard tabs.count > 1 else { return }
+        write {
+            pin()
+            tabs.removeAll { $0.id == id }
+            for i in favorites.indices where favorites[i].tab == id { favorites[i].tab = tabs[0].id }
         }
-        saveFolders()
-        save()
     }
 
-    private func saveFolders() {
-        if let data = try? JSONEncoder().encode(folders) { defaults.set(data, forKey: Self.foldersKey) }
-    }
+    // MARK: Export and import
 
-    func remove(at offsets: IndexSet) {
-        withAnimation(.easeInOut(duration: 0.35)) { favorites.remove(atOffsets: offsets) }
-        save()
-    }
-
-    func ofKind(_ kind: Favorite.Kind) -> [Favorite] { favorites.filter { $0.kind == kind } }
-
-    /// All favourites as JSON, to move to another device or the web app.
+    /// All favourites and tabs as JSON, to move to another device or the web app.
     func exportJSON() -> String {
-        struct Export: Encodable { let app = "budapestgone"; let version = 2; let favorites: [Favorite]; let folders: [FavoriteFolder] }
-        guard let data = try? Self.encoder.encode(Export(favorites: favorites, folders: folders)) else { return "" }
-        return String(data: data, encoding: .utf8) ?? ""
+        struct Export: Encodable { let app = "budapestgone"; let version = 3; let tabs: [FavoriteTab]; let favorites: [Favorite] }
+        guard let data = try? Self.encoder.encode(Export(tabs: tabs, favorites: favorites)) else { return "" }
+        return String(decoding: data, as: UTF8.self)
     }
 
-    /// Adds favourites from exported JSON (the object above, or a bare list); ones already here are skipped.
+    /// Adds favourites (and their tabs) from exported JSON (the object above, or a bare list); ones already here are skipped.
     /// Returns how many were added, or nil if the text isn't valid.
     func importJSON(_ text: String) -> Int? {
         guard let data = text.trimmingCharacters(in: .whitespacesAndNewlines).data(using: .utf8),
               let any = try? JSONSerialization.jsonObject(with: data) else { return nil }
-        let list: [Any]
-        if let array = any as? [Any] { list = array }
-        else if let object = any as? [String: Any], let array = object["favorites"] as? [Any] { list = array }
-        else { return nil }
-        var valid: [Favorite] = []
-        for item in list {
-            guard let d = try? JSONSerialization.data(withJSONObject: item), let f = try? JSONDecoder().decode(Favorite.self, from: d) else { continue }
-            valid.append(f)
+        let object = any as? [String: Any]
+        guard let list = any as? [Any] ?? object?["favorites"] as? [Any] else { return nil }
+        func decode<T: Decodable>(_ list: [Any]?) -> [T] {
+            (list ?? []).compactMap { item in (try? JSONSerialization.data(withJSONObject: item)).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
         }
+        let valid: [Favorite] = decode(list)
         if valid.isEmpty && !list.isEmpty { return nil }
-        // Folders (iOS exports): ones not here yet are added; favourites filed in an unknown folder go to the top level
-        if let object = any as? [String: Any], let raw = object["folders"],
-           let d = try? JSONSerialization.data(withJSONObject: raw), let incoming = try? JSONDecoder().decode([FavoriteFolder].self, from: d) {
-            var ids = Set(folders.map(\.id))
-            let new = incoming.filter { ids.insert($0.id).inserted }
-            if !new.isEmpty { folders += new; saveFolders() }
-        }
-        let folderIds = Set(folders.map(\.id))
-        for i in valid.indices where valid[i].folder.map({ !folderIds.contains($0) }) == true { valid[i].folder = nil }
+        let given: [FavoriteTab] = decode(object?["tabs"] as? [Any])
+        let newTabs = given.filter { t in !tabs.contains { $0.id == t.id } }
         var known = Set(favorites.map(\.id))
-        let added = valid.filter { known.insert($0.id).inserted }
-        if !added.isEmpty { favorites += added; save() }
-        return added.count
+        // A Lines card always goes in: its lines join the card that is here
+        let added = valid.filter { $0.kind == .line || $0.kind == .badges || known.insert($0.id).inserted }
+        func count() -> Int { favorites.reduce(0) { $0 + ($1.kind == .badges ? $1.routes?.count ?? 0 : 1) } }
+        let before = count()
+        if !added.isEmpty || !newTabs.isEmpty { write { tabs += newTabs; favorites += added } }
+        return count() - before
     }
 }

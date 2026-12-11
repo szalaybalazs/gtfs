@@ -117,9 +117,12 @@ struct SectionTitle<Trailing: View>: View {
             } else {
                 Text(title).font(.system(size: 20, weight: .bold))
             }
-            if timetableNote { TimetableNoteButton() }
-            Spacer(minLength: 8)
-            trailing
+            Group {
+                if timetableNote { TimetableNoteButton() }
+                Spacer(minLength: 8)
+                trailing
+            }
+            .modifier(CardReveal(active: cardTitle, delay: 0.1))
         }
         .padding(.horizontal, 4)
         .padding(.bottom, 8)
@@ -160,7 +163,7 @@ extension LineCategory {
         case .bus: return "mode_bus"
         case .night: return "mode_night"
         case .boat: return "mode_boat"
-        case .hev: return "mode_other" // the icon HÉV lines already had (as "other")
+        case .hev: return "mode_hev"
         case .train: return "mode_tram" // BKK has no train pictogram: its tram one, in the train blue
         case .regional: return "mode_bus"
         case .other: return "mode_other"

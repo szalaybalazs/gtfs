@@ -22,7 +22,7 @@ struct VehicleDisc: View {
     let line: LineRef?
     let bearing: Double?
     var selected = false
-    /// Zoomed out: just a small route-coloured dot.
+    /// Zoomed out: a small route-coloured dot, still with its arrow (a plain dot is a stop).
     var compact = false
     @Environment(\.colorScheme) private var scheme
 
@@ -41,16 +41,14 @@ struct VehicleDisc: View {
         let label = line?.shortName ?? ""
         let long = label.count > 3
         let size: CGFloat = long ? 34 : 28
-        // One view for both looks: zooming out shrinks the disc to a dot and fades the number and arrow
-        // (web: data-disc, 0.25 s ease; fades 0.15-0.2 s)
+        // One view for both looks: zooming out shrinks the disc to a dot and fades the number; the arrow
+        // moves in with the rim (web: data-disc, 0.25 s ease; fades 0.15-0.2 s)
         let d: CGFloat = compact ? 14 : size
         ZStack {
             if let bearing {
-                ArrowTriangle().fill(scheme == .dark ? Color.white : bg).frame(width: 10, height: 7)
-                    .offset(y: -(size / 2 + 3.5))
+                ArrowTriangle().fill(scheme == .dark ? Color.white : bg).frame(width: compact ? 8 : 10, height: compact ? 5.5 : 7)
+                    .offset(y: -(d / 2 + (compact ? 3 : 3.5)))
                     .rotationEffect(.degrees(bearing))
-                    .opacity(compact ? 0 : 1)
-                    .animation(.easeOut(duration: 0.15), value: compact)
             }
             Circle().fill(bg)
                 .overlay(Circle().stroke(Color.white, lineWidth: 2))

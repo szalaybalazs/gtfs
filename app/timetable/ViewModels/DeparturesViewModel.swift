@@ -16,6 +16,8 @@ struct DeparturesRequest: Hashable {
     var perLine: Int? = nil
     /// How far ahead to look (the server's default is 3, its most 6).
     var hours: Int? = nil
+    /// When fewer are within `hours`, the next ones however far (a day and a half at most): the last train has gone, so tomorrow's.
+    var atLeast: Int? = nil
 }
 
 @MainActor
@@ -125,7 +127,8 @@ final class DeparturesViewModel {
             hours: r.hours.map { .some($0) } ?? .null,
             after: r.after.map { .some(APIDate.format($0)) } ?? .null,
             arrivals: .some(r.arrivals),
-            perLine: r.perLine.map { .some($0) } ?? .null
+            perLine: r.perLine.map { .some($0) } ?? .null,
+            atLeast: r.atLeast.map { .some($0) } ?? .null
         ))
         return data.departures.compactMap(Departure.init)
     }

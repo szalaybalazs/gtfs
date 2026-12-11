@@ -44,6 +44,7 @@ struct SettingsView: View {
                 Text("Countdowns and \"Updated\" ages roll their digits when they change. Turn off for a plain swap.")
             }
             Section("Nearby stops") {
+                Toggle("Nearby stops on Home", isOn: $settings.homeNearby)
                 Picker("Radius", selection: $settings.nearbyRadius) {
                     ForEach(AppSettings.radii, id: \.self) { Text("\($0) m").tag($0) }
                 }

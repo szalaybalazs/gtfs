@@ -106,9 +106,10 @@ struct StationsView: View {
 extension View {
     /// Where stop and trip links lead, for any navigation stack.
     func transitDestinations() -> some View {
-        navigationDestination(for: StationTarget.self) { StationDetailView(target: $0) }
-            .navigationDestination(for: TripTarget.self) { TripView(target: $0) }
-            .navigationDestination(for: RouteTarget.self) { RouteDetailsView(id: $0.line.routeId, shortName: $0.line.shortName, line: $0.line) }
+        // Pages opened inside the map's sheet are ordinary pages, not the card's own
+        navigationDestination(for: StationTarget.self) { StationDetailView(target: $0).notACard() }
+            .navigationDestination(for: TripTarget.self) { TripView(target: $0).notACard() }
+            .navigationDestination(for: RouteTarget.self) { RouteDetailsView(id: $0.line.routeId, shortName: $0.line.shortName, line: $0.line).notACard() }
     }
 }
 

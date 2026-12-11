@@ -7,7 +7,7 @@ public class RouteByIdQuery: GraphQLQuery {
   public static let operationName: String = "RouteById"
   public static let operationDocument: ApolloAPI.OperationDocument = .init(
     definition: .init(
-      #"query RouteById($routeId: ID!) { route(id: $routeId) { __typename routeId shortName longName desc color textColor type flags { __typename lowFloor circular demandResponsive frontDoor replacement } directions { __typename headsign directionId stops { __typename stopId name lat lon } } } }"#
+      #"query RouteById($routeId: ID!) { route(id: $routeId) { __typename routeId shortName longName desc color textColor type flags { __typename lowFloor circular demandResponsive frontDoor replacement } directions { __typename headsign headsigns directionId stops { __typename stopId name lat lon } } } }"#
     ))
 
   public var routeId: ID
@@ -99,11 +99,13 @@ public class RouteByIdQuery: GraphQLQuery {
         public static var __selections: [ApolloAPI.Selection] { [
           .field("__typename", String.self),
           .field("headsign", String.self),
+          .field("headsigns", [String].self),
           .field("directionId", Int.self),
           .field("stops", [Stop].self),
         ] }
 
         public var headsign: String { __data["headsign"] }
+        public var headsigns: [String] { __data["headsigns"] }
         public var directionId: Int { __data["directionId"] }
         public var stops: [Stop] { __data["stops"] }
 

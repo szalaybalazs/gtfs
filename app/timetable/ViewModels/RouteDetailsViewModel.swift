@@ -12,6 +12,8 @@ struct RouteDirection: Identifiable, Hashable {
     struct StopRef: Identifiable, Hashable { let stopId: String; let name: String; var lat: Double? = nil; var lon: Double? = nil; var id: String { stopId } }
     let directionId: Int
     let headsign: String
+    /// Every destination shown in this direction (trains and Volán have many)
+    var headsigns: [String] = []
     let stops: [StopRef]
     var id: Int { directionId }
 }
@@ -133,7 +135,7 @@ final class RouteDetailsViewModel {
             if r.flags.circular { marks.append(.circular) }
             let line = LineRef(routeId: r.routeId, shortName: r.shortName, color: r.color, textColor: r.textColor, type: r.type?.rawValue)
             let directions = (r.directions ?? []).map { d in
-                RouteDirection(directionId: d.directionId, headsign: d.headsign,
+                RouteDirection(directionId: d.directionId, headsign: d.headsign, headsigns: d.headsigns,
                                stops: d.stops.map { RouteDirection.StopRef(stopId: $0.stopId, name: $0.name ?? $0.stopId, lat: $0.lat, lon: $0.lon) })
             }
             route = RouteDetail(line: line, title: r.desc ?? r.longName ?? r.shortName ?? r.routeId, flags: marks, directions: directions)
