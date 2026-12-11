@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-/** iOS-style segmented control. */
+/** Tabs inside a card or sheet: pills sharing the width, the picked one in the accent colour (iOS: PillTab.swift). */
 export default function Segmented<T extends string>({
   value,
   options,
@@ -13,7 +13,7 @@ export default function Segmented<T extends string>({
   label: string
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex gap-1 rounded-xl bg-fill p-0.5">
+    <div role="radiogroup" aria-label={label} className="flex gap-2">
       {options.map((o) => (
         <button
           key={o.value}
@@ -22,8 +22,8 @@ export default function Segmented<T extends string>({
           aria-checked={value === o.value}
           aria-label={o.ariaLabel}
           onClick={() => onChange(o.value)}
-          className={`flex min-w-0 flex-1 items-center justify-center gap-1 rounded-[10px] px-2 py-1.5 text-[15px] font-medium transition-colors ${
-            value === o.value ? 'bg-surface shadow-sm' : 'text-secondary'
+          className={`flex min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-2 py-2.5 text-[15px] font-semibold transition-colors ${
+            value === o.value ? 'bg-accent text-white' : 'bg-fill'
           }`}
         >
           {o.label}

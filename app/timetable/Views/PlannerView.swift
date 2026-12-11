@@ -336,10 +336,12 @@ private struct PlanTimeSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
-                Picker("", selection: $mode) {
-                    Text("Leave now").tag(0); Text("Leave at").tag(1); Text("Arrive by").tag(2)
+                HStack(spacing: 8) {
+                    ForEach(Array([tr("Leave now"), tr("Leave at"), tr("Arrive by")].enumerated()), id: \.offset) { i, title in
+                        PillTab(title: title, on: mode == i) { mode = i }
+                    }
                 }
-                .pickerStyle(.segmented)
+                .sensoryFeedback(.selection, trigger: mode)
                 DatePicker("", selection: $date, in: Date().addingTimeInterval(-3600)...Date().addingTimeInterval(6 * 86_400), displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.wheel).labelsHidden()
                     .environment(\.locale, L10n.locale).environment(\.timeZone, TimeFormat.budapest)

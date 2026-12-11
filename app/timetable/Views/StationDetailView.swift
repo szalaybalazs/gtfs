@@ -569,13 +569,7 @@ struct TimePickerSheet: View {
                     // A day picked in the calendar row takes the third pill's place
                     let other = custom && i == 2
                     let on = other || calendar.isDate(d, inSameDayAs: time)
-                    Button { time = move(time, toDayOf: d) } label: {
-                        Text(other ? tr("Other day") : dayLabel(d)).font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(on ? Color.white : Color.primary)
-                            .frame(maxWidth: .infinity).padding(.vertical, 10)
-                            .background(on ? Theme.accent : Theme.fill, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
+                    PillTab(title: other ? tr("Other day") : dayLabel(d), on: on) { time = move(time, toDayOf: d) }
                 }
             }
             DatePicker("Day", selection: Binding(get: { time }, set: { time = move(time, toDayOf: $0) }),
