@@ -9,7 +9,7 @@ import * as M from '@mynaui/icons-react'
 const NAMES = ['ArrowLeft', 'ArrowLeftRight', 'ArrowRight', 'ArrowUpDown', 'Bell', 'Bike', 'Calendar', 'Check', 'ChevronDown', 'ChevronLeft',
   'ChevronRight', 'ChevronUp', 'ChevronsRight', 'Circle', 'CircleHalf', 'Clipboard', 'ClockCircle', 'Cog', 'Copy', 'Crosshair', 'Danger',
   'DangerTriangle', 'DotsVertical', 'ExternalLink', 'Grid', 'GridOne', 'Home', 'InfoCircle', 'LayersThree', 'LetterPCircle', 'Map', 'MapPin',
-  'Menu', 'Minus', 'Moon', 'Navigation', 'NavigationSolid', 'OneCircle', 'Path', 'Pause', 'Plus', 'Refresh', 'Rows', 'Search', 'Snow', 'Snowflake',
+  'Menu', 'Minus', 'Mobile', 'Moon', 'Navigation', 'NavigationSolid', 'OneCircle', 'Path', 'Pause', 'Plus', 'Refresh', 'Rows', 'Search', 'Snow', 'Snowflake',
   'SquareHalf', 'Star', 'StarSolid', 'Sun', 'Telephone', 'Train', 'Trash', 'Wheelchair', 'X']
 // web/src/components/Icons.tsx's own drawings
 const CUSTOM = {

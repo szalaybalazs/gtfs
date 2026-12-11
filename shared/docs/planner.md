@@ -1,6 +1,7 @@
-# Journey planner (experimental)
+# Journey planner
 
-An offline, pure-TypeScript journey planner engine: no UI, no network, nothing wired into the apps yet.
+An offline journey planner engine in TypeScript: no UI and no network of its own. Web and Android use it through `usePlanner.ts`
+(plans) and `useLiveJourney.ts` (a planned journey on live times); iOS has a Swift copy (`app/timetable/Models/Planner/`, keep in step).
 Code: `shared/src/planner/` (`network.ts`, `raptor.ts`, `bounds.ts`, `plan.ts`). Try it: `cd server && npx tsx scripts/try-planner.ts`
 (plans named Budapest trips, checks invariants, measures; reads the local `timetable.sqlite` only).
 
@@ -122,7 +123,7 @@ Tested in two forms (`bounds.ts`, last section of the script; 132 queries):
 - Alternatives come from banning the fastest journey's corridors, not from a full multi-criteria search: a good third route
   can be missed.
 - No fares, accessibility, bikes, or line-specific boarding time (metro platforms are as far as their stop position).
-- Not mirrored on iOS; nothing here is covered by the parity check.
+- The server's parity script doesn't cover it. iOS's copy was compared on 400 planned journeys (2026-12-11, identical; see app/AGENTS.md).
 
 ## What a UI needs
 - A walking speed setting (km/h; could be learnt from the pedometer later) and origin/destination as coordinates.

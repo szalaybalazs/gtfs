@@ -22,8 +22,8 @@ import RouteBadge from './RouteBadge'
 import { RefreshedAge } from './VehicleInfoCard'
 
 const openTrip = (r: RideLeg) => {
-  const { tripId, date, from } = rideTrip(r)
-  router.push(`/trip/${encodeURIComponent(tripId)}?date=${date}&from=${encodeURIComponent(from)}` as never)
+  const { tripId, date, from, to } = rideTrip(r)
+  router.push(`/trip/${encodeURIComponent(tripId)}?date=${date}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}` as never)
 }
 
 /** What to do now, how fresh the times are, then every leg in order (web's JourneyTimeline) */

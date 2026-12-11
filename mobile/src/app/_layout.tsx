@@ -9,11 +9,13 @@ import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { sendCrashReports } from '../lib/crashReports'
+import { restoreFollowed } from '../lib/tripFollow'
 import { locateAtStart } from '../lib/useGeolocation'
 import { refreshWidgets } from '../widget/taskHandler'
 
 initLocale()
 startSchedule()
+restoreFollowed()
 // Offline or not deployed yet: tried again at the next start
 sendCrashReports().catch(() => {})
 

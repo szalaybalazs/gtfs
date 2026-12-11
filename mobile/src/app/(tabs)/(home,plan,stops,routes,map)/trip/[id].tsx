@@ -37,6 +37,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AlertsBanner } from '../../../../components/Alerts'
 import CategoryIcon from '../../../../components/CategoryIcon'
+import FollowButton from '../../../../components/FollowButton'
 import Header from '../../../../components/Header'
 import { ChevronIcon } from '../../../../components/Icons'
 import TransitMap, { type TripOverlay } from '../../../../components/TransitMap'
@@ -49,15 +50,16 @@ const ROW = 48
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined
 
-/** One vehicle's run (web's TripPage): where it is, when it reaches each stop. Params: id, date (YYYY-MM-DD), from (stop id) */
+/** One vehicle's run (web's TripPage): where it is, when it reaches each stop. Params: id, date (YYYY-MM-DD), from and to (stop ids) */
 export default function TripScreen() {
   const t = useT()
   const c = useColors()
   const insets = useSafeAreaInsets()
-  const params = useLocalSearchParams<{ id: string; date?: string; from?: string }>()
+  const params = useLocalSearchParams<{ id: string; date?: string; from?: string; to?: string }>()
   const tripId = one(params.id) ?? ''
   const date = one(params.date)
   const from = one(params.from) ?? null
+  const to = one(params.to) ?? null
   const now = useNow(1_000)
   useEffect(() => track('view_trip', { id: tripId }), [tripId])
   // Stops 1…foldEnd are folded away. Decided once, when the trip first loads; one tap opens them for good. Kept per trip:
@@ -135,7 +137,7 @@ export default function TripScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <Header />
+      <Header trailing={trip && !finished && <FollowButton trip={trip} from={from} to={to} />} />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 32, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}

@@ -466,7 +466,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-35: iOS: Live Activity for a followed trip
 
-- **Status:** todo
+- **Status:** done on iOS (2026-12-11; checked in the simulator, not yet on the phone). Android: T-41
 - **Added:** 2026-12-11 (owner: "a really great idea", experimental for now)
 - **Area:** `app/` (trip page, widget extension)
 - **Idea:** "Follow" on a trip page: the lock screen and Dynamic Island show the delay, the stops left and "get off at the next stop".
@@ -476,7 +476,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-36: Leave-now reminder
 
-- **Status:** todo
+- **Status:** done on iOS (2026-12-11; checked in the simulator, not yet on the phone). Android: todo
 - **Added:** 2026-12-11 (owner, experimental for now)
 - **Area:** `app/` first, then Android
 - **Idea:** pick a departure and get a local notification when it is time to walk to the stop (distance and walking speed as in the
@@ -485,7 +485,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-37: A to B planner: from prototype to app
 
-- **Status:** doing: engine prototype done (2026-12-11, `shared/src/planner/`, `shared/docs/planner.md`), no UI
+- **Status:** done (2026-12-11) on web, iOS and Android, with live times, a map and other ways there. Not yet used on a real trip, and
+  not run on the Android phone yet
 - **Added:** 2026-12-11 (owner)
 - **Area:** `shared/src/planner/`, `web/` first, then Android and a Swift port for iOS
 - **Idea:** your own walking speed instead of one average, several different routes, and "hurry" hints: where a minute made up on
@@ -498,7 +499,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-38: Trains and Volán in the offline schedule
 
-- **Status:** todo: measured (2026-12-11), the owner decides
+- **Status:** done (2026-12-11) as suggested: format 2, three packs (BKK + HÉV, trains, Volán around Budapest) at two thirds of the old
+  download. Needs a server deploy, an import, and new builds of the apps
 - **Added:** 2026-12-11 (owner)
 - **Area:** `server/` (publisher), `shared/src/schedule/`, `app/timetable/Models/Schedule/`
 - **Why:** those stops would no longer wait for the API (slow cold start), and the planner could use trains.
@@ -518,7 +520,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-39: Try the December Android build on the phone
 
-- **Status:** todo: waits for disk space on the Mac (a release build needs several GB; 2026-12-11: under 1 GB free)
+- **Status:** doing: built (2026-12-11), waits for the phone to be connected
 - **Added:** 2026-12-11
 - **Area:** `mobile/`
 - **Do:** `npx expo prebuild -p android` (app.json changed), `scripts/release.sh build`, install over the released app (same key, no
@@ -532,3 +534,20 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Area:** `shared/src/tabByPlace.ts`, `app/timetable/Models/TabByPlace.swift` (keep them in step)
 - **How:** a setting, off by default, shown with two or more tabs. As the app opens, Home goes to the tab with the saved stop
   nearest to you (within 1 km). A tab picked by hand stays for 30 minutes. The location is only read while the app is open.
+
+## T-41: Android: follow a trip in a notification
+
+- **Status:** doing (2026-12-11): written and built, not yet run on the phone
+- **Added:** 2026-12-11 (owner: the Android equivalent of the Live Activity)
+- **Area:** `mobile/modules/trip-follow/`, `mobile/src/lib/tripFollow.ts`
+- **How:** the phone icon on a trip's page. Counts down to leaving, then to getting off, with the delay; warns one stop before; ends by
+  itself. Tap it again to choose the stop to get off at, or to stop.
+- **Done when:** on the phone it counts down with the screen off, the warning comes in time, and Stop works.
+
+## T-42: Trains without a destination show a dash
+
+- **Status:** todo
+- **Added:** 2026-12-11
+- **Area:** `server/` (publisher and resolver)
+- **Problem:** some international trains (473 from Keleti) have no headsign in the feed, so their rows show "—".
+- **Do:** use the last stop's name where the feed has none, in one place for the packs and the API.

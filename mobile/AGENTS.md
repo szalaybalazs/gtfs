@@ -9,7 +9,8 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 `https://docs.expo.dev/llms.txt`). Add packages with `npx expo install <pkg>` (picks SDK-compatible versions).
 
 ## Layout
-- `src/app/`: routes (Expo Router). `(tabs)/` has Home, Stops, Routes, Map, Nearby (JS tabs).
+- `src/app/`: routes (Expo Router). `(tabs)/` has Home, Plan, Stops, Routes, Map (JS tabs); Nearby opens from Stops.
+  Planner: `plan.tsx` (form and results), `journey.tsx` (the planned journey, followed live), over `shared/src/planner/`.
 - `src/platform.ts`: imported first by `src/app/_layout.tsx`. Settings in `expo-sqlite/kv-store` (sync, same keys as web's
   localStorage), the offline schedule as files in `Documents/schedule` (+ `schedule-kv/manifest.json`, written last),
   brotli-encoded files are decoded natively by Expo's `fetch`, `markFresh()` for
@@ -60,6 +61,12 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - `src/widget/`: drawn headless by `taskHandler.tsx`; `ConfigScreen.tsx` is its configuration activity (`widgetFeatures` in
   app.json): the chosen favourite ids are kept per widget id (`widget-favorites:<id>`), none means the first ones. Rows by
   the widget's height (2 to 4).
+
+## Followed trip (the phone icon on a trip's page)
+- `modules/trip-follow/`: a local Expo module (Kotlin, linked by itself, its manifest is merged in). A foreground service owns the
+  notification: countdown, progress, "get off at the next stop" one stop before, Stop, and its end all work without JavaScript.
+- `src/lib/tripFollow.ts` gives it words and times. The service asks for new times every 30 s by an event (`refresh`): JavaScript's own
+  timers stop in the background. It may only be started with the app open; `update` changes one that runs.
 
 ## Traps
 - Hermes has no `Intl.PluralRules` (shared i18n falls back to "one is 1", right for en/hu/pt). `Intl.DateTimeFormat` with
