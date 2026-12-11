@@ -28,8 +28,6 @@ export const pt: Record<MessageKey, Message> = {
   'nearbyDep.width.narrow': 'Estreito',
   'nearbyDep.width.normal': 'Normal',
   'nearbyDep.width.wide': 'Largo',
-  'nav.openMenu': 'Abrir menu',
-  'nav.closeMenu': 'Fechar menu',
   'common.retry': 'Tentar novamente',
   'common.done': 'Concluído',
   'common.close': 'Fechar',

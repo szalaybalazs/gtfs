@@ -25,7 +25,7 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
     onPick(p)
   }
   return createPortal(
-    <div className="fixed inset-0 z-[1150] flex flex-col bg-canvas pt-[env(safe-area-inset-top)]" role="dialog" aria-label={title}>
+    <div className="fixed inset-0 left-[var(--sidebar)] z-[1150] flex flex-col bg-canvas pt-[env(safe-area-inset-top)]" role="dialog" aria-label={title}>
       <div className="mx-auto w-full max-w-2xl px-gutter pb-2">
         <div className="flex h-11 items-center justify-between">
           <h2 className="text-[17px] font-semibold">{title}</h2>

@@ -9,7 +9,7 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 `https://docs.expo.dev/llms.txt`). Add packages with `npx expo install <pkg>` (picks SDK-compatible versions).
 
 ## Layout
-- `src/app/`: routes (Expo Router). `(tabs)/` has Home, Plan, Stops, Routes, Map (JS tabs); Nearby opens from Stops.
+- `src/app/`: routes (Expo Router). `(tabs)/` has Home, Stops, Routes, Map, Plan (JS tabs); Nearby opens from Stops.
   Planner: `plan.tsx` (form and results), `journey.tsx` (the planned journey, followed live), over `shared/src/planner/`.
 - `src/platform.ts`: imported first by `src/app/_layout.tsx`. Settings in `expo-sqlite/kv-store` (sync, same keys as web's
   localStorage), the offline schedule as files in `Documents/schedule` (+ `schedule-kv/manifest.json`, written last),

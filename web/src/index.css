@@ -35,6 +35,16 @@
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+/* The side menu's width: there from 768 px, tabs along the bottom below that (Layout.tsx) */
+:root {
+  --sidebar: 0px;
+}
+@media (min-width: 768px) {
+  :root {
+    --sidebar: 15rem;
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --color-canvas: #000000;

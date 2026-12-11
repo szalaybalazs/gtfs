@@ -177,7 +177,7 @@ export default function MapCard({ restored, onClose, action, children }: { resto
       }}
       className={
         open
-          ? 'fixed inset-0 z-[1100] overflow-y-auto overscroll-contain bg-canvas px-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]'
+          ? 'fixed inset-0 left-[var(--sidebar)] z-[1100] overflow-y-auto overscroll-contain bg-canvas px-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]'
           : `${entered ? '' : 'map-card'} absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-20 mx-auto max-w-md touch-none select-none rounded-2xl bg-surface p-gutter shadow-xl max-md:inset-x-0 max-md:bottom-0 max-md:max-w-none max-md:rounded-t-3xl max-md:rounded-b-none max-md:pt-6`
       }
       style={{

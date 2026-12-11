@@ -47,8 +47,6 @@ const en = {
   'nearbyDep.width.narrow': 'Narrow',
   'nearbyDep.width.normal': 'Normal',
   'nearbyDep.width.wide': 'Wide',
-  'nav.openMenu': 'Open menu',
-  'nav.closeMenu': 'Close menu',
 
   // Shared
   'common.retry': 'Retry',
@@ -486,8 +484,6 @@ const hu: Record<MessageKey, Message> = {
   'nearbyDep.width.normal': 'Normál',
   'nearbyDep.width.wide': 'Széles',
   'nav.mainMenu': 'Főmenü',
-  'nav.openMenu': 'Menü megnyitása',
-  'nav.closeMenu': 'Menü bezárása',
 
   'common.retry': 'Újra',
   'common.done': 'Kész',

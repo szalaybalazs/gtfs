@@ -28,7 +28,7 @@ export default function MiniMap({ preview, height = 260, expand }: Props) {
           <span className="absolute right-2 bottom-2 rounded-full bg-surface/90 px-3 py-1 text-[13px] font-semibold shadow">{t('map.tapToExplore')}</span>
         </button>
       </div>
-      {full && createPortal(<div className="fixed inset-0 z-[1150] bg-canvas">{expand(() => setFull(false))}</div>, document.body)}
+      {full && createPortal(<div className="fixed inset-0 left-[var(--sidebar)] z-[1150] bg-canvas">{expand(() => setFull(false))}</div>, document.body)}
     </>
   )
 }
