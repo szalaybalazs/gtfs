@@ -34,6 +34,8 @@ struct DepartureRow: View {
     var mine = false
     /// Where it leaves from (the platform's name), shown small above the row.
     var platform: String? = nil
+    /// From an hour: "2h" with "40 min" under it. Only in a stop's list of rare departures (see `Countdown.sparse`)
+    var hours = false
 
     var body: some View {
         let d = departure
@@ -46,8 +48,7 @@ struct DepartureRow: View {
             ? CountdownText(value: String(Int((-seconds / 60).rounded(.up))), unit: tr("min before"))
             : left ? CountdownText(value: String(Int((-seconds / 60).rounded())), unit: tr("min ago"))
             : justLeft ? Countdown.justLeft(seconds)
-            // An hour or more away (the next morning's too): "9h" with "12 min" under it, as on the board
-            : seconds >= 3600 ? CountdownText(value: "\(Int(seconds / 3600))\(tr("h"))", unit: Int(seconds / 60) % 60 == 0 ? nil : "\(Int(seconds / 60) % 60) \(tr("min"))")
+            : hours && seconds >= 3600 ? CountdownText(value: "\(Int(seconds / 3600))\(tr("h"))", unit: Int(seconds / 60) % 60 == 0 ? nil : "\(Int(seconds / 60) % 60) \(tr("min"))")
             : Countdown.upcoming(seconds)
         // Numbers roll for every value, the negative seconds ("0", "-1", "-2"…) included (off with the setting)
         let roll = settings.animateNumbers
@@ -110,8 +111,7 @@ struct DepartureRow: View {
 }
 
 /// One countdown column of the Lines board. Fixed width, so every row lines up; nothing may overflow it:
-/// minutes / half minutes / seconds under an hour, from an hour either way "1h" with the minutes under it
-/// (clock times don't fit), and the live mark on the unit line, never over the digits.
+/// minutes / half minutes / seconds (always minutes, however far: a line's next three compare at a glance), and the live mark on the unit line, never over the digits.
 struct BoardCountdown: View {
     let departure: Departure
     let now: Date
@@ -122,12 +122,7 @@ struct BoardCountdown: View {
         let d = departure
         let seconds = d.time.timeIntervalSince(now)
         let left = seconds < 0
-        // Whole minutes either way, counted like the ones under an hour (down while to come, up once gone)
-        let away = left ? Int((-seconds / 60).rounded(.up)) : Int(seconds / 60)
-        let text: CountdownText = abs(seconds) >= 3600
-            ? CountdownText(value: "\(left ? "-" : "")\(away / 60)\(tr("h"))",
-                            unit: away % 60 == 0 ? nil : "\(away % 60) \(tr("min"))")
-            : left && fixed ? CountdownText(value: "-\(Int((-seconds / 60).rounded(.up)))", unit: tr("min"))
+        let text: CountdownText = left && (fixed || seconds <= -3600) ? CountdownText(value: "-\(Int((-seconds / 60).rounded(.up)))", unit: tr("min"))
             : left ? CountdownText(value: "-\(Int((-seconds).rounded(.up)))", unit: tr("sec"))
             : Countdown.upcoming(seconds)
         let size: CGFloat = small ? 16 : 24
@@ -136,7 +131,7 @@ struct BoardCountdown: View {
             Text(text.value)
                 .font(.system(size: size, weight: .bold)).monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
                 .frame(height: small ? 16 : 24, alignment: .bottomTrailing)
                 .overlay(alignment: .topTrailing) {
                     // Live mark right after the number, hanging into the gap between columns so it never shifts the digits

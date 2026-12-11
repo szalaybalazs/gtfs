@@ -112,6 +112,7 @@ export default function StopPage() {
                 </div>
                 {view === 'departures' ? (
                   <Departures
+                    hours
                     reference={picked}
                     toolbar={<AfterFilter stopIds={[stopId]} />}
                     show={limit}

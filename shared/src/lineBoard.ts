@@ -39,8 +39,7 @@ export function lineBoardRows(departures: Departure[], now: Date, reference: Dat
 
 /**
  * One board countdown column. Nothing may overflow its fixed width:
- * - under an hour: minutes / ½ minutes / seconds at full size ("59", "2½", "-10")
- * - an hour or more either way (sparse lines, far "Earlier" rows): "1h" with the minutes under it
+ * minutes / ½ minutes / seconds ("160", "59", "2½", "-10"). Always minutes, so a line's next three compare at a glance.
  * `fixed`: counting from a chosen time, so past ones read "-N min" instead of seconds.
  */
 export function boardCountdown(d: Departure, now: Date, fixed: boolean, t: TFunction) {
@@ -48,18 +47,13 @@ export function boardCountdown(d: Departure, now: Date, fixed: boolean, t: TFunc
   const seconds = (at.getTime() - now.getTime()) / 1000
   const left = seconds < 0
   const live = realtimeStatus(d.realtime, d.departureDelay ?? d.arrivalDelay) !== 'scheduled'
-  const hours = Math.abs(seconds) >= 60 * 60
-  // Whole minutes either way, counted like the ones under an hour (down while to come, up once gone)
-  const away = left ? Math.ceil(-seconds / 60) : Math.floor(seconds / 60)
-  const { value, unit } = hours
-    ? { value: `${left ? '-' : ''}${Math.floor(away / 60)}${t('unit.hour')}`, unit: null }
-    : left && fixed
+  const { value, unit } =
+    left && (fixed || seconds <= -3600)
       ? { value: `-${Math.ceil(-seconds / 60)}`, unit: 'unit.min' as const }
       : left
         ? { value: justLeftValue(seconds), unit: 'unit.sec' as const }
         : countdown(seconds)
-  const under = hours ? (away % 60 ? `${away % 60} ${t('unit.min')}` : '') : unit ? t(unit) : ''
-  return { value, under, left, live, hours }
+  return { value, under: t(unit), left, live, long: value.length > 3 }
 }
 
 /** Where a board row leads: that line's departures from its platform (the chosen time carries over). */

@@ -124,6 +124,7 @@ export default function StopPage() {
               <Message>{t('stop.noLines')}</Message>
             ) : view === 'departures' ? (
               <DeparturesCard
+                hours
                 title={t('departures.title')}
                 trailing={<TimetableSwitch value={view} onChange={setView} />}
                 reference={picked}

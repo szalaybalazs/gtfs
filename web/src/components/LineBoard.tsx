@@ -128,13 +128,13 @@ function Countdown({
   fixed?: boolean
 }) {
   const t = useT()
-  const { value, under, left, live, hours } = boardCountdown(d, now, fixed, t)
-  const size = small ? 'text-[16px]' : 'text-2xl'
+  const { value, under, left, live, long } = boardCountdown(d, now, fixed, t)
+  const size = small ? (long ? 'text-[13px]' : 'text-[16px]') : long ? 'text-lg' : 'text-2xl'
   return (
     <div className={`text-right whitespace-nowrap ${small ? 'w-9 text-secondary' : 'w-11 text-label'} ${left ? 'opacity-45' : ''}`}>
       {/* Fixed line height, so the unit lines stay level */}
       <p className={`relative flex items-end justify-end font-bold tabular-nums ${small ? 'h-4' : 'h-6'} leading-none ${size}`}>
-        <span data-value><RollingNumber value={value} fixedWidth={!hours} /></span>
+        <span data-value><RollingNumber value={value} fixedWidth={!long} /></span>
         {/* Live mark right after the number, hanging into the gap between columns so it never shifts the digits */}
         {live && <LiveIcon className={`absolute top-0 -right-2.5 text-secondary ${small ? 'h-2 w-2' : 'h-2.5 w-2.5'}`} aria-hidden />}
       </p>

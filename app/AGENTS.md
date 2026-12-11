@@ -45,3 +45,5 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 - Strings: `timetable/Localizable.xcstrings` (en source, hu, pt-PT). When editing it by script, keep Xcode's layout
   (`"key": value`, 2-space indent, keys in `localizedCompare` order with a few hand-added keys at the end) or the diff explodes.
 - The simulator available here is iOS 26.5 (`iPhone 17`); deep link to a stop group: `budapestgone://station?id=<stationId>&from=<stopId>`.
+- App icon: only `timetable/AppIcon.icon`. Don't add an `AppIcon` set to the asset catalog: iOS 26+ then shows its flat PNGs instead of
+  the glass icon. iOS 18 gets a flattened copy Xcode makes. After changing it, redraw web's and Android's: `web/scripts/gen-app-icons.swift`.

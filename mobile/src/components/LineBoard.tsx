@@ -118,13 +118,13 @@ function BoardRow({
 function Countdown({ d, now, small, fixed }: { d: Departure; now: Date; small: boolean; fixed: boolean }) {
   const t = useT()
   const c = useColors()
-  const { value, under, left, live } = boardCountdown(d, now, fixed, t)
+  const { value, under, left, live, long } = boardCountdown(d, now, fixed, t)
   return (
     <View style={{ width: small ? 36 : 44, alignItems: 'flex-end', opacity: left ? 0.45 : 1 }}>
       <View style={{ height: small ? 18 : 28, justifyContent: 'flex-end' }}>
         <RollingNumber
           value={value}
-          style={{ color: small ? c.secondary : c.label, fontSize: small ? 16 : 24, fontWeight: '700', fontVariant: ['tabular-nums'], lineHeight: small ? 18 : 28 }}
+          style={{ color: small ? c.secondary : c.label, fontSize: small ? (long ? 13 : 16) : long ? 18 : 24, fontWeight: '700', fontVariant: ['tabular-nums'], lineHeight: small ? 18 : 28 }}
         />
         {live && <LiveIcon size={small ? 8 : 10} color={c.secondary} style={{ position: 'absolute', top: 0, right: -10 }} />}
       </View>

@@ -204,6 +204,7 @@ export default function StationPage({ sheet: embed }: {
                 </>
               ) : (
               <Departures
+                hours
                 reference={picked}
                 toolbar={
                   <AfterFilter

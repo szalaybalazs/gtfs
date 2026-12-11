@@ -348,10 +348,15 @@ struct StationDetailView: View {
             let leaving = fixed ? 0 : visible.filter { $0.time < now }.count
             let breaks = dayBreaks(visible, from: earlier ?? now, now: clock)
             // Not lazy, even in the map's sheet: the list is capped (20 a page), and lazy rows don't animate in
-            RowList(data: Array(visible.prefix(shown + leaving)), id: \.id) { d in
+            let rows = Array(visible.prefix(shown + leaving))
+            // Rare departures (trains) and the next day's in hours, the rest in minutes
+            let sparse = Countdown.sparse(rows.map(\.time), now: now)
+            let nextDay = rows.first { breaks[$0.id] != nil }?.time
+            RowList(data: rows, id: \.id) { d in
                 if let b = breaks[d.id] { DayBanner(title: b) }
                 TransitLink(value: TripTarget(tripId: d.tripId, serviceDate: d.serviceDate, from: d.stopId, route: d.route, headsign: d.headsign)) {
-                    DepartureRow(departure: d, now: now, fixed: fixed, mine: d.tripId == target.trip)
+                    DepartureRow(departure: d, now: now, fixed: fixed, mine: d.tripId == target.trip,
+                                 hours: sparse || nextDay.map { d.time >= $0 } == true)
                 }
                 .buttonStyle(RowButtonStyle())
             }

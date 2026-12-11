@@ -5,7 +5,7 @@ import type { TFunction } from './i18n'
  * Whole minutes from 3 minutes out, half minutes below that (2½, 2, 1½, 1),
  * then seconds in the last minute. `unit` is an i18n key. Rounded up, so "0" belongs only to [justLeftValue]
  * (rounded to nearest, the tick before leaving and the one after could both read 0).
- * From an hour: [hoursAndMinutes].
+ * Minutes however far; only a list of rare departures shows hours: [hoursAndMinutes].
  */
 export function countdown(seconds: number): { value: string; unit: 'unit.sec' | 'unit.min' } {
   const s = Math.max(0, Math.ceil(seconds))
@@ -18,7 +18,18 @@ export function countdown(seconds: number): { value: string; unit: 'unit.sec' | 
   return { value: String(Math.floor(s / 60)), unit: 'unit.min' }
 }
 
-/** An hour or more away (the next morning's departures too): "9h" with "12 min" under it; null when sooner */
+/**
+ * Departures so far apart that hours read better than minutes: half an hour or more between most of them (trains, country
+ * buses), or only one left. `times`: ms, in order. Only for a stop's list in time order: boards, line pages and favourites
+ * always count in minutes, which compare at a glance.
+ */
+export function isSparse(times: number[], now: number): boolean {
+  const ahead = times.filter((x) => x >= now)
+  const gaps = ahead.slice(1).map((x, i) => x - ahead[i]).sort((a, b) => a - b)
+  return gaps.length === 0 || gaps[gaps.length >> 1] >= 30 * 60_000
+}
+
+/** An hour or more away: "9h" with "12 min" under it; null when sooner */
 export function hoursAndMinutes(seconds: number, t: TFunction): { value: string; under: string } | null {
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return null

@@ -186,6 +186,7 @@ export default function StationPage() {
               </View>
             ) : (
               <DeparturesCard
+                hours
                 title={t('departures.title')}
                 trailing={canBoard ? boardSwitch : canTimetable ? timetableSwitch : undefined}
                 reference={picked}

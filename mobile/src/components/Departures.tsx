@@ -1,6 +1,6 @@
 import LiveIcon from './LiveIcon'
 import type { Departure } from '@gone/shared/api'
-import { countdown, hoursAndMinutes, justLeftValue } from '@gone/shared/countdown'
+import { countdown, hoursAndMinutes, isSparse, justLeftValue } from '@gone/shared/countdown'
 import { dayBreaks, dayBreakTitle, type DayBreak } from '@gone/shared/dayBreaks'
 import { intlLocale, useT } from '@gone/shared/i18n'
 import { prefetchTrip } from '@gone/shared/prefetch'
@@ -52,6 +52,7 @@ export default function Departures({
   toolbar,
   footer,
   last,
+  hours,
 }: {
   departures: Departure[]
   isPending?: boolean
@@ -72,6 +73,8 @@ export default function Departures({
   footer?: ReactNode
   /** The day's last departure, when it leaves soon: said in a line under the rows */
   last?: Date | null
+  /** A stop's list in time order: rare departures (trains) and the next day's read in hours. Elsewhere always minutes. */
+  hours?: boolean
 }) {
   const t = useT()
   const c = useColors()
@@ -100,6 +103,8 @@ export default function Departures({
 
   // "Tomorrow" before the first row of another day (sparse lines, or the last one today has gone)
   const breaks = dayBreaks(rows.map((d) => new Date(timeOf(d))), now, live)
+  const sparse = !!hours && isSparse(rows.map(timeOf), now.getTime())
+  const nextDay = hours ? breaks.findIndex(Boolean) : -1
 
   let body: ReactNode
   if (isPending) body = <ActivityIndicator style={{ padding: 24 }} color={c.secondary} />
@@ -128,7 +133,7 @@ export default function Departures({
               exiting={leave}
             >
               {breaks[i] && <DayBanner dayBreak={breaks[i]} />}
-              <DepartureRow departure={d} now={now} last={i === rows.length - 1 || !!breaks[i + 1]} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} />
+              <DepartureRow departure={d} now={now} last={i === rows.length - 1 || !!breaks[i + 1]} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} hours={sparse || (nextDay >= 0 && i >= nextDay)} />
             </Animated.View>
           ))}
         </View>
@@ -183,17 +188,17 @@ function reading(d: Departure, now: Date, fixed: boolean) {
   return { value, unit, justLeft, left, still: justLeft && seconds <= 1 - LINGER_S }
 }
 
-type RowProps = { departure: Departure; now: Date; last?: boolean; fixed?: boolean; mine?: boolean }
+type RowProps = { departure: Departure; now: Date; last?: boolean; fixed?: boolean; mine?: boolean; hours?: boolean }
 
 // The clock ticks every second; a row is drawn again only when what it shows changes
 const sameRow = (a: RowProps, b: RowProps) => {
-  if (a.departure !== b.departure || a.last !== b.last || a.fixed !== b.fixed || a.mine !== b.mine) return false
+  if (a.departure !== b.departure || a.last !== b.last || a.fixed !== b.fixed || a.mine !== b.mine || a.hours !== b.hours) return false
   const x = reading(a.departure, a.now, !!a.fixed)
   const y = reading(b.departure, b.now, !!b.fixed)
   return x.value === y.value && x.unit === y.unit && x.justLeft === y.justLeft && x.left === y.left && x.still === y.still
 }
 
-export const DepartureRow = memo(function DepartureRow({ departure: d, now, last, fixed = false, mine }: RowProps) {
+export const DepartureRow = memo(function DepartureRow({ departure: d, now, last, fixed = false, mine, hours }: RowProps) {
   const t = useT()
   const c = useColors()
   const qc = useQueryClient()
@@ -203,7 +208,7 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
   const delay = d.departureDelay ?? d.arrivalDelay
   const status = realtimeStatus(d.realtime, delay)
   const { value, unit, justLeft, left, still } = reading(d, now, fixed)
-  const far = hoursAndMinutes((timeOf(d) - now.getTime()) / 1000, t)
+  const far = hours ? hoursAndMinutes((timeOf(d) - now.getTime()) / 1000, t) : null
   const tone = toneOf(c, status)
   // BKK's legend marks, as on web: h-4 w-4 text-secondary (the wheelchair one h-3.5)
   return (

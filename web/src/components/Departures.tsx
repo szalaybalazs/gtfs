@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Departure } from '@gone/shared/api'
-import { countdown, hoursAndMinutes, justLeftValue } from '@gone/shared/countdown'
+import { countdown, hoursAndMinutes, isSparse, justLeftValue } from '@gone/shared/countdown'
 import { intlLocale, useT } from '@gone/shared/i18n'
 import { dayBreaks, dayBreakTitle, type DayBreak } from '@gone/shared/dayBreaks'
 import { formatTime } from '@gone/shared/time'
@@ -37,7 +37,10 @@ export default function Departures({
   board,
   reference,
   last,
+  hours = false,
 }: {
+  /** A stop's list in time order: rare departures (trains) and the next day's read in hours. Elsewhere always minutes. */
+  hours?: boolean
   /** The day's last departure from here, when it leaves soon (useLastDeparture): one small line under the list */
   last?: Date | null
   /** Count from this time instead of now (a chosen time, or when you arrive on a trip): planning a transfer */
@@ -95,6 +98,9 @@ export default function Departures({
   // "Tomorrow" before the first row of the next day (sparse lines, or the last one today has gone)
   const breaks = dayBreaks(upcoming.map((d) => new Date(d.terminates ? d.arrival : d.departure)), now, live)
 
+  const sparse = hours && isSparse(upcoming.map((d) => new Date(d.terminates ? d.arrival : d.departure).getTime()), now.getTime())
+  const nextDay = hours ? breaks.findIndex(Boolean) : -1
+
   return (
     <section>
       {title === undefined && <h2 className="flex items-center gap-2 px-1 pb-heading text-xl font-bold">{t('departures.title')}</h2>}
@@ -128,7 +134,7 @@ export default function Departures({
               if (seen.current.size > 0 && !seen.current.has(key) && !entered.current.has(key))
                 entered.current.set(key, firstSeen !== -1 && upcoming.indexOf(d) < firstSeen ? 'top' : 'bottom')
               const enter = entered.current.get(key)
-              const row = <DepartureRow key={key} departure={d} now={now} fixed={!!reference} mine={d.tripId === highlightTrip} autoHide={!includePast} enter={enter} />
+              const row = <DepartureRow key={key} departure={d} now={now} fixed={!!reference} mine={d.tripId === highlightTrip} autoHide={!includePast} enter={enter} hours={sparse || (nextDay >= 0 && i >= nextDay)} />
               return breaks[i] ? [<DayBanner key={`day-${key}`} day={breaks[i]} />, row] : [row]
             })}
           </ul>
@@ -155,7 +161,10 @@ export function DepartureRow({
   autoHide = true,
   enter,
   fixed = false,
+  hours = false,
 }: {
+  /** From an hour: "2h" with "40 min" under it, instead of minutes */
+  hours?: boolean
   departure: Departure
   now: Date
   mine?: boolean
@@ -178,7 +187,7 @@ export function DepartureRow({
   // Only when showing "Now": with a chosen time or your trip, nothing vanishes
   const collapsing = autoHide && seconds < -LINGER_S && seconds >= -60
   const left = seconds < -60
-  const far = hoursAndMinutes(seconds, t)
+  const far = hours ? hoursAndMinutes(seconds, t) : null
   const { value, unit } = far
     ? { value: far.value, unit: 'unit.min' as const }
     : fixed && seconds < 0

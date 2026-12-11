@@ -210,7 +210,7 @@ export default function Layout() {
           >
             <CloseIcon className="h-5 w-5" />
           </button>
-          <img src="/icon.svg" alt="" className="h-14 w-14 rounded-2xl" />
+          <img src="/icon-192.png" alt="" className="h-14 w-14 rounded-2xl" />
           <span className="mt-2 text-2xl font-bold">{t('app.name')}</span>
           <span className="text-[13px] text-secondary">{t('app.city')}</span>
         </div>

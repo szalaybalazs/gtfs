@@ -30,6 +30,14 @@ enum Countdown {
         return CountdownText(value: String(s / 60), unit: tr("min"))
     }
 
+    /// Departures so far apart that hours read better than minutes: half an hour or more between most of them (trains, country
+    /// buses), or only one left. Only for a stop's list in time order: boards, line pages and favourites always count in minutes.
+    static func sparse(_ times: [Date], now: Date) -> Bool {
+        let ahead = times.filter { $0 >= now }
+        let gaps = zip(ahead.dropFirst(), ahead).map { $0.timeIntervalSince($1) }.sorted()
+        return gaps.isEmpty || gaps[gaps.count / 2] >= 30 * 60
+    }
+
     /// Just left (up to a minute): "0" for the first second (no jump from 0 to a minus), then "-1", "-2"...
     static func justLeft(_ seconds: Double) -> CountdownText {
         let n = Int((-seconds).rounded(.down))
