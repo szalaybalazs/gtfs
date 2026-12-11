@@ -36,12 +36,14 @@ export function updatedRide(ride: RideLeg, baseMs: number, rt: Realtime): RideLe
 }
 
 /** The whole journey around its rides' new times: when to leave, what each change leaves, when you arrive. */
-export function updatedJourney(j: Journey, baseMs: number, walkKmh: number, rt: Realtime): Journey {
+export function updatedJourney(j: Journey, baseMs: number, walkKmh: number, rt: Realtime, nowMs = Date.now()): Journey {
   const S = DEFAULT_SETTINGS
   const rides = j.legs.map((l) => (l.kind === 'ride' ? updatedRide(l, baseMs, rt) : null))
   if (rides.every((r, i) => !r || r === j.legs[i])) return j
   let departure = j.departure, arrival = j.arrival
   let previous: RideLeg | null = null
+  let ifMissed: number | null = null
+  const now = (nowMs - baseMs) / 1000
   const legs = j.legs.map((leg, i): Leg => {
     if (leg.kind === 'ride') return (previous = rides[i]!)
     const next = rides[i + 1], old = j.legs[i + 1]
@@ -58,11 +60,15 @@ export function updatedJourney(j: Journey, baseMs: number, walkKmh: number, rt: 
       // A later vehicle: first the hurry goes, then you can leave later
       const shift = next.dep - old.dep, need = c.hurry?.needS ?? 0
       start = leg.start + (shift > 0 ? Math.max(0, shift - need) : need > 0 ? 0 : shift)
+      // An earlier one can't make you leave in the past: there is less time instead
+      if (start < now) start = Math.max(start, Math.min(leg.start, now))
       departure = start
     }
     const availableS = next.dep - start, marginS = availableS - leg.durationS
     const needS = previous && leg.distanceM === 0 ? 0 : Math.max(0, leg.durationS + S.slackS - availableS)
     const pace = needS && availableS > S.hurrySlackS ? Math.max(walkKmh, (leg.distanceM * 3.6) / (availableS - S.hurrySlackS)) : walkKmh
+    const missed = !!previous && availableS < leg.durationS / S.hurryFactor
+    if (missed) ifMissed = Math.max(ifMissed ?? 0, c.ifMissedArrival ?? 0) || null
     return {
       ...leg,
       start,
@@ -75,7 +81,8 @@ export function updatedJourney(j: Journey, baseMs: number, walkKmh: number, rt: 
       },
     }
   })
-  return { ...j, departure, arrival, legs }
+  // A change that won't work out: you arrive with what comes after it, where that is known
+  return { ...j, departure, arrival: Math.max(arrival, ifMissed ?? arrival), legs }
 }
 
 /** The other vehicles from a ride's stop group to the one it ends at, leaving in this time (ms): soonest first. Times count from `baseMs`. */

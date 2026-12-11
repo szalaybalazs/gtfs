@@ -2,7 +2,7 @@ import type { TripDetails } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { useState } from 'react'
 import { Alert, Linking, Pressable } from 'react-native'
-import { tripFollow, useFollowed } from '../lib/tripFollow'
+import { canFollow, tripFollow, useFollowed } from '../lib/tripFollow'
 import { useColors } from '../theme'
 import { FollowIcon } from './Icons'
 import PickerSheet from './PickerSheet'
@@ -15,6 +15,7 @@ export default function FollowButton({ trip, from, to }: { trip: NonNullable<Tri
   const [open, setOpen] = useState(false)
   if (!tripFollow.available) return null
   const on = followed?.tripId === trip.tripId && followed.serviceDate === trip.serviceDate
+  if (!on && !canFollow(trip, from, to)) return null
   const start = async () => {
     if ((await tripFollow.start(trip, trip.serviceDate, from, to)) !== 'refused') return
     Alert.alert(t('follow.refused'), undefined, [

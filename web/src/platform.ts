@@ -1,6 +1,7 @@
 /**
  * The browser side of `@gone/shared/platform`. Imported first by main.tsx (and Storybook), before any shared module runs.
  */
+import { useSyncExternalStore } from 'react'
 import { installPlatform, type ScheduleFiles } from '@gone/shared/platform'
 import { track } from './lib/analytics'
 import { wantsFresh } from './lib/freshRequest'
@@ -64,6 +65,11 @@ const scheduleFiles: ScheduleFiles = {
   },
 }
 
+const onVisibility = (callback: () => void) => {
+  document.addEventListener('visibilitychange', callback)
+  return () => document.removeEventListener('visibilitychange', callback)
+}
+
 installPlatform({
   storage: localStorage,
   apiUrl,
@@ -84,4 +90,5 @@ installPlatform({
   deviceLanguage: () => navigator.language ?? '',
   onDeviceLanguageChange: (callback) => window.addEventListener('languagechange', callback),
   useGeolocation,
+  useActive: () => useSyncExternalStore(onVisibility, () => document.visibilityState === 'visible'),
 })

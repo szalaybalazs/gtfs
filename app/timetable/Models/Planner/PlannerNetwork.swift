@@ -63,14 +63,17 @@ final class PlannerLine {
 
 final class PlannerTimetable {
     let day: Int
+    /// Where the day before, this day and the next one start, in seconds from this day's start (an hour off a whole day when the clocks change)
+    let starts: [Int]
     let lines: [PlannerLine]
     /// Lines through a stop: stop s has the entries slOff[s] ..< slOff[s + 1] of (slLine, slPos)
     let slOff: [Int32]
     let slLine: [Int32]
     let slPos: [Int32]
 
-    init(day: Int, lines: [PlannerLine], stopCount n: Int) {
+    init(day: Int, starts: [Int], lines: [PlannerLine], stopCount n: Int) {
         self.day = day
+        self.starts = starts
         self.lines = lines
         var off = [Int32](repeating: 0, count: n + 1)
         for l in lines { for s in l.stops where s < n { off[Int(s) + 1] += 1 } }
@@ -224,6 +227,7 @@ final class PlannerNetwork {
         let cal = data.calendar
         let runs = (0..<cal.masks.count).map { svc in (0..<3).reduce(0) { $0 | (cal.runs(svc, on: day + $1 - 1) ? 1 << $1 : 0) } }
         let dates = (0..<3).map { ServiceTime.isoDate(day + $0 - 1).replacingOccurrences(of: "-", with: "") }
+        let starts = (0..<3).map { Int(ServiceTime.base(day + $0 - 1) - ServiceTime.base(day)) }
         var lines: [PlannerLine] = []
         struct Run { let start: Int; let trip: Int; let day: Int }
         for route in data.routes {
@@ -237,7 +241,7 @@ final class PlannerNetwork {
                     let t = Int(t32), svc = Int(route.tripService[t]), f = Int(route.tripProfile[t])
                     guard svc < runs.count, runs[svc] != 0, f < route.arr.count, route.arr[f].count >= len else { continue }
                     for o in 0..<3 where runs[svc] & (1 << o) != 0 {
-                        var s = Int(route.tripStart[t]) + (o - 1) * 86_400
+                        var s = Int(route.tripStart[t]) + starts[o]
                         if let delays, t < ids.count {
                             switch delays.shift(ids[t], dates[o]) {
                             case .cancelled: continue
@@ -245,7 +249,7 @@ final class PlannerNetwork {
                             }
                         }
                         if o == 0 && s + Int(route.arr[f][len - 1]) < 0 { continue }
-                        if o == 2 && s > 86_400 + Self.nextDayUntil { continue }
+                        if o == 2 && s > starts[2] + Self.nextDayUntil { continue }
                         found.append(Run(start: s, trip: t, day: o - 1))
                     }
                 }
@@ -265,7 +269,7 @@ final class PlannerNetwork {
                 for g in groups { lines.append(PlannerLine(route: route, pattern: p, start: g.map(\.start), trip: g.map(\.trip), day: g.map(\.day))) }
             }
         }
-        return PlannerTimetable(day: day, lines: lines, stopCount: n)
+        return PlannerTimetable(day: day, starts: starts, lines: lines, stopCount: n)
     }
 
     // MARK: Lower bounds (bounds.ts)

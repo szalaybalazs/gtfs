@@ -45,6 +45,7 @@ export function useLiveJourney(planned: PlannedJourney | null, walkKmh: number):
   useEffect(() => {
     if (!planned || !active) return
     let on = true
+    let id: ReturnType<typeof setInterval> | undefined
     const look = () => {
       const net = network(stations)
       const own = ridesOf(last.current!).flatMap((r) => [r.from.stopId, r.to.stopId])
@@ -60,11 +61,13 @@ export function useLiveJourney(planned: PlannedJourney | null, walkKmh: number):
       // The first look says which stops matter
       const wanted = look()
       const j = last.current!
-      if (baseMs + j.departure * 1000 - Date.now() > AHEAD_MS || baseMs + j.arrival * 1000 < Date.now()) return
+      // You are there
+      if (baseMs + j.arrival * 1000 < Date.now()) return clearInterval(id)
+      if (baseMs + j.departure * 1000 - Date.now() > AHEAD_MS) return
       void realtimeNow(wanted).pending?.then(() => on && look())
     }
+    id = setInterval(refresh, REFRESH_MS)
     refresh()
-    const id = setInterval(refresh, REFRESH_MS)
     return () => {
       on = false
       clearInterval(id)

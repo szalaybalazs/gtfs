@@ -33,12 +33,13 @@ enum JourneyLive {
         r.arrivalDelay = arr ?? dep ?? ride.arrivalDelay
         r.departure = ride.scheduledDeparture.addingTimeInterval(Double(r.delay))
         r.arrival = max(r.departure, ride.scheduledArrival.addingTimeInterval(Double(r.arrivalDelay)))
+        r.arrivalDelay = Int(r.arrival.timeIntervalSince(ride.scheduledArrival))
         return r
     }
 
     /// The whole journey around its rides' new times: when to leave, what each change leaves, when you arrive.
-    static func updated(_ j: Journey, settings S: PlannerSettings, _ look: Lookup, cancelled: (String, String) -> Bool) -> Journey {
-        var legs = j.legs, leave = j.departure, previous: Journey.Ride?, arrival = j.arrival
+    static func updated(_ j: Journey, settings S: PlannerSettings, now: Date = Date(), _ look: Lookup, cancelled: (String, String) -> Bool) -> Journey {
+        var legs = j.legs, leave = j.departure, previous: Journey.Ride?, arrival = j.arrival, ifMissed: Date?
         for i in legs.indices {
             switch legs[i] {
             case .ride(let r):
@@ -60,9 +61,12 @@ enum JourneyLive {
                     // A later vehicle: first the hurry goes, then you can leave later
                     let shift = Int(next.departure.timeIntervalSince(old.departure))
                     start = w.start.addingTimeInterval(Double(shift > 0 ? max(0, shift - c.needS) : c.needS > 0 ? 0 : shift))
+                    // An earlier one can't make you leave in the past: there is less time instead
+                    if start < now { start = max(start, min(w.start, now)) }
                     leave = start
                 }
                 let available = Int(next.departure.timeIntervalSince(start)), margin = available - w.seconds
+                if previous != nil, Double(available) < Double(w.seconds) / S.hurryFactor, let m = c.ifMissed { ifMissed = max(ifMissed ?? m, m) }
                 let needs = previous != nil && w.metres == 0 ? 0 : max(0, w.seconds + S.slackS - available)
                 let pace = needs > 0 && available > S.hurrySlackS ? max(S.walkKmh, Double(w.metres) * 3.6 / Double(available - S.hurrySlackS)) : S.walkKmh
                 legs[i] = .walk(.init(role: w.role, from: w.from, to: w.to, metres: w.metres, seconds: w.seconds, start: start,
@@ -70,7 +74,8 @@ enum JourneyLive {
                                                         fragile: previous != nil && needs == 0 && margin < S.fragileMarginS, ifMissed: c.ifMissed)))
             }
         }
-        return Journey(hurry: j.hurry, labels: j.labels, departure: leave, arrival: arrival, walkM: j.walkM, walkS: j.walkS, effortS: j.effortS, gainS: j.gainS, legs: legs)
+        // A change that won't work out: you arrive with what comes after it, where that is known
+        return Journey(hurry: j.hurry, labels: j.labels, departure: leave, arrival: max(arrival, ifMissed ?? arrival), walkM: j.walkM, walkS: j.walkS, effortS: j.effortS, gainS: j.gainS, legs: legs)
     }
 
     /// The other vehicles from a ride's stop group to the one it ends at, leaving in this time: soonest first.

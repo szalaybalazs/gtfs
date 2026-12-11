@@ -139,7 +139,7 @@ struct PlannerView: View {
                     }
                     .animation(.easeInOut(duration: 0.3), value: model.journeys.map(\.id))
                 }
-                if case .arrive = model.time { EmptyView() } else {
+                if case .arrive = model.time { EmptyView() } else if !model.ended {
                     Button { Task { await model.more(walkKmh: settings.walkKmh) } } label: {
                         Text("Later").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
                             .frame(maxWidth: .infinity).padding(.vertical, 12)

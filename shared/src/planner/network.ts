@@ -1,5 +1,5 @@
 import { routeTripIds, routeTrips, runsOn, type ScheduleRoute } from '../schedule/decode'
-import { dayNumber, type ScheduleData } from '../schedule/engine'
+import { dayNumber, serviceBase, type ScheduleData } from '../schedule/engine'
 
 /**
  * What the journey planner (./plan.ts) searches: the decoded offline schedule plus stop positions from the stops snapshot.
@@ -42,6 +42,8 @@ export type Line = {
 export type Timetable = {
   date: string
   day: number
+  /** Where the day before, this day and the next one start, in seconds from this day's start (an hour off a whole day when the clocks change) */
+  starts: number[]
   lines: Line[]
   /** lines through a stop: stop s has entries slOff[s] .. slOff[s+1] of (slLine, slPos) */
   slOff: Int32Array
@@ -179,6 +181,7 @@ export function buildTimetable(net: Network, date: string, delay?: TripDelay | n
   const runs = new Uint8Array(cal.services.length)
   for (let svc = 0; svc < runs.length; svc++) for (let o = 0; o < 3; o++) if (runsOn(cal, svc, day + o - 1)) runs[svc] |= 1 << o
   const dates = [dateOfDay(day - 1), date, dateOfDay(day + 1)]
+  const starts = dates.map((d) => (serviceBase(d) - serviceBase(date)) / 1000)
   const lines: Line[] = []
   let total = 0
   for (const route of data.routes) {
@@ -197,14 +200,14 @@ export function buildTimetable(net: Network, date: string, delay?: TripDelay | n
         if (!arr || arr.length < len) continue
         for (let o = 0; o < 3; o++) {
           if (!(r & (1 << o))) continue
-          let s = trips.start[t] + (o - 1) * 86_400
+          let s = trips.start[t] + starts[o]
           if (delay && ids) {
             const d = delay(ids[t], dates[o])
             if (d === null) continue
             if (d) s += d
           }
           if (o === 0 && s + arr[len - 1] < 0) continue
-          if (o === 2 && s > 86_400 + NEXT_DAY_UNTIL) continue
+          if (o === 2 && s > starts[2] + NEXT_DAY_UNTIL) continue
           cand.push(s, t, o - 1)
         }
       }
@@ -262,7 +265,7 @@ export function buildTimetable(net: Network, date: string, delay?: TripDelay | n
       slPos[j] = i
     }
   }
-  return { date, day, lines, slOff, slLine, slPos, trips: total }
+  return { date, day, starts, lines, slOff, slLine, slPos, trips: total }
 }
 
 /** The (cached) timetable of a service day; at most three days are kept */

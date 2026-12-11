@@ -70,16 +70,20 @@ function content(trip: Trip, f: Followed) {
   const name = (s: typeof board) => s.stop.name ?? s.stop.stopId
   const delay = latestDelay(trip.stops, Date.now())
   const minutes = Math.round(Math.abs(delay ?? 0) / 60)
+  const times = `${formatTime(new Date(boardAt))} – ${formatTime(new Date(alightAt))} · ${t('common.towards', { to: trip.headsign ?? name(trip.stops.at(-1)!) })}`
   const status = delay == null ? t('trip.scheduled') : minutes === 0 ? t('trip.onTime') : t(delay > 0 ? 'trip.late' : 'trip.early', { n: minutes })
   return {
     line: trip.route?.shortName ?? '',
     lineColor: hex(trip.route?.color, '#6b7280'),
     lineTextColor: hex(trip.route?.textColor, '#ffffff'),
-    detail: `${status} · ${formatTime(new Date(boardAt))} – ${formatTime(new Date(alightAt))} · ${t('common.towards', { to: trip.headsign ?? name(trip.stops.at(-1)!) })}`,
+    detail: `${status} · ${times}`,
+    // Once these times are old: no word on how late it runs
+    oldDetail: times,
+    knownAt: Date.now(),
     boardAt,
     alightAt,
-    // As it leaves the stop before yours
-    warnAt: to - from > 1 ? Date.parse(trip.stops[to - 1].departure) : 0,
+    // As it leaves the stop before yours (the two can have the same minute)
+    warnAt: to - from > 1 ? Math.min(Date.parse(trip.stops[to - 1].departure), alightAt - 20_000) : 0,
     alightId: alight.stop.stopId,
     alight: name(alight),
     waiting: t('follow.leaves', { stop: name(board) }),
@@ -91,6 +95,14 @@ function content(trip: Trip, f: Followed) {
     warningChannel: t('follow.warningChannel'),
     url: `budapestgone://trip/${encodeURIComponent(f.tripId)}?date=${f.serviceDate}${f.from ? `&from=${encodeURIComponent(f.from)}` : ''}${f.to ? `&to=${encodeURIComponent(f.to)}` : ''}`,
   }
+}
+
+/** It is followed from this long before it leaves: the phone stays awake for it */
+const AHEAD_MS = 60 * 60_000
+/** Whether there is anything to follow: a ride from that stop that leaves soon or is under way */
+export function canFollow(trip: Trip, from: string | null, to: string | null) {
+  const shown = content(trip, { tripId: trip.tripId, serviceDate: trip.serviceDate, from, to })
+  return !!shown && shown.boardAt < Date.now() + AHEAD_MS
 }
 
 async function refresh() {

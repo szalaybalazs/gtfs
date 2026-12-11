@@ -238,7 +238,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
   const result = (journeys: Journey[]): PlanResult => ({ baseMs, date, journeys, runs: ws.runs - runs0 })
   const direct = metres(q.from.lat, q.from.lon, q.to.lat, q.to.lon)
   const pool: J[] = []
-  if (walk(direct) <= S.maxDirectWalkS || !acc.stops.length || !egr.stops.length)
+  if (walk(direct) <= S.maxDirectWalkS)
     pool.push({ rides: [], accDist: direct, accStop: -1, egrDist: 0, egrStop: -1, leave: T, arr: T + walk(direct), conns: [], walkS: walk(direct), walkM: Math.round(direct * S.detour), effort: 0, risk: 0, kind: 'safe', sigLines: '', sigStops: '', labels: [] })
 
   const egress = new Int32Array(net.n).fill(INF)
@@ -456,7 +456,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
       const route = line.route, pattern = route.patterns[line.pattern]
       const meta = book?.meta.get(route.routeId)
       const tripId = routeTripIds(route)[line.trip[r.trip]], serviceDate = dateOfDay(tt.day + line.day[r.trip])
-      const delayS = line.start[r.trip] - (routeTrips(route).trips.start[line.trip[r.trip]] + line.day[r.trip] * 86_400)
+      const delayS = line.start[r.trip] - (routeTrips(route).trips.start[line.trip[r.trip]] + tt.starts[line.day[r.trip] + 1])
       legs.push({
         kind: 'ride',
         routeId: route.routeId,
@@ -506,9 +506,10 @@ const ARRIVE_EARLIER_S = [600, 1500]
 /**
  * "Be there by `arriveBy`" (ms): the latest departure whose plain search still arrives in time (a bisection, to the minute:
  * leaving later never arrives earlier), planned in full there and a little earlier. Only journeys in time are kept, one per
- * route (its latest departure), latest departure first.
+ * route (its latest departure), latest departure first. `now` (ms): those that have left by then are dropped, unless the
+ * wanted arrival itself has passed.
  */
-export function planArriveBy(net: Network, book: RouteBook | null, q: Omit<PlanQuery, 'departAt'> & { arriveBy: number }): PlanResult {
+export function planArriveBy(net: Network, book: RouteBook | null, q: Omit<PlanQuery, 'departAt'> & { arriveBy: number; now?: number }): PlanResult {
   const at = (departAt: number, alternatives: boolean) => planJourneys(net, book, { ...q, departAt, settings: { ...q.settings, alternatives } })
   const inTime = (r: PlanResult, j: Journey) => r.baseMs + j.arrival * 1000 <= q.arriveBy
   let lo = 0, hi = ARRIVE_LOOKBACK_S / 60, runs = 0 // minutes before arriveBy: hi is assumed to work
@@ -526,7 +527,7 @@ export function planArriveBy(net: Network, book: RouteBook | null, q: Omit<PlanQ
     runs += r.runs
     const shift = Math.round((r.baseMs - base.baseMs) / 1000)
     for (const j0 of r.journeys) {
-      if (!inTime(r, j0)) continue
+      if (!inTime(r, j0) || (q.now != null && q.arriveBy > q.now && r.baseMs + j0.departure * 1000 < q.now)) continue
       const j = shift ? shifted(j0, shift) : j0
       const key = j.legs.map((l) => (l.kind === 'ride' ? l.lineId : '')).join('>')
       const old = found.get(key)
@@ -534,7 +535,23 @@ export function planArriveBy(net: Network, book: RouteBook | null, q: Omit<PlanQ
     }
   }
   const journeys = [...found.values()].sort((a, b) => b.departure - a.departure || a.arrival - b.arrival)
-  return { baseMs: base.baseMs, date: base.date, journeys: journeys.slice(0, q.settings?.maxOptions ?? DEFAULT_SETTINGS.maxOptions), runs }
+  return { baseMs: base.baseMs, date: base.date, journeys: relabelled(journeys.slice(0, q.settings?.maxOptions ?? DEFAULT_SETTINGS.maxOptions)), runs }
+}
+
+/** Each search named its own fastest and so on: of them all only one is. Here the fastest is the shortest trip. */
+function relabelled(journeys: Journey[]): Journey[] {
+  const least = (list: Journey[], score: (j: Journey) => number) => list.reduce<Journey | null>((b, j) => (!b || score(j) < score(b) ? j : b), null)
+  const fastest = least(journeys, (j) => j.arrival - j.departure)
+  if (!fastest) return journeys
+  const riding = journeys.filter((j) => j.rides > 0)
+  const few = least(riding, (j) => j.rides), near = least(riding, (j) => j.walkS)
+  return journeys.map((j) => {
+    const labels: Label[] = j.labels.filter((l) => l !== 'fastest' && l !== 'fewest-transfers' && l !== 'least-walking')
+    if (j === fastest) labels.unshift('fastest')
+    if (j === few && j !== fastest && j.rides < fastest.rides) labels.push('fewest-transfers')
+    if (j === near && j !== fastest && j.walkS <= fastest.walkS - 120) labels.push('least-walking')
+    return { ...j, labels }
+  })
 }
 
 /** The same journey counted from another day's midnight */

@@ -529,6 +529,12 @@ final class VehicleView: MKAnnotationView {
         layer.removeAllAnimations()
         alpha = 1
         transform = .identity
+        // It may have faded out with its last vehicle
+        body.removeAllAnimations()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        body.opacity = 1
+        CATransaction.commit()
     }
 
     func configure(_ v: MapVehicle, selected: Bool, look: VehicleLook, animated: Bool) {

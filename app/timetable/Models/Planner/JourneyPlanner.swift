@@ -176,7 +176,7 @@ enum JourneyPlanner {
         let acc = around(net, q.from, S.maxAccessM), egr = around(net, q.to, S.maxAccessM)
         let direct = PlannerNetwork.metres(q.from.lat, q.from.lon, q.to.lat, q.to.lon)
         var pool: [Found] = []
-        if walk(direct) <= S.maxDirectWalkS || acc.isEmpty || egr.isEmpty {
+        if walk(direct) <= S.maxDirectWalkS {
             pool.append(Found(rides: [], accStop: -1, egrStop: -1, egrM: 0, leave: T, arr: T + walk(direct), conns: [], walkS: walk(direct),
                               walkM: Int((direct * S.detour).rounded()), effort: 0, risk: 0, sigLines: "", sigStops: ""))
         }
@@ -208,7 +208,7 @@ enum JourneyPlanner {
                                         to: point(i == 0 ? j.accStop : boardStop(r)), metres: metres(c.metres), seconds: c.walkS,
                                         start: at(i == 0 ? j.leave : arrOf(j.rides[i - 1])), connection: connection(i))))
                 let t = line.trip[r.trip], ids = route.tripIds(), date = ServiceTime.isoDate(day + line.day[r.trip])
-                let delay = line.start[r.trip] - (Int(route.tripStart[t]) + line.day[r.trip] * 86_400)
+                let delay = line.start[r.trip] - (Int(route.tripStart[t]) + tt.starts[line.day[r.trip] + 1])
                 legs.append(.ride(.init(
                     line: book.meta[route.routeId] ?? LineRef(routeId: book.canonical(route.routeId), shortName: route.routeId, color: nil, textColor: nil, type: nil),
                     headsign: ScheduleEngine.cleanHeadsign(route.string(Int(pattern.stopHeadsigns[r.board])) ?? route.string(pattern.headsign)),
@@ -388,8 +388,9 @@ enum JourneyPlanner {
     }
 
     /// Be there by `arriveBy`: the latest departure that still arrives in time (a bisection, to the minute), planned in full there
-    /// and a little earlier; one journey per route, latest departure first.
-    static func plan(_ net: PlannerNetwork, book: RouteBook, _ q: JourneyQuery, arriveBy: Date) -> [Journey] {
+    /// and a little earlier; one journey per route, latest departure first. Those that have left by `now` are dropped, unless the
+    /// wanted arrival itself has passed.
+    static func plan(_ net: PlannerNetwork, book: RouteBook, _ q: JourneyQuery, arriveBy: Date, now: Date? = nil) -> [Journey] {
         var quick = q
         quick.settings.alternatives = false
         var lo = 0, hi = 5 * 60 // minutes before arriveBy: hi is assumed to work
@@ -402,6 +403,7 @@ enum JourneyPlanner {
         var found: [(key: String, journey: Journey)] = []   // in the order found, which decides ties
         for earlier in [0.0, 600, 1500] {
             for j in plan(net, book: book, q, departAt: latest.addingTimeInterval(-earlier)) where j.arrival <= arriveBy {
+                if let now, arriveBy > now, j.departure < now { continue }
                 let key = j.legs.map { if case .ride(let r) = $0 { r.line.routeId } else { "" } }.joined(separator: ">")
                 if let i = found.firstIndex(where: { $0.key == key }) {
                     if j.departure > found[i].journey.departure { found[i].journey = j }
@@ -412,6 +414,22 @@ enum JourneyPlanner {
             let x = a.element.journey, y = b.element.journey
             return (-x.departure.timeIntervalSince1970, x.arrival.timeIntervalSince1970, a.offset) < (-y.departure.timeIntervalSince1970, y.arrival.timeIntervalSince1970, b.offset)
         }
-        return Array(order.map(\.element.journey).prefix(q.settings.maxOptions))
+        return relabelled(Array(order.map(\.element.journey).prefix(q.settings.maxOptions)))
+    }
+
+    /// Each search named its own fastest and so on: of them all only one is. Here the fastest is the shortest trip.
+    private static func relabelled(_ journeys: [Journey]) -> [Journey] {
+        func least(_ list: [Int], _ score: (Journey) -> Int) -> Int? { list.reduce(nil as Int?) { b, i in b == nil || score(journeys[i]) < score(journeys[b!]) ? i : b } }
+        guard let fastest = least(Array(journeys.indices), { Int($0.arrival.timeIntervalSince($0.departure)) }) else { return journeys }
+        let riding = journeys.indices.filter { !journeys[$0].rides.isEmpty }
+        let few = least(riding, { $0.rides.count }), near = least(riding, { $0.walkS })
+        return journeys.enumerated().map { i, old in
+            var j = old
+            j.labels.removeAll { $0 == .fastest || $0 == .fewestTransfers || $0 == .leastWalking }
+            if i == fastest { j.labels.insert(.fastest, at: 0) }
+            if i == few, i != fastest, j.rides.count < journeys[fastest].rides.count { j.labels.append(.fewestTransfers) }
+            if i == near, i != fastest, j.walkS <= journeys[fastest].walkS - 120 { j.labels.append(.leastWalking) }
+            return j
+        }
     }
 }

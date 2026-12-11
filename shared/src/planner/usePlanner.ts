@@ -24,7 +24,6 @@ export type PlannerQuery = { from: Point | null; to: Point | null; mode: PlanMod
 const REFRESH_MS = 30_000
 /** Live delays are asked for when leaving within this long */
 const LIVE_WITHIN_MS = 90 * 60_000
-const MAX_RT_STOPS = 60
 const LATER_TRIES = 8
 /** Found without asking for "Later": not everyone leaves this minute */
 const AT_LEAST = 4
@@ -45,7 +44,7 @@ export function network(stations: SnapshotStation[]) {
 const rides = (j: Journey) => j.legs.filter((l): l is RideLeg => l.kind === 'ride')
 const keyOf = (j: Journey) => rides(j).map((r) => `${r.tripId}@${r.serviceDate}:${r.from.stopId}`).join('>') || 'walk'
 const listOf = (r: PlanResult): PlannedJourney[] => r.journeys.map((journey) => ({ key: keyOf(journey), baseMs: r.baseMs, journey }))
-const stopsOf = (list: PlannedJourney[]) => [...new Set(list.flatMap((p) => rides(p.journey).flatMap((r) => [r.from.stopId, r.to.stopId])))].sort().slice(0, MAX_RT_STOPS)
+const stopsOf = (list: PlannedJourney[]) => [...new Set(list.flatMap((p) => rides(p.journey).flatMap((r) => [r.from.stopId, r.to.stopId])))].sort()
 const departMs = (p: PlannedJourney) => p.baseMs + p.journey.departure * 1000
 
 type Live = { delay: TripDelay; routes: Set<string> } | null
@@ -124,7 +123,7 @@ export function usePlanner(q: PlannerQuery) {
       const plan = (live: Live) =>
         listOf(
           mode === 'arrive'
-            ? planArriveBy(net.net, net.book, { ...ends, arriveBy: when })
+            ? planArriveBy(net.net, net.book, { ...ends, arriveBy: when, now: Date.now() })
             : planJourneys(net.net, net.book, { ...ends, departAt: when, delay: live?.delay, delayRoutes: live?.routes }),
         )
       // Those added by "Later" aren't searched for again: their times are brought up to date instead

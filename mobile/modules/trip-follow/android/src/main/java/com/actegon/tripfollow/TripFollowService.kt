@@ -27,7 +27,8 @@ import kotlin.math.min
 
 /**
  * The notification of a followed trip (iOS's Live Activity): counts down to leaving, then to getting off, warns one stop
- * before, and ends by itself. It goes on from the last times it was given if JavaScript doesn't answer.
+ * before, and ends by itself. It goes on from the last times it was given if JavaScript doesn't answer, also when Android
+ * ended the app and started this again.
  */
 class TripFollowService : Service() {
   private val main = Handler(Looper.getMainLooper())
@@ -36,6 +37,8 @@ class TripFollowService : Service() {
   /** The stop already warned about */
   private var warned: String? = null
   private var wake: PowerManager.WakeLock? = null
+  private var started = 0L
+  private val store by lazy { getSharedPreferences("trip-follow", MODE_PRIVATE) }
   private val notifications by lazy { NotificationManagerCompat.from(this) }
 
   override fun onBind(intent: Intent?): IBinder? = null
@@ -45,24 +48,33 @@ class TripFollowService : Service() {
       end()
       return START_NOT_STICKY
     }
-    val first = pending ?: trip
+    val first = pending ?: trip ?: store.getString(KEY, null)?.let { runCatching { Followed.saved(it) }.getOrNull() }
     pending = null
     if (first == null) {
       stopSelf()
       return START_NOT_STICKY
     }
     // Another trip: its stop is warned about anew
-    if (trip?.url != first.url) warned = null
-    trip = first
+    if (trip?.url != first.url) {
+      forgetWarning()
+      started = System.currentTimeMillis()
+    }
+    keep(first)
     running = this
     channels(first)
     val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-    ServiceCompat.startForeground(this, ONGOING, draw(first), type)
+    try {
+      ServiceCompat.startForeground(this, ONGOING, draw(first), type)
+    } catch (_: IllegalStateException) {
+      // Android 12 and later may not allow it without the app in front
+      end()
+      return START_NOT_STICKY
+    }
     // Keeps the clock going with the screen off: the warning has to come on time
-    if (wake == null) wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "budapestgone:trip")
+    if (wake == null) wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "budapestgone:trip").apply { setReferenceCounted(false) }
     wake?.acquire(MAX_MS)
     step(refresh = false)
-    return START_NOT_STICKY
+    return START_STICKY
   }
 
   override fun onDestroy() {
@@ -73,14 +85,30 @@ class TripFollowService : Service() {
   }
 
   private fun change(next: Followed) {
-    if (trip?.alightId != next.alightId) warned = null
-    trip = next
+    if (trip?.alightId != next.alightId) forgetWarning()
+    keep(next)
     step(refresh = false)
   }
+
+  private fun keep(t: Followed) {
+    trip = t
+    store.edit().putString(KEY, t.save()).apply()
+  }
+
+  private fun forgetWarning() {
+    warned = null
+    notifications.cancel(WARNING)
+  }
+
+  /** No new times for a while (no connection, or the app is gone): it may run later than these say */
+  private fun old(t: Followed, now: Long) = now - t.knownAt > OLD_MS
+  private fun endsAt(t: Followed, now: Long) = t.alightAt + if (old(t, now)) OLD_THERE_MS else THERE_MS
 
   private fun end() {
     running = null
     main.removeCallbacks(tick)
+    store.edit().remove(KEY).apply()
+    forgetWarning()
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     stopSelf()
     listener?.invoke("ended")
@@ -91,13 +119,13 @@ class TripFollowService : Service() {
     main.removeCallbacks(tick)
     val t = trip ?: return
     val now = System.currentTimeMillis()
-    if (now >= t.alightAt + THERE_MS) return end()
+    if (now >= endsAt(t, now) || now - started > MAX_MS) return end()
     if (t.warnAt > 0 && now >= t.warnAt && now < t.alightAt && warned != t.alightId) {
       warned = t.alightId
       warn(t)
     }
     post(ONGOING, draw(t))
-    val next = listOf(t.boardAt, if (warned == t.alightId) 0.0 else t.warnAt, t.alightAt, t.alightAt + THERE_MS).filter { it > now }.minOrNull() ?: (now + REFRESH_MS).toDouble()
+    val next = listOf(t.boardAt, if (warned == t.alightId) 0.0 else t.warnAt, t.alightAt, endsAt(t, now)).filter { it > now }.minOrNull() ?: (now + REFRESH_MS).toDouble()
     main.postDelayed(tick, min(REFRESH_MS, (next - now).toLong() + 50))
     if (refresh) listener?.invoke("refresh")
   }
@@ -131,11 +159,12 @@ class TripFollowService : Service() {
   private fun draw(t: Followed): Notification {
     val now = System.currentTimeMillis()
     val waiting = now < t.boardAt
-    val there = now >= t.alightAt
+    val old = old(t, now)
+    val there = now >= t.alightAt && !old
     val stop = PendingIntent.getService(this, 0, Intent(this, TripFollowService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
     val b = base(t, CHANNEL)
       .setContentTitle(if (there) t.arrived else if (waiting) t.waiting else t.riding)
-      .setContentText(t.detail)
+      .setContentText(if (old) t.oldDetail else t.detail)
       .setLargeIcon(badge(t))
       .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
       .setOngoing(true)
@@ -145,7 +174,7 @@ class TripFollowService : Service() {
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .addAction(0, t.stop, stop)
     // The countdown runs by itself
-    if (there) b.setShowWhen(false)
+    if (now >= t.alightAt) b.setShowWhen(false)
     else b.setShowWhen(true).setWhen((if (waiting) t.boardAt else t.alightAt).toLong()).setUsesChronometer(true).setChronometerCountDown(true)
     if (!waiting) b.setProgress(1000, (1000 * (now - t.boardAt) / max(1.0, t.alightAt - t.boardAt)).toInt().coerceIn(0, 1000), false)
     return b.build()
@@ -194,6 +223,9 @@ class TripFollowService : Service() {
     private const val REFRESH_MS = 30_000L
     /** "You're there" stays this long */
     private const val THERE_MS = 60_000.0
+    private const val OLD_MS = 3 * 60_000L
+    private const val OLD_THERE_MS = 5 * 60_000.0
+    private const val KEY = "trip"
     /** No trip is followed longer than this */
     private const val MAX_MS = 6 * 3_600_000L
     private val BUZZ = longArrayOf(0, 300, 150, 300)

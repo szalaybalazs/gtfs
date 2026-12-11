@@ -106,7 +106,7 @@ struct FollowButton: View {
                     Button("Stop following", systemImage: "xmark", role: .destructive) { Task { await follower.stop() } }
                 } label: { Image(systemName: "platter.filled.top.iphone").foregroundStyle(Theme.accent) }
                     .accessibilityLabel("Following")
-            } else {
+            } else if TripFollower.canFollow(trip, from: target.from, to: target.to) {
                 Button { Task { await follower.start(trip, from: target.from, to: target.to) } } label: {
                     Image(systemName: "platter.filled.top.iphone").foregroundStyle(Color.primary)
                 }

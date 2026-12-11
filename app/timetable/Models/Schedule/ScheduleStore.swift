@@ -300,7 +300,7 @@ actor ScheduleStore {
         switch time {
         case .now: return JourneyPlanner.plan(network, book: book, q, departAt: Foundation.Date(), delays: delays)
         case .leave(let t): return JourneyPlanner.plan(network, book: book, q, departAt: t, delays: delays)
-        case .arrive(let t): return JourneyPlanner.plan(network, book: book, q, arriveBy: t)
+        case .arrive(let t): return JourneyPlanner.plan(network, book: book, q, arriveBy: t, now: Foundation.Date())
         }
     }
 

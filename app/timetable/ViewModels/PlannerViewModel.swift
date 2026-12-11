@@ -92,6 +92,7 @@ final class PlannerViewModel {
         if !again {
             later = []
             batch = []
+            ended = false
             journeys = []
             state = .loading
         }
@@ -145,7 +146,7 @@ final class PlannerViewModel {
     private var isSoon: Bool {
         switch time {
         case .now: true
-        case .leave(let t): t.timeIntervalSinceNow < 3600
+        case .leave(let t): abs(t.timeIntervalSinceNow) < 90 * 60
         case .arrive: false
         }
     }
@@ -156,17 +157,33 @@ final class PlannerViewModel {
     }
 
     private(set) var loadingLater = false
-    /// Journeys leaving after the first one shown (the soonest of the last batch), added below.
+    /// "Later" found nothing more
+    private(set) var ended = false
+    /// Journeys leaving after the first one shown (the soonest of the last batch), added below: the same search a minute later,
+    /// until it gives something new.
     func more(walkKmh: Double) async {
-        guard !loadingLater, let last = (batch.isEmpty ? journeys : batch).filter({ !$0.rides.isEmpty }).map(\.departure).min() else { return }
+        guard !loadingLater, !ended, let wanted = planned else { return }
         loadingLater = true
         defer { loadingLater = false }
-        guard let q = await query(walkKmh), let found = await ScheduleStore.shared.journeys(q, .leave(last.addingTimeInterval(60))) else { return }
+        guard let q = await query(walkKmh) else { return }
         let seen = Set(journeys.map(\.id))
-        let new = found.filter { !$0.rides.isEmpty && !$0.hurry && !seen.contains($0.id) }.map { var j = $0; j.labels = []; return j }
-        if !new.isEmpty { batch = new }
-        later += new
-        journeys += new
+        var from = (batch.isEmpty ? journeys : batch).filter { !$0.rides.isEmpty }, after = Date.distantPast
+        for _ in 0..<8 {
+            guard let next = from.map({ $0.departure.addingTimeInterval(60) }).min(), next > after else { break }
+            after = next
+            guard let found = await ScheduleStore.shared.journeys(q, .leave(next)) else { return }
+            // Another search was started meanwhile
+            guard planned == wanted else { return }
+            from = found.filter { !$0.rides.isEmpty }
+            let new = from.filter { !$0.hurry && !seen.contains($0.id) }.map { var j = $0; j.labels = []; return j }
+            guard new.isEmpty else {
+                batch = new
+                later += new
+                journeys += new
+                return
+            }
+        }
+        ended = true
     }
 }
 

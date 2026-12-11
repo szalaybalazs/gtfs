@@ -5,32 +5,86 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
+import org.json.JSONObject
 
 /** What the notification shows. All its words come from JavaScript, in the app's language; times are epoch milliseconds. */
 class Followed : Record {
-  @Field val line: String = ""
-  @Field val lineColor: String = "#6b7280"
-  @Field val lineTextColor: String = "#ffffff"
+  @Field var line: String = ""
+  @Field var lineColor: String = "#6b7280"
+  @Field var lineTextColor: String = "#ffffff"
   /** Where the trip goes, how late it runs and when you arrive */
-  @Field val detail: String = ""
-  @Field val boardAt: Double = 0.0
-  @Field val alightAt: Double = 0.0
+  @Field var detail: String = ""
+  /** The same without how late it runs, for when these times have become old */
+  @Field var oldDetail: String = ""
+  /** When these times were fetched */
+  @Field var knownAt: Double = 0.0
+  @Field var boardAt: Double = 0.0
+  @Field var alightAt: Double = 0.0
   /** When to warn "get off at the next stop"; 0: never */
-  @Field val warnAt: Double = 0.0
+  @Field var warnAt: Double = 0.0
   /** The stop to get off at: a new one is warned about again */
-  @Field val alightId: String = ""
-  @Field val alight: String = ""
+  @Field var alightId: String = ""
+  @Field var alight: String = ""
   /** The title before it leaves your stop, on the way, and once there */
-  @Field val waiting: String = ""
-  @Field val riding: String = ""
-  @Field val arrived: String = ""
-  @Field val warning: String = ""
-  @Field val stop: String = ""
+  @Field var waiting: String = ""
+  @Field var riding: String = ""
+  @Field var arrived: String = ""
+  @Field var warning: String = ""
+  @Field var stop: String = ""
   /** The channels' names in Android's settings */
-  @Field val channel: String = ""
-  @Field val warningChannel: String = ""
+  @Field var channel: String = ""
+  @Field var warningChannel: String = ""
   /** What a tap opens */
-  @Field val url: String = ""
+  @Field var url: String = ""
+
+  /** Kept on the phone, so the service can go on if Android restarts it without the app */
+  fun save(): String = JSONObject().apply {
+    put("line", line)
+    put("lineColor", lineColor)
+    put("lineTextColor", lineTextColor)
+    put("detail", detail)
+    put("oldDetail", oldDetail)
+    put("alightId", alightId)
+    put("alight", alight)
+    put("waiting", waiting)
+    put("riding", riding)
+    put("arrived", arrived)
+    put("warning", warning)
+    put("stop", stop)
+    put("channel", channel)
+    put("warningChannel", warningChannel)
+    put("url", url)
+    put("knownAt", knownAt)
+    put("boardAt", boardAt)
+    put("alightAt", alightAt)
+    put("warnAt", warnAt)
+  }.toString()
+
+  companion object {
+    fun saved(json: String) = JSONObject(json).let { o ->
+      Followed().apply {
+        line = o.getString("line")
+        lineColor = o.getString("lineColor")
+        lineTextColor = o.getString("lineTextColor")
+        detail = o.getString("detail")
+        oldDetail = o.getString("oldDetail")
+        alightId = o.getString("alightId")
+        alight = o.getString("alight")
+        waiting = o.getString("waiting")
+        riding = o.getString("riding")
+        arrived = o.getString("arrived")
+        warning = o.getString("warning")
+        stop = o.getString("stop")
+        channel = o.getString("channel")
+        warningChannel = o.getString("warningChannel")
+        url = o.getString("url")
+        knownAt = o.getDouble("knownAt")
+        boardAt = o.getDouble("boardAt")
+        alightAt = o.getDouble("alightAt")
+        warnAt = o.getDouble("warnAt")
+      }
+    }
+  }
 }
 
 class TripFollowModule : Module() {

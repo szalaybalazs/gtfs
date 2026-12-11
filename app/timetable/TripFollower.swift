@@ -52,6 +52,7 @@ final class TripFollower {
         let attributes = TripActivityAttributes(line: line, headsign: trip.headsign ?? trip.stops.last?.name ?? "", tripId: trip.tripId, serviceDate: trip.serviceDate, from: from)
         guard (try? Activity.request(attributes: attributes, content: .init(state: state, staleDate: state.changesAt))) != nil else { refused = true; return }
         save(f)
+        forgetReminder()
         if to != nil { await remind(trip, f) }
         run()
     }
@@ -60,6 +61,7 @@ final class TripFollower {
         guard var f = followed else { return }
         f.to = stopId
         save(f)
+        forgetReminder()
         await push(trip)
         await remind(trip, f)
     }
@@ -69,9 +71,12 @@ final class TripFollower {
     func stop() async {
         loop?.cancel()
         save(nil)
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.alertId])
+        forgetReminder()
         for a in Activity<TripActivityAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
     }
+
+    /// The one set for another stop or trip
+    private func forgetReminder() { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.alertId]) }
 
     private func save(_ f: Followed?) {
         followed = f
@@ -92,7 +97,8 @@ final class TripFollower {
     func update() async {
         guard let f = followed else { return }
         guard let a = activity else { await stop(); return } // swiped away
-        if a.content.state.alightAt < Foundation.Date(), !a.content.state.waiting { await stop(); return }
+        // (one last told before you boarded may run later than it knew: only well after its time)
+        if a.content.state.alightAt.addingTimeInterval(a.content.state.waiting ? 30 * 60 : 0) < Foundation.Date() { await stop(); return }
         guard let data = try? await Network.shared.fetch(TripQuery(id: f.tripId, serviceDate: .some(f.serviceDate))), let trip = data.trip.map(Trip.init), followed == f else { return }
         await push(trip)
         if f.to != nil { await remind(trip, f) }
@@ -117,6 +123,11 @@ final class TripFollower {
         let from = trip.stops.firstIndex { $0.stopId == f.from } ?? 0
         let to = trip.stops.lastIndex { $0.stopId == f.to } ?? trip.stops.count - 1
         return to > from ? (from, to) : nil
+    }
+
+    /// Whether there is anything to follow: a ride still ahead from that stop
+    static func canFollow(_ trip: Trip, from: String?, to: String?) -> Bool {
+        ends(trip, Followed(tripId: trip.tripId, serviceDate: trip.serviceDate, from: from, to: to)).map { trip.stops[$0.to].arrival > Foundation.Date() } ?? false
     }
 
     static func state(_ trip: Trip, _ f: Followed, now: Foundation.Date) -> TripActivityAttributes.ContentState? {
