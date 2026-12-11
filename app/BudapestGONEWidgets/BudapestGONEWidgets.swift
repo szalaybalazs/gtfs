@@ -12,6 +12,7 @@ import WidgetKit
 struct BudapestGONEWidgets: WidgetBundle {
     var body: some Widget {
         FavoritesWidget()
+        TripActivityWidget()
     }
 }
 

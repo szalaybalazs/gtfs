@@ -103,6 +103,7 @@ private struct TripFullMap: View {
         case .station(let id, let stopId):
             let i = trip.stops.firstIndex { $0.stopId == stopId }
             StopCard(stationId: id, stopId: stopId, fallbackName: i.map { trip.stops[$0].name }, time: i.map { time(trip.stops[$0], last: $0 == trip.stops.count - 1) })
+        case .journey: EmptyView()
         }
     }
 }

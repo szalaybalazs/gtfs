@@ -1,0 +1,110 @@
+//
+//  TripActivityWidget.swift
+//  BudapestGONEWidgets
+//
+//  A followed trip on the lock screen and in the Dynamic Island. Its countdown and bar run by themselves; when the vehicle
+//  leaves your stop and when you are there, the system draws it again (the stale date, see TripActivity.swift).
+//
+
+import ActivityKit
+import SwiftUI
+import WidgetKit
+
+struct TripActivityWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: TripActivityAttributes.self) { context in
+            LockScreen(trip: context.attributes, state: context.state, phase: context.state.phase(stale: context.isStale))
+                .padding(16)
+                .widgetURL(url(context.attributes))
+        } dynamicIsland: { context in
+            let trip = context.attributes, state = context.state, phase = state.phase(stale: context.isStale)
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) { LineBadge(line: trip.line, fit: true).padding(.leading, 4).padding(.top, 4) }
+                DynamicIslandExpandedRegion(.trailing) { Delay(delay: state.delay).padding(.trailing, 4).padding(.top, 6) }
+                DynamicIslandExpandedRegion(.center) { Text(trip.headsign).font(.system(size: 15, weight: .medium)).lineLimit(1) }
+                DynamicIslandExpandedRegion(.bottom) { Progress(state: state, phase: phase).padding(.horizontal, 4) }
+            } compactLeading: {
+                LineBadge(line: trip.line, fit: true).scaleEffect(0.9)
+            } compactTrailing: {
+                ClockDown(state: state, phase: phase).font(.system(size: 14, weight: .semibold)).frame(width: 46)
+            } minimal: {
+                ClockDown(state: state, phase: phase).font(.system(size: 11, weight: .semibold)).minimumScaleFactor(0.6)
+            }
+            .widgetURL(url(trip))
+        }
+    }
+
+    private func url(_ t: TripActivityAttributes) -> URL { TripTarget(tripId: t.tripId, serviceDate: t.serviceDate, from: t.from).url }
+}
+
+private typealias TripState = TripActivityAttributes.ContentState
+
+private struct ClockDown: View {
+    let state: TripState
+    let phase: TripState.Phase
+    var body: some View {
+        if phase == .arrived { Image(systemName: "checkmark") } else {
+            let end = phase == .waiting ? state.boardAt : state.alightAt
+            Text(timerInterval: end.addingTimeInterval(-12 * 3600)...end, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+private struct Delay: View {
+    let delay: Int?
+    var body: some View {
+        let minutes = Int((Double(abs(delay ?? 0)) / 60).rounded())
+        Group {
+            if delay == nil { Text(tr("Scheduled")).foregroundStyle(.secondary) }
+            else if minutes == 0 { Text(tr("On time")).foregroundStyle(.green) }
+            else { Text((delay ?? 0) > 0 ? tr("\(minutes) min late") : tr("\(minutes) min early")).foregroundStyle((delay ?? 0) > 0 ? .red : .purple) }
+        }
+        .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+    }
+}
+
+private struct LockScreen: View {
+    let trip: TripActivityAttributes
+    let state: TripState
+    let phase: TripState.Phase
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                LineBadge(line: trip.line, fit: true)
+                Text(trip.headsign).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                Delay(delay: state.delay)
+            }
+            Progress(state: state, phase: phase)
+        }
+    }
+}
+
+private struct Progress: View {
+    let state: TripState
+    let phase: TripState.Phase
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(phase == .waiting ? tr("Leaves from") : phase == .riding ? tr("Get off at") : tr("You’re there")).font(.system(size: 13)).foregroundStyle(.secondary)
+                    Text(phase == .waiting ? state.board : state.alight).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                Spacer(minLength: 8)
+                ClockDown(state: state, phase: phase).font(.system(size: 28, weight: .bold)).frame(maxWidth: 120, alignment: .trailing)
+            }
+            if phase == .riding {
+                ProgressView(timerInterval: state.boardAt...state.alightAt, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() }).tint(.primary)
+            } else {
+                ProgressView(value: phase == .arrived ? 1 : 0).tint(.primary)
+            }
+            HStack {
+                Text("\(TimeFormat.clock(state.boardAt)) \(state.board)").lineLimit(1)
+                Spacer(minLength: 12)
+                Text("\(TimeFormat.clock(state.alightAt)) \(state.alight)").lineLimit(1)
+            }
+            .font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
+        }
+    }
+}

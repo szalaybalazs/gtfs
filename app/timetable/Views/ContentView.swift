@@ -45,11 +45,12 @@ struct ContentView: View {
         .environment(\.locale, settings.language == .auto ? Locale.current : L10n.locale)
         .id(settings.language)
         .onOpenURL { url in
-            // A widget tapped: open that stop's page on the Home tab
-            guard let target = StationTarget(url: url) else { return }
+            // A widget, the followed trip or a notification tapped: its page on the Home tab
+            let station = StationTarget(url: url), trip = TripTarget(url: url)
+            guard station != nil || trip != nil else { return }
             tab = 0
             paths[0] = NavigationPath()
-            paths[0].append(target)
+            if let station { paths[0].append(station) } else if let trip { paths[0].append(trip) }
         }
     }
 }

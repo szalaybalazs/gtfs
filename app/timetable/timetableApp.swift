@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UserNotifications
 
 @main
 struct timetableApp: App {
@@ -21,6 +22,8 @@ struct timetableApp: App {
         // Departures come from the offline schedule once it is loaded (the API until then)
         DeparturesViewModel.offline = { await ScheduleStore.shared.departures($0) }
         DeparturesViewModel.updates = { await ScheduleStore.shared.watch($0) }
+        UNUserNotificationCenter.current().delegate = Reminders.shared
+        TripFollower.shared.restore()
     }
 
     var body: some Scene {
@@ -32,7 +35,9 @@ struct timetableApp: App {
                     await ScheduleStore.shared.refreshIfNeeded()
                 }
                 .onChange(of: scenePhase) { _, phase in
+                    if phase == .background { TripFollower.shared.scheduleRefresh() }
                     if phase == .active {
+                        Task { await TripFollower.shared.update() }
                         Task { await ScheduleStore.shared.refreshRealtimeNow() }
                         Task { _ = await LocationManager.shared.currentLocation() }
                         Task {
@@ -40,6 +45,10 @@ struct timetableApp: App {
                         }
                     }
                 }
+        }
+        .backgroundTask(.appRefresh(TripFollower.refreshTask)) {
+            await TripFollower.shared.scheduleRefresh()
+            await TripFollower.shared.update()
         }
     }
 }

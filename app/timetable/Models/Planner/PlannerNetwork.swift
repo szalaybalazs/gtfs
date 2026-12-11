@@ -108,6 +108,8 @@ struct PlannerDelays {
         }
     }
 
+    func knows(_ tripId: String, _ ymd: String) -> Bool { delays["\(tripId)|\(ymd)"] != nil || delays["\(tripId)|"] != nil }
+
     func shift(_ tripId: String, _ ymd: String) -> Shift {
         if let dates = cancelled[tripId], dates.contains(where: { $0 == nil || $0!.replacingOccurrences(of: "-", with: "") == ymd }) { return .cancelled }
         return .by((delays["\(tripId)|\(ymd)"] ?? delays["\(tripId)|"])?.delay ?? 0)

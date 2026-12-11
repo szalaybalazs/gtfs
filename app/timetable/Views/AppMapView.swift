@@ -20,15 +20,17 @@ struct MapLine: Identifiable {
     let parts: [[CLLocationCoordinate2D]]
     let color: Color
     let width: CGFloat
+    /// Dotted: a walk
+    let dotted: Bool
     /// Worked out once here, not on every map update.
     fileprivate let signature: String
 
-    init(id: String, coordinates: [CLLocationCoordinate2D], color: Color, width: CGFloat) {
-        self.init(id: id, parts: [coordinates], color: color, width: width)
+    init(id: String, coordinates: [CLLocationCoordinate2D], color: Color, width: CGFloat, dotted: Bool = false) {
+        self.init(id: id, parts: [coordinates], color: color, width: width, dotted: dotted)
     }
 
-    init(id: String, parts: [[CLLocationCoordinate2D]], color: Color, width: CGFloat) {
-        self.id = id; self.parts = parts.filter { $0.count > 1 }; self.color = color; self.width = width
+    init(id: String, parts: [[CLLocationCoordinate2D]], color: Color, width: CGFloat, dotted: Bool = false) {
+        self.id = id; self.parts = parts.filter { $0.count > 1 }; self.color = color; self.width = width; self.dotted = dotted
         var h = Hasher()
         for p in self.parts { h.combine(p.count); for c in [p[0], p[p.count / 2], p[p.count - 1]] { h.combine(c.latitude); h.combine(c.longitude) } }
         signature = "\(h.finalize())|\(width)|\(color.description)"
@@ -72,13 +74,18 @@ struct MapVehicle: Identifiable {
     var coordinate: CLLocationCoordinate2D
     var bearing: Double?
     var line: LineRef?
-    /// Zoomed out: a small dot instead of the line badge.
-    var compact = false
     var selection: MapSelection { .vehicle(id) }
 
     fileprivate func sameLook(_ o: MapVehicle) -> Bool {
-        bearing == o.bearing && line?.routeId == o.line?.routeId && compact == o.compact
+        bearing == o.bearing && line?.routeId == o.line?.routeId
     }
+}
+
+/// What every vehicle on a map has in common: how far out the map is, and how it is turned (their bearings are from north).
+struct VehicleLook: Equatable {
+    /// Zoomed out: small route-coloured dots, still with their arrows (a plain dot is a stop)
+    var compact = false
+    var heading: Double = 0
 }
 
 /// Lets SwiftUI controls (location and compass buttons) attach to the map.
@@ -97,6 +104,8 @@ struct AppMapView: UIViewRepresentable {
     var vehicles: [MapVehicle] = []
     /// Which vehicle is selected: kept apart from the vehicle data, so selecting doesn't mean rebuilding the list.
     var selectedVehicleId: String?
+    /// Zoomed out: every vehicle a dot.
+    var vehiclesCompact = false
     /// Vehicles move to a new position over this long.
     var glide: TimeInterval = 0.8
     var interactive = true
@@ -148,6 +157,7 @@ struct AppMapView: UIViewRepresentable {
         }
         c.syncLines(map, lines)
         c.syncStops(map, stops)
+        c.setCompact(vehiclesCompact)
         c.syncVehicles(map, vehicles, selected: selectedVehicleId, glide: glide)
     }
 
@@ -169,7 +179,7 @@ struct AppMapView: UIViewRepresentable {
                 if let old = polylines[l.id], old.1 == sig { continue }
                 if let old = polylines[l.id] { remove.append(old.0) }
                 let p = StyledLines(l.parts.map { MKPolyline(coordinates: $0, count: $0.count) })
-                p.color = UIColor(l.color); p.width = l.width
+                p.color = UIColor(l.color); p.width = l.width; p.dotted = l.dotted
                 polylines[l.id] = (p, sig); add.append(p)
             }
             if !add.isEmpty { map.addOverlays(add) }
@@ -185,7 +195,7 @@ struct AppMapView: UIViewRepresentable {
             let gone = stopAnns.filter { !ids.contains($0.key) }
             // A stop that goes (a station splitting into platforms, or back) fades and shrinks out before it is removed
             for a in gone.values {
-                if let v = map.view(for: a) as? StopView { v.fade(in: false) { [weak map] in map?.removeAnnotation(a) } }
+                if let v = a.shownView { v.fade(in: false) { [weak map] in map?.removeAnnotation(a) } }
                 else { map.removeAnnotation(a) }
             }
             for k in gone.keys { stopAnns[k] = nil }
@@ -194,7 +204,7 @@ struct AppMapView: UIViewRepresentable {
                     if a.item.coordinate.latitude != s.coordinate.latitude || a.item.coordinate.longitude != s.coordinate.longitude { a.coordinate = s.coordinate }
                     let changed = !a.item.sameLook(s)
                     a.item = s
-                    if changed { (map.view(for: a) as? StopView)?.configure(s) }
+                    if changed { a.shownView?.configure(s) }
                 } else {
                     let a = StopAnnotation(item: s)
                     a.fadeIn = true
@@ -207,8 +217,10 @@ struct AppMapView: UIViewRepresentable {
         func syncVehicles(_ map: MKMapView, _ vehicles: [MapVehicle], selected: String?, glide: TimeInterval) {
             var add: [VehicleAnnotation] = []
             let ids = Set(vehicles.map(\.id))
-            let gone = vehicleAnns.filter { !ids.contains($0.key) }
-            if !gone.isEmpty { map.removeAnnotations(Array(gone.values)); for k in gone.keys { vehicleAnns[k] = nil } }
+            for (id, a) in vehicleAnns where !ids.contains(id) {
+                vehicleAnns[id] = nil
+                if let v = a.shownView { v.fade(in: false) { [weak map] in map?.removeAnnotation(a) } } else { map.removeAnnotation(a) }
+            }
             for v in vehicles {
                 if let a = vehicleAnns[v.id] {
                     if a.item.coordinate.latitude != v.coordinate.latitude || a.item.coordinate.longitude != v.coordinate.longitude {
@@ -219,10 +231,11 @@ struct AppMapView: UIViewRepresentable {
                     let isSel = v.id == selected
                     let changed = !a.item.sameLook(v) || a.selected != isSel
                     a.item = v; a.selected = isSel
-                    if changed { (map.view(for: a) as? VehicleView)?.configure(v, selected: isSel, heading: map.camera.heading) }
+                    if changed { a.shownView?.configure(v, selected: isSel, look: look, animated: true) }
                 } else {
                     let a = VehicleAnnotation(item: v)
                     a.selected = v.id == selected
+                    a.fadeIn = true
                     vehicleAnns[v.id] = a; add.append(a)
                 }
             }
@@ -269,20 +282,25 @@ struct AppMapView: UIViewRepresentable {
             parent?.onRegionChange?(map.region)
         }
 
-        /// The map's rotation, which vehicle arrows are drawn against (their bearing is from north)
-        var heading: Double = 0
-        /// Only the vehicles on screen, and only when the rotation moved by half a degree or more (or at the end)
+        /// One look for all vehicles. MapKit keeps the views of those just outside the screen and hands them out only once they
+        /// are back on it, so every view made is kept track of here and changed along with the rest.
+        private var look = VehicleLook()
+        private let vehicleViews = NSHashTable<VehicleView>.weakObjects()
+
+        func setCompact(_ compact: Bool) {
+            guard compact != look.compact else { return }
+            look.compact = compact
+            for v in vehicleViews.allObjects { v.apply(look, animated: v.window != nil) }
+        }
+
+        /// Only when the rotation moved by half a degree or more (or at the end)
         func turnArrows(_ map: MKMapView, force: Bool = false) {
             let h = map.camera.heading
-            var d = abs(h - heading).truncatingRemainder(dividingBy: 360)
+            var d = abs(h - look.heading).truncatingRemainder(dividingBy: 360)
             d = min(d, 360 - d)
-            // at the end of a move every visible view is checked: ones panned in may still hold an older rotation
-            guard d >= 0.5 || force else { return }
-            heading = h
-            for a in map.annotations(in: map.visibleMapRect) {
-                guard let v = a as? VehicleAnnotation, let view = map.view(for: v) as? VehicleView else { continue }
-                view.turn(heading: h)
-            }
+            guard d >= 0.5 || (force && d > 0) else { return }
+            look.heading = h
+            for v in vehicleViews.allObjects { v.apply(look, animated: false) }
         }
 
         /// Fires continuously while zooming; only reports when the zoom crosses one of the steps.
@@ -303,18 +321,23 @@ struct AppMapView: UIViewRepresentable {
             r.strokeColor = p.color
             r.lineWidth = p.width
             r.lineJoin = .round; r.lineCap = .round
+            if p.dotted { r.lineDashPattern = [0.1, NSNumber(value: Double(p.width) * 2)] }
             return r
         }
 
         func mapView(_ map: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
             if let v = annotation as? VehicleAnnotation {
                 let view = map.dequeueReusableAnnotationView(withIdentifier: "vehicle", for: v) as! VehicleView
-                view.configure(v.item, selected: v.selected, heading: map.camera.heading)
+                view.configure(v.item, selected: v.selected, look: look, animated: false)
+                vehicleViews.add(view)
+                v.view = view
+                if v.fadeIn { v.fadeIn = false; view.fade(in: true) }
                 return view
             }
             if let s = annotation as? StopAnnotation {
                 let view = map.dequeueReusableAnnotationView(withIdentifier: "stop", for: s) as! StopView
                 view.configure(s.item)
+                s.view = view
                 if s.fadeIn { s.fadeIn = false; view.fade(in: true) }
                 return view
             }
@@ -356,6 +379,7 @@ final class SizedMapView: MKMapView {
 final class StyledLines: MKMultiPolyline {
     var color: UIColor = .systemBlue
     var width: CGFloat = 3
+    var dotted = false
 }
 
 final class StopAnnotation: NSObject, MKAnnotation {
@@ -363,6 +387,9 @@ final class StopAnnotation: NSObject, MKAnnotation {
     var item: MapStop
     /// Set when it was just added: its view fades and scales in instead of popping up
     var fadeIn = false
+    /// Its view, on screen or just outside (`map.view(for:)` only knows the first)
+    weak var view: StopView?
+    var shownView: StopView? { view?.annotation === self ? view : nil }
     init(item: MapStop) { self.item = item; coordinate = item.coordinate }
 }
 
@@ -370,6 +397,11 @@ final class VehicleAnnotation: NSObject, MKAnnotation {
     @objc dynamic var coordinate: CLLocationCoordinate2D
     var item: MapVehicle
     var selected = false
+    /// Set when it was just added: its view fades and scales in instead of popping up
+    var fadeIn = false
+    /// Its view, on screen or just outside (`map.view(for:)` only knows the first)
+    weak var view: VehicleView?
+    var shownView: VehicleView? { view?.annotation === self ? view : nil }
     init(item: MapVehicle) { self.item = item; coordinate = item.coordinate }
 }
 
@@ -458,46 +490,154 @@ final class StopView: MKAnnotationView {
     }
 }
 
-/// A vehicle's line disc, always above stops; the selected one above the other vehicles (web: z 2000 vs 500).
+/// A vehicle's line disc with its arrow, always above stops; the selected one above the other vehicles (web: z 2000 vs 500,
+/// looks: web/src/lib/mapIcons.ts vehicleIcon). Plain layers the GPU moves, scales and fades: there can be a thousand of them,
+/// and what they have in common (`VehicleLook`) is applied to all at once, on screen or not.
 final class VehicleView: MKAnnotationView {
-    private var host: UIHostingController<VehicleDisc>?
-    /// Radius of the disc as drawn (VehicleDisc: 14 compact, else 28 / 34; selected scaled up), for hit testing.
-    private var discRadius: CGFloat = 14
     private static let unselected = MKAnnotationViewZPriority(rawValue: MKAnnotationViewZPriority.max.rawValue - 1)
+    private static let box: CGFloat = 64, dot: CGFloat = 14
+    /// Everything, scaled up when selected
+    private let body = CALayer()
+    private let halo = CALayer(), disc = CALayer(), label = CALayer()
+    /// Turns about the disc's middle; the arrow sits on its rim
+    private let turner = CALayer(), arrow = CAShapeLayer()
+    private var item: MapVehicle?
+    private var picked = false
+    private var look = VehicleLook()
+
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
-        frame = CGRect(x: 0, y: 0, width: 64, height: 64)
-        zPriority = VehicleView.unselected
+        frame = CGRect(x: 0, y: 0, width: Self.box, height: Self.box)
+        zPriority = Self.unselected
         displayPriority = .required
         canShowCallout = false
         isEnabled = false
+        let middle = CGPoint(x: Self.box / 2, y: Self.box / 2)
+        for l in [body, turner] { l.frame = CGRect(x: 0, y: 0, width: Self.box, height: Self.box) }
+        for l in [halo, disc, label] { l.position = middle }
+        disc.borderColor = UIColor.white.cgColor
+        disc.borderWidth = 2
+        turner.addSublayer(arrow)
+        for l in [halo, turner, disc, label] { body.addSublayer(l) }
+        layer.addSublayer(body)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: VehicleView, _) in v.draw(animated: false) }
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    private var item: MapVehicle?
-    private var isPicked = false
-    private var heading: Double = 0
-
-    /// The arrow is drawn on screen, so the map's rotation is taken off the vehicle's bearing
-    func configure(_ v: MapVehicle, selected: Bool, heading: Double) {
-        item = v; isPicked = selected; self.heading = heading
-        let disc = VehicleDisc(line: v.line, bearing: v.bearing.map { $0 - heading }, selected: selected, compact: v.compact)
-        if let host { host.rootView = disc } else { host = hostView(disc, in: self) }
-        zPriority = selected ? .max : VehicleView.unselected
-        let d: CGFloat = v.compact ? 14 : ((v.line?.shortName?.count ?? 0) > 3 ? 34 : 28)
-        discRadius = d / 2 * (selected ? (v.compact ? 1.3 : 1.15) : 1)
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        layer.removeAllAnimations()
+        alpha = 1
+        transform = .identity
     }
 
-    func turn(heading h: Double) {
-        guard let item, h != heading else { return }
-        // No animation: the arrow follows the map (and never spins the long way round)
-        var t = Transaction(); t.disablesAnimations = true
-        withTransaction(t) { configure(item, selected: isPicked, heading: h) }
+    func configure(_ v: MapVehicle, selected: Bool, look: VehicleLook, animated: Bool) {
+        item = v; picked = selected; self.look = look
+        zPriority = selected ? .max : Self.unselected
+        draw(animated: animated)
+    }
+
+    func apply(_ new: VehicleLook, animated: Bool) {
+        guard new != look else { return }
+        // The arrow follows the map's rotation as it happens, without easing (or spinning the long way round)
+        let animated = animated && new.compact != look.compact
+        look = new
+        draw(animated: animated)
+    }
+
+    private var size: CGFloat { (item?.line?.shortName?.count ?? 0) > 3 ? 34 : 28 }
+    private var diameter: CGFloat { look.compact ? Self.dot : size }
+    private var scale: CGFloat { picked ? (look.compact ? 1.3 : 1.15) : 1 }
+
+    private func draw(animated: Bool) {
+        guard let item else { return }
+        // No line assigned: a slate grey of its own, so it does not read as one of the line colours
+        let color = UIColor(item.line.map { l in l.color.map { Color(hex: $0) } ?? LineCategory.of(l).tint } ?? Color(hex: "#6b727e"))
+        let d = diameter
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        CATransaction.setAnimationDuration(0.25)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+        body.transform = CATransform3DMakeScale(scale, scale, 1)
+        // The border is drawn inside the edge: 2 pt of white around the disc
+        disc.bounds = CGRect(x: 0, y: 0, width: d + 2, height: d + 2)
+        disc.cornerRadius = d / 2 + 1
+        disc.backgroundColor = color.cgColor
+        halo.bounds = CGRect(x: 0, y: 0, width: d + 14, height: d + 14)
+        halo.cornerRadius = d / 2 + 7
+        halo.backgroundColor = color.withAlphaComponent(look.compact ? 0.3 : 0.25).cgColor
+        halo.opacity = picked ? 1 : 0
+        halo.transform = CATransform3DMakeScale(picked ? 1 : 0.6, picked ? 1 : 0.6, 1)
+        label.opacity = look.compact ? 0 : 1
+        let shrunk = d / size
+        label.transform = CATransform3DMakeScale(shrunk, shrunk, 1)
+        turner.opacity = item.bearing == nil ? 0 : 1
+        arrow.position = CGPoint(x: Self.box / 2, y: Self.box / 2 - d / 2 - (look.compact ? 3 : 3.5))
+        arrow.transform = CATransform3DMakeScale(look.compact ? 0.8 : 1, look.compact ? 0.8 : 1, 1)
+        arrow.fillColor = traitCollection.userInterfaceStyle == .dark ? UIColor.white.cgColor : color.cgColor
+        CATransaction.commit()
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if arrow.path == nil { arrow.bounds = CGRect(x: 0, y: 0, width: 10, height: 7); arrow.path = Self.triangle }
+        turner.transform = CATransform3DMakeRotation(((item.bearing ?? 0) - look.heading) * .pi / 180, 0, 0, 1)
+        let image = Self.labelImage(item.line?.shortName ?? "", color: UIColor(Color(hex: item.line?.textColor ?? "#ffffff")), size: size)
+        label.contents = image?.cgImage
+        label.contentsScale = image?.scale ?? 1
+        label.bounds = CGRect(origin: .zero, size: image?.size ?? .zero)
+        CATransaction.commit()
+    }
+
+    private static let triangle: CGPath = {
+        let p = CGMutablePath()
+        p.move(to: CGPoint(x: 5, y: 0)); p.addLine(to: CGPoint(x: 10, y: 7)); p.addLine(to: CGPoint(x: 0, y: 7)); p.closeSubpath()
+        return p
+    }()
+
+    /// A line's number is drawn once and shared by all its vehicles
+    private static var labels: [String: UIImage] = [:]
+    private static func labelImage(_ text: String, color: UIColor, size: CGFloat) -> UIImage? {
+        guard !text.isEmpty else { return nil }
+        let key = "\(text)|\(color)|\(size)"
+        if let i = labels[key] { return i }
+        func styled(_ points: CGFloat) -> NSAttributedString { NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: points, weight: .bold), .foregroundColor: color]) }
+        let points: CGFloat = text.count > 3 ? 10 : 12
+        let full = styled(points), fit = min(1, max(0.6, (size - 4) / full.size().width))
+        let drawn = fit < 1 ? styled(points * fit) : full
+        let box = CGSize(width: ceil(drawn.size().width), height: ceil(drawn.size().height))
+        let image = UIGraphicsImageRenderer(size: box).image { _ in drawn.draw(at: .zero) }
+        labels[key] = image
+        return image
+    }
+
+    /// Appears and goes like the stops do, never at once
+    func fade(in appearing: Bool, completion: (() -> Void)? = nil) {
+        let small = CGAffineTransform(scaleX: 0.4, y: 0.4)
+        if appearing { body.opacity = 0; body.setAffineTransform(CGAffineTransform(scaleX: scale * 0.4, y: scale * 0.4)) }
+        CATransaction.begin()
+        CATransaction.setCompletionBlock(completion)
+        CATransaction.setAnimationDuration(0.25)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+        func change() {
+            body.opacity = appearing ? 1 : 0
+            body.setAffineTransform(appearing ? CGAffineTransform(scaleX: scale, y: scale) : small)
+        }
+        if appearing {
+            // The start has to be on screen before it can move on from there
+            for (key, from, to) in [("opacity", 0.0, 1.0), ("transform.scale", Double(scale) * 0.4, Double(scale))] {
+                let a = CABasicAnimation(keyPath: key)
+                a.fromValue = from; a.toValue = to
+                body.add(a, forKey: "fade.\(key)")
+            }
+            CATransaction.setDisableActions(true)
+        }
+        change()
+        CATransaction.commit()
     }
 
     /// The visible disc (plus its white rim) is under this point.
     func discContains(_ p: CGPoint) -> Bool {
-        hypot(p.x - bounds.midX, p.y - bounds.midY) <= discRadius + 1
+        hypot(p.x - bounds.midX, p.y - bounds.midY) <= diameter / 2 * scale + 1
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

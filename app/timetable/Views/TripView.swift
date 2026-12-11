@@ -50,8 +50,22 @@ struct TripView: View {
         }
         .background(Theme.canvas)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                ReminderButton(options: reminder)
+                FollowButton(target: target, trip: model.trip)
+            }
+        }
         .task { await model.run(tripId: target.tripId, serviceDate: target.serviceDate) }
         .refreshable { await FreshRequest.$on.withValue(true) { await model.load(tripId: target.tripId, serviceDate: target.serviceDate) } }
+    }
+
+    /// This trip's departure from the stop you came from, while it is still to come
+    private var reminder: [ReminderOption] {
+        guard let trip = model.trip, let s = trip.stops.first(where: { $0.stopId == target.from }), s.departure > Date() else { return [] }
+        let d = Departure(tripId: trip.tripId, serviceDate: trip.serviceDate, stopId: s.stopId, headsign: trip.headsign ?? trip.stops.last?.name, arrival: s.arrival, departure: s.departure,
+                          arrivalDelay: s.arrivalDelay, departureDelay: s.departureDelay, realtime: s.realtime, wheelchairAccessible: false, bikesAllowed: false, frontDoor: false, onRequest: false, terminates: false, route: trip.route)
+        return [ReminderOption(departure: d, stop: s.name, lat: s.lat, lon: s.lon)]
     }
 
     /// Stops 1...n are folded when more than 10 are behind the vehicle: the first stop and the last two before it stay.
@@ -72,6 +86,40 @@ struct TripView: View {
         guard metres > 0 else { return tr("\(minutes) min · \(stops.count) stops") }
         let km = (path.count > 1 ? "" : "~") + String(format: "%.1f km", metres / 1000)
         return tr("\(minutes) min · \(km) · \(stops.count) stops")
+    }
+}
+
+/// Puts the trip on the lock screen and in the Dynamic Island; once there, its menu picks the stop to get off at.
+struct FollowButton: View {
+    let target: TripTarget
+    let trip: Trip?
+    @State private var follower = TripFollower.shared
+
+    var body: some View {
+        if let trip, trip.stops.last.map({ $0.arrival > Date() }) ?? false {
+            if follower.follows(target) {
+                Menu {
+                    Picker("Get off at", selection: Binding(get: { follower.followed?.to ?? trip.stops.last?.stopId ?? "" }, set: { id in Task { await follower.getOff(at: id, trip) } })) {
+                        ForEach(ahead(trip)) { Text($0.name).tag($0.stopId) }
+                    }
+                    .pickerStyle(.menu)
+                    Button("Stop following", systemImage: "xmark", role: .destructive) { Task { await follower.stop() } }
+                } label: { Image(systemName: "platter.filled.top.iphone").foregroundStyle(Theme.accent) }
+                    .accessibilityLabel("Following")
+            } else {
+                Button { Task { await follower.start(trip, from: target.from, to: target.to) } } label: {
+                    Image(systemName: "platter.filled.top.iphone").foregroundStyle(Color.primary)
+                }
+                .accessibilityLabel("Follow on the lock screen")
+                .alert("Live Activities are off for this app. Turn them on in Settings.", isPresented: Binding(get: { follower.refused }, set: { if !$0 { follower.dismissRefusal() } })) { Button("OK") {} }
+            }
+        }
+    }
+
+    /// The stops after the one you board at (or the one it is leaving now)
+    private func ahead(_ trip: Trip) -> [TripStop] {
+        let from = trip.stops.firstIndex { $0.stopId == target.from } ?? 0
+        return trip.stops.enumerated().filter { $0.offset > from && $0.element.arrival > Date() }.map(\.element)
     }
 }
 

@@ -146,7 +146,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld ó %lld perc"
+            "value" : "%lld óra %lld perc"
           }
         },
         "pt-PT" : {
@@ -329,7 +329,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld perc tartalék"
+            "value" : "%lld perc ráhagyás"
           }
         },
         "pt-PT" : {
@@ -857,23 +857,6 @@
         }
       }
     },
-    "arrive %lld min earlier" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld perccel előbb érkezel"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "chega %lld min antes"
-          }
-        }
-      }
-    },
     "Arrive by" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -921,23 +904,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CHEGADA"
-          }
-        }
-      }
-    },
-    "Be at %@ %lld min sooner (%@ km/h)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Légy %2$lld perccel előbb itt: %1$@ (%3$@ km/h)"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chegue a %@ %lld min mais cedo (%@ km/h)"
           }
         }
       }
@@ -1033,7 +999,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Átszállás itt"
+            "value" : "Átszállás ugyanitt"
           }
         },
         "pt-PT" : {
@@ -1050,7 +1016,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Válassz helyet"
+            "value" : "Megálló vagy cím"
           }
         },
         "pt-PT" : {
@@ -1067,7 +1033,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add meg, hová mész."
+            "value" : "Hova mész?"
           }
         },
         "pt-PT" : {
@@ -1479,7 +1445,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Indulások körülötted"
+            "value" : "Indulások a közelben"
           }
         },
         "pt-PT" : {
@@ -1946,40 +1912,6 @@
         }
       }
     },
-    "Hurry" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sietve"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Depressa"
-          }
-        }
-      }
-    },
-    "if missed: arrive %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ha lekésed: érkezés %@"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "se o perder: chegada às %@"
-          }
-        }
-      }
-    },
     "Its favourites move to the “%@” tab." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2054,7 +1986,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Későbbiek"
+            "value" : "Későbbi indulások"
           }
         },
         "pt-PT" : {
@@ -2071,7 +2003,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Legkevesebb séta"
+            "value" : "Legkevesebb gyaloglás"
           }
         },
         "pt-PT" : {
@@ -2122,7 +2054,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Indulj %lld perc múlva"
+            "value" : "Indulás %lld perc múlva"
           }
         },
         "pt-PT" : {
@@ -2407,23 +2339,6 @@
         }
       }
     },
-    "Miss it: %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ha lekésed: %@"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se o perder: %@"
-          }
-        }
-      }
-    },
     "Move left" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2481,7 +2396,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saját helyzetem"
+            "value" : "Jelenlegi hely"
           }
         },
         "pt-PT" : {
@@ -2767,7 +2682,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nem találtunk útvonalat. Próbálj más időpontot vagy megállót."
+            "value" : "Nincs találat. Próbáld más időponttal vagy másik megállóval."
           }
         },
         "pt-PT" : {
@@ -3268,7 +3183,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tervezés"
+            "value" : "Útvonal"
           }
         },
         "pt-PT" : {
@@ -3578,7 +3493,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Biztos átszállás"
+            "value" : "Kényelmes átszállás"
           }
         },
         "pt-PT" : {
@@ -4120,7 +4035,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Csere"
+            "value" : "Megfordítás"
           }
         },
         "pt-PT" : {
@@ -4276,7 +4191,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A menetrend még nincs az eszközön. A letöltés után lehet tervezni."
+            "value" : "A menetrend még nincs letöltve. Amint megvan, lehet tervezni."
           }
         },
         "pt-PT" : {
@@ -4355,23 +4270,6 @@
         }
       }
     },
-    "Tight change" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Szoros átszállás"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transbordo apertado"
-          }
-        }
-      }
-    },
     "Time" : {
       "localizations" : {
         "hu" : {
@@ -4428,7 +4326,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hová"
+            "value" : "Hova"
           }
         },
         "pt-PT" : {
@@ -4983,7 +4881,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gyaloglási sebesség"
+            "value" : "Gyaloglás tempója"
           }
         },
         "pt-PT" : {
@@ -5051,7 +4949,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A helyzeted nem elérhető. Adj meg egy kiindulópontot."
+            "value" : "Nem tudjuk, hol vagy. Add meg, honnan indulsz."
           }
         },
         "pt-PT" : {
@@ -5075,6 +4973,516 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A SUA VIAGEM"
+          }
+        }
+      }
+    },
+    "Get off at the next stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A következő megállónál szállj le!"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saia na próxima paragem"
+          }
+        }
+      }
+    },
+    "Get off at" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leszállás itt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sair em"
+          }
+        }
+      }
+    },
+    "Leaves from" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innen indul"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parte de"
+          }
+        }
+      }
+    },
+    "You’re there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Megérkeztél"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chegou"
+          }
+        }
+      }
+    },
+    "Stop following" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Követés vége"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deixar de seguir"
+          }
+        }
+      }
+    },
+    "Following" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Követve"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A seguir"
+          }
+        }
+      }
+    },
+    "Follow on the lock screen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Követés a zárolási képernyőn"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguir no ecrã bloqueado"
+          }
+        }
+      }
+    },
+    "Live Activities are off for this app. Turn them on in Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az élő tevékenységek ki vannak kapcsolva ennél az appnál. A Beállításokban kapcsolhatod be."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As Atividades em Direto estão desativadas. Ative-as nas Definições."
+          }
+        }
+      }
+    },
+    "Leave reminder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emlékeztető"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lembrete de saída"
+          }
+        }
+      }
+    },
+    "%@ from %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ de %@"
+          }
+        }
+      }
+    },
+    "About %lld min walk to the stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kb. %lld perc séta a megállóig"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca de %lld min a pé até à paragem"
+          }
+        }
+      }
+    },
+    "Working out the walk…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Távolság számítása…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A calcular o percurso a pé…"
+          }
+        }
+      }
+    },
+    "Remind me %lld min before" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szólj %lld perccel előtte"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lembrar %lld min antes"
+          }
+        }
+      }
+    },
+    "Remind me at %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szólj %@-kor"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lembrar às %@"
+          }
+        }
+      }
+    },
+    "Remind me" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szólj"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lembrar"
+          }
+        }
+      }
+    },
+    "Remove reminder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emlékeztető törlése"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover lembrete"
+          }
+        }
+      }
+    },
+    "Notifications are off for this app. Turn them on in Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az értesítések ki vannak kapcsolva ennél az appnál. A Beállításokban kapcsolhatod be."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As notificações estão desativadas. Ative-as nas Definições."
+          }
+        }
+      }
+    },
+    "That time has passed: pick a later departure or fewer minutes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ez már elmúlt. Válassz későbbi indulást vagy kevesebb percet."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essa hora já passou: escolha uma partida posterior ou menos minutos."
+          }
+        }
+      }
+    },
+    "Time to leave" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ideje indulni!"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hora de sair"
+          }
+        }
+      }
+    },
+    "Miss it and you arrive at %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ha lekésed, %@-kor érsz oda"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se o perder, chega às %@"
+          }
+        }
+      }
+    },
+    "Risky change at %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necces átszállás %@ megállónál"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transbordo arriscado em %@"
+          }
+        }
+      }
+    },
+    "Risky change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necces átszállás"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transbordo arriscado"
+          }
+        }
+      }
+    },
+    "Reach %@ within %lld min and you arrive %lld min earlier" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ha %2$lld perc alatt odaérsz %1$@ megállóhoz, %3$lld perccel előbb érkezel"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chegue a %@ em %lld min e chega %lld min mais cedo"
+          }
+        }
+      }
+    },
+    "Reach %@ within %lld min to catch it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ha %2$lld perc alatt odaérsz %1$@ megállóhoz, még eléred"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chegue a %@ em %lld min para o apanhar"
+          }
+        }
+      }
+    },
+    "Live times" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valós idejű adatok"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horários em tempo real"
+          }
+        }
+      }
+    },
+    "You won’t make this change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezt az átszállást nem éred el"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não vai conseguir este transbordo"
+          }
+        }
+      }
+    },
+    "Cancelled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Törölve"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelado"
+          }
+        }
+      }
+    },
+    "These go there too" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezek is odavisznek"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estes também vão para lá"
+          }
+        }
+      }
+    },
+    "Details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Részletek"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detalhes"
+          }
+        }
+      }
+    },
+    "→ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "→ %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "→ %@"
           }
         }
       }

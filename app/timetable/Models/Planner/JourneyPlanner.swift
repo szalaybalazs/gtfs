@@ -77,9 +77,17 @@ struct Journey: Hashable, Sendable, Identifiable {
         /// Stops passed between boarding and alighting
         let via: [JourneyPoint]
         /// Including the delay
-        let departure: Date
-        let arrival: Date
-        let delay: Int
+        var departure: Date
+        var arrival: Date
+        var delay: Int
+        var arrivalDelay: Int
+        /// The vehicle reports where it is (its delay is known, 0 included)
+        var live: Bool
+        var cancelled = false
+        var scheduledDeparture: Date { departure.addingTimeInterval(-Double(delay)) }
+        var scheduledArrival: Date { arrival.addingTimeInterval(-Double(arrivalDelay)) }
+        var status: RealtimeStatus { RealtimeStatus(realtime: live, delay: delay) }
+        var arrivalStatus: RealtimeStatus { RealtimeStatus(realtime: live, delay: arrivalDelay) }
     }
 
     enum Leg: Hashable, Sendable { case walk(Walk), ride(Ride) }
@@ -197,14 +205,15 @@ enum JourneyPlanner {
                 legs.append(.walk(.init(role: i == 0 ? .access : .transfer, from: i == 0 ? q.from : point(alightStop(j.rides[i - 1])),
                                         to: point(i == 0 ? j.accStop : boardStop(r)), metres: metres(c.metres), seconds: c.walkS,
                                         start: at(i == 0 ? j.leave : arrOf(j.rides[i - 1])), connection: connection(i))))
-                let t = line.trip[r.trip], ids = route.tripIds()
+                let t = line.trip[r.trip], ids = route.tripIds(), date = ServiceTime.isoDate(day + line.day[r.trip])
+                let delay = line.start[r.trip] - (Int(route.tripStart[t]) + line.day[r.trip] * 86_400)
                 legs.append(.ride(.init(
                     line: book.meta[route.routeId] ?? LineRef(routeId: book.canonical(route.routeId), shortName: route.routeId, color: nil, textColor: nil, type: nil),
                     headsign: ScheduleEngine.cleanHeadsign(route.string(Int(pattern.stopHeadsigns[r.board])) ?? route.string(pattern.headsign)),
-                    tripId: t < ids.count ? ids[t] : "", serviceDate: ServiceTime.isoDate(day + line.day[r.trip]),
+                    tripId: t < ids.count ? ids[t] : "", serviceDate: date,
                     from: point(boardStop(r)), to: point(alightStop(r)), via: pattern.stops[(r.board + 1)..<r.alight].map { point(Int($0)) },
                     departure: at(depOf(r)), arrival: at(arrOf(r)),
-                    delay: line.start[r.trip] - (Int(route.tripStart[t]) + line.day[r.trip] * 86_400))))
+                    delay: delay, arrivalDelay: delay, live: t < ids.count && delays?.knows(ids[t], date.replacingOccurrences(of: "-", with: "")) == true)))
             }
             if let last = j.rides.last {
                 legs.append(.walk(.init(role: .egress, from: point(j.egrStop), to: q.to, metres: metres(j.egrM), seconds: j.arr - arrOf(last),

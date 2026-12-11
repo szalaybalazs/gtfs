@@ -8,7 +8,7 @@
 import Foundation
 
 /// A line as shown on a badge.
-struct LineRef: Hashable {
+struct LineRef: Hashable, Codable {
     let routeId: String
     let shortName: String?
     let color: String?
@@ -180,6 +180,8 @@ struct TripTarget: Hashable {
     let tripId: String
     let serviceDate: String
     var from: String? = nil
+    /// Where to get off, when a planned journey says
+    var to: String? = nil
     var route: LineRef? = nil
     var headsign: String? = nil
 }

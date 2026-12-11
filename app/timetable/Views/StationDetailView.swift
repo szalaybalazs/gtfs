@@ -94,7 +94,12 @@ struct StationDetailView: View {
                     .background(Theme.canvas)
                     .navigationTitle(fromPlatform?.name ?? station?.name ?? "")
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .topBarTrailing) { FavoriteButton(options: favoriteOptions) } }
+                    .toolbar { 
+                        ToolbarItemGroup(placement: .topBarTrailing) {
+                            ReminderButton(options: reminderOptions)
+                            FavoriteButton(options: favoriteOptions)
+                        }
+                    }
                     .refreshable { await FreshRequest.$on.withValue(true) { await departuresModel.load(request) } }
             }
         }
@@ -103,6 +108,13 @@ struct StationDetailView: View {
         .task(id: request) {
             guard station != nil || target.from != nil else { return }
             await departuresModel.run(request)
+        }
+    }
+
+    private var reminderOptions: [ReminderOption] {
+        departuresModel.departures.filter { !$0.terminates && $0.departure > Date() }.oncePerTrip().prefix(12).map { d in
+            let p = station?.platforms.first { $0.stopId == d.stopId }
+            return ReminderOption(departure: d, stop: p?.name ?? station?.name ?? "", lat: p?.lat, lon: p?.lon)
         }
     }
 

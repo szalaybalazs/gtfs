@@ -175,10 +175,34 @@ extension Journey.Label {
     }
 }
 
+/// When and where the first vehicle leaves: its real time once it reports, the timetable's crossed out when it differs.
+private struct FirstRide: View {
+    let ride: Journey.Ride
+    var body: some View {
+        HStack(spacing: 4) {
+            if ride.status == .late || ride.status == .early {
+                Text(TimeFormat.clock(ride.scheduledDeparture)).strikethrough().foregroundStyle(Theme.secondary)
+            }
+            Text(TimeFormat.clock(ride.departure)).fontWeight(.semibold).foregroundStyle(Theme.color(ride.status))
+            if ride.live { LiveIcon(size: 12).foregroundStyle(Theme.color(ride.status)) }
+            Text(ride.from.name ?? "").foregroundStyle(Theme.secondary).lineLimit(1).padding(.leading, 2)
+        }
+        .font(.system(size: 15)).monospacedDigit()
+    }
+}
+
+/// A journey's times, lines and first departure.
+struct JourneySummary: View {
+    let j: Journey
+    var body: some View { JourneyCard(journey: j, now: .now, countdown: false, bare: true) }
+}
+
 struct JourneyCard: View {
     let journey: Journey
     let now: Date
     var countdown = true
+    /// In the map's sheet: no card around it, no warnings (the page under it has them)
+    var bare = false
 
     var body: some View {
         let j = journey
@@ -187,8 +211,11 @@ struct JourneyCard: View {
                 Text("\(TimeFormat.clock(j.departure)) – \(TimeFormat.clock(j.arrival))").font(.system(size: 20, weight: .bold)).monospacedDigit()
                 Spacer(minLength: 8)
                 Text(journeyMinutes(j.arrival.timeIntervalSince(j.departure))).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
+                    // The sheet's X is in this corner
+                    .padding(.trailing, bare ? 44 : 0)
             }
             legs
+            if let r = j.rides.first { FirstRide(ride: r) }
             HStack(spacing: 6) {
                 Text(caption).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1)
                 Spacer(minLength: 4)
@@ -197,11 +224,16 @@ struct JourneyCard: View {
                         .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accent.opacity(0.12), in: Capsule())
                 }
             }
-            if let hint = HurryHint(j) { hint }
+            if !bare { switch j.warning {
+            case .hurry: HurryNow(journey: j)
+            case .risky(let stop):
+                Label(tr("Risky change at \(stopPhrase(stop))"), systemImage: "exclamationmark.triangle.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(.orange)
+            case nil: EmptyView()
+            } }
         }
-        .padding(16)
+        .padding(bare ? 0 : 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(bare ? Color.clear : Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contentShape(Rectangle())
     }
 
@@ -240,31 +272,57 @@ struct JourneyCard: View {
     }
 }
 
-/// What hurrying gives, on a journey that needs it: where to be sooner, by how much, what it gains and what a miss costs.
-struct HurryHint: View {
-    let text: String
-    init?(_ j: Journey) {
-        let hurried = j.legs.compactMap { leg -> (Journey.Walk, Journey.Connection)? in
-            if case .walk(let w) = leg, let c = w.connection, c.needS > 0 { (w, c) } else { nil }
+extension Journey {
+    /// The one warning a journey gets. Hurry: right now, to catch the first vehicle. Risky: a change later on that may not
+    /// work out (nothing to hurry for yet).
+    enum Warning { case hurry(Ride, missed: Date?), risky(stop: String) }
+    var warning: Warning? {
+        for (i, leg) in legs.enumerated() {
+            guard case .walk(let w) = leg, let c = w.connection else { continue }
+            if w.role == .access, c.needS > 0, i + 1 < legs.count, case .ride(let r) = legs[i + 1] { return .hurry(r, missed: c.ifMissed) }
+            if w.role == .transfer, c.isRisky { return .risky(stop: w.to.name ?? "") }
         }
-        guard j.hurry, let (w, c) = hurried.max(by: { $0.1.needS < $1.1.needS }) else { return nil }
-        let pace = c.hurryKmh.formatted(.number.precision(.fractionLength(0...1)).locale(L10n.locale))
-        let need = max(1, Int((Double(c.needS) / 60).rounded(.up)))
-        var s = tr("Be at \(w.to.name ?? "") \(need) min sooner (\(pace) km/h)")
-        if let g = j.gainS { s += ": " + tr("arrive \(g / 60) min earlier") }
-        if let miss = c.ifMissed { s += ". " + tr("Miss it: \(TimeFormat.clock(miss))") }
-        text = s
+        return nil
     }
+}
+
+extension Journey.Connection {
+    /// A change that needs a faster walk, or leaves little to spare
+    var isRisky: Bool { needS > 0 || fragile }
+}
+
+/// "Reach the stop within 11 min and you arrive 5 min earlier": only for what has to be done now, catching the first vehicle.
+struct HurryNow: View {
+    let journey: Journey
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "figure.run").font(.system(size: 14, weight: .semibold))
-            Text(text).font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+        if case .hurry(let ride, let missed) = journey.warning {
+            TimelineView(.periodic(from: .now, by: 10)) { context in
+                let left = max(0, Int(ride.departure.timeIntervalSince(max(context.date, journey.departure)) / 60))
+                let stop = stopPhrase(ride.from.name ?? ""), gain = journey.gainS.map { Int((Double($0) / 60).rounded()) } ?? 0
+                let first = gain > 0 ? tr("Reach \(stop) within \(left) min and you arrive \(gain) min earlier") : tr("Reach \(stop) within \(left) min to catch it")
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "figure.run").font(.system(size: 14, weight: .semibold))
+                    Text([first + ".", missed.map { tr("Miss it and you arrive at \(TimeFormat.clock($0))") + "." }].compactMap { $0 }.joined(separator: " "))
+                        .font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(Theme.accent)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
         }
-        .foregroundStyle(Theme.accent)
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
+}
+
+/// A stop's name inside a sentence. Hungarian needs its article ("a Községház utca", "az Örs vezér tere"); the sentence goes on
+/// with "megállóhoz" or "megállónál", so the name itself takes no ending. The metro and HÉV letters some names end in go.
+func stopPhrase(_ name: String) -> String {
+    let plain = name.replacingOccurrences(of: #"\s+[MH](\s*\+\s*[MH])*$"#, with: "", options: .regularExpression)
+    guard L10n.code == "hu", let c = plain.lowercased().first else { return plain }
+    let digits = plain.prefix { $0.isNumber }
+    // Read aloud: egy, öt, ötven, ezer… start with a vowel too
+    let vowel = digits.isEmpty ? "aáeéiíoóöőuúüű".contains(c) : digits.first == "5" || (digits.first == "1" && (digits.count - 1) % 3 == 0)
+    return (vowel ? "az " : "a ") + plain
 }
 
 /// Leave now, leave at or arrive by.

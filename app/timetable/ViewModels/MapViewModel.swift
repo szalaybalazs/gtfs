@@ -60,8 +60,8 @@ final class MapViewModel {
     init(client: GraphQLClient = Network.shared) { self.client = client }
 
     func loadVehicles(_ region: MKCoordinateRegion) async {
-        // A margin around the view, so a small pan already finds its vehicles
-        let m = 1.4
+        // A margin around the view, so a small pan or zooming out already finds its vehicles (wider when close in: there are few)
+        let m = max(1.4, min(4, 0.03 / max(region.span.latitudeDelta, 0.001)))
         let bbox = BboxInput(
             minLat: region.center.latitude - region.span.latitudeDelta / 2 * m, minLon: region.center.longitude - region.span.longitudeDelta / 2 * m,
             maxLat: region.center.latitude + region.span.latitudeDelta / 2 * m, maxLon: region.center.longitude + region.span.longitudeDelta / 2 * m)
@@ -83,10 +83,22 @@ final class MapViewModel {
             }
             next.append(vehicle)
         }
+        let now = Foundation.Date()
+        for v in next { seen[v.id] = now }
+        // Those outside the area asked for stay where they were last seen for a while: zooming in and out again finds them
+        let (a, b) = (region.span.latitudeDelta / 2 * m, region.span.longitudeDelta / 2 * m)
+        let here = Set(next.map(\.id))
+        next += vehicles.filter { v in
+            !here.contains(v.id) && now.timeIntervalSince(seen[v.id] ?? .distantPast) < 60
+                && (abs(v.coordinate.latitude - region.center.latitude) > a || abs(v.coordinate.longitude - region.center.longitude) > b)
+        }
+        seen = seen.filter { now.timeIntervalSince($0.value) < 60 }
         // The highlighted vehicle stays (and so does its card) even when this response doesn't have it, e.g. it left the fetched area
         if let p = pinnedVehicleId, !next.contains(where: { $0.id == p }), let old = vehicles.first(where: { $0.id == p }) { next.append(old) }
         vehicles = next
     }
+
+    private var seen: [String: Foundation.Date] = [:]
 
     /// The vehicle the user highlighted; kept across refreshes.
     var pinnedVehicleId: String?

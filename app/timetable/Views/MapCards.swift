@@ -11,6 +11,8 @@ import SwiftUI
 enum MapSelection: Equatable {
     case vehicle(String)
     case station(String, stopId: String?)
+    /// A planned journey (on its own map)
+    case journey
 }
 
 /// A stop/trip link on a page (inside the map's sheet it pushes inside the sheet, so Back returns to it).
@@ -66,7 +68,7 @@ struct TimetableShownKey: PreferenceKey {
 }
 
 /// The card has a page to pull up into
-private struct CardExpandableKey: PreferenceKey {
+struct CardExpandableKey: PreferenceKey {
     static var defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
@@ -225,7 +227,7 @@ struct SheetCloseButton: View {
 
 /// The small card's full-width button: pulls the sheet up. Pulled up, its background fades and its label moves onto the
 /// page's heading of the same name (`SectionTitle(cardTitle:)`), so the button turns into the heading instead of a new one appearing.
-private struct ExpandButton: View {
+struct ExpandButton: View {
     let title: LocalizedStringKey
     let hidden: Bool
     @Environment(\.cardExpand) private var expand

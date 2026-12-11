@@ -48,6 +48,7 @@ final class PlannerViewModel {
     /// The last ones added: the next "Later" starts from them
     private var batch: [Journey] = []
     private var planned: Key?
+    private static let atLeast = 4
     private static let recentKey = "plan-recent"
 
     init() {
@@ -111,6 +112,10 @@ final class PlannerViewModel {
                 guard !Task.isCancelled else { return }
                 journeys = found
                 state = .ready
+                // Not everyone leaves this minute: a few more without asking
+                if case .arrive = time {} else {
+                    for _ in 0..<3 where !Task.isCancelled && journeys.contains(where: { !$0.rides.isEmpty }) && journeys.count < Self.atLeast { await more(walkKmh: walkKmh) }
+                }
             }
             first = false
             guard isSoon else { return }

@@ -92,14 +92,13 @@ struct MapView: View {
         return "\(lat)|\(lon)|\(span < MapView.platformSpan)"
     }
 
-    private var vehicleShape: String { "\(showVehicles)|\(vehiclesCompact)" }
     private var stopsKey: String { "\(region.center.latitude)|\(region.center.longitude)|\(span)|\(model.stations.count)" }
 
     private var visibleVehicles: [Vehicle] {
-        Array(model.vehicles.filter { v in
+        model.vehicles.filter { v in
             guard let r = v.route else { return true }
             return layers.kinds.contains(replacesCategory(r) ?? LineCategory.of(r))
-        }.prefix(500))
+        }
     }
 
     private var mapEdges: Edge.Set {
@@ -115,7 +114,7 @@ struct MapView: View {
         ZStack(alignment: .topTrailing) {
             AppMapView(initialRegion: region, lines: lineItems, stops: mapStops, vehicles: vehicleItems,
                        selectedVehicleId: { if case .vehicle(let id) = selection { id } else { nil } }(),
-                       showsUserLocation: true, showsScale: true, handle: handle,
+                       vehiclesCompact: vehiclesCompact, showsUserLocation: true, showsScale: true, handle: handle,
                        onRegionChange: { region = $0 },
                        spanSteps: Self.spanSteps, onSpan: { liveSpan = $0 },
                        onTapStop: { selection = $0.selection },
@@ -159,7 +158,7 @@ struct MapView: View {
     /// The map's inputs are rebuilt whenever their sources change, never in body (which runs on every selection).
     private func withDerivedData<V: View>(_ v: V) -> some View {
         v.onChange(of: model.vehicles) { _, _ in rebuildVehicles() }
-            .onChange(of: vehicleShape) { _, _ in rebuildVehicles() }
+            .onChange(of: showVehicles) { _, _ in rebuildVehicles() }
             .onChange(of: layers.kinds) { _, _ in rebuildVehicles(); rebuildLines() }
             .onChange(of: layers.lines) { _, _ in rebuildLines() }
             .onChange(of: liveSpan < Self.cityLinesSpan) { _, _ in rebuildLines() }
@@ -178,6 +177,13 @@ struct MapView: View {
             try? await Task.sleep(nanoseconds: 200_000_000)
             guard !Task.isCancelled else { return }
             await model.loadVehicles(region)
+        }
+        // Zooming out: the wider area at once, as the zoom passes a step, not only when it comes to rest
+        .onChange(of: liveSpan) { old, new in
+            guard showVehicles, new > old, let map = handle.map else { return }
+            let next = Self.spanSteps.first { $0 > new } ?? new
+            let wide = MKCoordinateRegion(center: map.region.center, span: MKCoordinateSpan(latitudeDelta: next, longitudeDelta: next * map.region.span.longitudeDelta / max(map.region.span.latitudeDelta, 0.0001)))
+            Task { await model.loadVehicles(wide) }
         }
         .task(id: showVehicles) {
             guard showVehicles else { return }
@@ -231,7 +237,7 @@ struct MapView: View {
 
     private func rebuildVehicles() {
         guard showVehicles else { vehicleItems = []; return }
-        vehicleItems = visibleVehicles.map { MapVehicle(id: $0.id, coordinate: $0.coordinate, bearing: $0.bearing, line: $0.route, compact: vehiclesCompact) }
+        vehicleItems = visibleVehicles.map { MapVehicle(id: $0.id, coordinate: $0.coordinate, bearing: $0.bearing, line: $0.route) }
     }
 
     private var mapStops: [MapStop] {
@@ -327,6 +333,7 @@ struct MapView: View {
             if let v = model.vehicles.first(where: { $0.id == id }) { VehicleCard(vehicle: v) }
         case .station(let id, let stopId):
             if let s = model.stations.first(where: { $0.stationId == id }) { StopCard(stationId: id, stopId: stopId, station: s) }
+        case .journey: EmptyView()
         }
     }
 }
