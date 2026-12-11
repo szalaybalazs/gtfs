@@ -12,7 +12,8 @@ import { routeVariantIndex } from "../common/routeVariants.ts";
 //   schedule/stops/<hash>.br    stop dictionary (JSON array, index = number used in shards; append-only)
 //   schedule/calendar/<hash>.br service number -> dates (JSON)
 //   schedule/stations/<hash>.br stops snapshot: stop groups, stops, directions, lines (JSON, common/stopsSnapshot.ts)
-//   schedule/lines/<hash>.br    line shapes for the map (GeoJSON, common/routeLines.ts)
+//   schedule/lines/<hash>.br    line shapes for the map (GeoJSON, common/routeLines.ts): BKK, HÉV, trains
+//   schedule/regional/<hash>.br the same for Volán buses (the whole country; clients load it when that layer is on)
 //   schedule/routes/<hash>.br   route table: [rawId, lineId, shortName, type, color, textColor] per route (JSON)
 //   schedule/manifest.json      what the current version is made of (short cache): clients fetch this, then only what changed
 //   schedule/manifests/<version>.json   every manifest kept, to diff versions later
@@ -41,6 +42,7 @@ type Manifest = {
   routes: { key: string; count: number };
   stations: { key: string; bytes: number };
   lines: { key: string; bytes: number };
+  regionalLines: { key: string; bytes: number };
   shards: Record<string, { key: string; bytes: number }>;
 };
 
@@ -110,11 +112,17 @@ export const publishSchedule = async (opts: {
     ...feature,
     properties: { ...feature.properties, routeId: canonical.get(feature.properties.routeId) ?? feature.properties.routeId },
   }));
-  const linesBody = brotli(Buffer.from(JSON.stringify({ type: "FeatureCollection", features })));
-  const linesKey = `schedule/lines/${hashOf(linesBody)}.br`;
-  files.push({ key: linesKey, body: linesBody, type: "application/json", cache: IMMUTABLE });
+  const isRegional = (f: any) => f.properties.kind === "regional";
+  const linesFile = (dir: string, list: any[]) => {
+    const body = brotli(Buffer.from(JSON.stringify({ type: "FeatureCollection", features: list })));
+    const key = `schedule/${dir}/${hashOf(body)}.br`;
+    files.push({ key, body, type: "application/json", cache: IMMUTABLE });
+    return { key, bytes: body.length };
+  };
+  const lines = linesFile("lines", features.filter((f) => !isRegional(f)));
+  const regionalLines = linesFile("regional", features.filter(isRegional));
 
-  const version = hashOf(Buffer.from(Object.values(shards).map((s) => s.key).join(",") + stopsKey + calKey + routesKey + stationsKey + linesKey));
+  const version = hashOf(Buffer.from(Object.values(shards).map((s) => s.key).join(",") + stopsKey + calKey + routesKey + stationsKey + lines.key + regionalLines.key));
   const manifest: Manifest = {
     format: FORMAT,
     version,
@@ -125,7 +133,8 @@ export const publishSchedule = async (opts: {
     calendar: { key: calKey },
     routes: { key: routesKey, count: built.routeTable.length },
     stations: { key: stationsKey, bytes: stationsBody.length },
-    lines: { key: linesKey, bytes: linesBody.length },
+    lines,
+    regionalLines,
     shards,
   };
 
@@ -158,8 +167,9 @@ export const publishSchedule = async (opts: {
     totalBytes,
     routesBytes: routesBody.length,
     stationsBytes: stationsBody.length,
-    linesBytes: linesBody.length,
-    linesChanged: prevManifest?.lines?.key !== linesKey,
+    linesBytes: lines.bytes,
+    linesChanged: prevManifest?.lines?.key !== lines.key,
+    regionalLinesBytes: regionalLines.bytes,
     stationsChanged: prevManifest?.stations?.key !== stationsKey,
     changedShards: changedShards.length,
     bytesChanged: changedShards.reduce((n, b) => n + shards[b].bytes, 0),

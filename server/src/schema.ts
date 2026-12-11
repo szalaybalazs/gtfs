@@ -216,7 +216,10 @@ export const typeDefs = `#graphql
 
   type Direction {
     directionId: Int!
+    "For a train or Volán line, up to three end stops joined by ' / '"
     headsign: String!
+    "Every headsign its trips have, for matching departures to the direction"
+    headsigns: [String!]!
     stops: [Stop!]!
   }
 
@@ -367,8 +370,8 @@ export const typeDefs = `#graphql
     stationsByRadius(lat: Float!, lon: Float!, radius: Float!): [Station!]!
     "Stop groups served by at least two of the lines (all of them first), nearest first"
     sharedStations(routeIds: [ID!]!, lat: Float, lon: Float): [SharedStation!]!
-    "Next departures from any of the stops, across all routes (with arrivals: true, also trips that end there, marked terminates; with perLine, at most that many per line and direction)"
-    departures(stopIds: [ID!]!, routeIds: [ID!], limit: Int, hours: Int, after: DateTime, arrivals: Boolean, perLine: Int): [Departure!]!
+    "Next departures from any of the stops, across all routes (with arrivals: true, also trips that end there, marked terminates; with perLine, at most that many per line and direction; with atLeast, when fewer than that are within 'hours', the next atLeast within 36 h)"
+    departures(stopIds: [ID!]!, routeIds: [ID!], limit: Int, hours: Int, atLeast: Int, after: DateTime, arrivals: Boolean, perLine: Int): [Departure!]!
     trip(id: ID!, serviceDate: String): TripDetails
     "Current and upcoming alerts touching any of these lines or stops (all when both are empty)"
     alerts(routeIds: [ID!], stopIds: [ID!], lang: String): [Alert!]!

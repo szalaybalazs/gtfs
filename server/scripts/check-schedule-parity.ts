@@ -10,7 +10,7 @@ import { resolvers } from "../src/resolvers.ts";
 const web = new URL("../../shared/src/schedule/", import.meta.url).href;
 const { decodeShard } = await import(web + "decode.ts");
 const { EMPTY_REALTIME, RouteBook, indexSchedule, parseRealtime, routeMeta, scheduleDepartures }: Record<string, any> = await import(web + "engine.ts");
-type DeparturesQuery = { stopIds: string[]; routeIds?: string[]; limit?: number; hours?: number; after?: string; arrivals?: boolean; perLine?: number };
+type DeparturesQuery = { stopIds: string[]; routeIds?: string[]; limit?: number; hours?: number; atLeast?: number; after?: string; arrivals?: boolean; perLine?: number };
 type Realtime = unknown;
 import { feeds, notifyFeedUpdate } from "../src/realtimeFeed.ts";
 import { realtimeFor } from "../src/realtimeHandler.ts";
@@ -70,6 +70,9 @@ for (const after of times) {
   for (const s of [...busy, ...hev, ...sample]) cases.push({ stopIds: [s], limit: 40, after });
   cases.push({ stopIds: busy.slice(0, 4), limit: 300, perLine: 4, arrivals: true, after });
   cases.push({ stopIds: busy.slice(0, 2), limit: 60, hours: 6, arrivals: true, after });
+  // Sparse stops: the look-ahead to the next day
+  for (const s of sample.slice(0, 12)) cases.push({ stopIds: [s], limit: 40, hours: 1, atLeast: 10, after });
+  cases.push({ stopIds: sample.slice(0, 5), limit: 60, hours: 2, perLine: 2, atLeast: 15, after });
   for (const v of variantStops) {
     cases.push({ stopIds: [v.stop_id], routeIds: [v.route_id], limit: 30, after });
     cases.push({ stopIds: [v.stop_id], routeIds: [book.canonical(v.route_id)], limit: 30, after });

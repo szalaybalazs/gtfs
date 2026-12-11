@@ -18,6 +18,7 @@ import utc from "dayjs/plugin/utc";
 import { snakeToCamel } from "./common/camel";
 import { distanceM, stationIndex, type Station } from "./stations";
 import { buildRouteLines } from "./common/routeLines";
+import { runDirections, type RunStop } from "./common/directions";
 import { routeVariantIndex, trainLabel, type VariantIndex } from "./common/routeVariants";
 import { score } from "./search";
 import { getAlerts } from "./alerts";
@@ -396,65 +397,55 @@ const activeVariant = (id: string): string => {
 
 /**
  * A train or Volán line's two directions. Its runs have no direction_id and not all go the full way (Z30 runs to Martonvásár
- * or on to Székesfehérvár), so a headsign is not a direction: the longest run is the reference, every run goes the way its
- * ends point along it, and a direction is headed by all the end stops its runs have ("Martonvásár / Székesfehérvár").
+ * or on to Székesfehérvár), so a headsign is not a direction: `runDirections` places each run, and a direction is headed by
+ * the farthest end stops its runs have ("Martonvásár / Székesfehérvár"). `headsigns` has all of them, for matching departures.
  */
 function regionalDirections(variants: string[]) {
-  const marks = placeholders(variants);
-  const runs = db
+  const rows = db
     .query(
-      `WITH ends AS (
-         SELECT st.trip_id, MIN(st.stop_sequence) AS f, MAX(st.stop_sequence) AS l, COUNT(*) AS n
-         FROM stop_times st WHERE st.trip_id IN (SELECT trip_id FROM trips WHERE route_id IN (${marks})) GROUP BY st.trip_id
-       )
-       SELECT e.trip_id, e.n, t.trip_headsign, sf.stop_id AS first_stop, sl.stop_id AS last_stop
-       FROM ends e JOIN trips t ON t.trip_id = e.trip_id
-       JOIN stop_times sf ON sf.trip_id = e.trip_id AND sf.stop_sequence = e.f
-       JOIN stop_times sl ON sl.trip_id = e.trip_id AND sl.stop_sequence = e.l`
+      `SELECT st.trip_id, t.trip_headsign, s.stop_id, s.stop_name, s.stop_lat, s.stop_lon
+       FROM trips t JOIN stop_times st ON st.trip_id = t.trip_id JOIN stops s ON s.stop_id = st.stop_id
+       WHERE t.route_id IN (${placeholders(variants)}) ORDER BY st.trip_id, st.stop_sequence`
     )
     .all(...variants) as any[];
-  if (!runs.length) return [];
-  const longest = runs.reduce((a, b) => (b.n > a.n ? b : a));
-  const order = new Map<string, number>(
-    (db.query("SELECT stop_id FROM stop_times WHERE trip_id = ? ORDER BY stop_sequence").all(longest.trip_id) as any[]).map((r, i) => [String(r.stop_id), i])
-  );
-  const mid = order.size / 2;
-  // 0: the way the reference runs, 1: back. A run with an end off the reference goes by the end it has on it.
-  const dirOf = (r: any): number | null => {
-    const f = order.get(String(r.first_stop));
-    const l = order.get(String(r.last_stop));
-    if (f != null && l != null && f !== l) return f < l ? 0 : 1;
-    if (l != null) return l >= mid ? 0 : 1;
-    if (f != null) return f < mid ? 0 : 1;
-    return null;
-  };
-  const groups: any[][] = [[], []];
-  for (const r of runs) {
-    const d = dirOf(r);
-    if (d != null) groups[d].push(r);
+  const byTrip = new Map<string, { tripId: string; headsign: string | null; stops: RunStop[] }>();
+  for (const r of rows) {
+    let run = byTrip.get(r.trip_id);
+    if (!run) byTrip.set(r.trip_id, (run = { tripId: r.trip_id, headsign: cleanHeadsign(r.trip_headsign) ?? null, stops: [] }));
+    run.stops.push({ id: String(r.stop_id), name: r.stop_name ?? String(r.stop_id), lat: r.stop_lat, lon: r.stop_lon });
   }
-  return groups
-    .map((g, directionId) => ({ g, directionId }))
-    .filter(({ g }) => g.length)
-    .map(({ g, directionId }) => {
-      // End stops, farthest along the direction first, then by how many runs go there
-      const heads = new Map<string, { n: number; reach: number }>();
-      for (const r of g) {
-        const name = cleanHeadsign(r.trip_headsign);
-        if (!name) continue;
-        const reach = (order.get(String(r.last_stop)) ?? 0) * (directionId === 0 ? 1 : -1);
-        const h = heads.get(name) ?? { n: 0, reach };
-        heads.set(name, { n: h.n + 1, reach: Math.max(h.reach, reach) });
-      }
-      const headsign = [...heads.entries()].sort((a, b) => b[1].reach - a[1].reach || b[1].n - a[1].n).slice(0, 3).map(([n]) => n).join(" / ");
-      // The stops of the longest run that way
-      const trip = g.reduce((a, b) => (b.n > a.n ? b : a));
-      const stops = db
-        .query("SELECT s.* FROM stop_times st JOIN stops s ON s.stop_id = st.stop_id WHERE st.trip_id = ? ORDER BY st.stop_sequence")
-        .all(trip.trip_id)
-        .map(formatStop);
-      return { directionId, headsign, stops };
+  const runs = [...byTrip.values()].filter((r) => r.stops.length > 1);
+  const { reference, directions } = runDirections(runs);
+  if (!reference) return [];
+  // How far along the reference a stop is: that of the nearest stop on it
+  const along = (s: RunStop) => {
+    let at = 0, min = Infinity;
+    reference.stops.forEach((q, i) => {
+      const d = ((q.lon - s.lon) * 0.68) ** 2 + (q.lat - s.lat) ** 2;
+      if (d < min) { min = d; at = i; }
     });
+    return at;
+  };
+  return [0, 1].flatMap((directionId) => {
+    const g = runs.filter((_, i) => directions[i] === directionId);
+    if (!g.length) return [];
+    // End stops, farthest along the direction first, then by how many runs go there
+    const heads = new Map<string, { n: number; reach: number }>();
+    for (const r of g) {
+      if (!r.headsign) continue;
+      const h = heads.get(r.headsign);
+      if (h) h.n++;
+      else heads.set(r.headsign, { n: 1, reach: along(r.stops[r.stops.length - 1]) * (directionId === 0 ? 1 : -1) });
+    }
+    const headsigns = [...heads.entries()].sort((a, b) => b[1].reach - a[1].reach || b[1].n - a[1].n).map(([n]) => n);
+    // The stops of the longest run that way
+    const trip = g.reduce((a, b) => (b.stops.length > a.stops.length ? b : a));
+    const stops = db
+      .query("SELECT s.* FROM stop_times st JOIN stops s ON s.stop_id = st.stop_id WHERE st.trip_id = ? ORDER BY st.stop_sequence")
+      .all(trip.tripId)
+      .map(formatStop);
+    return [{ directionId, headsign: headsigns.slice(0, 3).join(" / "), headsigns, stops }];
+  });
 }
 
 /** Legend markers per route_id, from the import's route_flags table (empty if it predates it) */
@@ -522,6 +513,142 @@ const viaStop = (tripId: string, fromSequence: number): string | null => {
   if (rest.length < 3) return null;
   return rest[Math.floor((rest.length - 1) / 2)].stop_name;
 };
+
+/** How far `atLeast` looks for departures (the clients' engines use the same) */
+const LOOK_AHEAD_HOURS = 36;
+
+/** Departures (schedule with the realtime feed merged in) within `hours` of `start`; arguments already clamped and expanded */
+function departuresWithin(
+  { stopIds, routeIds, limit, hours, arrivals, perLine, start }:
+  { stopIds: string[]; routeIds?: string[]; limit: number; hours: number; arrivals: boolean; perLine?: number; start: number }
+) {
+  const from = start - 60_000;
+  const to = start + hours * 3_600_000;
+  // Service days that can have departures in [from, to]: yesterday (trips
+  // past midnight) to the day of `to`
+  const dates: string[] = [];
+  const last = dayjs(to).tz(TIMEZONE).format("YYYY-MM-DD");
+  for (let i = -1; ; i++) {
+    const d = dayjs(from).tz(TIMEZONE).add(i, "day").format("YYYY-MM-DD");
+    dates.push(d);
+    if (d >= last) break;
+  }
+  // Filter by scheduled time in SQL (per service day, in GTFS seconds), padded
+  // 30 min early / 5 min late so delayed realtime departures still qualify
+  const windows = dates.map((d) => {
+    const base = gtfsTime(d, "00:00:00").getTime();
+    return [d, Math.floor((from - 30 * 60_000 - base) / 1000), Math.ceil((to + 5 * 60_000 - base) / 1000)];
+  });
+  const placeholders = stopIds.map(() => "?").join(", ");
+  const routeMarks = routeIds?.map(() => "?").join(", ");
+  // The line the realtime feed says the vehicle runs as counts too
+  const routeFilter = routeIds?.length ? `AND (t.route_id IN (${routeMarks}) OR stu.route_id IN (${routeMarks}))` : "";
+  const rows = db
+    .query(
+      `
+        WITH d(date, lo, hi) AS (VALUES ${windows.map(() => "(?, ?, ?)").join(", ")}),
+        active AS (
+          SELECT d.date AS date, d.lo, d.hi, cd.service_id
+          FROM d
+          JOIN calendar_dates cd
+            ON cd.date = REPLACE(d.date, '-', '') AND cd.exception_type = 1
+        )
+        SELECT st.*, t.trip_headsign, t.route_id, t.wheelchair_accessible,
+          NOT EXISTS (SELECT 1 FROM stop_times n WHERE n.trip_id = st.trip_id AND n.stop_sequence > st.stop_sequence) AS terminates,
+          t.bikes_allowed, active.date,
+          stu.arrival_delay, stu.departure_delay,
+          stu.arrival_timestamp, stu.departure_timestamp,
+          stu.route_id AS live_route_id
+        FROM stop_times st
+        JOIN trips t ON t.trip_id = st.trip_id
+        JOIN active ON active.service_id = t.service_id
+        LEFT JOIN stop_time_updates stu
+          ON stu.trip_id = st.trip_id
+          AND stu.stop_id = st.stop_id
+          AND (stu.trip_start_date IS NULL OR stu.trip_start_date = REPLACE(active.date, '-', ''))
+          AND ${SAME_CALL}
+        WHERE st.stop_id IN (${placeholders})
+          ${routeFilter}
+          -- A cancelled trip (marker row without a stop) and a stop the trip skips don't depart
+          AND NOT EXISTS (
+            SELECT 1 FROM stop_time_updates c
+            WHERE c.trip_id = st.trip_id AND c.stop_id IS NULL AND c.schedule_relationship = 'CANCELED'
+              AND (c.trip_start_date IS NULL OR c.trip_start_date = REPLACE(active.date, '-', ''))
+          )
+          AND (stu.schedule_relationship IS NULL OR stu.schedule_relationship != 'SKIPPED')
+          -- st.departure_timestamp: GTFS seconds of the scheduled departure
+          AND (st.departure_timestamp IS NULL OR st.departure_timestamp BETWEEN active.lo AND active.hi)
+          -- Not the last stop (nothing departs from a trip's terminus), unless arrivals were asked for
+          AND (? OR EXISTS (
+            SELECT 1 FROM stop_times n
+            WHERE n.trip_id = st.trip_id AND n.stop_sequence > st.stop_sequence
+          ))
+      `
+    )
+    .all(...windows.flat(), ...stopIds, ...(routeIds ?? []), ...(routeIds ?? []), arrivals ? 1 : 0);
+
+  const routes = new Map<string, any>();
+  const routeById = (id: string) => {
+    if (!routes.has(id))
+      routes.set(id, formatRoute(db.query("SELECT * FROM routes WHERE route_id = ?").get(id)));
+    return routes.get(id);
+  };
+
+  return rows
+    .map((r: any) => {
+      const arrival = realtime(r.date, r.arrival_time, r.arrival_delay, r.arrival_timestamp);
+      const departure = realtime(r.date, r.departure_time, r.departure_delay, r.departure_timestamp);
+      return { r, arrival, departure };
+    })
+    .filter(({ departure }) => {
+      const t = departure.at.getTime();
+      return t >= from && t <= to;
+    })
+    // A live route the schedule doesn't have for this trip (a 4 or 6 tram running as 4-6) replaces the scheduled one
+    .map((x: any) => {
+      const live = x.r.live_route_id;
+      if (live && live !== x.r.route_id) {
+        const known = routeIdSet().has(String(live));
+        if (known) x.r = { ...x.r, route_id: String(live) };
+      }
+      return x;
+    })
+    // The live reassignment may move a trip off the requested lines
+    .filter((x: any) => !routeIds?.length || routeIds.includes(String(x.r.route_id)))
+    // Trips only the realtime feed knows
+    .concat(liveOnlyDepartures(stopIds, routeIds, arrivals, from, to) as any[])
+    .sort((a, b) => a.departure.at.getTime() - b.departure.at.getTime())
+    // Board mode: only the next few of each line + direction, so rare lines still show
+    .filter(
+      ((seen) => ({ r }: { r: any }) => {
+        if (!perLine) return true;
+        const key = `${canonicalRoute(r.route_id)}|${cleanHeadsign(r.trip_headsign)}`;
+        const n = (seen.get(key) ?? 0) + 1;
+        seen.set(key, n);
+        return n <= perLine;
+      })(new Map<string, number>())
+    )
+    .slice(0, limit)
+    .map(({ r, arrival, departure }) => ({
+      tripId: r.trip_id,
+      serviceDate: r.date,
+      stopId: r.stop_id,
+      route: routeById(r.route_id),
+      headsign: cleanHeadsign(r.trip_headsign),
+      // Ends here: an arrival, not a departure (only returned with arrivals: true)
+      terminates: !!r.terminates,
+      frontDoor: FRONT_DOOR.test(r.stop_headsign ?? "") || FRONT_DOOR.test(r.trip_headsign ?? ""),
+      onRequest: r.pickup_type === 2 || r.pickup_type === 3,
+      stopSequence: r.stop_sequence,
+      arrival: arrival.at,
+      departure: departure.at,
+      arrivalDelay: arrival.delay,
+      departureDelay: departure.delay,
+      realtime: r.arrival_timestamp != null || r.departure_timestamp != null || r.arrival_delay != null || r.departure_delay != null,
+      wheelchairAccessible: WHEELCHAIR_BOARDING[r.wheelchair_accessible] ?? WHEELCHAIR_BOARDING[0],
+      bikesAllowed: BIKES_ALLOWED[r.bikes_allowed] ?? BIKES_ALLOWED[0],
+    }));
+}
 
 export const resolvers = {
   Agency: {
@@ -620,10 +747,8 @@ export const resolvers = {
     },
     directions: async (parent: any) => {
       if (regionalIndex().variants.has(canonicalRoute(parent.route_id))) return regionalDirections(routeVariants(parent.route_id));
-      // A train or Volán line is many runs (one route each, with their own stops): all of them count, so both directions and the
-      // longest run's stops show; BKK lines use the variant running today
-      const regional = regionalIndex().variants.has(canonicalRoute(parent.route_id));
-      const variants = regional ? routeVariants(parent.route_id) : [activeVariant(parent.route_id)];
+      // BKK lines use the variant running today
+      const variants = [activeVariant(parent.route_id)];
       const marks = placeholders(variants);
       // One entry per direction (at most two), headed by its most common headsign
       const dirs = db
@@ -637,7 +762,7 @@ export const resolvers = {
         `
         )
         .all(...variants) as any[];
-      // Trains and Volán trips have no direction_id: their two directions are told apart by headsign
+      // Trips without a direction_id are told apart by headsign
       const seen = new Set<string | number>();
       const keyOf = (d: any) => d.direction_id ?? `h:${d.trip_headsign}`;
       const picked = dirs.filter((d) => (seen.has(keyOf(d)) ? false : (seen.add(keyOf(d)), true))).slice(0, 2);
@@ -660,6 +785,7 @@ export const resolvers = {
         return {
           directionId: r.direction_id ?? picked.indexOf(r),
           headsign: cleanHeadsign(r.trip_headsign) ?? "",
+          headsigns: [...new Set(dirs.filter((d) => keyOf(d) === keyOf(r)).map((d) => cleanHeadsign(d.trip_headsign)).filter(Boolean))],
           stops: trip
             ? db
                 .query(
@@ -978,10 +1104,11 @@ export const resolvers = {
         routeIds,
         limit = 30,
         hours = 3,
+        atLeast,
         after,
         arrivals = false,
         perLine,
-      }: { stopIds: string[]; routeIds?: string[]; limit: number; hours: number; after?: Date; arrivals?: boolean; perLine?: number }
+      }: { stopIds: string[]; routeIds?: string[]; limit: number; hours: number; atLeast?: number; after?: Date; arrivals?: boolean; perLine?: number }
     ) => {
       // Client-controlled sizes are clamped so one request can't do unbounded work
       stopIds = stopIds.slice(0, 60);
@@ -989,135 +1116,14 @@ export const resolvers = {
       limit = Math.min(Math.max(1, limit), perLine ? 400 : 200);
       if (perLine) perLine = Math.min(Math.max(1, perLine), 10);
       hours = Math.min(Math.max(1, hours), 6);
+      const fill = Math.min(atLeast ?? 0, limit, 20);
       if (stopIds.length === 0) return [];
       await ensureRealtime();
       const start = after ? new Date(after).getTime() : Date.now();
-      const from = start - 60_000;
-      const to = start + hours * 3_600_000;
-      // Service days that can have departures in [from, to]: yesterday (trips
-      // past midnight), today, and the day of `to` (window crossing midnight)
-      const dates = [
-        ...new Set(
-          [dayjs(from).tz(TIMEZONE).subtract(1, "day"), dayjs(from).tz(TIMEZONE), dayjs(to).tz(TIMEZONE)].map((d) =>
-            d.format("YYYY-MM-DD")
-          )
-        ),
-      ];
-      // Filter by scheduled time in SQL (per service day, in GTFS seconds), padded
-      // 30 min early / 5 min late so delayed realtime departures still qualify
-      const windows = dates.map((d) => {
-        const base = gtfsTime(d, "00:00:00").getTime();
-        return [d, Math.floor((from - 30 * 60_000 - base) / 1000), Math.ceil((to + 5 * 60_000 - base) / 1000)];
-      });
-      const placeholders = stopIds.map(() => "?").join(", ");
-      const routeMarks = routeIds?.map(() => "?").join(", ");
-      // The line the realtime feed says the vehicle runs as counts too
-      const routeFilter = routeIds?.length ? `AND (t.route_id IN (${routeMarks}) OR stu.route_id IN (${routeMarks}))` : "";
-      const rows = db
-        .query(
-          `
-            WITH d(date, lo, hi) AS (VALUES ${windows.map(() => "(?, ?, ?)").join(", ")}),
-            active AS (
-              SELECT d.date AS date, d.lo, d.hi, cd.service_id
-              FROM d
-              JOIN calendar_dates cd
-                ON cd.date = REPLACE(d.date, '-', '') AND cd.exception_type = 1
-            )
-            SELECT st.*, t.trip_headsign, t.route_id, t.wheelchair_accessible,
-              NOT EXISTS (SELECT 1 FROM stop_times n WHERE n.trip_id = st.trip_id AND n.stop_sequence > st.stop_sequence) AS terminates,
-              t.bikes_allowed, active.date,
-              stu.arrival_delay, stu.departure_delay,
-              stu.arrival_timestamp, stu.departure_timestamp,
-              stu.route_id AS live_route_id
-            FROM stop_times st
-            JOIN trips t ON t.trip_id = st.trip_id
-            JOIN active ON active.service_id = t.service_id
-            LEFT JOIN stop_time_updates stu
-              ON stu.trip_id = st.trip_id
-              AND stu.stop_id = st.stop_id
-              AND (stu.trip_start_date IS NULL OR stu.trip_start_date = REPLACE(active.date, '-', ''))
-              AND ${SAME_CALL}
-            WHERE st.stop_id IN (${placeholders})
-              ${routeFilter}
-              -- A cancelled trip (marker row without a stop) and a stop the trip skips don't depart
-              AND NOT EXISTS (
-                SELECT 1 FROM stop_time_updates c
-                WHERE c.trip_id = st.trip_id AND c.stop_id IS NULL AND c.schedule_relationship = 'CANCELED'
-                  AND (c.trip_start_date IS NULL OR c.trip_start_date = REPLACE(active.date, '-', ''))
-              )
-              AND (stu.schedule_relationship IS NULL OR stu.schedule_relationship != 'SKIPPED')
-              -- st.departure_timestamp: GTFS seconds of the scheduled departure
-              AND (st.departure_timestamp IS NULL OR st.departure_timestamp BETWEEN active.lo AND active.hi)
-              -- Not the last stop (nothing departs from a trip's terminus), unless arrivals were asked for
-              AND (? OR EXISTS (
-                SELECT 1 FROM stop_times n
-                WHERE n.trip_id = st.trip_id AND n.stop_sequence > st.stop_sequence
-              ))
-          `
-        )
-        .all(...windows.flat(), ...stopIds, ...(routeIds ?? []), ...(routeIds ?? []), arrivals ? 1 : 0);
-
-      const routes = new Map<string, any>();
-      const routeById = (id: string) => {
-        if (!routes.has(id))
-          routes.set(id, formatRoute(db.query("SELECT * FROM routes WHERE route_id = ?").get(id)));
-        return routes.get(id);
-      };
-
-      return rows
-        .map((r: any) => {
-          const arrival = realtime(r.date, r.arrival_time, r.arrival_delay, r.arrival_timestamp);
-          const departure = realtime(r.date, r.departure_time, r.departure_delay, r.departure_timestamp);
-          return { r, arrival, departure };
-        })
-        .filter(({ departure }) => {
-          const t = departure.at.getTime();
-          return t >= from && t <= to;
-        })
-        // A live route the schedule doesn't have for this trip (a 4 or 6 tram running as 4-6) replaces the scheduled one
-        .map((x: any) => {
-          const live = x.r.live_route_id;
-          if (live && live !== x.r.route_id) {
-            const known = routeIdSet().has(String(live));
-            if (known) x.r = { ...x.r, route_id: String(live) };
-          }
-          return x;
-        })
-        // The live reassignment may move a trip off the requested lines
-        .filter((x: any) => !routeIds?.length || routeIds.includes(String(x.r.route_id)))
-        // Trips only the realtime feed knows
-        .concat(liveOnlyDepartures(stopIds, routeIds, arrivals, from, to) as any[])
-        .sort((a, b) => a.departure.at.getTime() - b.departure.at.getTime())
-        // Board mode: only the next few of each line + direction, so rare lines still show
-        .filter(
-          ((seen) => ({ r }: { r: any }) => {
-            if (!perLine) return true;
-            const key = `${canonicalRoute(r.route_id)}|${cleanHeadsign(r.trip_headsign)}`;
-            const n = (seen.get(key) ?? 0) + 1;
-            seen.set(key, n);
-            return n <= perLine;
-          })(new Map<string, number>())
-        )
-        .slice(0, limit)
-        .map(({ r, arrival, departure }) => ({
-          tripId: r.trip_id,
-          serviceDate: r.date,
-          stopId: r.stop_id,
-          route: routeById(r.route_id),
-          headsign: cleanHeadsign(r.trip_headsign),
-          // Ends here: an arrival, not a departure (only returned with arrivals: true)
-          terminates: !!r.terminates,
-          frontDoor: FRONT_DOOR.test(r.stop_headsign ?? "") || FRONT_DOOR.test(r.trip_headsign ?? ""),
-          onRequest: r.pickup_type === 2 || r.pickup_type === 3,
-          stopSequence: r.stop_sequence,
-          arrival: arrival.at,
-          departure: departure.at,
-          arrivalDelay: arrival.delay,
-          departureDelay: departure.delay,
-          realtime: r.arrival_timestamp != null || r.departure_timestamp != null || r.arrival_delay != null || r.departure_delay != null,
-          wheelchairAccessible: WHEELCHAIR_BOARDING[r.wheelchair_accessible] ?? WHEELCHAIR_BOARDING[0],
-          bikesAllowed: BIKES_ALLOWED[r.bikes_allowed] ?? BIKES_ALLOWED[0],
-        }));
+      const q = { stopIds, routeIds, limit, hours, arrivals, perLine, start };
+      const rows = departuresWithin(q);
+      // Sparse service (a train a day, the last bus gone): the next ones, up to the end of tomorrow's morning
+      return rows.length < fill ? departuresWithin({ ...q, limit: fill, hours: LOOK_AHEAD_HOURS }) : rows;
     },
 
     trip: async (_: any, { id, serviceDate }: { id: string; serviceDate?: string }) => {
@@ -1230,7 +1236,8 @@ export const resolvers = {
         JSON.stringify({
           type: "FeatureCollection",
           features: allRouteLines()
-            .filter((l) => want.size === 0 || want.has(l.type))
+            // Volán's network is big and comes from its own schedule file only
+            .filter((l) => (want.size === 0 || want.has(l.type)) && l.feature.properties.kind !== "regional")
             // Vehicles carry the merged (canonical) line id, so the paths must too
             .map((l) => ({ ...l.feature, properties: { ...l.feature.properties, routeId: canonicalRoute(l.feature.properties.routeId) } })),
         })
