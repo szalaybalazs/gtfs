@@ -19,7 +19,7 @@ struct LocationBar: View {
 
     private var bar: some View {
         Button { Task { await model.loadNearby(radius: radius) } } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 12) {
                 Image(systemName: "location.slash")
                     .foregroundStyle(Theme.accent)
                 Text(model.nearbyState.isLoading ? tr("Finding your location…") : tr("Location off"))
@@ -27,8 +27,9 @@ struct LocationBar: View {
                 Spacer()
                 Text(tr("Use my location")).fontWeight(.medium).foregroundStyle(Theme.accent)
             }
-            .font(.system(size: 15))
-            .padding(.horizontal, 16).padding(.vertical, 10)
+            // As tall as every other row
+            .font(.system(size: 17)).lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .buttonStyle(RowButtonStyle())
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

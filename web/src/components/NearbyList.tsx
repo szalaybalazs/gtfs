@@ -61,7 +61,7 @@ export default function NearbyList({ limit, title, trailing }: { limit?: number;
         <button
           type="button"
           onClick={location.request}
-          className="flex w-full items-center gap-2 border-b border-separator px-gutter py-2.5 text-left text-[15px] active:bg-fill"
+          className="flex w-full items-center gap-2 border-b border-separator px-gutter py-row text-left text-[17px] active:bg-fill"
         >
           <span className="flex-1 text-secondary">{t('nearby.off')}</span>
           <span className="font-medium text-accent">{t('nearby.useMyLocation')}</span>

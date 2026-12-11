@@ -234,7 +234,7 @@ export const pt: Record<MessageKey, Message> = {
   'nearby.loadError': 'Não foi possível carregar as paragens.',
   'nearby.none': 'Sem paragens num raio de {n} m.',
   'nearby.using': 'A usar a sua localização',
-  'nearby.off': 'Localização desativada',
+  'nearby.off': 'Sem localização',
   'nearby.update': 'Atualizar',
   'nearby.useMyLocation': 'Usar a minha localização',
   'stations.stopsHere': 'Paragens aqui',

@@ -707,7 +707,7 @@ const hu: Record<MessageKey, Message> = {
   'nearby.loadError': 'Nem sikerült betölteni a megállókat.',
   'nearby.none': 'Nincs megálló {n} m-en belül.',
   'nearby.using': 'A helyzeted alapján',
-  'nearby.off': 'Helymeghatározás kikapcsolva',
+  'nearby.off': 'Helyzet kikapcsolva',
   'nearby.update': 'Frissítés',
   'nearby.useMyLocation': 'Frissítés',
 

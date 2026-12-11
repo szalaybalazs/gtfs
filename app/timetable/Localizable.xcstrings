@@ -2444,13 +2444,13 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Helymeghatározás kikapcsolva"
+            "value" : "Helyzet kikapcsolva"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Localização desativada"
+            "value" : "Sem localização"
           }
         }
       }
