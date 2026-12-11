@@ -3,7 +3,7 @@ import { router } from 'expo-router'
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text } from 'react-native'
 import { useColors } from '../theme'
-import Departures from './Departures'
+import Departures, { LastDeparture } from './Departures'
 import { Section } from './Screen'
 
 /** Opens a trip as seen from this stop (as a departure row does) */
@@ -49,6 +49,7 @@ export default function DeparturesCard({
           ) : (
             board
           )}
+          {!list.isPending && <LastDeparture at={list.last} />}
         </>
       )}
     </Section>

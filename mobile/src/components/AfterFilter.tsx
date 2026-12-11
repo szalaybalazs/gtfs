@@ -232,7 +232,20 @@ export function ToolbarChip({ label, on, onPress }: { label: string; on: boolean
 }
 
 /** Header row of a departures card: the time control and "Earlier" (one more row per tap) */
-export default function AfterFilter({ stopIds, routeIds = null, extra, hideEarlier = false }: { stopIds: string[]; routeIds?: string[] | null; extra?: ReactNode; hideEarlier?: boolean }) {
+export default function AfterFilter({
+  stopIds,
+  routeIds = null,
+  extra,
+  hideEarlier = false,
+  arrivals = false,
+}: {
+  stopIds: string[]
+  routeIds?: string[] | null
+  extra?: ReactNode
+  hideEarlier?: boolean
+  /** The list shows arrivals too, so "Earlier" looks for those as well (as iOS) */
+  arrivals?: boolean
+}) {
   const t = useT()
   const c = useColors()
   const { after, loadEarlier } = useAfter()
@@ -249,7 +262,7 @@ export default function AfterFilter({ stopIds, routeIds = null, extra, hideEarli
     flash.value = 1
     setBusy(true)
     try {
-      const found = await findEarlier(stopIds, routeIds, after)
+      const found = await findEarlier(stopIds, routeIds, after, arrivals)
       if (found) loadEarlier(found)
       else setNoneFor(key)
     } catch {

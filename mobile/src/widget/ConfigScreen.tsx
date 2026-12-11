@@ -1,0 +1,78 @@
+import { useFavorites } from '@gone/shared/favorites'
+import { useT } from '@gone/shared/i18n'
+import { useState } from 'react'
+import { Pressable, ScrollView, StatusBar, Text, View } from 'react-native'
+import type { WidgetConfigurationScreenProps } from 'react-native-android-widget'
+import { CheckIcon } from '../components/Icons'
+import RouteBadge from '../components/RouteBadge'
+import { SPACE, useColors } from '../theme'
+import { chosenFor, renderWidget, saveChosen, WIDGET_MAX, type WidgetFavorite } from './taskHandler'
+
+/**
+ * The widget's configuration screen (Android opens it when the widget is added, and from its long-press menu): which
+ * favourites it shows. Runs on its own, outside the app's navigation.
+ */
+export function WidgetConfigScreen({ widgetInfo, renderWidget: draw, setResult }: WidgetConfigurationScreenProps) {
+  const t = useT()
+  const c = useColors()
+  const { favorites, tabs } = useFavorites()
+  const all = favorites.filter((f): f is WidgetFavorite => f.kind !== 'badges')
+  const [chosen, setChosen] = useState(() => chosenFor(widgetInfo.widgetId).filter((id) => all.some((f) => f.id === id)))
+  const toggle = (id: string) => setChosen((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ids.length < WIDGET_MAX ? [...ids, id] : ids))
+  const done = async () => {
+    saveChosen(widgetInfo.widgetId, chosen)
+    draw(await renderWidget(widgetInfo))
+    setResult('ok')
+  }
+  const tabName = (f: WidgetFavorite) => {
+    const tab = tabs.find((x) => x.id === f.tab) ?? tabs[0]
+    return tabs.length > 1 ? tab.name || t('home.tab.main') : null
+  }
+  return (
+    <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: (StatusBar.currentHeight ?? 24) + 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.gutter, paddingBottom: 8 }}>
+        <Pressable onPress={() => setResult('cancel')} hitSlop={10}>
+          <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
+        </Pressable>
+        <View style={{ flex: 1 }} />
+        <Pressable onPress={() => void done()} hitSlop={10}>
+          <Text style={{ color: c.accent, fontSize: 17, fontWeight: '600' }}>{t('common.done')}</Text>
+        </Pressable>
+      </View>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: 48, gap: 8 }}>
+        <Text style={{ color: c.label, fontSize: 24, fontWeight: '700', paddingHorizontal: 4 }}>{t('widget.pick')}</Text>
+        <Text style={{ color: c.secondary, fontSize: 13, paddingHorizontal: 4 }}>{all.length ? t('widget.pickHint', { n: WIDGET_MAX }) : t('home.empty')}</Text>
+        <View style={{ backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' }}>
+          {all.map((f, i) => {
+            const on = chosen.includes(f.id)
+            const routes = f.kind === 'lineStop' ? [f.route] : f.routes.slice(0, 3)
+            const tab = tabName(f)
+            return (
+              <Pressable
+                key={f.id}
+                onPress={() => toggle(f.id)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                android_ripple={{ color: c.fill }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingHorizontal: SPACE.gutter, paddingVertical: 8, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={{ color: c.label, fontSize: 17 }}>
+                    {f.kind === 'lineStop' ? f.stopName : f.name}
+                  </Text>
+                  {tab ? <Text style={{ color: c.secondary, fontSize: 13 }}>{tab}</Text> : null}
+                </View>
+                <View style={{ flexDirection: 'row', gap: 3 }}>
+                  {routes.map((r) => (
+                    <RouteBadge key={r.routeId} route={r} fit />
+                  ))}
+                </View>
+                <View style={{ width: 22 }}>{on && <CheckIcon size={22} color={c.accent} />}</View>
+              </Pressable>
+            )
+          })}
+        </View>
+      </ScrollView>
+    </View>
+  )
+}

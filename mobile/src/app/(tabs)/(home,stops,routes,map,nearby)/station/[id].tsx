@@ -6,6 +6,7 @@ import { fetchStation, findCachedStation, stationKey } from '@gone/shared/prefet
 import { shownStationDepartures, stationModel } from '@gone/shared/stationPage'
 import { recordVisit } from '@gone/shared/usage'
 import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
+import { useLastDeparture } from '@gone/shared/useLastDeparture'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
@@ -92,7 +93,10 @@ export default function StationPage() {
     after,
     routeIds: multi ? lineIds : null,
     arrivals: arrivals || !!from,
+    // Sparse lines (trains): the next ones even when they are tomorrow's
+    atLeast: 10,
   })
+  const lastOne = useLastDeparture(ids, multi ? lineIds : null, !after)
   const shown = useMemo(() => shownStationDepartures(departures.data?.departures ?? [], arrivals), [departures.data, arrivals])
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
 
@@ -158,14 +162,12 @@ export default function StationPage() {
                 name={station.name}
                 note={platforms.length > 1 ? t('station.platformsNote', { n: platforms.length }) : t('station.samePlatform')}
                 routes={selectedLines}
-                recolor={timetable}
               />
             ) : fromPlatform ? (
               <StopInfoCard
                 name={fromPlatform.name ?? station.name}
                 headsigns={fromPlatform.headsigns}
                 routes={(fromPlatform.routes ?? []).filter((r): r is NonNullable<typeof r> => r != null && servesLines({ routes: [r] }))}
-                recolor={timetable}
               />
             ) : (
               // Whole group: kinds of transport as pictograms, not dozens of badges
@@ -192,6 +194,7 @@ export default function StationPage() {
                     stopIds={ids}
                     routeIds={multi ? lineIds : null}
                     hideEarlier={board}
+                    arrivals={arrivals}
                     extra={
                       !terminus ? (
                         <ToolbarChip label={t('departures.showArrivals')} on={arrivals} onPress={() => router.setParams({ arrivals: arrivals ? undefined : '1' })} />
@@ -204,6 +207,7 @@ export default function StationPage() {
                 footer={!board && (departures.data?.departures.length ?? 0) >= fetchLimit ? <MoreButton onPress={() => setMore((m) => m + 1)} /> : null}
                 includePast={!!after}
                 highlightTrip={arrivedOn}
+                last={lastOne}
                 departures={shown}
                 isPending={departures.isPending}
                 error={departures.isError}

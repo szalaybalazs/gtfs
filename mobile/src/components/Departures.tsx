@@ -1,7 +1,8 @@
 import LiveIcon from './LiveIcon'
 import type { Departure } from '@gone/shared/api'
 import { countdown, justLeftValue } from '@gone/shared/countdown'
-import { useT } from '@gone/shared/i18n'
+import { dayBreaks, dayBreakTitle, type DayBreak } from '@gone/shared/dayBreaks'
+import { intlLocale, useT } from '@gone/shared/i18n'
 import { prefetchTrip } from '@gone/shared/prefetch'
 import { realtimeStatus, statusLabel, type RealtimeStatus } from '@gone/shared/realtimeStatus'
 import { useShownMarks } from '@gone/shared/shownMarks'
@@ -50,6 +51,7 @@ export default function Departures({
   highlightTrip,
   toolbar,
   footer,
+  last,
 }: {
   departures: Departure[]
   isPending?: boolean
@@ -68,6 +70,8 @@ export default function Departures({
   toolbar?: ReactNode
   /** Under the rows (e.g. "Show more") */
   footer?: ReactNode
+  /** The day's last departure, when it leaves soon: said in a line under the rows */
+  last?: Date | null
 }) {
   const t = useT()
   const c = useColors()
@@ -93,6 +97,9 @@ export default function Departures({
       if (timeOf(d) >= now.getTime()) shownUpcoming.current.add(rowKey(d))
     }
   })
+
+  // "Tomorrow" before the first row of another day (sparse lines, or the last one today has gone)
+  const breaks = dayBreaks(rows.map((d) => new Date(timeOf(d))), now, live)
 
   let body: ReactNode
   if (isPending) body = <ActivityIndicator style={{ padding: 24 }} color={c.secondary} />
@@ -120,7 +127,8 @@ export default function Departures({
               entering={firstSeen !== -1 && i < firstSeen ? fromTop : seen.current.size > 0 ? fromBottom : FadeIn}
               exiting={leave}
             >
-              <DepartureRow departure={d} now={now} last={i === rows.length - 1} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} />
+              {breaks[i] && <DayBanner dayBreak={breaks[i]} />}
+              <DepartureRow departure={d} now={now} last={i === rows.length - 1 || !!breaks[i + 1]} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} />
             </Animated.View>
           ))}
         </View>
@@ -130,8 +138,32 @@ export default function Departures({
     <View>
       {toolbar}
       {body}
+      {!isPending && <LastDeparture at={last} />}
       {!isPending && rows.length > 0 && footer}
     </View>
+  )
+}
+
+/** The band before the first departure of another day: "Tomorrow", or the day */
+export function DayBanner({ dayBreak }: { dayBreak: DayBreak }) {
+  const t = useT()
+  const c = useColors()
+  return (
+    <Text accessibilityRole="header" style={{ paddingHorizontal: SPACE.gutter, paddingVertical: 6, backgroundColor: c.fill, color: c.secondary, fontSize: 13, fontWeight: '600' }}>
+      {dayBreakTitle(dayBreak, t, intlLocale())}
+    </Text>
+  )
+}
+
+/** "Last departure: 23:41" under a list, only while there is one to say (no room kept for it otherwise) */
+export function LastDeparture({ at }: { at?: Date | null }) {
+  const t = useT()
+  const c = useColors()
+  if (!at) return null
+  return (
+    <Text style={{ paddingHorizontal: SPACE.gutter, paddingVertical: 10, borderTopWidth: 0.5, borderTopColor: c.separator, color: c.secondary, fontSize: 13 }}>
+      {t('dep.last', { time: formatTime(at) })}
+    </Text>
   )
 }
 

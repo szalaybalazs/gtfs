@@ -59,7 +59,7 @@ function useGlide(vehicles: PlacedVehicle[]) {
 /**
  * A disc in the line's colour with its number and a heading arrow on the rim. One symbol layer holds arrow, white rim and
  * disc, ordered per vehicle, so an overlapping vehicle covers the one under it whole, number included. Zoomed out
- * (`full` false) discs shrink to dots, except the trip's own vehicle.
+ * (`full` false) discs shrink to dots (except the trip's own vehicle) that keep a small arrow: it tells them from stops.
  */
 export default memo(function VehicleLayers({
   vehicles,
@@ -84,7 +84,7 @@ export default memo(function VehicleLayers({
   const p = ['case', ['get', 'full'], 1, size] as unknown as number
   // Radius with the rim: 7 as a dot, 14 (long numbers 17) full; the disc image is 28 dp across, the rim 2 dp
   const outer = (r: number): unknown => ['+', 7, ['*', p, r - 7]]
-  const icon = ['match', ['get', 'part'], 'rim', ['/', ['case', ['get', 'long'], outer(17), outer(14)], 14], 'disc', ['/', ['-', ['case', ['get', 'long'], outer(17), outer(14)], 2], 14], ['*', ['case', ['get', 'long'], 48 / 42, 1], ['+', 0.6, ['*', 0.4, p]]]]
+  const icon = ['match', ['get', 'part'], 'rim', ['/', ['case', ['get', 'long'], outer(17), outer(14)], 14], 'disc', ['/', ['-', ['case', ['get', 'long'], outer(17), outer(14)], 2], 14], ['*', ['case', ['get', 'long'], 48 / 42, 1], ['+', 0.5, ['*', 0.5, p]]]]
   return (
     <>
       {/* The selected vehicle's halo, from its own small source so selecting redraws nothing else */}
@@ -112,7 +112,6 @@ export default memo(function VehicleLayers({
           }}
           paint={{
             'icon-color': ['case', ['==', ['get', 'part'], 'rim'], '#ffffff', ['get', 'bg']],
-            'icon-opacity': ['case', ['==', ['get', 'part'], 'arrow'], p, 1],
             'text-color': ['get', 'fg'],
             'text-opacity': p,
           }}

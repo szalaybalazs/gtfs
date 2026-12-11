@@ -60,8 +60,12 @@ export default function TripScreen() {
   const from = one(params.from) ?? null
   const now = useNow(1_000)
   useEffect(() => track('view_trip', { id: tripId }), [tripId])
-  // Stops 1…foldEnd are folded away. Decided once, when the trip first loads; one tap opens them for good
-  const [foldEnd, setFoldEnd] = useState<number | null | undefined>(undefined)
+  // Stops 1…foldEnd are folded away. Decided once, when the trip first loads; one tap opens them for good. Kept per trip:
+  // another trip shown by this same page (its params changed) decides for itself
+  const foldKey = `${tripId}|${date ?? ''}`
+  const [fold, setFold] = useState<{ trip: string; end: number | null } | null>(null)
+  const foldEnd = fold?.trip === foldKey ? fold.end : undefined
+  const setFoldEnd = (end: number | null) => setFold({ trip: foldKey, end })
   const [mapOpen, setMapOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -91,6 +95,7 @@ export default function TripScreen() {
   const currentFoldEnd = foldEndFor(progress)
   useEffect(() => {
     if (foldEnd === undefined && stops.length > 0) setFoldEnd(currentFoldEnd)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foldEnd, stops.length, currentFoldEnd])
   const end = foldEnd === undefined ? currentFoldEnd : foldEnd
   const vehicle = trip?.vehicle

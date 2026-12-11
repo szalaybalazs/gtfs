@@ -1,188 +1,236 @@
+import type { RouteRef } from '@gone/shared/api'
 import { useFavorites, type Favorite } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
-import * as Haptics from 'expo-haptics'
-import { useEffect, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { GestureDetector, ScrollView, usePanGesture } from 'react-native-gesture-handler'
-import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated'
+import { router, useLocalSearchParams } from 'expo-router'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Alert, Modal, Pressable, Text, TextInput, View } from 'react-native'
+import { ScrollView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { scheduleOnRN } from 'react-native-worklets'
+import Chevron from '../../../components/Chevron'
+import DragList from '../../../components/DragList'
 import Header from '../../../components/Header'
-import { MenuIcon, TrashIcon } from '../../../components/Icons'
-import { Message } from '../../../components/Screen'
+import { SwapIcon, TrashIcon } from '../../../components/Icons'
+import PickerSheet from '../../../components/PickerSheet'
 import RouteBadge from '../../../components/RouteBadge'
+import { Message } from '../../../components/Screen'
+import TabChips from '../../../components/TabChips'
 import { SPACE, useColors } from '../../../theme'
 
-const ROW = 60
-
-const titleOf = (f: Favorite) => (f.kind === 'line' ? (f.route.shortName ?? '') : f.kind === 'lineStop' ? f.stopName : f.name)
-
 /**
- * Edit favourites: drag the handles to reorder, the bin removes one (iOS's FavoritesEditView). The order is the one Home
- * uses within each group.
+ * Home's editor. The chips pick the tab being edited ("+" adds one); the selected tab can be renamed, moved and deleted. Its
+ * favourites are reordered by their handles, removed with the bin and sent to another tab. The Lines card's row opens its
+ * lines as the same kind of list (`lines` param: that card's id).
  */
 export default function FavoritesEdit() {
-  const t = useT()
+  const { lines } = useLocalSearchParams<{ lines?: string }>()
+  return lines ? <LinesEdit id={lines} /> : <TabEdit />
+}
+
+function Page({ title, children }: { title: string; children: (setScrolling: (on: boolean) => void) => ReactNode }) {
   const c = useColors()
   const insets = useSafeAreaInsets()
-  const { favorites, move, remove } = useFavorites()
   const [scrolling, setScrolling] = useState(true)
-  const ids = favorites.map((f) => f.id)
-  const key = ids.join('\n')
-  // Where each row sits while dragging (ids top to bottom); back in line with the store after each change
-  const order = useSharedValue(ids)
-  useEffect(() => {
-    order.value = key ? key.split('\n') : []
-  }, [key, order])
-  const dragging = useSharedValue<string | null>(null)
-  const dragY = useSharedValue(0)
-  const from = useSharedValue(0)
-
-  // Shrinks with the rows sliding up after a removal, so the last one isn't cut off
-  const listStyle = useAnimatedStyle(() => ({ height: withTiming(favorites.length * ROW, { duration: 150 }) }), [favorites.length])
-
-  const onGrab = () => {
-    setScrolling(false)
-    void Haptics.selectionAsync()
-  }
-  const onDrop = (a: number, b: number) => {
-    setScrolling(true)
-    move(a, b)
-  }
-
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <Header title={t('fav.editTitle')} />
-      {favorites.length === 0 ? (
-        <Message>{t('home.empty')}</Message>
-      ) : (
-        <ScrollView scrollEnabled={scrolling} contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 32 }}>
-          <Text style={{ color: c.secondary, fontSize: 13, paddingHorizontal: 4, paddingBottom: 8 }}>{t('fav.reorderHint')}</Text>
-          <Animated.View style={[{ backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' }, listStyle]}>
-            {favorites.map((f, i) => (
-              <EditRow
-                key={f.id}
-                fav={f}
-                index={i}
-                count={favorites.length}
-                order={order}
-                dragging={dragging}
-                dragY={dragY}
-                from={from}
-                onGrab={onGrab}
-                onDrop={onDrop}
-                onRemove={() => remove(f.id)}
-                removeLabel={t('routes.remove', { line: titleOf(f) })}
-              />
-            ))}
-          </Animated.View>
-        </ScrollView>
-      )}
+      <Header title={title} />
+      <ScrollView scrollEnabled={scrolling} contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 32, gap: 12 }}>
+        {children(setScrolling)}
+      </ScrollView>
     </View>
   )
 }
 
-function EditRow({
-  fav,
-  index,
-  count,
-  order,
-  dragging,
-  dragY,
-  from,
-  onGrab,
-  onDrop,
-  onRemove,
-  removeLabel,
-}: {
-  fav: Favorite
-  index: number
-  count: number
-  order: SharedValue<string[]>
-  dragging: SharedValue<string | null>
-  dragY: SharedValue<number>
-  from: SharedValue<number>
-  onGrab: () => void
-  onDrop: (from: number, to: number) => void
-  onRemove: () => void
-  removeLabel: string
-}) {
+function RemoveButton({ label, onPress }: { label: string; onPress: () => void }) {
   const c = useColors()
-  const id = fav.id
-  const y = useSharedValue(index * ROW)
-  // Others slide out of the way as the dragged row passes them
-  useAnimatedReaction(
-    () => order.value.indexOf(id),
-    (i, prev) => {
-      if (i < 0 || i === prev || dragging.value === id) return
-      y.value = prev == null ? i * ROW : withTiming(i * ROW, { duration: 150 })
-    },
-  )
-  const pan = usePanGesture({
-    minDistance: 0,
-    onActivate: () => {
-      'worklet'
-      const i = order.value.indexOf(id)
-      from.value = i
-      dragY.value = i * ROW
-      dragging.value = id
-      scheduleOnRN(onGrab)
-    },
-    onUpdate: (e) => {
-      'worklet'
-      if (dragging.value !== id) return
-      dragY.value = Math.max(0, Math.min((count - 1) * ROW, from.value * ROW + e.translationY))
-      const to = Math.round(dragY.value / ROW)
-      const now = order.value.indexOf(id)
-      if (to !== now && now >= 0) {
-        const next = order.value.slice()
-        next.splice(now, 1)
-        next.splice(to, 0, id)
-        order.value = next
-      }
-    },
-    onFinalize: () => {
-      'worklet'
-      if (dragging.value !== id) return
-      const to = order.value.indexOf(id)
-      y.value = dragY.value
-      y.value = withTiming(to * ROW, { duration: 150 })
-      dragging.value = null
-      scheduleOnRN(onDrop, from.value, to)
-    },
-  })
-  const style = useAnimatedStyle(() => {
-    const mine = dragging.value === id
-    return {
-      transform: [{ translateY: mine ? dragY.value : y.value }],
-      zIndex: mine ? 2 : 1,
-      elevation: mine ? 6 : 0,
-      shadowOpacity: mine ? 0.2 : 0,
-    }
-  })
-  const routes = fav.kind === 'lines' || fav.kind === 'stop' || fav.kind === 'station' ? fav.routes.slice(0, 3) : []
-  const badge = fav.kind === 'line' || fav.kind === 'lineStop' ? fav.route : null
   return (
-    <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: ROW, backgroundColor: c.surface, borderBottomWidth: 0.5, borderBottomColor: c.separator }, style]}>
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 4, paddingRight: SPACE.gutter }}>
-        <Pressable onPress={onRemove} hitSlop={6} accessibilityRole="button" accessibilityLabel={removeLabel} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
-          <TrashIcon size={24} color={c.late} />
-        </Pressable>
-        {badge && <RouteBadge route={badge} fit />}
-        <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 17 }}>
-          {fav.kind === 'line' ? '' : titleOf(fav)}
-        </Text>
-        <View style={{ flexDirection: 'row', gap: 3 }}>
-          {routes.map((r) => (
-            <RouteBadge key={r.routeId} route={r} fit />
-          ))}
-        </View>
-        <GestureDetector gesture={pan}>
-          <View hitSlop={8} style={{ paddingVertical: 12, paddingLeft: 8 }} accessibilityLabel="Drag">
-            <MenuIcon size={24} color={c.secondary} />
+    <Pressable onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
+      <TrashIcon size={24} color={c.late} />
+    </Pressable>
+  )
+}
+
+const titleOf = (f: Favorite, lines: string) => (f.kind === 'badges' ? lines : f.kind === 'lineStop' ? f.stopName : f.name)
+
+function TabEdit() {
+  const t = useT()
+  const c = useColors()
+  const { shown, tabs, tab, move, remove, moveToTab, selectTab, addTab, renameTab, moveTab, removeTab } = useFavorites()
+  const [naming, setNaming] = useState<'new' | 'rename' | null>(null)
+  const [moving, setMoving] = useState<string | null>(null)
+  const at = tabs.findIndex((x) => x.id === tab)
+  const current = tabs[at]
+  const nameOf = (x: { name: string }) => x.name || t('home.tab.main')
+  const confirmDelete = () => {
+    const next = tabs.find((x) => x.id !== tab)
+    if (!next) return
+    Alert.alert(t('home.tab.delete'), t('home.tab.deleteHint', { name: nameOf(next) }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('home.tab.delete'), style: 'destructive', onPress: () => removeTab(tab) },
+    ])
+  }
+  const action = (label: string, onPress: () => void, tone = c.accent) => (
+    <Pressable key={label} onPress={onPress} accessibilityRole="button" style={({ pressed }) => ({ borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}>
+      <Text style={{ color: tone, fontSize: 13, fontWeight: '500' }}>{label}</Text>
+    </Pressable>
+  )
+  return (
+    <Page title={t('fav.editTitle')}>
+      {(setScrolling) => (
+        <>
+          <TabChips tabs={tabs} tab={tab} onSelect={selectTab} onAdd={() => setNaming('new')} />
+          <View accessibilityLabel={t('home.tab.options')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 4 }}>
+            {action(t('home.tab.rename'), () => setNaming('rename'))}
+            {at > 0 && action(t('home.tab.left'), () => moveTab(tab, -1))}
+            {at < tabs.length - 1 && action(t('home.tab.right'), () => moveTab(tab, 1))}
+            {tabs.length > 1 && action(t('home.tab.delete'), confirmDelete, c.late)}
           </View>
-        </GestureDetector>
-      </View>
-    </Animated.View>
+          {shown.length === 0 ? (
+            <Message>{t(tabs.length > 1 ? 'home.tab.empty' : 'home.empty')}</Message>
+          ) : (
+            <>
+              <Text style={{ color: c.secondary, fontSize: 13, paddingHorizontal: 4 }}>{t('fav.reorder')}</Text>
+              <DragList
+                items={shown}
+                onMove={move}
+                onDragging={(on) => setScrolling(!on)}
+                handleLabel={t('fav.reorder')}
+                render={(f) => {
+                  const title = titleOf(f, t('home.lines'))
+                  const badges = f.kind === 'lineStop' ? [f.route] : f.routes.slice(0, f.kind === 'badges' ? 4 : tabs.length > 1 ? 2 : 3)
+                  const body = (
+                    <>
+                      <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 17 }}>
+                        {title}
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 3 }}>
+                        {badges.map((r) => (
+                          <RouteBadge key={r.routeId} route={r} fit />
+                        ))}
+                      </View>
+                    </>
+                  )
+                  return (
+                    <>
+                      <RemoveButton label={t('routes.remove', { line: title })} onPress={() => remove(f.id)} />
+                      {f.kind === 'badges' ? (
+                        // The Lines card: its lines are edited on their own page
+                        <Pressable
+                          onPress={() => router.push({ pathname: '/favorites', params: { lines: f.id } })}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('home.editLines')}
+                          style={({ pressed }) => ({ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 8, opacity: pressed ? 0.5 : 1 })}
+                        >
+                          {body}
+                          <Chevron />
+                        </Pressable>
+                      ) : (
+                        body
+                      )}
+                      {tabs.length > 1 && (
+                        <Pressable onPress={() => setMoving(f.id)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('home.tab.moveTo')} style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
+                          <SwapIcon size={20} color={c.accent} />
+                        </Pressable>
+                      )}
+                    </>
+                  )
+                }}
+              />
+            </>
+          )}
+          <PickerSheet
+            visible={!!moving}
+            onClose={() => setMoving(null)}
+            groups={[{ label: t('home.tab.moveTo'), value: tab, options: tabs.map((x) => ({ value: x.id, title: nameOf(x) })), onChange: (to) => moving && to !== tab && moveToTab(moving, to) }]}
+          />
+          {naming && (
+            <NameDialog
+              title={t(naming === 'new' ? 'home.tab.new' : 'home.tab.rename')}
+              initial={naming === 'rename' ? (current?.name ?? '') : ''}
+              onClose={() => setNaming(null)}
+              onDone={(name) => {
+                if (naming === 'rename') renameTab(tab, name)
+                else if (name) addTab(name)
+              }}
+            />
+          )}
+        </>
+      )}
+    </Page>
+  )
+}
+
+/** The lines of a Lines card: drag to reorder, the bin takes one out (the last one takes the card with it) */
+function LinesEdit({ id }: { id: string }) {
+  const t = useT()
+  const { favorites, setLines } = useFavorites()
+  const card = favorites.find((f) => f.id === id)
+  const routes: RouteRef[] = card?.kind === 'badges' ? card.routes : []
+  const gone = routes.length === 0
+  useEffect(() => {
+    if (gone && router.canGoBack()) router.back()
+  }, [gone])
+  const move = (routeId: string, before: string | null) => {
+    const list = routes.filter((r) => r.routeId !== routeId)
+    const to = before == null ? -1 : list.findIndex((r) => r.routeId === before)
+    list.splice(to < 0 ? list.length : to, 0, routes.find((r) => r.routeId === routeId)!)
+    setLines(id, list)
+  }
+  return (
+    <Page title={t('home.editLines')}>
+      {(setScrolling) => (
+        <DragList
+          items={routes.map((route) => ({ id: route.routeId, route }))}
+          onMove={move}
+          onDragging={(on) => setScrolling(!on)}
+          handleLabel={t('fav.reorder')}
+          render={({ route }) => (
+            <>
+              <RemoveButton label={t('routes.remove', { line: route.shortName ?? route.routeId })} onPress={() => setLines(id, routes.filter((r) => r.routeId !== route.routeId))} />
+              <RouteBadge route={route} />
+              <View style={{ flex: 1 }} />
+            </>
+          )}
+        />
+      )}
+    </Page>
+  )
+}
+
+/** Asks for a name (a tab's): a small dialog with one field */
+function NameDialog({ title, initial, onDone, onClose }: { title: string; initial: string; onDone: (name: string) => void; onClose: () => void }) {
+  const t = useT()
+  const c = useColors()
+  const [name, setName] = useState(initial)
+  const done = () => {
+    onDone(name.trim())
+    onClose()
+  }
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <Pressable onPress={onClose} style={{ flex: 1, justifyContent: 'center', padding: 32, backgroundColor: 'rgba(0,0,0,0.3)' }}>
+        <Pressable style={{ borderRadius: 20, padding: SPACE.gutter, gap: 12, backgroundColor: c.surface }}>
+          <Text style={{ color: c.label, fontSize: 17, fontWeight: '600' }}>{title}</Text>
+          <TextInput
+            value={name}
+            onChangeText={setName}
+            autoFocus
+            maxLength={30}
+            placeholder={t('home.tab.name')}
+            placeholderTextColor={c.secondary}
+            returnKeyType="done"
+            onSubmitEditing={done}
+            style={{ borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: c.fill, color: c.label, fontSize: 17 }}
+          />
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 24 }}>
+            <Pressable onPress={onClose} hitSlop={8}>
+              <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
+            </Pressable>
+            <Pressable onPress={done} hitSlop={8}>
+              <Text style={{ color: c.accent, fontSize: 17, fontWeight: '600' }}>{t('common.done')}</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
   )
 }

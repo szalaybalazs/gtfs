@@ -1,11 +1,9 @@
 import type { RouteRef } from '@gone/shared/api'
 import { CATEGORIES, categoryOf, type Category } from '@gone/shared/categories'
 import { useT } from '@gone/shared/i18n'
-import { textOn, timetableVariants, variantOf } from '@gone/shared/lineVariants'
-import { timetableMixed } from '@gone/shared/timetableGrid'
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import { useDark } from '../lib/basemap'
+import { useTimetablePaint } from '../lib/timetableColours'
 import { SPACE, useColors } from '../theme'
 import CategoryIcon from './CategoryIcon'
 import RouteBadge from './RouteBadge'
@@ -22,7 +20,7 @@ export const categoriesOf = (routes: RouteRef[]) => CATEGORIES.filter((cat) => r
 /**
  * Header card for a stop or stop group: name, direction, lines (web's StopInfoCard).
  * `compact`: a whole group, its kinds of transport as pictograms instead of every badge.
- * `recolor`: the timetable view, where each badge takes the colour its minutes have there.
+ * While a timetable of its lines is on screen, each badge takes the colour its minutes have there (lib/timetableColours).
  */
 export default function StopInfoCard({
   name,
@@ -30,7 +28,6 @@ export default function StopInfoCard({
   routes,
   note,
   compact,
-  recolor,
   children,
 }: {
   name: string
@@ -38,19 +35,11 @@ export default function StopInfoCard({
   routes: RouteRef[]
   note?: string
   compact?: boolean
-  recolor?: boolean
   children?: ReactNode
 }) {
   const t = useT()
   const c = useColors()
-  const dark = useDark()
-  const variants = recolor && timetableMixed(routes) ? timetableVariants(routes) : null
-  const painted = (r: RouteRef): RouteRef => {
-    const v = variants && variantOf(variants, r.shortName)
-    if (!v) return r
-    const bg = dark ? v.dark : v.light
-    return { ...r, color: bg, textColor: textOn(bg) }
-  }
+  const painted = useTimetablePaint(routes)
   return (
     <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: SPACE.gutter }}>
       <Text style={{ color: c.label, fontSize: 24, fontWeight: '700', lineHeight: 29 }}>{name}</Text>

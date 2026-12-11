@@ -10,6 +10,8 @@ import { useT } from '@gone/shared/i18n'
 import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import { snapshotStation, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { useDepartures } from '@gone/shared/useDepartures'
+import { useLastDeparture } from '@gone/shared/useLastDeparture'
+import { formatTime } from '@gone/shared/time'
 import { useNow } from '@gone/shared/useTimetable'
 import { router } from 'expo-router'
 import { useEffect, useRef, type ReactNode } from 'react'
@@ -81,8 +83,11 @@ function DisruptionTag({ routeIds, stopIds }: { routeIds: string[]; stopIds: str
   )
 }
 
+/** A favourite with departures: every kind but the Lines card */
+export type DepartureFavorite = Exclude<Favorite, { kind: 'badges' }>
+
 /** Where a favourite's card leads (web's FavoriteCards) */
-function pathOf(fav: Exclude<Favorite, { kind: 'line' }>) {
+function pathOf(fav: DepartureFavorite) {
   const id = encodeURIComponent
   if (fav.kind === 'lineStop') return `/route/${id(fav.route.routeId)}?stop=${id(fav.stopId)}`
   const station = `/station/${id(fav.stationId)}`
@@ -91,13 +96,13 @@ function pathOf(fav: Exclude<Favorite, { kind: 'line' }>) {
   return station
 }
 
-function Card({ title, subtitle, to, children, last, alertsFor }: { title: string; subtitle?: string | null; to: string; children: ReactNode; last?: boolean; alertsFor: { routeIds: string[]; stopIds: string[] } }) {
+function Card({ title, subtitle, to, children, alertsFor }: { title: string; subtitle?: string | null; to: string; children: ReactNode; alertsFor: { routeIds: string[]; stopIds: string[] } }) {
   const c = useColors()
   return (
     <Pressable
       onPress={() => router.push(to as never)}
       accessibilityRole="button"
-      style={({ pressed }) => ({ paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.separator, backgroundColor: pressed ? c.fill : undefined })}
+      style={({ pressed }) => ({ paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Text numberOfLines={1} style={{ flexShrink: 1, color: c.label, fontSize: 17, fontWeight: '600' }}>
@@ -115,9 +120,30 @@ function Card({ title, subtitle, to, children, last, alertsFor }: { title: strin
   )
 }
 
-/** One favourite with its next departures (all kinds but plain lines, which are tiles) */
-export function FavoriteCard({ fav, last }: { fav: Exclude<Favorite, { kind: 'line' }>; last?: boolean }) {
+/** The Lines card: its line badges, each opening its line */
+export function LinesCard({ routes }: { routes: RouteRef[] }) {
+  const c = useColors()
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 12, borderRadius: 16, backgroundColor: c.surface }}>
+      {routes.map((r) => (
+        <Pressable
+          key={r.routeId}
+          onPress={() => router.push(`/route/${encodeURIComponent(r.routeId)}`)}
+          accessibilityRole="button"
+          accessibilityLabel={r.shortName ?? r.routeId}
+          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+        >
+          <RouteBadge route={r} size="lg" />
+        </Pressable>
+      ))}
+    </View>
+  )
+}
+
+/** One favourite with its next departures (all kinds but the Lines card) */
+export function FavoriteCard({ fav }: { fav: DepartureFavorite }) {
   const t = useT()
+  const c = useColors()
   useStopsSnapshot()
   const station = fav.kind === 'station' ? snapshotStation(fav.stationId) : null
   const stopIds =
@@ -129,7 +155,9 @@ export function FavoriteCard({ fav, last }: { fav: Exclude<Favorite, { kind: 'li
   const routes: RouteRef[] =
     fav.kind === 'lineStop' ? [fav.route] : fav.kind === 'station' && station ? station.routes.filter((r): r is RouteRef => !!r) : fav.routes
   const routeIds = fav.kind === 'lineStop' || fav.kind === 'lines' ? routes.map((r) => r.routeId) : null
-  const query = useDepartures(stopIds, { limit: fav.kind === 'lineStop' ? 8 : fav.kind === 'lines' ? 30 : 40, routeIds })
+  // Sparse lines (trains): the next ones even when they are hours away
+  const query = useDepartures(stopIds, { limit: fav.kind === 'lineStop' ? 8 : fav.kind === 'lines' ? 30 : 40, routeIds, atLeast: 3 })
+  const lastOne = useLastDeparture(stopIds, routeIds)
   const departures = query.data?.departures ?? []
   const title = fav.kind === 'lineStop' ? fav.stopName : fav.kind === 'station' ? (station?.name ?? fav.name) : fav.name
   const towards =
@@ -140,8 +168,9 @@ export function FavoriteCard({ fav, last }: { fav: Exclude<Favorite, { kind: 'li
         : fav.headsigns.join(' / ')
   const subtitle = towards ? t('common.towards', { to: towards }) : fav.kind === 'lines' ? t('fav.lineCount', { n: fav.routes.length }) : null
   return (
-    <Card title={title} subtitle={subtitle} to={pathOf(fav)} last={last} alertsFor={{ routeIds: routes.map((r) => r.routeId), stopIds }}>
+    <Card title={title} subtitle={subtitle} to={pathOf(fav)} alertsFor={{ routeIds: routes.map((r) => r.routeId), stopIds }}>
       <LineTimesRow departures={departures} pending={query.isPending} fallback={routes} />
+      {lastOne && <Text style={{ marginTop: 6, color: c.secondary, fontSize: 13 }}>{t('dep.last', { time: formatTime(lastOne) })}</Text>}
     </Card>
   )
 }

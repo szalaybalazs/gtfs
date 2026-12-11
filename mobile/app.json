@@ -10,7 +10,7 @@
     "android": {
       "package": "com.actegon.budapestgone",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -39,14 +39,15 @@
             {
               "name": "Departures",
               "label": "Departures",
-              "description": "Next departures from your first two favourites",
+              "description": "Next departures from your favourites",
               "minWidth": "250dp",
               "minHeight": "110dp",
               "targetCellWidth": 4,
               "targetCellHeight": 2,
               "maxResizeWidth": "600dp",
-              "maxResizeHeight": "300dp",
+              "maxResizeHeight": "420dp",
               "resizeMode": "horizontal|vertical",
+              "widgetFeatures": "reconfigurable",
               "updatePeriodMillis": 1800000
             }
           ]

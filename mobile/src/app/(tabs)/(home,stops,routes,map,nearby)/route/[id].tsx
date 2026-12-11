@@ -28,6 +28,9 @@ import { useGeolocation } from '../../../../lib/useGeolocation'
 import { markFresh } from '../../../../platform'
 import { SPACE, useColors } from '../../../../theme'
 
+/** A sparse line shows at least this many departures, however far ahead they are */
+const AT_LEAST = 10
+
 /** A stop further than this doesn't count as "near you". */
 const NEAR_M = 1000
 
@@ -125,12 +128,19 @@ export default function RoutePage() {
   const stop = choice?.stop
 
   const { after, picked } = useAfter()
-  // Everything on this line in the next 90 minutes (filtered by line on the server)
-  const departuresQuery = useDepartures(stop ? [stop.stopId] : [], { limit: 60, after, routeIds: [routeId] })
+  // Everything on this line in the next 90 minutes (filtered by line on the server); a sparse line's next AT_LEAST instead,
+  // tomorrow's too
+  const departuresQuery = useDepartures(stop ? [stop.stopId] : [], { limit: 60, after, routeIds: [routeId], atLeast: AT_LEAST })
   const windowEnd = (after?.getTime() ?? Date.now()) + 90 * 60_000
-  const departures = (departuresQuery.data?.departures ?? []).filter(
-    (d) => d.route?.routeId === (route?.routeId ?? routeId) && new Date(d.departure).getTime() <= windowEnd,
+  // Where both directions call at one stop (trains, Volán): not what runs the other way. A headsign neither direction
+  // knows stays.
+  const ours = new Set(direction?.headsigns ?? [])
+  const theirs = new Set(directions.filter((d) => d !== direction).flatMap((d) => d.headsigns ?? []))
+  const onLine = (departuresQuery.data?.departures ?? []).filter(
+    (d) => d.route?.routeId === (route?.routeId ?? routeId) && !(d.headsign != null && theirs.has(d.headsign) && !ours.has(d.headsign)),
   )
+  const soon = onLine.filter((d) => new Date(d.departure).getTime() <= windowEnd)
+  const departures = soon.length >= AT_LEAST ? soon : onLine.slice(0, AT_LEAST)
 
   // The stop's group, for "Stops here" (any stop id resolves to its group)
   const stationQuery = useQuery({

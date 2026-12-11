@@ -61,7 +61,7 @@ function Row({ row, theme, max }: { row: WidgetRow; theme: Theme; max: number })
   )
 }
 
-/** The "Departures" home-screen widget: up to two favourites (as iOS's medium widget) */
+/** The "Departures" home-screen widget: the favourites it was given, one row each (two, or more when it is tall) */
 export function DeparturesWidget({ rows, updated, dark, empty }: { rows: WidgetRow[]; updated: Date; dark: boolean; empty: string }) {
   const theme = dark ? DARK : LIGHT
   return (
@@ -71,7 +71,7 @@ export function DeparturesWidget({ rows, updated, dark, empty }: { rows: WidgetR
           <TextWidget text={empty} maxLines={3} style={{ color: theme.secondary, fontSize: 13, textAlign: 'center' }} />
         </FlexWidget>
       ) : (
-        (rows.slice(0, 2).map((row, i) => <Row key={i} row={row} theme={theme} max={3} />) as never)
+        (rows.map((row, i) => <Row key={i} row={row} theme={theme} max={3} />) as never)
       )}
       <FlexWidget clickAction="REFRESH" style={{ width: 'match_parent', flexDirection: 'row', justifyContent: 'flex-end' }}>
         <TextWidget text={`↻ ${formatTime(updated)}`} style={{ color: theme.secondary, fontSize: 11 }} />

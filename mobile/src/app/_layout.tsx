@@ -9,6 +9,7 @@ import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { sendCrashReports } from '../lib/crashReports'
+import { locateAtStart } from '../lib/useGeolocation'
 import { refreshWidgets } from '../widget/taskHandler'
 
 initLocale()
@@ -21,6 +22,8 @@ const queryClient = new QueryClient({
 })
 
 export default function RootLayout() {
+  // The position (and the permission, the first time) as the app opens: the map and the nearby stops have it when opened
+  useEffect(locateAtStart, [])
   // Refetch when the app comes back, as the web app does on tab focus
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {

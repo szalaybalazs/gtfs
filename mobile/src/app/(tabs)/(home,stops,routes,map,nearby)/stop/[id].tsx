@@ -4,6 +4,7 @@ import { useT } from '@gone/shared/i18n'
 import { stopFavoriteOptions } from '@gone/shared/stationPage'
 import { recordVisit } from '@gone/shared/usage'
 import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
+import { useLastDeparture } from '@gone/shared/useLastDeparture'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
@@ -59,7 +60,9 @@ export default function StopPage() {
   const limit = 10 + more * 20
   const [fetched, setFetched] = useState<Departure[] | undefined>()
   const fetchLimit = useSteadyLimit(limit, fetched, !!after)
-  const departures = useDepartures([stopId], { limit: fetchLimit, after })
+  // Sparse lines (trains): the next ones even when they are tomorrow's
+  const departures = useDepartures([stopId], { limit: fetchLimit, after, atLeast: 10 })
+  const lastOne = useLastDeparture([stopId], null, !after)
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
 
   const [refreshing, setRefreshing] = useState(false)
@@ -101,7 +104,7 @@ export default function StopPage() {
         {stop && (
           <>
             <View style={{ gap: 12 }}>
-              <StopInfoCard name={stop.name ?? stopId} headsigns={stop.headsigns} routes={routes} recolor={view === 'timetable'} />
+              <StopInfoCard name={stop.name ?? stopId} headsigns={stop.headsigns} routes={routes} />
               {/* The whole stop group, opened at this platform */}
               <Pressable
                 onPress={() => router.push(`/station/${encodeURIComponent(stopId)}?from=${encodeURIComponent(stopId)}`)}
@@ -129,6 +132,7 @@ export default function StopPage() {
                 footer={(departures.data?.departures.length ?? 0) >= fetchLimit ? <MoreButton onPress={() => setMore((m) => m + 1)} /> : null}
                 includePast={!!after}
                 highlightTrip={arrivedOn}
+                last={lastOne}
                 departures={departures.data?.departures ?? []}
                 isPending={departures.isPending}
                 error={departures.isError}

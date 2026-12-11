@@ -1,11 +1,11 @@
-import { favoriteId, useFavorites, type Favorite, type FavoriteDraft } from '@gone/shared/favorites'
+import { favoriteId, useFavorites, type FavoriteDraft } from '@gone/shared/favorites'
 import { useT, type MessageKey } from '@gone/shared/i18n'
 import * as Haptics from 'expo-haptics'
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
-import { FavoriteCard } from './FavoriteCards'
+import { FavoriteCard, type DepartureFavorite } from './FavoriteCards'
 import { StarIcon } from './Icons'
 import RouteBadge from './RouteBadge'
 
@@ -25,8 +25,8 @@ function Preview({ option }: { option: FavoriteDraft }) {
         <RouteBadge route={option.route} size="lg" />
       </View>
     )
-  const fav = { ...option, id: favoriteId(option) } as Exclude<Favorite, { kind: 'line' }>
-  return <FavoriteCard fav={fav} last />
+  const fav = { ...option, id: favoriteId(option) } as DepartureFavorite
+  return <FavoriteCard fav={fav} />
 }
 
 /** The star's bottom sheet (web's FavoriteSheet): what to save, each with a live preview; tap toggles */

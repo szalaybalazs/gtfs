@@ -6,6 +6,7 @@ import { useFavorites } from '@gone/shared/favorites'
 import { formatDistance } from '@gone/shared/geo'
 import { intlLocale, useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '@gone/shared/i18n'
 import { RADII, useNearbyRadius, type Radius } from '@gone/shared/nearbyRadius'
+import { useHomeNearby } from '@gone/shared/homeNearby'
 import { resetSchedule, useSchedule } from '@gone/shared/schedule/store'
 import { useShownMarks, type ShownMark } from '@gone/shared/shownMarks'
 import { useThemeSetting, type Theme } from '@gone/shared/themeSetting'
@@ -55,6 +56,7 @@ export default function Settings() {
   const [theme, setTheme] = useThemeSetting()
   const [language, setLanguage] = useLocaleSetting()
   const [radius, setRadius] = useNearbyRadius()
+  const [homeNearby, setHomeNearby] = useHomeNearby()
   const [animateNumbers, setAnimateNumbers] = useAnimateNumbers()
   const [view, setView] = useDeparturesView()
   const { shows, toggle } = useShownMarks()
@@ -137,6 +139,9 @@ export default function Settings() {
         </Group>
 
         <Group title={t('nav.nearby')}>
+          <Row label={t('settings.homeNearby')}>
+            <Switch value={homeNearby} onValueChange={setHomeNearby} trackColor={{ true: c.accent, false: c.fill }} thumbColor="#ffffff" accessibilityLabel={t('settings.homeNearby')} />
+          </Row>
           <Row label={t('settings.animateNumbers')}>
             <Switch value={animateNumbers} onValueChange={setAnimateNumbers} trackColor={{ true: c.accent, false: c.fill }} thumbColor="#ffffff" accessibilityLabel={t('settings.animateNumbers')} />
           </Row>
@@ -167,7 +172,7 @@ export default function Settings() {
                 <Text style={{ color: c.late, fontSize: 17, fontWeight: '500', opacity: favorites.length === 0 ? 0.4 : 1 }}>{t('common.clear')}</Text>
               </Pressable>
             </Row>
-            <Row label={t('fav.editTitle')} onPress={() => router.push('/favorites')} disabled={favorites.length === 0}>
+            <Row label={t('fav.editTitle')} onPress={() => router.push('/favorites')}>
               <Chevron />
             </Row>
             {/* The "Departures" widget (src/widget): Android's own dialog asks where to put it */}

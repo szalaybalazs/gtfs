@@ -1,5 +1,6 @@
 import type { GeoState } from '@gone/shared/platform'
 import { useT } from '@gone/shared/i18n'
+import { savePosition } from '@gone/shared/lastPosition'
 import * as Location from 'expo-location'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -10,6 +11,8 @@ const REUSE_MS = 15_000
 const TIMEOUT_MS = 20_000
 let last: { coords: { lat: number; lon: number }; at: number } | null = null
 let inFlight: Promise<{ lat: number; lon: number }> | null = null
+// Every fix reaches every user of the hook, whoever asked for it (the map shows the one the app asked for at start)
+const listeners = new Set<(c: { lat: number; lon: number }) => void>()
 
 /** `fresh`: asked again by the user, so only a position of the last few seconds will do */
 async function locate(fresh: boolean) {
@@ -31,6 +34,8 @@ async function locate(fresh: boolean) {
         ]).finally(() => clearTimeout(timer)))
       const coords = { lat: pos.coords.latitude, lon: pos.coords.longitude }
       last = { coords, at: Date.now() }
+      savePosition(coords)
+      listeners.forEach((l) => l(coords))
       return coords
     } finally {
       inFlight = null
@@ -38,6 +43,9 @@ async function locate(fresh: boolean) {
   })()
   return inFlight
 }
+
+/** Asked once as the app opens (the permission too), so the map and the nearby stops have the position when they are opened */
+export const locateAtStart = () => void locate(false).catch(() => {})
 
 /** One-shot position, the shape the shared code expects (`platform.useGeolocation`) */
 export function useGeolocation(auto = false): GeoState {
@@ -65,5 +73,9 @@ export function useGeolocation(auto = false): GeoState {
   useEffect(() => {
     if (auto) request()
   }, [auto, request])
+  useEffect(() => {
+    listeners.add(setCoords)
+    return () => void listeners.delete(setCoords)
+  }, [])
   return { coords, loading, error: failure ? t(`geo.${failure}`) : null, denied: failure === 'denied', request }
 }

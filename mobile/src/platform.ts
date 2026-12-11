@@ -10,6 +10,10 @@ import { AppState } from 'react-native'
 import { useGeolocation } from './lib/useGeolocation'
 
 const ORIGIN = 'https://budapestgone.com'
+// Development only (under Metro, never in a release build): local servers, e.g. EXPO_PUBLIC_API_URL=http://127.0.0.1:4010
+// EXPO_PUBLIC_ORIGIN=http://127.0.0.1:4002 with `adb reverse` for both ports
+const API_URL = (__DEV__ && process.env.EXPO_PUBLIC_API_URL) || `${ORIGIN}/graphql`
+const FILES_ORIGIN = (__DEV__ && process.env.EXPO_PUBLIC_ORIGIN) || ORIGIN
 
 // ---- Pull to refresh: requests in the next few seconds ask for fresh realtime data (fresh=1), as on iOS
 
@@ -90,8 +94,8 @@ installPlatform({
       cache.set(key, null)
     },
   },
-  apiUrl: `${ORIGIN}/graphql`,
-  origin: ORIGIN,
+  apiUrl: API_URL,
+  origin: FILES_ORIGIN,
   wantsFresh: () => Date.now() < freshUntil,
   track: () => {},
   scheduleFiles,

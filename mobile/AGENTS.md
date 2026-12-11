@@ -28,6 +28,9 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - Check without screenshots first: `adb logcat -d | grep ReactNativeJS`, `adb shell uiautomator dump /sdcard/ui.xml && adb pull`
   (the text on screen). Screenshots: `adb exec-out screencap -p > shot.png`.
 - Type-check: `npx tsc --noEmit` (also covers the shared files it imports).
+- Local servers (Metro only, ignored in release builds): `EXPO_PUBLIC_API_URL=http://127.0.0.1:4010` and/or
+  `EXPO_PUBLIC_ORIGIN=http://127.0.0.1:4002` (schedule files) before `npx expo start`, with `adb reverse` for each port.
+- A phone with the released app can't take a debug build over it (other signing key); don't uninstall it (favourites).
 
 ## Release (signed APK at budapestgone.com/apk)
 - Key: `~/.budapestgone/release.keystore` + `keystore.properties`, outside the repo; `plugins/withReleaseSigning.js` uses it
@@ -48,8 +51,15 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - UI icons: `src/components/Icons.tsx` over `iconXml.ts`, generated from the web's Mynaui set and its own drawings by
   `web/scripts/gen-mobile-icons.mjs` (run from web/). Don't use @expo/vector-icons; add a name to the generator instead.
 - Realtime mark: `LiveIcon` (web's arcs). On the map's time labels it is an image (`assets/map/live.png`).
+- App icon: `assets/icon.png` is iOS's `icon-any.png`; the adaptive foreground / monochrome are drawn from iOS's
+  `AppIcon.icon` layers (map in its gradient, white tram), the mark inside the 66 dp safe circle; background white.
 - Line categories: `CategoryIcon` draws BKK's pictograms from `shared/assets/bkk/*.svg` (the files web uses), loaded as
   components by react-native-svg-transformer (`metro.config.js`).
+
+## Widget
+- `src/widget/`: drawn headless by `taskHandler.tsx`; `ConfigScreen.tsx` is its configuration activity (`widgetFeatures` in
+  app.json): the chosen favourite ids are kept per widget id (`widget-favorites:<id>`), none means the first ones. Rows by
+  the widget's height (2 to 4).
 
 ## Traps
 - Hermes has no `Intl.PluralRules` (shared i18n falls back to "one is 1", right for en/hu/pt). `Intl.DateTimeFormat` with

@@ -1,5 +1,6 @@
 import LiveIcon from './LiveIcon'
 import type { Departure } from '@gone/shared/api'
+import { dayBreak } from '@gone/shared/dayBreaks'
 import { useT } from '@gone/shared/i18n'
 import { boardCountdown, boardRowTarget, lineBoardRows } from '@gone/shared/lineBoard'
 import { useNow } from '@gone/shared/useTimetable'
@@ -12,6 +13,7 @@ import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
 import Chevron from './Chevron'
 import { breakable } from '../lib/breakable'
+import { DayBanner } from './Departures'
 
 /** Times per row on a phone: the next one big, two more beside it (web shows a fourth from 640 px) */
 const SHOWN = 3
@@ -28,11 +30,18 @@ export default function LineBoard({ departures, stationId, reference, carry }: {
   const now = reference ?? live
   const shownUpcoming = useRef(new Set<string>())
   const rows = lineBoardRows(departures, now, reference, shownUpcoming.current)
+  // Lines that only run again another day go together at the bottom, under "Tomorrow"
+  const breakOf = (list: Departure[]) => dayBreak(now, new Date(list[0].terminates ? list[0].arrival : list[0].departure), live)
+  const today = rows.filter(([, list]) => !breakOf(list))
+  const later = rows.filter(([, list]) => breakOf(list))
+  const row = ([key, list]: (typeof rows)[number], i: number, all: typeof rows) => (
+    <BoardRow key={key} list={list} now={now} fixed={!!reference} stationId={stationId} carry={carry} last={i === all.length - 1} />
+  )
   return (
     <View>
-      {rows.map(([key, list], i) => (
-        <BoardRow key={key} list={list} now={now} fixed={!!reference} stationId={stationId} carry={carry} last={i === rows.length - 1} />
-      ))}
+      {today.map(row)}
+      {later.length > 0 && <DayBanner dayBreak={later.map(([, list]) => breakOf(list)!).sort((a, b) => a.date.getTime() - b.date.getTime())[0]} />}
+      {later.map(row)}
     </View>
   )
 }

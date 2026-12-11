@@ -6,7 +6,6 @@ import { useT } from '@gone/shared/i18n'
 import {
   BADGES_ZOOM,
   chosenLines,
-  DEFAULT_CENTER,
   GROUPS_ZOOM,
   lineTypesOf,
   mapGroups,
@@ -30,7 +29,8 @@ import {
 import { useMapLayers } from '@gone/shared/mapLayers'
 import { track, useActive } from '@gone/shared/platform'
 import { prefetchStation, prefetchTripPath, tripKey } from '@gone/shared/prefetch'
-import { useScheduleLines, useScheduleVia } from '@gone/shared/schedule/store'
+import { useRegionalLines, useScheduleLines, useScheduleVia } from '@gone/shared/schedule/store'
+import { startCenter } from '@gone/shared/lastPosition'
 import { formatTime } from '@gone/shared/time'
 import { useNow } from '@gone/shared/useTimetable'
 import {
@@ -87,6 +87,8 @@ const IMAGES = {
   'stop-box': { source: require('../../assets/map/stop-box.png') },
 }
 
+/** Where the main map opens, and how close it goes to your position */
+const START_ZOOM = 15.5
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 const round5 = (n: number) => Math.round(n * 1e5) / 1e5
 const tripPath = (id: string, date?: string) => `/trip/${encodeURIComponent(id)}${date ? `?date=${date}` : ''}`
@@ -130,9 +132,9 @@ export default function TransitMap({
   const geo = useGeolocation()
   const [view, setView] = useState<MapView | null>(null)
   // Which zoom thresholds the map is past, followed live during a gesture (each state changes only when one is crossed)
-  const [band, setBand] = useState(compact || trip ? 0 : zoomBand(15))
+  const [band, setBand] = useState(compact || trip ? 0 : zoomBand(START_ZOOM))
   const [fullVehicles, setFullVehicles] = useState(true)
-  const [badgesOn, setBadgesOn] = useState(!trip && 15 >= BADGES_ZOOM)
+  const [badgesOn, setBadgesOn] = useState(!trip && START_ZOOM >= BADGES_ZOOM)
   const [vehiclesOn, setVehiclesOn] = useState(!trip)
   // Which part of the map markers are kept for: follows a zoom as it happens, in half-level steps, and each settled view
   const [cull, setCull] = useState<MapView | null>(null)
@@ -143,8 +145,9 @@ export default function TransitMap({
   const [selectedStop, setSelectedStop] = useState<string | null>(null)
   const [cardHeight, setCardHeight] = useState(0)
 
-  // ---- Your location: shown at once when already allowed (the main map flies there); the buttons ask otherwise
-  const flyOnFix = useRef(!trip)
+  // ---- Your location: the main map opens there (the app asks as it starts; until that answers, where you were last) and
+  // moves to the first fix unless you have moved the map since; the button asks again
+  const flyOnFix = useRef(!trip && !bounds)
   useEffect(() => {
     if (trip) return
     Location.getForegroundPermissionsAsync().then(
@@ -154,13 +157,14 @@ export default function TransitMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
-    if (!geo.coords || !flyOnFix.current) return
+    // Before the map is there it opens at the position anyway (`initial`), and a newer fix may still move it
+    if (!geo.coords || !flyOnFix.current || !camera.current) return
     flyOnFix.current = false
-    camera.current?.flyTo({ center: [geo.coords.lon, geo.coords.lat], zoom: 15.5, duration: 1000 })
+    camera.current?.flyTo({ center: [geo.coords.lon, geo.coords.lat], zoom: START_ZOOM, duration: 600 })
   }, [geo.coords])
   const locate = () => {
     // Also turns the map north up again
-    if (geo.coords) camera.current?.flyTo({ center: [geo.coords.lon, geo.coords.lat], zoom: Math.max(15.5, view?.zoom ?? 0), bearing: 0, duration: 800 })
+    if (geo.coords) camera.current?.flyTo({ center: [geo.coords.lon, geo.coords.lat], zoom: Math.max(START_ZOOM, view?.zoom ?? 0), bearing: 0, duration: 800 })
     flyOnFix.current = true
     geo.request()
   }
@@ -171,8 +175,11 @@ export default function TransitMap({
   }, [])
   // ---- Stop groups around the centre (one query for every zoom, single stops included)
   const wanted = showAll && layers.stops
-  const stationsOn = !!view && band > 0 && wanted
-  const area = view ? stationsArea(view) : { center: { lat: 0, lon: 0 }, radius: 0 }
+  // Around the view as it is during a gesture (`cull`), so zooming in shows the stops as the threshold is crossed, not when
+  // the map comes to rest
+  const areaView = cull ?? view
+  const stationsOn = !!areaView && band > 0 && wanted
+  const area = areaView ? stationsArea(areaView) : { center: { lat: 0, lon: 0 }, radius: 0 }
   // From the stored stops snapshot once there is one; the API only until then
   const snapshot = useStopsSnapshot()
   const shownArea = useRef(area)
@@ -242,11 +249,13 @@ export default function TransitMap({
     staleTime: 24 * 60 * 60_000,
   })
   const linesText = storedLines ?? linesQuery.data?.routeLines
+  // Volán's shapes are their own (big) file, fetched only while that layer is on
+  const regional = useRegionalLines(showAll && layers.lines.includes('regional'))
   const linesKey = layers.lines.join(',')
   const lines = useMemo(
-    () => (showAll && lineTypes.length ? chosenLines(linesText, layers.lines) : null),
+    () => (showAll && lineTypes.length ? chosenLines([linesText, regional], layers.lines) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [linesText, linesKey, showAll],
+    [linesText, regional, linesKey, showAll],
   )
 
   // ---- The trip's path and stops
@@ -323,12 +332,14 @@ export default function TransitMap({
   }
   const onRegion = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     onZoom(e.nativeEvent.zoom)
+    if (e.nativeEvent.userInteraction) flyOnFix.current = false
     const settled = viewOf(e.nativeEvent)
     setView(settled)
     setCull(settled)
   }
   const onMoving = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
     const now = viewOf(e.nativeEvent)
+    if (e.nativeEvent.userInteraction) flyOnFix.current = false
     onZoom(now.zoom)
     setCull((old) => (old && Math.abs(now.zoom - old.zoom) < 0.5 ? old : now))
   }
@@ -347,7 +358,7 @@ export default function TransitMap({
         bounds: [bounds[0][0], bounds[0][1], bounds[1][0], bounds[1][1]] as LngLatBounds,
         padding: compact ? { top: 24, right: 24, bottom: 24, left: 24 } : { top: 64, right: 48, bottom: 48, left: 48 },
       }
-    : { center: DEFAULT_CENTER, zoom: 15 }
+    : { center: geo.coords ? ([geo.coords.lon, geo.coords.lat] as [number, number]) : startCenter(), zoom: START_ZOOM }
 
   return (
     <View style={{ flex: 1, backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
