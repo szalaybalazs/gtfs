@@ -571,3 +571,15 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   - iOS: a leave reminder keeps the time known when it was set, also when the bus runs late.
   - Android: schedule files are written in place; a kill in the middle could leave a broken line-shapes file until its next version.
   - Portuguese planner texts mix formal and informal address.
+
+## T-45: Map layers: turning off a kind of line leaves its stops
+
+- **Status:** todo
+- **Added:** 2026-12-11
+- **Area:** map layers menu: iOS `app/timetable/Views/MapView.swift` (`MapLayers`), web `web/src/components/TransitMap.tsx`,
+  Android `mobile/src/components/TransitMap.tsx` and `map/StopLayers.tsx`
+- **Problem:** unticking a kind (tram, bus, …) in the layers menu removes only that kind's line shapes (and vehicles). Its stops stay on
+  the map, so the choice looks like it did nothing, or only half of it.
+- **Do:** the kinds filter the stops too. A stop shows while at least one of its lines is of a kind that is on (a stop group served by
+  bus and tram stays while either is on). Check on all three; keep the stop marker's colour in line with what is still shown.
+- **Done when:** with only Tram on, the map shows tram lines, tram vehicles and stops that trams serve, and nothing else.
