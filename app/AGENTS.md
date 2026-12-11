@@ -9,13 +9,15 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   snapshot fields, so Debug builds can't show much locally.
 - The app target uses a file-system-synchronized folder (`timetable/`): new Swift files there are picked up automatically.
   The widget target lists its sources explicitly in the pbxproj (Network, Transit, APIMapping, DeparturesViewModel, …); code
-  it needs must be in those files, or the pbxproj must change. That's why the offline schedule reaches `DeparturesViewModel`
-  through the `DeparturesViewModel.offline` hook (set in `timetableApp.init`); widgets leave it nil and use the API (ticket T-1).
+  it needs must be in those files, or the pbxproj must change. The offline schedule reaches `DeparturesViewModel` through its
+  `offline` hook: `ScheduleStore` in the app, `StoredDepartures` in the widgets (decodes only the routes of the stops asked for, for the
+  ~30 MB limit; asks the API first when the app hasn't checked the schedule for two days).
 - GraphQL: operations in `timetable/gql/*.graphql`, generated Swift in `TimetableAPI/` (`apollo-ios-cli`, config
   `apollo-codegen-config.json`).
 
 ## Offline schedule (Models/Schedule/)
-- `ScheduleStore` (actor): files in Application Support/schedule (named by content key, `/` -> `_`), `manifest.json` written
+- `ScheduleFiles`: where the files are (App Group container, `schedule/`, named by content key, `/` -> `_`), the manifest and the
+  `/realtime` request, shared with the widgets. `ScheduleStore` (actor, app only) writes them, `manifest.json`
   last as the switch; check at launch and on becoming active, at most every 30 min. Decodes the packs (BKK + HÉV, trains,
   Volán around Budapest) into one `ScheduleData` and its `RouteBook`, installs the stops snapshot into `StopsSnapshotStore` (which reads the stored file itself at launch), batches
   `/realtime` (same rules as web), returns the offline part of a request plus the stops it doesn't cover.
@@ -36,7 +38,8 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   A day menu (7 days) and an "Earlier" toggle (today) sit above it; the "i" by the heading says the times are scheduled.
 - `DeparturesViewModel.load`: offline part shown at once; other operators' stops fetched from GraphQL and merged in
   (dedupe by id, sort by time then trip, re-cut by limit/perLine); on failure the offline part (and last good API rows) stay.
-- `scheduleURL` user default overrides the origin of `/schedule` and `/realtime` (development only).
+- `scheduleURL` user default overrides the origin of `/schedule` and `/realtime` (development only; the widgets read their own
+  domain, `….app.widgets`).
 - URLSession decodes `Content-Encoding: br` (checked on macOS over HTTPS/HTTP and the iOS 26.5 simulator; not run on iOS 18.2).
   `ScheduleStore.plain` decompresses with the Compression framework if a body ever arrives still compressed.
 

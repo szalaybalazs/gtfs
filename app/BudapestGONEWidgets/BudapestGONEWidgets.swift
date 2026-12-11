@@ -10,6 +10,8 @@ import WidgetKit
 
 @main
 struct BudapestGONEWidgets: WidgetBundle {
+    init() { DeparturesViewModel.offline = { await StoredDepartures.shared.departures($0) } }
+
     var body: some Widget {
         FavoritesWidget()
         TripActivityWidget()

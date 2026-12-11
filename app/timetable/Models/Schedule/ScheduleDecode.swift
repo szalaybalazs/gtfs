@@ -235,8 +235,23 @@ struct ScheduleTables {
 }
 
 enum ScheduleDecoder {
-    /// Adds a pack to the tables.
-    static func decodePack(_ data: Data, into t: inout ScheduleTables) throws {
+    /// Which of these stops a pack has, and whether /realtime knows them, without decoding the rest of it.
+    static func stops(_ ids: Set<String>, in data: Data) throws -> (found: Set<String>, realtime: Bool) {
+        var r = ScheduleReader([UInt8](data))
+        guard try r.u() == ScheduleFormat.version else { throw ScheduleError(message: "unsupported pack format") }
+        let realtime = try r.u() & 1 == 1
+        _ = try r.u()
+        var STOPS = try r.section(), found = Set<String>()
+        for _ in 0..<(try STOPS.u()) {
+            let id = try STOPS.str()
+            if ids.contains(id) { found.insert(id) }
+        }
+        return (found, realtime)
+    }
+
+    /// Adds a pack to the tables. With `only`, just the routes that serve these stops (the widgets' memory is tight): every
+    /// other stop is then one nameless stop, and stop lists without a wanted one are empty.
+    static func decodePack(_ data: Data, into t: inout ScheduleTables, only: Set<String>? = nil) throws {
         var r = ScheduleReader([UInt8](data))
         let format = try r.u()
         guard format == ScheduleFormat.version else { throw ScheduleError(message: "unsupported pack format \(format)") }
@@ -266,7 +281,8 @@ enum ScheduleDecoder {
         var stop: [Int32] = []
         stop.reserveCapacity(stopCount)
         for i in 0..<stopCount {
-            let id = try STOPS.str()
+            var id = try STOPS.str()
+            if let only, !only.contains(id) { id = "" }
             let covered = (COVERED.bytes[COVERED.pos + (i >> 3)] >> UInt8(i & 7)) & 1 == 1
             if let n = t.stopNumber[id] {
                 let k = Int(n)
@@ -292,7 +308,7 @@ enum ScheduleDecoder {
         let styles = try (0..<STYLES.u()).map { _ in (name: string(try STYLES.u()), type: string(try STYLES.u()), color: string(try STYLES.u()), textColor: string(try STYLES.u())) }
 
         let seqBase = t.seqs.count
-        var prev = 0
+        var prev = 0, lengths: [Int] = []
         for _ in 0..<(try SEQS.u()) {
             var list: [Int32] = []
             let n = try SEQS.u()
@@ -302,7 +318,8 @@ enum ScheduleDecoder {
                 guard stop.indices.contains(prev) else { throw bad("stop") }
                 list.append(stop[prev])
             }
-            t.seqs.append(list)
+            t.seqs.append(only == nil || list.contains { t.stops[Int($0)] != "" } ? list : [])
+            lengths.append(n)
         }
 
         // Most patterns have no flags or stop headsigns: the same empty array for each length
@@ -327,7 +344,7 @@ enum ScheduleDecoder {
             for p in 0..<patternCount {
                 let seq = seqBase + (try PATTERNS.u())
                 guard seq < t.seqs.count else { throw bad("stop list") }
-                let stops = t.seqs[seq], n = stops.count
+                let stops = t.seqs[seq], n = lengths[seq - seqBase]
                 let bits = try PATTERNS.u(), headsign = try PATTERNS.u()
                 let flags: [UInt8], stopHeadsigns: [Int32]
                 if bits & 64 != 0 { flags = try (0..<n).map { _ in UInt8(truncatingIfNeeded: try PATTERNS.u()) } } else {
@@ -341,6 +358,11 @@ enum ScheduleDecoder {
                 patterns.append(SchedulePattern(direction: (bits & 3) - 1, wheelchair: (bits >> 2) & 3, bikes: (bits >> 4) & 3, headsign: headsign,
                                                 stops: stops, flags: flags, stopHeadsigns: stopHeadsigns))
                 t.patterns.append((Int32(t.routes.count), Int32(p), Int32(seq)))
+            }
+            if only != nil, patterns.allSatisfy(\.stops.isEmpty) {
+                t.patterns.removeLast(patternCount)
+                at = next
+                continue
             }
             t.routes.append(ScheduleRoute(routeId: routeId, strings: strings, patterns: patterns,
                                           profiles: ScheduleReader(r.bytes, pos: at.profiles, end: next.profiles),

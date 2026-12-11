@@ -81,7 +81,10 @@ struct FavoritesProvider: AppIntentTimelineProvider {
         // Enough departures to last the timeline (the server caps the window at 6 hours)
         var request = f.makeRequest(longer: longer)
         request.limit = f.kind == .stop || f.kind == .station ? 100 : 40
-        let list = (try? await DeparturesViewModel.fetch(request, client: Network.shared)) ?? []
+        // From the stored schedule (the API for stops it doesn't cover); an old schedule only when the API fails
+        var found = try? await DeparturesViewModel.fetch(request, client: Network.shared)
+        if found == nil { found = await StoredDepartures.shared.departures(request, evenOld: true)?.departures }
+        let list = found ?? []
         let lines = f.kind == .lineStop ? (f.route.map { [$0.line] } ?? []) : (f.routes ?? []).map(\.line)
         let sorted = list.filter { $0.route != nil }.sorted { $0.departure < $1.departure }
         return FavoriteData(

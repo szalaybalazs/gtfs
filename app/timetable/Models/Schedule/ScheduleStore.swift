@@ -2,7 +2,7 @@
 //  ScheduleStore.swift
 //  timetable
 //
-//  The offline schedule (server/docs/schedule-format.md), kept in Application Support/schedule.
+//  The offline schedule (server/docs/schedule-format.md), kept in the App Group's container (ScheduleFiles: the widgets read it too).
 //  - On launch the stored copy is used at once; `schedule/manifest.json` is checked then and when the app becomes active,
 //    at most every 30 min.
 //  - Only files whose content key we don't hold are downloaded. New files are written first, the manifest last (the
@@ -15,25 +15,6 @@ import CoreLocation
 import Foundation
 import Compression
 import Network
-import OSLog
-
-private struct ScheduleManifest: Codable {
-    struct Ref: Codable { let key: String }
-    let format: Int
-    let version: String
-    let builtAt: String
-    /// The timetable itself, one self-contained file per pack: bkk (BKK + HÉV), rail, volan (around Budapest)
-    let packs: [String: Ref]
-    let stations: Ref
-    /// Line shapes for the map
-    let lines: Ref?
-    /// The same for Volán buses: big, so loaded only when the map draws them
-    let regionalLines: Ref?
-
-    /// In a fixed order: the planner's ties depend on it
-    var packFiles: [String] { packs.keys.sorted().map { packs[$0]!.key } }
-    var files: [String] { [stations.key] + (lines.map { [$0.key] } ?? []) + packFiles }
-}
 
 struct ScheduleVia: Sendable {
     let stopIds: [String]
@@ -59,50 +40,26 @@ actor ScheduleStore {
     private(set) var bytes = 0
     private(set) var builtAt: String?
 
-    private let dir = ScheduleStore.directory
+    private let dir = ScheduleFiles.directory
     private let session: URLSession
-    /// Short limits: a stalled /realtime request is dropped and retried
-    private let realtimeSession = ScheduleStore.shortSession(5)
-    private let freshSession = ScheduleStore.shortSession(8)
-    private static let log = Logger(subsystem: "BudapestGONE", category: "realtime")
-
-    private nonisolated static func shortSession(_ seconds: TimeInterval) -> URLSession {
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = seconds
-        config.timeoutIntervalForResource = seconds
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: config)
-    }
-
-    private nonisolated static var directory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("schedule", isDirectory: true)
-    }
-
     /// The stops snapshot of the stored version (StopsSnapshotStore reads it at launch, before this store has loaded).
     nonisolated static func storedStations() -> (data: Data, key: String)? {
-        guard let md = try? Data(contentsOf: directory.appendingPathComponent("manifest.json")),
-              let m = try? JSONDecoder().decode(ScheduleManifest.self, from: md),
-              let d = try? Data(contentsOf: directory.appendingPathComponent(m.stations.key.replacingOccurrences(of: "/", with: "_"))) else { return nil }
-        return (d, m.stations.key)
+        guard let key = ScheduleFiles.manifest()?.stations.key, let d = ScheduleFiles.data(key) else { return nil }
+        return (d, key)
     }
 
     /// The stored line shapes (GeoJSON); nil while there is no stored schedule that has them.
-    nonisolated static func storedLines() -> Data? {
-        guard let md = try? Data(contentsOf: directory.appendingPathComponent("manifest.json")),
-              let key = (try? JSONDecoder().decode(ScheduleManifest.self, from: md))?.lines?.key else { return nil }
-        return try? Data(contentsOf: directory.appendingPathComponent(key.replacingOccurrences(of: "/", with: "_")))
-    }
+    nonisolated static func storedLines() -> Data? { (ScheduleFiles.manifest()?.lines?.key).flatMap(ScheduleFiles.data) }
 
     /// Volán's line shapes (GeoJSON): downloaded when first drawn (~240 KB) and kept until the schedule has other ones. Offline,
     /// the copy kept from before.
     func regionalLines() async -> Data? {
         let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("regional-lines.geojson")
         let kept = try? Data(contentsOf: file)
-        guard let md = try? Data(contentsOf: manifestURL),
-              let key = (try? JSONDecoder().decode(ScheduleManifest.self, from: md))?.regionalLines?.key else { return kept }
+        guard let key = ScheduleFiles.manifest()?.regionalLines?.key else { return kept }
         let keptKey = "schedule.regional"
         if let kept, UserDefaults.standard.string(forKey: keptKey) == key { return kept }
-        guard let (d, r) = try? await session.data(from: Self.origin.appendingPathComponent(key)),
+        guard let (d, r) = try? await session.data(from: ScheduleFiles.origin.appendingPathComponent(key)),
               (r as? HTTPURLResponse)?.statusCode == 200, r.mimeType != "text/html" else { return kept }
         let plain = Self.plain(d, isPack: false)
         if (try? plain.write(to: file, options: .atomic)) != nil { UserDefaults.standard.set(key, forKey: keptKey) }
@@ -110,6 +67,9 @@ actor ScheduleStore {
     }
 
     init() {
+        // Where the schedule was kept before the widgets read it
+        let old = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("schedule")
+        if old.standardizedFileURL.path != ScheduleFiles.directory.standardizedFileURL.path { try? FileManager.default.removeItem(at: old) }
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 20
         // Content-addressed files never change; the manifest is small and cached for 30 s by CloudFront
@@ -117,16 +77,6 @@ actor ScheduleStore {
         session = URLSession(configuration: config)
     }
 
-    /// Where /schedule and /realtime live: the API's origin. A `scheduleURL` user default overrides it (development).
-    nonisolated static var origin: URL {
-        if let s = UserDefaults.standard.string(forKey: "scheduleURL"), let u = URL(string: s) { return u }
-        var c = URLComponents(url: Network.apiURL, resolvingAgainstBaseURL: false)!
-        c.path = ""; c.query = nil
-        return c.url!
-    }
-
-    private func fileURL(_ key: String) -> URL { dir.appendingPathComponent(key.replacingOccurrences(of: "/", with: "_")) }
-    private var manifestURL: URL { dir.appendingPathComponent("manifest.json") }
     /// "version tries": a version that failed to decode is downloaded anew, and given up on after `maxTries`
     private let rejectedKey = "schedule.rejected"
     private let maxTries = 3
@@ -146,15 +96,14 @@ actor ScheduleStore {
     private func loadFromDisk() {
         guard !loaded else { return }
         loaded = true
-        guard let md = try? Data(contentsOf: manifestURL),
-              let m = try? JSONDecoder().decode(ScheduleManifest.self, from: md), m.format == ScheduleFormat.version else { return }
+        guard let m = ScheduleFiles.manifest() else { return }
         // Only what the engine reads: the stops snapshot and line shapes are read by their users
         var files: [String: Data] = [:]
         for key in m.packFiles {
-            guard let d = try? Data(contentsOf: fileURL(key)) else { return }   // incomplete: the check downloads it again
+            guard let d = try? Data(contentsOf: ScheduleFiles.url(key)) else { return }   // incomplete: the check downloads it again
             files[key] = d
         }
-        let sizes = m.files.map { try? fileURL($0).resourceValues(forKeys: [.fileSizeKey]).fileSize }
+        let sizes = m.files.map { try? ScheduleFiles.url($0).resourceValues(forKeys: [.fileSizeKey]).fileSize }
         guard sizes.allSatisfy({ $0 != nil }) else { return }
         guard let built = try? build(m, files) else { return }
         data = built.0
@@ -175,9 +124,10 @@ actor ScheduleStore {
     }
 
     private func check() async {
-        guard let (md, resp) = try? await session.data(from: Self.origin.appendingPathComponent("schedule/manifest.json")),
+        guard let (md, resp) = try? await session.data(from: ScheduleFiles.origin.appendingPathComponent("schedule/manifest.json")),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let m = try? JSONDecoder().decode(ScheduleManifest.self, from: md) else { return }   // offline: keep what we have
+        if m.version == data?.version { ScheduleFiles.checked = Foundation.Date() }
         let rejected = (UserDefaults.standard.string(forKey: rejectedKey) ?? "").split(separator: " ")
         let tries = rejected.first.map(String.init) == m.version ? Int(rejected.last ?? "") ?? 0 : 0
         guard m.format == ScheduleFormat.version, m.version != data?.version, tries < maxTries else { return }
@@ -187,7 +137,7 @@ actor ScheduleStore {
             var fresh: [String] = []
             var missing: [String] = []
             for key in m.files {
-                if tries == 0, let d = try? Data(contentsOf: fileURL(key)) { files[key] = d } else { missing.append(key) }
+                if tries == 0, let d = try? Data(contentsOf: ScheduleFiles.url(key)) { files[key] = d } else { missing.append(key) }
             }
             // Six at a time
             try await withThrowingTaskGroup(of: (String, Data).self) { group in
@@ -195,7 +145,7 @@ actor ScheduleStore {
                 func add() {
                     guard let key = waiting.next() else { return }
                     group.addTask { [session] in
-                        let (d, r) = try await session.data(from: Self.origin.appendingPathComponent(key))
+                        let (d, r) = try await session.data(from: ScheduleFiles.origin.appendingPathComponent(key))
                         // (An HTML page with status 200 is the web app answering for a missing file)
                         guard (r as? HTTPURLResponse)?.statusCode == 200, r.mimeType != "text/html" else { throw URLError(.badServerResponse) }
                         return (key, Self.plain(d, isPack: key.contains("/p/")))
@@ -218,13 +168,14 @@ actor ScheduleStore {
                 UserDefaults.standard.set("\(m.version) \(tries + 1)", forKey: rejectedKey)
                 return
             }
-            for key in fresh { try files[key]!.write(to: fileURL(key), options: .atomic) }
-            try md.write(to: manifestURL, options: .atomic)   // the switch
-            let keep = Set(m.files.map { fileURL($0).lastPathComponent } + ["manifest.json"])
+            for key in fresh { try files[key]!.write(to: ScheduleFiles.url(key), options: .atomic) }
+            try md.write(to: ScheduleFiles.manifestURL, options: .atomic)   // the switch
+            let keep = Set(m.files.map { ScheduleFiles.url($0).lastPathComponent } + ["manifest.json"])
             for f in (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [] where !keep.contains(f) {
                 try? FileManager.default.removeItem(at: dir.appendingPathComponent(f))
             }
             (data, book) = (next.0, next.1)
+            ScheduleFiles.checked = Foundation.Date()
             bytes = files.values.reduce(0) { $0 + $1.count }
             builtAt = m.builtAt
         } catch {
@@ -397,7 +348,7 @@ actor ScheduleStore {
     func paths(_ journey: Journey) async -> [Int: [CLLocationCoordinate2D]] {
         let rides = journey.legs.enumerated().compactMap { i, leg in if case .ride(let r) = leg { (i, r) } else { nil } }
         let regional = rides.contains { $0.1.line.routeId.hasPrefix("hkir_V") }
-        let key = (try? Data(contentsOf: manifestURL)).flatMap { try? JSONDecoder().decode(ScheduleManifest.self, from: $0) }?.lines?.key ?? ""
+        let key = ScheduleFiles.manifest()?.lines?.key ?? ""
         if ridePaths?.key != key || (regional && ridePaths?.regional == false) {
             ridePaths = (key, regional, RidePath([Self.storedLines(), regional ? await regionalLines() : nil]))
         }
@@ -517,7 +468,7 @@ actor ScheduleStore {
                 let id = UUID()
                 rtInFlight.formUnion(chunk)
                 rtRequests[id] = (chunk, Task {
-                    let rt = await self.fetchRealtime(chunk)
+                    let rt = await ScheduleFiles.fetchRealtime(chunk)
                     self.finished(id, rt)
                 })
             }
@@ -579,35 +530,10 @@ actor ScheduleStore {
         await withTaskGroup(of: ([String], ScheduleRealtime?).self) { group in
             for start in stride(from: 0, to: all.count, by: 60) {
                 let chunk = Array(all[start..<min(start + 60, all.count)])
-                group.addTask { (chunk, await self.fetchRealtime(chunk, fresh: fresh)) }
+                group.addTask { (chunk, await ScheduleFiles.fetchRealtime(chunk, fresh: fresh)) }
             }
             for await (chunk, rt) in group { apply(rt, to: chunk) }
         }
-    }
-
-    /// One /realtime request, logged. Nil when it failed or had no data.
-    private nonisolated func fetchRealtime(_ stopIds: [String], fresh: Bool = false) async -> ScheduleRealtime? {
-        var c = URLComponents(url: Self.origin.appendingPathComponent("realtime"), resolvingAgainstBaseURL: false)!
-        c.queryItems = [URLQueryItem(name: "stops", value: stopIds.joined(separator: ","))] + (fresh ? [URLQueryItem(name: "fresh", value: "1")] : [])
-        guard let url = c.url else { return nil }
-        let start = Foundation.Date()
-        var status = 0, failure = ""
-        var result: ScheduleRealtime?
-        do {
-            // A forced answer may wait 5 s for BKK on the server
-            let (d, resp) = try await (fresh ? freshSession : realtimeSession).data(from: url)
-            status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if status == 200 {
-                result = ScheduleRealtime(json: d)
-                if result == nil { failure = "no data" }
-            }
-        } catch {
-            failure = "error \((error as NSError).code)"
-        }
-        let ms = Int(Foundation.Date().timeIntervalSince(start) * 1000)
-        let age = result.map { Int(Foundation.Date().timeIntervalSince1970) - $0.at } ?? -1
-        Self.log.notice("realtime stops=\(stopIds.count, privacy: .public) ms=\(ms, privacy: .public) status=\(status, privacy: .public) rows=\(result?.updates.count ?? -1, privacy: .public) age=\(age, privacy: .public) fresh=\(fresh, privacy: .public) \(failure, privacy: .public)")
-        return result
     }
 
     // MARK: Settings

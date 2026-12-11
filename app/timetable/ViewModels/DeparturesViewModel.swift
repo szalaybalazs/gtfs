@@ -77,7 +77,7 @@ final class DeparturesViewModel {
         let otherStopIds: [String]
     }
 
-    /// The offline schedule (set by the app at launch; the widgets, a separate process without it, leave it nil).
+    /// The offline schedule (set at launch: ScheduleStore in the app, StoredDepartures in the widgets).
     /// Returns nil when the API must answer the whole request.
     /// Never waits for /realtime (see ScheduleStore.departures).
     nonisolated(unsafe) static var offline: (@Sendable (DeparturesRequest) async -> OfflinePart?)?

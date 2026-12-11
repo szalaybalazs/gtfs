@@ -5,7 +5,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-1: Share the offline schedule with the iOS widgets
 
-- **Status:** todo
+- **Status:** done (2026-12-11): the schedule lives in the App Group container, the widgets decode the lines they need from it
+  (+2.5 MB of memory in the simulator); checked there with `/realtime` unreachable, not yet on the phone
 - **Added:** 2026-11-26
 - **Area:** `app/` (widgets, `Models/Schedule/`)
 - **Problem:** the app itself has the offline schedule. Its widgets don't: they are a separate process and cannot read the app's
