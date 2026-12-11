@@ -15,10 +15,11 @@ import { formatTime } from '@gone/shared/time'
 import { useNow } from '@gone/shared/useTimetable'
 import { router } from 'expo-router'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { SPACE, useColors } from '../theme'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
+import RouteTile from './RouteTile'
 
 const slide = LinearTransition.duration(300)
 const enter = FadeInLeft.duration(300)
@@ -120,21 +121,20 @@ function Card({ title, subtitle, to, children, alertsFor }: { title: string; sub
   )
 }
 
-/** The Lines card: its line badges, each opening its line */
+const TILE_GAP = 8
+const TILE_MIN = 70
+
+/** The Lines card: large line badges, four to a row on a phone, each opening its line (web: BadgesCard) */
 export function LinesCard({ routes }: { routes: RouteRef[] }) {
   const c = useColors()
+  const inner = useWindowDimensions().width - 4 * SPACE.gutter
+  const cols = Math.max(1, Math.floor((inner + TILE_GAP) / (TILE_MIN + TILE_GAP)))
+  // Rounded down: a fraction too wide would push the last one to the next row
+  const width = Math.floor((inner - TILE_GAP * (cols - 1)) / cols)
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 12, borderRadius: 16, backgroundColor: c.surface }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP, padding: SPACE.gutter, borderRadius: 16, backgroundColor: c.surface }}>
       {routes.map((r) => (
-        <Pressable
-          key={r.routeId}
-          onPress={() => router.push(`/route/${encodeURIComponent(r.routeId)}`)}
-          accessibilityRole="button"
-          accessibilityLabel={r.shortName ?? r.routeId}
-          style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-        >
-          <RouteBadge route={r} size="lg" />
-        </Pressable>
+        <RouteTile key={r.routeId} route={r} width={width} />
       ))}
     </View>
   )

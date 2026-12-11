@@ -208,7 +208,7 @@ struct RoutesView: View {
 /// Equal 2:1 cells, as many per row as fit at least 72 pt wide. Not lazy: every cell's size follows from the width alone,
 /// so the scroll view's content height is exact and nothing shifts while scrolling.
 private struct TileGridLayout: Layout {
-    let minimum: CGFloat = 72
+    let minimum: CGFloat
     let spacing: CGFloat = 8
 
     private func metrics(_ width: CGFloat) -> (columns: Int, cell: CGFloat) {
@@ -234,6 +234,7 @@ private struct TileGridLayout: Layout {
 }
 
 struct TileGrid<Content: View>: View {
+    var minimum: CGFloat = 72
     @ViewBuilder var content: Content
-    var body: some View { TileGridLayout { content } }
+    var body: some View { TileGridLayout(minimum: minimum) { content } }
 }

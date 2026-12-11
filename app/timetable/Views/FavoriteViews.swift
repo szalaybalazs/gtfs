@@ -240,7 +240,16 @@ struct FavoriteCard: View {
 
     var body: some View {
         switch fav.kind {
-        case .line, .badges:
+        case .badges:
+            // Large badges, four to a row on a phone
+            TileGrid(minimum: 70) {
+                ForEach(fav.routes ?? [], id: \.routeId) { r in
+                    if link { NavigationLink(value: RouteTarget(line: r.line)) { RouteTile(line: r.line) }.buttonStyle(.plain) }
+                    else { RouteTile(line: r.line) }
+                }
+            }
+            .padding(16)
+        case .line:
             HFlow(itemSpacing: 8, rowSpacing: 8) {
                 ForEach(fav.routes ?? [fav.route].compactMap { $0 }, id: \.routeId) { LineBadge(line: $0.line) }
             }

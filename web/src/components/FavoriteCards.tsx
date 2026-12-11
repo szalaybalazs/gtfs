@@ -340,17 +340,13 @@ export function StationCard({ fav, link = true }: { fav: Extract<FavoriteDraft, 
   )
 }
 
-/** The "Lines" card: line badges, each opening its line. `link` false (Home's edit mode): they don't open anything. */
+/** The "Lines" card: large line badges, four to a row on a phone, each opening its line. `link` false (Home's edit mode): they don't open anything. */
 export function BadgesCard({ fav, link = true }: { fav: Extract<Favorite, { kind: 'badges' }>; link?: boolean }) {
-  const t = useT()
   return (
-    <div className="px-gutter py-row">
-      <p className="text-[13px] font-semibold text-secondary uppercase">{t('home.lines')}</p>
-      <div className={`mt-2 grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-2 ${link ? '' : 'pointer-events-none'}`}>
-        {fav.routes.map((r) => (
-          <RouteTile key={r.routeId} route={r} />
-        ))}
-      </div>
+    <div className={`grid grid-cols-[repeat(auto-fill,minmax(4.375rem,1fr))] gap-2 p-gutter ${link ? '' : 'pointer-events-none'}`}>
+      {fav.routes.map((r) => (
+        <RouteTile key={r.routeId} route={r} />
+      ))}
     </div>
   )
 }

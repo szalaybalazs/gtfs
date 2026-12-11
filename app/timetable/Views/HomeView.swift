@@ -111,7 +111,7 @@ struct HomeView: View {
 
     // MARK: Favourites
 
-    /// Neighbouring departure cards joined into one; the Lines card's tiles on their own.
+    /// Neighbouring departure cards joined into one; the Lines card on its own.
     private enum Block { case lines(Favorite), rows([Favorite]) }
 
     private var blocks: [(id: String, block: Block)] {
@@ -145,12 +145,7 @@ struct HomeView: View {
                 ForEach(blocks, id: \.id) { item in
                     switch item.block {
                     case .lines(let f):
-                        TileGrid {
-                            ForEach(f.routes ?? [], id: \.routeId) { r in
-                                NavigationLink(value: RouteTarget(line: r.line)) { RouteTile(line: r.line) }
-                                    .buttonStyle(.plain)
-                            }
-                        }
+                        Card { FavoriteCard(fav: f) }
                     case .rows(let items):
                         Card { RowList(data: items, id: \.id) { FavoriteCard(fav: $0) } }
                     }
