@@ -24,16 +24,18 @@ export const localDay = (at: Date | number) => dayNumber(localDate(+at))
 export const dayNoon = (day: number) => new Date(serviceBase(dateOfDay(day)) + 12 * 3_600_000)
 
 /**
- * Scheduled calls of a line (all its variants) at a stop on these service days (days since 1970-01-01), by time: what the
- * resolver's `timetable` lists, without realtime.
+ * Scheduled calls of a line (all its variants) at a stop on these service days (days since 1970-01-01), by time,
+ * without realtime.
  */
 export function scheduleTimetable(data: ScheduleData, book: RouteBook, q: { stopId: string; routeId: string; days: number[] }): ScheduleTimetableEntry[] {
   const n = data.stopNumber.get(q.stopId)
   if (n === undefined) return []
   const ids = new Set(book.routeVariants(q.routeId))
   const out: ScheduleTimetableEntry[] = []
-  for (const { route, pattern, pos } of data.atStop.get(n) ?? []) {
-    if (!ids.has(route.routeId)) continue
+  const calls = (data.atStop.get(n) ?? []).filter((c) => ids.has(c.route.routeId))
+  // Trips that end here don't depart: left out, unless nothing else comes
+  const leaving = calls.filter((c) => c.pos < c.route.patterns[c.pattern].stops.length - 1)
+  for (const { route, pattern, pos } of leaving.length ? leaving : calls) {
     const p = route.patterns[pattern]
     const { profiles, trips } = routeTrips(route)
     const tripIds = routeTripIds(route)

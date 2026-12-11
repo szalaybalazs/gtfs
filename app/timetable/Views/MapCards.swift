@@ -96,7 +96,10 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     @State private var scrolled = false
     @Namespace private var titleSpace
     private var small: PresentationDetent { .height(height) }
-    private var expanded: Bool { detent == .large && expandable }
+    /// The finger holds the sheet clearly above the card (the detent only changes when it is let go)
+    @State private var pulled = false
+    private var settled: Bool { detent == .large && expandable }
+    private var expanded: Bool { expandable && (detent == .large || pulled) }
     /// Above the card: clear of the grabber when small
     private static var top: CGFloat { 20 }
     private static var bottom: CGFloat { 6 }
@@ -121,7 +124,9 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .scrollDisabled(!expanded)
+                .scrollDisabled(!settled)
+                // The page's look from here on up, so a slow pull doesn't show the card with a gap under its button
+                .onGeometryChange(for: Bool.self) { [height] in $0.size.height > height + 110 } action: { pulled = $0 }
                 // Lowered from full height by any path: back to the top card, sliding with the sheet
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, s in scrolled = s }
                 // Lowered from full height while scrolled: scrolls back to the top card while the sheet slides down
@@ -131,7 +136,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                     withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo(Self.topID, anchor: .top) }
                 }
                 }
-                                .environment(\.headerBare, !expanded)
+                .environment(\.headerBare, !expanded)
                 .environment(\.headerCloseRoom, true)
                 .overlay(alignment: .topTrailing) {
                     // Fixed in the corner like a system sheet's X (it doesn't scroll away); only when pulled up
@@ -149,7 +154,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
             .onPreferenceChange(CardHeightKey.self) { h in
                 // The header and button only (the page under them never changes it), so pulling up or down doesn't retarget the detent
                 let full = h + Self.top + Self.bottom
-                guard h > 0, detent != .large, selection != nil, abs(full - height) > 0.5 else { return }
+                guard h > 0, detent != .large, !expanded, selection != nil, abs(full - height) > 0.5 else { return }
                 withAnimation(.easeInOut(duration: 0.25)) {
                     height = full
                     detent = .height(full)

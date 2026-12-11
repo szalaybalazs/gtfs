@@ -1,6 +1,6 @@
 import LiveIcon from './LiveIcon'
 import type { Departure } from '@gone/shared/api'
-import { countdown, justLeftValue } from '@gone/shared/countdown'
+import { countdown, hoursAndMinutes, justLeftValue } from '@gone/shared/countdown'
 import { dayBreaks, dayBreakTitle, type DayBreak } from '@gone/shared/dayBreaks'
 import { intlLocale, useT } from '@gone/shared/i18n'
 import { prefetchTrip } from '@gone/shared/prefetch'
@@ -203,6 +203,7 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
   const delay = d.departureDelay ?? d.arrivalDelay
   const status = realtimeStatus(d.realtime, delay)
   const { value, unit, justLeft, left, still } = reading(d, now, fixed)
+  const far = hoursAndMinutes((timeOf(d) - now.getTime()) / 1000, t)
   const tone = toneOf(c, status)
   // BKK's legend marks, as on web: h-4 w-4 text-secondary (the wheelchair one h-3.5)
   return (
@@ -255,8 +256,8 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
             14 px gutter on its right that holds the live mark, so live and scheduled numbers line up */}
         <View style={{ alignItems: 'flex-end', minWidth: 56, paddingRight: 14 }}>
           {status !== 'scheduled' && <LiveIcon size={12} color={c.secondary} style={{ position: 'absolute', top: 0, right: 0 }} />}
-          <RollingNumber value={value} still={still} style={{ color: left ? c.secondary : c.label, fontSize: 24, fontWeight: '700' }} />
-          <Text style={{ color: c.secondary, fontSize: 11, fontWeight: '500' }}>{t(unit)}</Text>
+          <RollingNumber value={far?.value ?? value} still={still} style={{ color: left ? c.secondary : c.label, fontSize: 24, fontWeight: '700' }} />
+          <Text style={{ color: c.secondary, fontSize: 11, fontWeight: '500' }}>{far ? far.under : t(unit)}</Text>
         </View>
       </View>
       <Chevron />

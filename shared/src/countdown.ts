@@ -1,8 +1,11 @@
+import type { TFunction } from './i18n'
+
 /**
  * How long until a departure, for the big number on the right.
  * Whole minutes from 3 minutes out, half minutes below that (2½, 2, 1½, 1),
  * then seconds in the last minute. `unit` is an i18n key. Rounded up, so "0" belongs only to [justLeftValue]
  * (rounded to nearest, the tick before leaving and the one after could both read 0).
+ * From an hour: [hoursAndMinutes].
  */
 export function countdown(seconds: number): { value: string; unit: 'unit.sec' | 'unit.min' } {
   const s = Math.max(0, Math.ceil(seconds))
@@ -13,6 +16,13 @@ export function countdown(seconds: number): { value: string; unit: 'unit.sec' | 
     return { value: halves % 2 ? `${whole}½` : String(whole), unit: 'unit.min' }
   }
   return { value: String(Math.floor(s / 60)), unit: 'unit.min' }
+}
+
+/** An hour or more away (the next morning's departures too): "9h" with "12 min" under it; null when sooner */
+export function hoursAndMinutes(seconds: number, t: TFunction): { value: string; under: string } | null {
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return null
+  return { value: `${Math.floor(minutes / 60)}${t('unit.hour')}`, under: minutes % 60 ? `${minutes % 60} ${t('unit.min')}` : '' }
 }
 
 /**

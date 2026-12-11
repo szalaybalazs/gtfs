@@ -46,6 +46,8 @@ struct DepartureRow: View {
             ? CountdownText(value: String(Int((-seconds / 60).rounded(.up))), unit: tr("min before"))
             : left ? CountdownText(value: String(Int((-seconds / 60).rounded())), unit: tr("min ago"))
             : justLeft ? Countdown.justLeft(seconds)
+            // An hour or more away (the next morning's too): "9h" with "12 min" under it, as on the board
+            : seconds >= 3600 ? CountdownText(value: "\(Int(seconds / 3600))\(tr("h"))", unit: Int(seconds / 60) % 60 == 0 ? nil : "\(Int(seconds / 60) % 60) \(tr("min"))")
             : Countdown.upcoming(seconds)
         // Numbers roll for every value, the negative seconds ("0", "-1", "-2"…) included (off with the setting)
         let roll = settings.animateNumbers

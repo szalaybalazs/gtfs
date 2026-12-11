@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Departure } from '@gone/shared/api'
-import { countdown, justLeftValue } from '@gone/shared/countdown'
+import { countdown, hoursAndMinutes, justLeftValue } from '@gone/shared/countdown'
 import { intlLocale, useT } from '@gone/shared/i18n'
 import { dayBreaks, dayBreakTitle, type DayBreak } from '@gone/shared/dayBreaks'
 import { formatTime } from '@gone/shared/time'
@@ -178,7 +178,10 @@ export function DepartureRow({
   // Only when showing "Now": with a chosen time or your trip, nothing vanishes
   const collapsing = autoHide && seconds < -LINGER_S && seconds >= -60
   const left = seconds < -60
-  const { value, unit } = fixed && seconds < 0
+  const far = hoursAndMinutes(seconds, t)
+  const { value, unit } = far
+    ? { value: far.value, unit: 'unit.min' as const }
+    : fixed && seconds < 0
     ? { value: String(Math.ceil(-seconds / 60)), unit: 'unit.minBefore' as const }
     : left
     ? { value: String(Math.round(-seconds / 60)), unit: 'unit.minAgo' as const }
@@ -226,7 +229,7 @@ export function DepartureRow({
         <div className={`relative min-w-14 pr-3.5 text-right ${left ? 'text-secondary' : 'text-label'}`}>
           {status !== 'scheduled' && <LiveIcon className="absolute top-0 right-0 h-3 w-3 text-secondary" aria-hidden />}
           <p className="text-2xl leading-none font-bold tabular-nums"><RollingNumber value={value} still={collapsing} /></p>
-          <p className="text-[11px] font-medium text-secondary">{t(unit)}</p>
+          <p className="text-[11px] font-medium text-secondary">{far ? far.under || '\u00a0' : t(unit)}</p>
         </div>
         <ChevronIcon className="h-4 w-4 shrink-0 text-secondary/60" />
       </Link>

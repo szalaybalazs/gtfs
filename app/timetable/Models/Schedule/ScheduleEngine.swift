@@ -387,7 +387,10 @@ extension ScheduleEngine {
         guard let n = data.stopNumber[stopId] else { return [] }
         let ids = Set(book.routeVariants(routeId))
         var out: [ScheduleTimetableEntry] = []
-        for o in data.atStop[n] ?? [] where ids.contains(o.route.routeId) {
+        let calls = (data.atStop[n] ?? []).filter { ids.contains($0.route.routeId) }
+        // Trips that end here don't depart: left out, unless nothing else comes
+        let leaving = calls.filter { $0.pos < $0.route.patterns[$0.pattern].stops.count - 1 }
+        for o in leaving.isEmpty ? calls : leaving {
             let route = o.route, p = route.patterns[o.pattern], pos = o.pos
             route.ensureTrips()
             guard o.pattern < route.byPattern.count else { continue }

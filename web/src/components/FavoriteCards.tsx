@@ -346,9 +346,9 @@ export function BadgesCard({ fav, link = true }: { fav: Extract<Favorite, { kind
   return (
     <div className="px-gutter py-row">
       <p className="text-[13px] font-semibold text-secondary uppercase">{t('home.lines')}</p>
-      <div className={`mt-2 flex flex-wrap gap-2 ${link ? '' : 'pointer-events-none'}`}>
+      <div className={`mt-2 grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-2 ${link ? '' : 'pointer-events-none'}`}>
         {fav.routes.map((r) => (
-          <RouteTile key={r.routeId} route={r} compact />
+          <RouteTile key={r.routeId} route={r} />
         ))}
       </div>
     </div>
