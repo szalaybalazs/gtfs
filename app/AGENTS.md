@@ -16,13 +16,16 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 
 ## Offline schedule (Models/Schedule/)
 - `ScheduleStore` (actor): files in Application Support/schedule (named by content key, `/` -> `_`), `manifest.json` written
-  last as the switch; check at launch and on becoming active, at most every 30 min. Builds the data and `RouteBook` from the
-  route table, installs the stops snapshot into `StopsSnapshotStore` (which reads the stored file itself at launch), batches
+  last as the switch; check at launch and on becoming active, at most every 30 min. Decodes the packs (BKK + HÉV, trains,
+  Volán around Budapest) into one `ScheduleData` and its `RouteBook`, installs the stops snapshot into `StopsSnapshotStore` (which reads the stored file itself at launch), batches
   `/realtime` (same rules as web), returns the offline part of a request plus the stops it doesn't cover.
-- `ScheduleEngine` mirrors `shared/src/schedule/engine.ts` line by line; keep them in step. There is no test target for it:
-  parity with web was checked by compiling `ScheduleDecode.swift` + `ScheduleEngine.swift` on macOS with small stubs (`LineRef`,
-  `Departure`, `DeparturesRequest`, `TimeFormat`) against cases dumped from the web engine (1148/1148 identical, 2026-12-11: departures with
-  `atLeast` and realtime, last departure, timetable). The harness lived in a scratch folder; recreate it if the engine changes.
+- `ScheduleDecode` and `ScheduleEngine` mirror `shared/src/schedule/{decode,engine}.ts`, `Models/Planner/` mirrors
+  `shared/src/planner/`; keep them in step. There is no test target: parity was checked by compiling those files on macOS with
+  small stubs (`LineRef`, `Departure`, `DeparturesRequest`, `TimeFormat`, `RealtimeStatus`) against cases dumped from the shared
+  code on the local sqlite (2026-12-11, format 2: every trip of all 9104 routes, 960 departure and last-departure cases, 4552 timetables, 400
+  planned journeys, all identical). The harness lived in a scratch folder; recreate it if either side changes.
+- A stop is answered offline only if `ScheduleData.covers` it (every departure from it is in the packs and the calendar reaches
+  far enough); `/realtime` is asked only for `realtimeStops` (BKK's and the HÉV's).
 - Realtime is a live subscription: lists call `ScheduleStore.watch(stops)` (through the `DeparturesViewModel.updates`
   hook) and are told when deltas arrive; only the store asks `/realtime`, while someone watches (every 10 s; failures retry
   after 1, 2, 4, 8 s; 5 s timeout; refetch on foreground and network change). `at: null` answers and answers older than the

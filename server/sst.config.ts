@@ -27,7 +27,7 @@ export default $config({
       return { url: web.url };
     }
 
-    // schedule/: offline schedule shards, re-uploaded by every import (which refreshes their age), so objects that stop being
+    // schedule/: offline schedule files, re-uploaded by every import (which refreshes their age), so objects that stop being
     // referenced expire. history/ and the timetable database are kept.
     const bucket = new sst.aws.Bucket("Gtfs", {
       lifecycle: [{ id: "schedule", prefix: "schedule/", expiresIn: "60 days" }],
@@ -174,7 +174,7 @@ export default $config({
     router.route("/graphql", api.url, {
       rewrite: { regex: "^/graphql.*$", to: "/" },
     });
-    // Offline schedule shards: static files from S3 through CloudFront (hashed names cache for a year, manifest.json for 30 s)
+    // Offline schedule: static files from S3 through CloudFront (hashed names cache for a year, manifest.json for 30 s)
     router.routeBucket("/schedule", bucket);
     // Realtime deltas for the offline schedule (GET /realtime?stops=…): no SQLite, so a small, fast cold start. A plain
     // function URL behind the Router (no API Gateway); responses cache for a few seconds in CloudFront, keyed by the stops.

@@ -2,16 +2,18 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { platform, track } from '../platform'
 import { installStopsSnapshot, snapshotStopName } from '../stopsSnapshot'
 import { viaOf } from '../via'
-import { decodeShard, FORMAT, routeString, routeTripIds, routeTrips, type Calendar, type ScheduleRoute } from './decode'
-import { indexSchedule, localDate, RouteBook, routeMeta, serviceBase, type RouteTableRow, type ScheduleData } from './engine'
+import { decodePack, FORMAT, newTables, routeString, routeTripIds, routeTrips } from './decode'
+import { indexSchedule, localDate, realtimeStops, RouteBook, serviceBase, type ScheduleData } from './engine'
+import { limitRealtime } from './realtime'
 import type { RouteRef } from '../api'
 
 /**
  * The offline schedule (server/docs/schedule-format.md), kept by the platform (`ScheduleFiles`: IndexedDB on web, files on
  * mobile).
- * - On start the stored copy is used at once; then `schedule/manifest.json` (~6 KB, cached 30 s) is checked, and again when
+ * - On start the stored copy is used at once; then `schedule/manifest.json` (under 1 KB, cached 30 s) is checked, and again when
  *   the app comes back to the foreground, at most every 30 min.
- * - Only files whose content key we don't hold are downloaded; everything of a version is committed together
+ * - Only files whose content key we don't hold are downloaded (a pack that changed comes whole); everything of a version
+ *   is committed together
  *   (old files dropped with it), so a half-downloaded version is never used.
  * - A version that failed to decode is remembered and never downloaded again; a failed download waits for the next check.
  */
@@ -20,15 +22,13 @@ type Manifest = {
   format: number
   version: string
   builtAt: string
-  stops: { key: string; count: number }
-  calendar: { key: string }
-  routes: { key: string; count: number }
+  /** The timetable itself, one self-contained file per pack: bkk (BKK + HÉV), rail, volan (around Budapest) */
+  packs: Record<string, { key: string; bytes: number }>
   stations: { key: string }
-  /** Line shapes for the map (absent in manifests published before it) */
+  /** Line shapes for the map */
   lines?: { key: string }
   /** The same for Volán buses: big, so loaded only when that layer is drawn */
   regionalLines?: { key: string }
-  shards: Record<string, { key: string; bytes: number }>
 }
 
 const CHECK_EVERY = 30 * 60_000
@@ -36,7 +36,7 @@ const CHECK_EVERY = 30 * 60_000
 type State = {
   data: ScheduleData | null
   book: RouteBook | null
-  /** bytes stored (shards, stops, calendar, routes, stations; decoded) */
+  /** bytes stored (packs, stations, lines; decoded) */
   bytes: number
   builtAt: string | null
   busy: boolean
@@ -47,6 +47,10 @@ let state: State = { data: null, book: null, bytes: 0, builtAt: null, busy: fals
 const listeners = new Set<() => void>()
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch }
+  if ('data' in patch) {
+    const data = patch.data
+    limitRealtime(data ? (stopIds) => realtimeStops(data, stopIds) : (stopIds) => stopIds)
+  }
   listeners.forEach((l) => l())
 }
 
@@ -67,21 +71,20 @@ async function kvPut(key: string, value: unknown) {
 }
 
 const MAX_TRIES = 3
-const filesOf = (m: Manifest) => [m.stops.key, m.calendar.key, m.routes.key, m.stations.key, ...(m.lines ? [m.lines.key] : []), ...Object.values(m.shards).map((s) => s.key)]
+const packsOf = (m: Manifest) => Object.keys(m.packs).sort().map((name) => m.packs[name].key)
+const filesOf = (m: Manifest) => [m.stations.key, ...(m.lines ? [m.lines.key] : []), ...packsOf(m)]
 
 // ---- decoding a version
 
 const json = <T>(b: ArrayBuffer) => JSON.parse(new TextDecoder().decode(b)) as T
 function build(m: Manifest, files: Map<string, ArrayBuffer>): { data: ScheduleData; book: RouteBook; lines: ArrayBuffer | null } {
-  const stops = json<string[]>(files.get(m.stops.key)!)
-  const calendar = json<Calendar>(files.get(m.calendar.key)!)
-  const table = json<RouteTableRow[]>(files.get(m.routes.key)!)
-  const routes: ScheduleRoute[] = []
-  for (const s of Object.values(m.shards)) routes.push(...decodeShard(new Uint8Array(files.get(s.key)!)))
-  const data = indexSchedule(m.version, m.builtAt, stops, calendar, routes)
+  // Every pack into the same tables: one schedule for the departures engine, the timetable and the planner
+  const tables = newTables()
+  for (const key of packsOf(m)) decodePack(new Uint8Array(files.get(key)!), tables)
+  const data = indexSchedule(m.version, m.builtAt, tables)
   // The stop groups for lists, search and nearby (same download, same lifetime)
   installStopsSnapshot(new TextDecoder().decode(files.get(m.stations.key)!), m.stations.key)
-  return { data, book: new RouteBook(routeMeta(table), routes.map((r) => r.routeId)), lines: m.lines ? files.get(m.lines.key)! : null }
+  return { data, book: new RouteBook(tables.meta, tables.routes.map((r) => r.routeId)), lines: m.lines ? files.get(m.lines.key)! : null }
 }
 const sizeOf = (files: Map<string, ArrayBuffer>) => [...files.values()].reduce((n, b) => n + b.byteLength, 0)
 
@@ -234,15 +237,19 @@ export function useRegionalLines(wanted: boolean): string | null {
   return wanted ? text : null
 }
 
-/** The offline schedule's lines (one per public line id); empty while there is no stored schedule */
+/**
+ * The offline schedule's city lines (BKK's and the HÉV's, one per public line id; trains and Volán runs are left to the API's
+ * list); empty while there is no stored schedule
+ */
 export function useScheduleRoutes(): RouteRef[] {
   const book = useSyncExternalStore(subscribe, () => state.book)
+  const data = useSyncExternalStore(subscribe, () => state.data)
   return useMemo(() => {
-    if (!book) return []
+    if (!book || !data) return []
     const byId = new Map<string, RouteRef>()
-    for (const r of book.meta.values()) byId.set(r.routeId, r)
+    for (const [rawId, r] of book.meta) if (data.liveRoutes.has(rawId)) byId.set(r.routeId, r)
     return [...byId.values()]
-  }, [book])
+  }, [book, data])
 }
 
 /**
@@ -254,6 +261,8 @@ export function useScheduleVia(tripId: string | null, date: string | null | unde
   const found = useMemo(() => {
     if (!data || !tripId) return null
     for (const route of data.routes) {
+      // Only BKK's stop headsigns carry a via
+      if (!data.liveRoutes.has(route.routeId)) continue
       const t = routeTripIds(route).indexOf(tripId)
       if (t < 0) continue
       const { trips, profiles } = routeTrips(route)

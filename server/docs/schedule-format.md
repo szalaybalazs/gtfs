@@ -1,63 +1,131 @@
-# Offline schedule format (v1)
+# Offline schedule format (v2)
 
 Built by `src/common/schedule.ts`, published by `src/jobs/publishSchedule.ts`, served by CloudFront at `/schedule/…`.
-Reproduce the sizes locally: `node scripts/build-schedule.ts` (no uploads).
+Decoded by `shared/src/schedule/decode.ts` (web, Android) and its Swift port. Reproduce the sizes locally:
+`node scripts/build-schedule.ts` (no uploads); check an encoder or decoder change with `npx tsx scripts/check-schedule-roundtrip.ts`.
 
 ## Files
 
 | Path | Cache | What |
 |---|---|---|
-| `schedule/manifest.json` | 30 s | The current version: `{format, version, builtAt, feed, buckets, stops:{key,count}, calendar:{key}, routes:{key,count}, stations:{key,bytes}, lines:{key,bytes}, regionalLines:{key,bytes}, shards:{"0":{key,bytes}…}}` |
-| `schedule/s/<hash>.br` | immutable | One route shard (64 buckets). Brotli, served with `Content-Encoding: br` |
-| `schedule/stops/<hash>.br` | immutable | JSON array of stop ids. Index = the stop number used in shards. Append-only |
-| `schedule/calendar/<hash>.br` | immutable | `{base, masks[], services[]}`, see below |
-| `schedule/routes/<hash>.br` | immutable | Route table, JSON: `[[rawId, lineId, shortName, type, color, textColor]…]`, see below |
+| `schedule/manifest.json` | 30 s | The current version: `{format: 2, version, builtAt, feed, firstDay, lastDay, packs: {bkk: {key, bytes, routes, trips, stops}, rail: {…}, volan: {…}}, stations: {key, bytes}, lines: {key, bytes}, regionalLines: {key, bytes}}` |
+| `schedule/p/<hash>.br` | immutable | One pack (below). Brotli (quality 11, window 24), served with `Content-Encoding: br` |
 | `schedule/stations/<hash>.br` | immutable | Stops snapshot (every operator's stop groups, stops, directions, lines), JSON v3, see below |
 | `schedule/lines/<hash>.br` | immutable | Line shapes for the map: a GeoJSON FeatureCollection, simplified paths of BKK and HÉV lines per direction and of every train line in the country (track that only fast trains skip straight across is left out), properties `{routeId, name, type, color}` (`src/common/routeLines.ts`). ~100 KB |
 | `schedule/regional/<hash>.br` | immutable | The same for Volán (`regionalLines` in the manifest), ~236 KB. Not part of an update: an app downloads it when the map shows Volán lines |
 | `schedule/manifests/<time>-<version>.json` | | Every manifest, kept to diff versions |
-| `history/<time>.json`, `history/latest.json` | | Per-import summary of what changed (analysis data) |
+| `history/<time>.json`, `history/latest.json` | | Per-import summary of what changed (analysis data); `latest.json` also has a hash per route for the next import to compare with |
 
-Update: fetch `manifest.json`; if `version` is unchanged, stop. Otherwise download the stops, calendar, routes, stations, lines and every shard whose
-`key` differs from the one you hold (keys are content hashes), then swap them in together. Shards of any older version stay
-valid with a newer stops dictionary, because stop and service numbers never change meaning.
+Update: fetch `manifest.json`; if `version` is unchanged, stop. Otherwise download the stations, lines and every pack whose
+`key` differs from the one you hold (keys are content hashes), then swap them in together. `bytes` is the compressed size.
+A client loads every pack the manifest lists, whatever its name.
+
+## Packs
+
+A pack is one self-contained file: its own stop list, service days, route rows, strings, patterns, profiles, trips and trip
+ids, all numbered from 0 inside the pack. Rules in `PACKS` (`src/common/schedule.ts`):
+
+| Pack | What | Size (Nov 2026 feeds) |
+|---|---|---|
+| `bkk` | BKK and HÉV, every trip | 349 KB (2.1 MB unpacked), 287 844 trips |
+| `rail` | MÁV (198), GYSEV (134), Gyermekvasút (1743): trips that run on a useful day | 109 KB, 17 269 trips, 8 363 routes (a train is a route) |
+| `volan` | Volán (`hkir_V…`): runs that call at a stop in the Budapest box (lon 18.75–19.4, lat 47.3–47.7) and run on a useful day | 96 KB, 7 440 trips |
+
+Format 1 was 812 KB for BKK and HÉV alone (64 shards 804 KB + stop, calendar and route files).
+
+**Useful days** are the days BKK's feed has (manifest `firstDay`…`lastDay`, about six weeks from the day it was published).
+Every pack's service days are cut to them. So the trains' days, which the import writes out from "today", don't change a
+pack by themselves: a pack's bytes depend only on the feeds.
+
+**Covered stops.** A pack says for each of its stops whether the packs together hold every departure from it. `bkk` and
+`rail` stops all are. A `volan` stop outside the box is not when some run that never reaches the box calls there (3 729 of
+6 324): a client must ask the API for those stops, and only answer the covered ones itself.
+
+### Updates, compared with format 1
+A changed pack is downloaded whole. Format 1 had 64 shards (~6 routes, ~12.6 KB each) that only changed with their routes'
+timetables, and a separate 2.5 KB calendar. BKK's trip ids carry a code per route and timetable revision (1 600 codes for
+360 routes), so a new feed changes only the revised routes. With a share f of routes changed, format 1 downloaded about
+804 KB × (1 − (1 − f)^5.9): 5 changed routes ≈ 65 KB, where format 2 downloads the whole `bkk` pack, 349 KB. They are level at
+about 35 changed routes (9 %). And as the days are inside the pack, `bkk` changes with every new BKK feed even when no
+timetable did (the days move on), where format 1 fetched the calendar alone. So: the first download is 555 KB instead of
+812 KB and now has trains and Volán; a typical later update costs more than before, up to 349 KB for a new BKK feed, 109 KB
+for a new train feed, 96 KB for Volán. An import with no new feed (the backup cron) changes nothing, as long as BKK's feed starts no more than two days back
+(the trains' days are written out from two days before the import). How often real imports
+changed how many shards was never read back from `history/` (it is in S3): do that before deciding this needs anything.
 
 ## Number encoding
-Unsigned LEB128 varint (7 bits per byte, low bits first, high bit = more). `str` = varint byte length + UTF-8.
-`bytes` = varint length + raw bytes.
+- `u`: unsigned LEB128 varint (7 bits per byte, low bits first, high bit = more).
+- `z`: a signed number as `u(n >= 0 ? 2n : -2n - 1)`; decode `v` as `v` even → `v / 2`, odd → `-(v + 1) / 2`.
+- `str`: `u(byte length)` + UTF-8.
+- `bytes`: `u(length)` + raw bytes. A **section** is a `bytes`.
+- Front-coded id: `u(shared)`, `str(suffix)`: the first `shared` UTF-16 code units of the previous id, then the suffix
+  (never splitting a surrogate pair; ids are ASCII in practice).
 
-## Shard
-`u(format=1)`, `u(routeCount)`, then per route (sorted by route id):
-`str(routeId)` then seven `bytes` sections, in this order:
+## Pack layout
+`u(2)` format, `u(flags)` (bit 0: `/realtime` knows this pack's stops and routes; only `bkk`), `u(maxSeconds)` (the latest
+scheduled departure of any trip, in seconds from its service day's start), then eleven sections in this order:
 
-1. **S** strings: `str` entries; string number n (1-based) is the nth entry; 0 means "none"
-2. **P** patterns: `u(count)`, then per pattern `u(direction*4 + wheelchair)`, `u(bikes)`, `u(headsignString)`, `u(stopCount)`, then per stop `u(stopNumber)`, `u(pickup*4 + dropoff)`, `u(stopHeadsignString)`
-3. **TR** travel seconds: all profiles back to back, n-1 `u` each
-4. **DW** dwell seconds: all profiles back to back, n `u` each
-5. **PR** profiles: `u(count)`, then per profile `u(n)`, the number of stops (reads n-1 values from TR and n from DW)
-6. **T** trips: `u(count)`, then per trip `u(pattern)`, `u(profile)`, `u(service)`, `u(startSeconds)`. Sorted by trip id
-7. **ID** trip ids, same order as T: per trip `u(sharedPrefixLength with the previous id, in UTF-16 code units)`, `str(suffix)`
+1. **STOPS**: `u(count)`, then `count` × `str(stop id)`. Stop number = position. Numbered as the stop lists first mention them.
+2. **COVERED**: `ceil(count / 8)` bytes; stop `i` is covered when bit `i & 7` (lowest bit first) of byte `i >> 3` is set.
+3. **CAL**: `u(base)` (a day number: days since 1970-01-01), `u(maskCount)`, then per mask `bytes`: bit `k & 7` of byte `k >> 3`
+   = the day `base + k`; trailing zero bytes are left off (a mask can be empty). A trip's **service** is a mask number:
+   services with the same days are one. Most used first.
+4. **STRINGS**: `str` entries to the end of the section; string number n (1-based) is the nth entry, 0 means none. Most used first.
+5. **STYLES**: `u(count)`, then per style four string numbers: `u(shortName)`, `u(type)`, `u(color)`, `u(textColor)`.
+6. **SEQS**: the distinct stop lists. `u(count)`, then per list `u(n)` and `n` × `z(stop − previous stop)`, where the
+   previous stop carries on from one list to the next and starts at 0.
+7. **ROUTES**: `u(count)`, then per route row, sorted by id (plain string order): front-coded route id (against the row
+   before; the first against ""), `u(line)` (0: the public line id is the route id itself; else its string number),
+   `u(style)`, `u(patternCount)`, `u(profileBytes)`, `u(tripBytes)`, `u(idBytes)`. A row with `patternCount` 0 has no trips
+   (the three lengths are 0): it only names a route (one the realtime feed can assign).
+8. **PATTERNS**: the patterns of every route back to back, in route order; a route's pattern number = position among its own.
+   Per pattern: `u(stop list number)`, `u(bits)`, `u(headsign string)`, then if `bits & 64` one `u(pickup * 4 + dropoff)` per
+   stop, then if `bits & 128` one `u(stop headsign string)` per stop. `bits`: `bits & 3` = direction + 1 (0: the feed gives
+   none, as for trains), `(bits >> 2) & 3` = wheelchair, `(bits >> 4) & 3` = bikes (GTFS values 0–2). Without the 64 or 128
+   bit every flag is 0 / every stop headsign is none.
+9. **PROFILES**, 10. **TRIPS**, 11. **IDS**: the routes' blocks back to back in route order; a route's block starts where the
+   one before ends and is `profileBytes` / `tripBytes` / `idBytes` long. A client keeps the three offsets per route and
+   decodes a block the first time the route is needed.
 
-Times are GTFS seconds since midnight of the service day (can pass 86 400). For trip with start `s`, profile with `travel[]`
-and `dwell[]`, and stop position `i` in its pattern:
+**A route's PROFILES block**: `u(count)`; `count` × `u(n * 2 + hasDwell)` (n = number of stops); then for every profile
+`n − 1` × `u(travel seconds)`; then for every profile with `hasDwell`, `n` × `u(dwell seconds)` (the others dwell 0 everywhere).
+
+**A route's TRIPS block**: `u(runCount)`; `runCount` × [`u(pattern)`, `u(service)`, `u(tripCount)`], runs sorted by pattern,
+then service; then the start times in trip order: a run's first trip `z(start − the first start of the run before)` (0
+before the first run), its other trips `u(start − the trip before)`; then one `u(profile)` per trip. Trips are in the order
+pattern, service, start, id; trip number = position.
+
+**A route's IDS block**: per trip, in trip order, `u(m)`. `m = 0`: a front-coded id follows (against the trip before; the
+route's first against ""). `m > 0`: the previous id with its number moved by the step `z⁻¹(m − 1)`. An id's number is its
+last run of ASCII digits, at most 15 of them counted from the run's end: `id = head + digits + tail`. The new id is
+`head + (digits + step, zero-padded to the same count of digits) + tail`. (The encoder only does this when head, tail and
+the count of digits are the same.) Example: after `D22142373`, `u(13)` gives step 6: `D22142379`.
+
+Times are GTFS seconds since "midnight" of the service day (noon minus 12 h; they pass 86 400, trains pass 172 800). For a
+trip with start `s`, a profile with `travel[]` and `dwell[]`, and stop position `i` in its pattern:
 `departure(0) = s`, `arrival(i) = departure(i-1) + travel[i-1]`, `departure(i) = arrival(i) + dwell[i]`,
 and `arrival(0) = s - dwell[0]`.
 
-Route to bucket: `fnv1a32(utf8(routeId)) % 64`. No client needs the mapping (they load every shard); the import's history
-(`history/latest.json`) keeps per-route hashes for diffing.
+## Loading several packs as one schedule
+(`decodePack`, `calendarOf`, `indexSchedule` in `shared/src/schedule/`.)
+- **Stops**: one table over all packs by stop id; each pack's stop numbers go through a lookup into it while its stop lists
+  are read. A stop in several packs is covered only if every one says so, has realtime if any does.
+- **Services**: a pack's masks are appended to one list (service number + the count before it); masks are shifted to the
+  lowest `base`. Each stop also remembers where its packs' days end (a pack's `base` + its highest set bit + 1; the
+  lowest of the packs that have the stop): the schedule answers for a stop only while that is past the day the request can reach (now + 36 h).
+- **Routes** are appended; strings stay per pack (a route points at its pack's list).
+- Departures look back `max(1, floor(maxSeconds / 86 400))` service days (the highest of the packs): 2 with trains. The
+  resolver has the same as a constant (`LOOK_BACK_DAYS`), checked by the parity script.
+- `/realtime` is only asked for stops of packs with flag bit 0. The Lines list only takes routes of those packs.
 
-## Calendar
-`{base, masks, services}`: `base` is a day number (days since 1970-01-01). `masks[]` are hex bit masks, bit k = the date
-`base + k`. `services[n]` is the mask index for service number n, or -1 when the service has no dates in this feed. A trip runs
-on date D when `bit(D - base)` of its service's mask is set. Dates are kept out of the shards on purpose so a shard only changes
-when its route's timetable does.
-
-## Routes
-One row per route id of the agencies in scope (sorted by id): `rawId` is the id the shards and the realtime feed use;
-`lineId` is the public id of its line, the one the API returns as `routeId` (BKK variants of one line, same agency, type, short
-name and colour, share the lowest id: `routeVariantIndex` in `src/common/routeVariants.ts`, the same function the resolvers
-use); `shortName` as the API's (`trainLabel`); `type` the API's RouteType name (`TRAM`, `BUS`…); colours as in the feed (hex, no
-`#`). Clients name departures with it, expand a requested line to its variants. A live route the realtime feed names counts as known when it is in this table.
+## Route rows
+One row per route id: in `bkk` every route of the agencies (also ones without trips), in `rail` and `volan` the routes with
+trips in the pack. The id is the one trips and the realtime feed use; the line id is the public id of its line, the one the API
+returns as `routeId` (`lineIndex` in `src/common/routeVariants.ts`, the function the resolvers group with: BKK variants of
+one line, same agency, type, short name and colour, share the lowest id; MÁV's and Volán's runs of one name, S50 or 880,
+share the lowest id; it need not be a route of the pack); `shortName` as the API's (`trainLabel`); `type` the API's RouteType
+name (`TRAM`, `BUS`…); colours as in the feed (hex, no `#`). Clients name departures with it and expand a requested line to
+its variants. A live route the realtime feed names counts as known when it has a row.
 
 ## Stations (stops snapshot)
 Built at import by `src/common/stopsSnapshot.ts`, covering every operator,
@@ -66,10 +134,7 @@ not only the schedule's. `{v: 3, routes: [[lineId, shortName, color, textColor, 
 positions are offsets from the station in 1e-5°. Deterministic (ordered queries, no version or time inside), so its key changes
 only when its content does. Lines come from the import's `stop_routes` table, directions from `stop_headsigns`.
 
-## Stable numbering
-Stops and services are numbered through append-only dictionaries kept between imports (stops: the file named in the manifest;
-services: `history/latest.json`). A removed stop keeps its number; new ones are appended.
-
 ## Not in this format (yet)
 Realtime (served by `GET /realtime?stops=…`, `src/realtimeHandler.ts`: delays, cancelled trips, skipped stops, live-only trips,
-the 4/6 tram reassignment), agencies metadata, and agencies other than BKK/HÉV (`SCHEDULE_AGENCIES`).
+the 4/6 tram reassignment; BKK's feed only), agencies metadata, and Volán runs that never come near Budapest (the whole
+country was 0.9–1.1 MB and 72 MB of memory when measured).

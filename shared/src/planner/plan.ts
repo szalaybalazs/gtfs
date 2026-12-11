@@ -125,7 +125,7 @@ export type WalkLeg = {
 }
 export type RideLeg = {
   kind: 'ride'
-  /** the raw route id (shards, realtime) and the public line id */
+  /** the raw route id (packs, realtime) and the public line id */
   routeId: string
   lineId: string
   line: string

@@ -5,19 +5,13 @@
 // Usage (from server/): npx tsx scripts/serve-schedule.ts [timetable.sqlite]   → http://127.0.0.1:4002
 // Web: SCHEDULE_PROXY=http://127.0.0.1:4002 pnpm dev
 import { createServer } from "node:http";
-import { DatabaseSync } from "node:sqlite";
 import { publishSchedule } from "../src/jobs/publishSchedule.ts";
 import { realtimeFor } from "../src/realtimeHandler.ts";
 import { ensureFeeds } from "../src/realtimeFeed.ts";
-import { stopTablesSql } from "../src/common/stopsSnapshot.ts";
+import { openLocalDb } from "./local-db.ts";
 
 const port = Number(process.env.PORT ?? 4002);
-const sqlite = new DatabaseSync(process.argv[2] ?? "./timetable.sqlite", { readOnly: true });
-if (!sqlite.prepare("SELECT 1 FROM sqlite_master WHERE name = 'stop_routes'").get()) sqlite.exec(stopTablesSql(true));
-const db = {
-  all: (sql: string, ...p: any[]) => sqlite.prepare(sql).all(...p) as any[],
-  iterate: (sql: string, ...p: any[]) => sqlite.prepare(sql).iterate(...p) as Iterable<any>,
-};
+const { db } = openLocalDb(process.argv[2], { stopTables: true });
 const objects = new Map<string, { body: Buffer; type: string; encoding?: string; cache?: string }>();
 const s3 = {
   send: async (cmd: any) => {
@@ -28,7 +22,7 @@ const s3 = {
   },
 };
 const t0 = Date.now();
-const { manifest } = await publishSchedule({ s3: s3 as any, bucket: "local", db, agencies: ["BKK", "HEV"], feed: "local" });
+const { manifest } = await publishSchedule({ s3: s3 as any, bucket: "local", db, feed: "local" });
 console.log(`schedule ${manifest.version} built in ${Math.round((Date.now() - t0) / 1000)} s; serving on http://127.0.0.1:${port}`);
 
 createServer(async (req, res) => {

@@ -1,5 +1,5 @@
 import type { Departure, RouteRef } from '../api'
-import { routeString, routeTripIds, routeTrips, runsOn, type Calendar, type ScheduleRoute } from './decode'
+import { calendarOf, routeString, routeTripIds, routeTrips, runsOn, type Calendar, type ScheduleRoute, type Tables } from './decode'
 
 /**
  * Departures from the offline schedule, with the same semantics as the server's `departures` resolver
@@ -62,49 +62,106 @@ export const serviceBase = (date: string) => {
 // ---- schedule data
 
 export type Occurrence = { route: ScheduleRoute; pattern: number; pos: number }
+
+/**
+ * Stop number -> every (route, pattern, position) it appears at. Kept as flat arrays over the distinct stop lists (a train a
+ * route makes many patterns with the same stops); a stop's list is made when it is first asked for.
+ */
+export class StopIndex {
+  private made = new Map<number, Occurrence[]>()
+  private routes: ScheduleRoute[]
+  /** per stop: where its (stop list, position) pairs are */
+  private stopOff: Int32Array
+  private seq: Int32Array
+  private pos: Int32Array
+  /** per stop list: where its (route, pattern) pairs are */
+  private seqOff: Int32Array
+  private route: Int32Array
+  private pattern: Int32Array
+  constructor(t: Tables) {
+    this.routes = t.routes
+    const stops = t.stops.length, seqs = t.seqs.length, patterns = t.patternSeq.length
+    this.stopOff = new Int32Array(stops + 1)
+    let total = 0
+    for (const list of t.seqs) {
+      total += list.length
+      for (let k = 0; k < list.length; k++) this.stopOff[list[k] + 1]++
+    }
+    for (let s = 0; s < stops; s++) this.stopOff[s + 1] += this.stopOff[s]
+    this.seq = new Int32Array(total)
+    this.pos = new Int32Array(total)
+    const fill = this.stopOff.slice(0, stops)
+    for (let q = 0; q < seqs; q++) {
+      const list = t.seqs[q]
+      for (let k = 0; k < list.length; k++) {
+        const j = fill[list[k]]++
+        this.seq[j] = q
+        this.pos[j] = k
+      }
+    }
+    this.seqOff = new Int32Array(seqs + 1)
+    for (let p = 0; p < patterns; p++) this.seqOff[t.patternSeq[p] + 1]++
+    for (let q = 0; q < seqs; q++) this.seqOff[q + 1] += this.seqOff[q]
+    this.route = new Int32Array(patterns)
+    this.pattern = new Int32Array(patterns)
+    const at = this.seqOff.slice(0, seqs)
+    for (let p = 0; p < patterns; p++) {
+      const j = at[t.patternSeq[p]]++
+      this.route[j] = t.patternRoute[p]
+      this.pattern[j] = t.patternIndex[p]
+    }
+  }
+  get(stop: number): Occurrence[] | undefined {
+    let list = this.made.get(stop)
+    if (list) return list
+    if (!(stop >= 0 && stop + 1 < this.stopOff.length)) return undefined
+    list = []
+    for (let j = this.stopOff[stop]; j < this.stopOff[stop + 1]; j++) {
+      const q = this.seq[j]
+      for (let u = this.seqOff[q]; u < this.seqOff[q + 1]; u++) list.push({ route: this.routes[this.route[u]], pattern: this.pattern[u], pos: this.pos[j] })
+    }
+    this.made.set(stop, list)
+    return list
+  }
+}
+
 export type ScheduleData = {
   version: string
   builtAt: string | null
   stops: string[]
   stopNumber: Map<string, number>
+  /** per stop number: whether every departure from it is in the schedule (not so for Volán stops away from Budapest) */
+  covered: Uint8Array
+  /** per stop number: whether /realtime knows the stop (BKK's and the HÉV's) */
+  realtime: Uint8Array
+  /** per stop number: the first day (days since 1970-01-01) its schedule no longer reaches */
+  stopEnd: Int32Array
   calendar: Calendar
   routes: ScheduleRoute[]
   routeById: Map<string, ScheduleRoute>
-  /** stop number -> every (route, pattern, position) it appears at */
-  atStop: Map<number, Occurrence[]>
+  /** raw ids of the routes /realtime can name */
+  liveRoutes: Set<string>
+  atStop: StopIndex
+  /** how many service days back a trip can still be on its way (1: yesterday's trips after midnight; trains go further) */
+  lookBackDays: number
 }
 
-export function indexSchedule(version: string, builtAt: string | null, stops: string[], calendar: Calendar, routes: ScheduleRoute[]): ScheduleData {
-  const atStop = new Map<number, Occurrence[]>()
+/** One schedule from the tables the packs of a version were decoded into (`decodePack`) */
+export function indexSchedule(version: string, builtAt: string | null, t: Tables): ScheduleData {
   const routeById = new Map<string, ScheduleRoute>()
-  for (const route of routes) {
-    routeById.set(route.routeId, route)
-    route.patterns.forEach((p, pattern) => {
-      for (let pos = 0; pos < p.stops.length; pos++) {
-        const list = atStop.get(p.stops[pos])
-        const o = { route, pattern, pos }
-        if (list) list.push(o)
-        else atStop.set(p.stops[pos], [o])
-      }
-    })
+  for (const route of t.routes) routeById.set(route.routeId, route)
+  return {
+    version, builtAt, stops: t.stops, stopNumber: t.stopNumber,
+    covered: Uint8Array.from(t.covered), realtime: Uint8Array.from(t.realtime), stopEnd: Int32Array.from(t.stopEnd),
+    calendar: calendarOf(t), routes: t.routes, routeById, liveRoutes: t.liveRoutes, atStop: new StopIndex(t),
+    lookBackDays: Math.max(1, Math.floor(t.maxSeconds / 86_400)),
   }
-  return { version, builtAt, stops, stopNumber: new Map(stops.map((s, i) => [s, i])), calendar, routes, routeById, atStop }
 }
-
-// ---- routes: the schedule's route table ([rawId, lineId, shortName, type, color, textColor], see schedule-format.md)
-
-export type RouteTableRow = [string, string, string | null, string | null, string | null, string | null]
-
-/** Raw route id -> the public route the API would return for it (line id, name, colours, type) */
-export const routeMeta = (table: RouteTableRow[]) =>
-  new Map<string, RouteRef>(
-    table.map(([rawId, lineId, shortName, type, color, textColor]) => [rawId, { routeId: lineId, shortName, color, textColor, type: type as RouteRef['type'] }]),
-  )
 
 // ---- routes: canonical ids and variants, as the resolver's variantIndex
 
 /**
- * `meta`: every raw route id in scope -> the public route (canonical id, name, colour, type), from the schedule's route table.
+ * `meta`: every raw route id in scope -> the public route (canonical id, name, colour, type), from the packs' route rows (`Tables.meta`).
  */
 export class RouteBook {
   meta: Map<string, RouteRef>
@@ -275,7 +332,9 @@ function departuresWithin(
   const to = start + hours * 3_600_000
   const fromDay = dayNumber(localDate(from))
   const toDay = dayNumber(localDate(to))
-  const dates = Array.from({ length: toDay - fromDay + 2 }, (_, i) => dateOfDay(fromDay - 1 + i))
+  // Service days that can have departures in the window: from as far back as the longest trip runs, to the day of `to`
+  const back = data.lookBackDays
+  const dates = Array.from({ length: toDay - fromDay + 1 + back }, (_, i) => dateOfDay(fromDay - back + i))
   const windows = dates.map((date) => {
     const base = serviceBase(date)
     return { date, day: dayNumber(date), compact: date.replace(/-/g, ''), base, lo: Math.floor((from - 30 * 60_000 - base) / 1000), hi: Math.ceil((to + 5 * 60_000 - base) / 1000) }
@@ -435,12 +494,22 @@ function isScheduled(data: ScheduleData, book: RouteBook, tripId: string, routeI
   return false
 }
 
-/** Whether the calendar still has dates for a request from this moment (the small hours belong to the day before) */
-export function calendarCovers(calendar: Calendar, from: number): boolean {
-  // Bits of a hex mask: 4 per digit after the first, plus those of the first
-  const days = calendar.masks.reduce((n, m) => Math.max(n, (m.length - 1) * 4 + parseInt(m[0], 16).toString(2).length), 0)
-  return dayNumber(localDate(from - 4 * 3_600_000)) < calendar.base + days
+/**
+ * The requested stops the schedule answers by itself for a request at the moment `at`: it has every departure from them
+ * (see `covered`), and its calendar reaches as far as the request can look (LOOK_AHEAD_HOURS; the trains' calendar is cut
+ * where BKK's feed ends, while the API knows further). The others need the API.
+ */
+export const covers = (data: ScheduleData, stopIds: string[], at: number) => {
+  const day = dayNumber(localDate(at + LOOK_AHEAD_HOURS * 3_600_000))
+  return stopIds.filter((s) => {
+    const n = data.stopNumber.get(s)
+    return n !== undefined && data.covered[n] === 1 && day < data.stopEnd[n]
+  })
 }
 
-/** The requested stops the schedule has (the others are served by operators not in it, and need the API) */
-export const covers = (data: ScheduleData, stopIds: string[]) => stopIds.filter((s) => data.stopNumber.has(s))
+/** Of these stops, the ones /realtime has anything for (it only knows BKK's feed) */
+export const realtimeStops = (data: ScheduleData, stopIds: string[]) =>
+  stopIds.filter((s) => {
+    const n = data.stopNumber.get(s)
+    return n !== undefined && data.realtime[n] === 1
+  })

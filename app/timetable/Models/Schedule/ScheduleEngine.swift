@@ -3,7 +3,7 @@
 //  timetable
 //
 //  Departures from the offline schedule with the same semantics as the server's `departures` resolver
-//  (server/src/resolvers.ts) and the web's engine (web/src/lib/schedule/engine.ts), then the /realtime deltas on top.
+//  (server/src/resolvers.ts) and the shared engine (shared/src/schedule/engine.ts), then the /realtime deltas on top.
 //
 
 import Foundation
@@ -63,57 +63,116 @@ enum ServiceTime {
 
 struct ScheduleOccurrence { let route: ScheduleRoute; let pattern: Int; let pos: Int }
 
+/// Stop number -> every (route, pattern, position) it appears at. Kept as flat arrays over the distinct stop lists (a train a
+/// route makes many patterns with the same stops); a stop's list is made when it is first asked for.
+final class ScheduleStopIndex {
+    private var made: [Int32: [ScheduleOccurrence]] = [:]
+    private let routes: [ScheduleRoute]
+    /// Per stop: where its (stop list, position) pairs are
+    private let stopOff: [Int]
+    private let calls: [(seq: Int32, pos: Int32)]
+    /// Per stop list: where its (route, pattern) pairs are
+    private let seqOff: [Int]
+    private let users: [(route: Int32, pattern: Int32)]
+
+    init(_ t: ScheduleTables) {
+        routes = t.routes
+        func offsets(_ counts: [Int]) -> [Int] { counts.reduce(into: [0]) { $0.append($0.last! + $1) } }
+        var perStop = [Int](repeating: 0, count: t.stops.count), perSeq = [Int](repeating: 0, count: t.seqs.count)
+        for list in t.seqs { for s in list { perStop[Int(s)] += 1 } }
+        for p in t.patterns { perSeq[Int(p.seq)] += 1 }
+        stopOff = offsets(perStop)
+        seqOff = offsets(perSeq)
+        var calls = [(seq: Int32, pos: Int32)](repeating: (0, 0), count: stopOff.last!)
+        var fill = stopOff
+        for (q, list) in t.seqs.enumerated() {
+            for (k, s) in list.enumerated() {
+                calls[fill[Int(s)]] = (Int32(q), Int32(k))
+                fill[Int(s)] += 1
+            }
+        }
+        var users = [(route: Int32, pattern: Int32)](repeating: (0, 0), count: seqOff.last!)
+        fill = seqOff
+        for p in t.patterns {
+            users[fill[Int(p.seq)]] = (p.route, p.pattern)
+            fill[Int(p.seq)] += 1
+        }
+        self.calls = calls
+        self.users = users
+    }
+
+    subscript(stop: Int32) -> [ScheduleOccurrence] {
+        if let list = made[stop] { return list }
+        let s = Int(stop)
+        guard s >= 0, s + 1 < stopOff.count else { return [] }
+        var list: [ScheduleOccurrence] = []
+        for c in calls[stopOff[s]..<stopOff[s + 1]] {
+            for u in users[seqOff[Int(c.seq)]..<seqOff[Int(c.seq) + 1]] {
+                list.append(ScheduleOccurrence(route: routes[Int(u.route)], pattern: Int(u.pattern), pos: Int(c.pos)))
+            }
+        }
+        made[stop] = list
+        return list
+    }
+}
+
 final class ScheduleData {
     let version: String
     let builtAt: String?
     let stops: [String]
     let stopNumber: [String: Int32]
+    /// Per stop number: whether every departure from it is in the schedule (not so for Volán stops away from Budapest)
+    let covered: [Bool]
+    /// Per stop number: whether /realtime knows the stop (BKK's and the HÉV's)
+    let realtime: [Bool]
+    /// Per stop number: the first day (days since 1970-01-01) its schedule no longer reaches
+    let stopEnd: [Int]
     let calendar: ScheduleCalendar
     let routes: [ScheduleRoute]
     let routeById: [String: ScheduleRoute]
-    let atStop: [Int32: [ScheduleOccurrence]]
+    /// Raw ids of the routes /realtime can name
+    let liveRoutes: Set<String>
+    let atStop: ScheduleStopIndex
+    /// How many service days back a trip can still be on its way (1: yesterday's trips after midnight; trains go further)
+    let lookBackDays: Int
 
-    init(version: String, builtAt: String?, stops: [String], calendar: ScheduleCalendar, routes: [ScheduleRoute]) {
+    /// One schedule from the tables the packs of a version were decoded into.
+    init(version: String, builtAt: String?, tables t: ScheduleTables) {
         self.version = version
         self.builtAt = builtAt
-        self.stops = stops
-        self.calendar = calendar
-        self.routes = routes
-        var byId: [String: ScheduleRoute] = [:]
-        var at: [Int32: [ScheduleOccurrence]] = [:]
-        for r in routes {
-            byId[r.routeId] = r
-            for (pi, p) in r.patterns.enumerated() {
-                for (pos, s) in p.stops.enumerated() { at[s, default: []].append(ScheduleOccurrence(route: r, pattern: pi, pos: pos)) }
-            }
-        }
-        routeById = byId
-        atStop = at
-        var numbers: [String: Int32] = [:]
-        for (i, s) in stops.enumerated() { numbers[s] = Int32(i) }
-        stopNumber = numbers
+        stops = t.stops
+        stopNumber = t.stopNumber
+        covered = t.covered
+        realtime = t.realtime
+        stopEnd = t.stopEnd
+        calendar = ScheduleCalendar(t.masks)
+        routes = t.routes
+        routeById = Dictionary(t.routes.map { ($0.routeId, $0) }, uniquingKeysWith: { $1 })
+        liveRoutes = t.liveRoutes
+        atStop = ScheduleStopIndex(t)
+        lookBackDays = max(1, t.maxSeconds / 86_400)
     }
 
-    func covers(_ stopIds: [String]) -> [String] { stopIds.filter { stopNumber[$0] != nil } }
+    /// The requested stops the schedule answers by itself for a request at this moment: it has every departure from them (see
+    /// `covered`), and its calendar reaches as far as the request can look (the trains' calendar is cut where BKK's feed ends,
+    /// while the API knows further). The others need the API.
+    func covers(_ stopIds: [String], at: Date) -> [String] {
+        let day = ServiceTime.localDay(at.addingTimeInterval(ScheduleEngine.lookAheadHours * 3600))
+        return stopIds.filter { s in stopNumber[s].map { covered[Int($0)] && day < stopEnd[Int($0)] } ?? false }
+    }
+
+    /// Of these stops, the ones /realtime has anything for (it only knows BKK's feed).
+    func realtimeStops(_ stopIds: some Sequence<String>) -> [String] {
+        stopIds.filter { s in stopNumber[s].map { realtime[Int($0)] } ?? false }
+    }
 }
 
 // MARK: - Routes: canonical ids and variants (the resolver's variantIndex)
 
 struct RouteBook {
-    /// Raw route id -> public route (canonical id, name, colour, type).
+    /// Raw route id -> public route (canonical id, name, colour, type), from the packs' route rows.
     let meta: [String: LineRef]
     private var variants: [String: [String]] = [:]
-
-    /// The schedule's route table, `[[rawId, lineId, shortName, type, color, textColor]]` -> raw id -> public route.
-    static func meta(routeTable data: Data) throws -> [String: LineRef] {
-        guard let rows = try JSONSerialization.jsonObject(with: data) as? [[Any]] else { throw ScheduleError(message: "route table") }
-        var out: [String: LineRef] = [:]
-        for r in rows where r.count >= 6 {
-            guard let raw = r[0] as? String, let line = r[1] as? String else { continue }
-            out[raw] = LineRef(routeId: line, shortName: r[2] as? String, color: r[4] as? String, textColor: r[5] as? String, type: r[3] as? String)
-        }
-        return out
-    }
 
     init(meta: [String: LineRef], scheduleRouteIds: [String]) {
         self.meta = meta
@@ -225,7 +284,7 @@ enum ScheduleEngine {
     }
 
     /// How far `atLeast` looks for departures (as in the resolver and the shared engine)
-    private static let lookAheadHours = 36.0
+    static let lookAheadHours = 36.0
 
     /// Departures from the stops the schedule has (see `ScheduleData.covers`). When fewer than `atLeast` are within `hours`,
     /// the next ones further ahead.
@@ -268,7 +327,8 @@ enum ScheduleEngine {
         let start = (r.after ?? now).timeIntervalSince1970
         let from = start - 60, to = start + hours * 3600
         let fromDay = ServiceTime.localDay(Date(timeIntervalSince1970: from))
-        let windows = (fromDay - 1 ... ServiceTime.localDay(Date(timeIntervalSince1970: to))).map { day -> (day: Int, date: String, compact: String, base: TimeInterval, lo: Int, hi: Int) in
+        // Service days that can have departures in the window: from as far back as the longest trip runs, to the day of `to`
+        let windows = (fromDay - data.lookBackDays ... ServiceTime.localDay(Date(timeIntervalSince1970: to))).map { day -> (day: Int, date: String, compact: String, base: TimeInterval, lo: Int, hi: Int) in
             let base = ServiceTime.base(day)
             let date = ServiceTime.isoDate(day)
             return (day, date, date.replacingOccurrences(of: "-", with: ""), base,
@@ -279,7 +339,7 @@ enum ScheduleEngine {
         var scheduledTrips = Set<String>()
         for stopId in stopIds {
             guard let n = data.stopNumber[stopId] else { continue }
-            for o in data.atStop[n] ?? [] {
+            for o in data.atStop[n] {
                 let route = o.route, p = route.patterns[o.pattern], pos = o.pos
                 let last = pos == p.stops.count - 1
                 if last && !r.arrivals { continue }
@@ -365,7 +425,7 @@ enum ScheduleEngine {
     /// Whether the schedule has this trip at all (then a realtime row for it is not a live-only trip).
     private static func isScheduled(_ data: ScheduleData, book: RouteBook, tripId: String, routeId: String, stopId: String) -> Bool {
         var candidates: [ScheduleRoute] = ([routeId] + book.routeVariants(routeId)).compactMap { data.routeById[$0] }
-        if let n = data.stopNumber[stopId] { candidates += (data.atStop[n] ?? []).map(\.route) }
+        if let n = data.stopNumber[stopId] { candidates += data.atStop[n].map(\.route) }
         return candidates.contains { $0.hasTrip(tripId) }
     }
 }
@@ -387,7 +447,7 @@ extension ScheduleEngine {
         guard let n = data.stopNumber[stopId] else { return [] }
         let ids = Set(book.routeVariants(routeId))
         var out: [ScheduleTimetableEntry] = []
-        let calls = (data.atStop[n] ?? []).filter { ids.contains($0.route.routeId) }
+        let calls = data.atStop[n].filter { ids.contains($0.route.routeId) }
         // Trips that end here don't depart: left out, unless nothing else comes
         let leaving = calls.filter { $0.pos < $0.route.patterns[$0.pattern].stops.count - 1 }
         for o in leaving.isEmpty ? calls : leaving {

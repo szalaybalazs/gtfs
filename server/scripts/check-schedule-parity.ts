@@ -1,15 +1,15 @@
 // Parity check: the apps' offline departures engine (web/src/lib/schedule) against the GraphQL `departures` resolver, both on
 // the local timetable.sqlite, schedule only (no realtime). Run from server/:  npx tsx scripts/check-schedule-parity.ts [sqlite]
 // Prints a line per mismatching case and a summary; exits 1 on any mismatch.
-import { DatabaseSync } from "node:sqlite";
-import zlib from "node:zlib";
 import { buildSchedule } from "../src/common/schedule.ts";
-import { openLocal } from "../src/db.ts";
-import { resolvers } from "../src/resolvers.ts";
+import { connection, openLocal } from "../src/db.ts";
+import { LOOK_BACK_DAYS, resolvers } from "../src/resolvers.ts";
+import { prepareLocalCalendar } from "../src/common/calendar.ts";
+import { openLocalDb } from "./local-db.ts";
 // The web/mobile engine (shared/) lives outside this project (loaded at run time, so server type-checking doesn't pull the web sources in)
 const web = new URL("../../shared/src/schedule/", import.meta.url).href;
-const { decodeShard } = await import(web + "decode.ts");
-const { EMPTY_REALTIME, RouteBook, indexSchedule, parseRealtime, routeMeta, scheduleDepartures }: Record<string, any> = await import(web + "engine.ts");
+const { decodePack, newTables } = await import(web + "decode.ts");
+const { EMPTY_REALTIME, RouteBook, covers, indexSchedule, parseRealtime, scheduleDepartures }: Record<string, any> = await import(web + "engine.ts");
 type DeparturesQuery = { stopIds: string[]; routeIds?: string[]; limit?: number; hours?: number; atLeast?: number; after?: string; arrivals?: boolean; perLine?: number };
 type Realtime = unknown;
 import { feeds, notifyFeedUpdate } from "../src/realtimeFeed.ts";
@@ -24,24 +24,31 @@ globalThis.fetch = (async () => {
 const quiet = console.error;
 console.error = () => {};
 
-const sqlite = new DatabaseSync(file, { readOnly: true });
-const db = {
-  all: (sql: string, ...p: any[]) => sqlite.prepare(sql).all(...p) as any[],
-  iterate: (sql: string, ...p: any[]) => sqlite.prepare(sql).iterate(...p) as Iterable<any>,
-};
-const agencies = ["BKK", "HEV"];
+const { db } = openLocalDb(file);
 const t0 = Date.now();
-const built = buildSchedule(db, { agencies, prevStops: [], prevServices: [] });
-const routes = [...built.shards.values()].flatMap((s) => decodeShard(new Uint8Array(s.raw)));
-const data = indexSchedule("local", null, built.stops, built.calendar, routes);
-console.log(`schedule built and decoded in ${Date.now() - t0} ms: ${routes.length} routes, ${built.stops.length} stops`);
+const built = buildSchedule(db);
+const tables = newTables();
+const packStops: Record<string, string[]> = {};
+for (const p of built.packs) {
+  const before = new Set<string>(tables.stops);
+  decodePack(new Uint8Array(p.raw), tables);
+  packStops[p.name] = tables.stops.filter((s: string) => !before.has(s)).sort();
+}
+const data = indexSchedule("local", null, tables);
+const routes: any[] = tables.routes;
+console.log(`schedule built and decoded in ${Date.now() - t0} ms: ${routes.length} routes, ${data.stops.length} stops (${built.packs.map((p) => `${p.name} ${p.stats.trips} trips`).join(", ")})`);
+// The engine looks back as far as the longest trip needs; the resolver a fixed number of days
+const needed = Math.floor(Math.max(...built.packs.map((p) => p.stats.maxSeconds)) / 86_400);
+if (needed > LOOK_BACK_DAYS) {
+  console.log(`the longest trip needs ${needed} days of look-back, the resolver has LOOK_BACK_DAYS = ${LOOK_BACK_DAYS}`);
+  process.exit(1);
+}
 
 openLocal(file);
+prepareLocalCalendar(connection());
 const Q: any = resolvers.Query;
-// Route names as the apps get them: the schedule's route table
-const meta = routeMeta(built.routeTable);
-console.log(`route table: ${built.routeTable.length} routes, ${zlib.brotliCompressSync(Buffer.from(JSON.stringify(built.routeTable)), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }).length} bytes brotli`);
-const book = new RouteBook(meta, routes.map((r) => r.routeId));
+// Route names as the apps get them: the packs' route rows
+const book = new RouteBook(tables.meta, routes.map((r) => r.routeId));
 const stopNames = new Map(db.all("SELECT stop_id, stop_name FROM stops").map((s) => [s.stop_id, s.stop_name]));
 
 const norm = (d: any) =>
@@ -61,10 +68,31 @@ const variantStops = db.all(
 const hev = db.all(`SELECT st.stop_id FROM stop_times st JOIN trips t ON t.trip_id = st.trip_id WHERE t.route_id LIKE 'H%' GROUP BY st.stop_id LIMIT 4`).map((r) => r.stop_id);
 let seed = 7;
 const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31), seed / 2 ** 31);
-const sample = Array.from({ length: 40 }, () => built.stops[Math.floor(rand() * built.stops.length)]);
+const pick = (list: string[], n: number) => Array.from({ length: Math.min(n, list.length) }, () => list[Math.floor(rand() * list.length)]);
+const sample = pick(packStops.bkk, 40);
+// Trains and Volán: busy stops, a random sample, the stops of the trains that run past 48:00, and named lines (S50 …) by both ids.
+// Only stops the schedule has whole: the others are the API's (and must stay so: `partial` below)
+const at0 = Date.parse("2026-11-25T07:40:00+01:00");
+const whole = (list: string[]) => covers(data, list, at0) as string[];
+const busiest = (where: string, n: number) =>
+  whole(db.all(`SELECT st.stop_id FROM stop_times st JOIN trips t ON t.trip_id = st.trip_id JOIN routes r ON r.route_id = t.route_id
+                WHERE ${where} GROUP BY st.stop_id ORDER BY COUNT(*) DESC LIMIT 200`).map((r) => r.stop_id)).slice(0, n);
+const railBusy = busiest("r.agency_id IN ('198','134','1743')", 8);
+const railSample = whole(pick(packStops.rail ?? [], 30));
+const volanBusy = busiest("r.agency_id LIKE 'hkir_V%'", 8);
+const volanSample = whole(pick(packStops.volan ?? [], 120)).slice(0, 30);
+const longTrips = db.all(`SELECT DISTINCT st.stop_id FROM stop_times st WHERE st.trip_id IN (SELECT trip_id FROM stop_times WHERE departure_timestamp >= 100800) AND st.departure_timestamp >= 86400`).map((r) => r.stop_id);
+const longStops = whole(longTrips.filter((s) => (packStops.rail ?? []).includes(s))).slice(0, 25);
+const named = db.all(
+  `SELECT st.stop_id, t.route_id FROM stop_times st JOIN trips t ON t.trip_id = st.trip_id JOIN routes r ON r.route_id = t.route_id
+   WHERE r.agency_id IN ('198','hkir_V') AND r.route_short_name IN ('S50','S70','G43','Z72','300','880') GROUP BY r.route_short_name`
+).filter((v) => whole([v.stop_id]).length && data.routeById.has(v.route_id));
+const partial = (packStops.volan ?? []).filter((s) => !whole([s]).length);
+console.log(`extra stops: rail ${railBusy.length} busy + ${railSample.length} + ${longStops.length} on long trips, Volán ${volanBusy.length} busy + ${volanSample.length} (${partial.length} of its ${packStops.volan?.length ?? 0} stops only partly covered: left to the API), ${named.length} named lines`);
+
 
 const times = ["2026-11-25T07:40:00+01:00", "2026-11-25T23:30:00+01:00", "2026-11-26T00:20:00+01:00", "2026-11-26T03:10:00+01:00",
-  "2026-11-28T13:05:00+01:00", "2026-11-29T22:58:00+01:00", "2026-12-24T18:00:00+01:00", "2026-12-31T23:50:00+01:00"];
+  "2026-11-28T13:05:00+01:00", "2026-11-29T22:58:00+01:00", "2026-12-24T18:00:00+01:00", "2026-12-30T23:50:00+01:00", "2026-12-31T23:50:00+01:00"];
 const cases: DeparturesQuery[] = [];
 for (const after of times) {
   for (const s of [...busy, ...hev, ...sample]) cases.push({ stopIds: [s], limit: 40, after });
@@ -78,11 +106,36 @@ for (const after of times) {
     cases.push({ stopIds: [v.stop_id], routeIds: [book.canonical(v.route_id)], limit: 30, after });
   }
   cases.push({ stopIds: variantStops.map((v) => v.stop_id), routeIds: ["3040", "3060"], limit: 50, after });
+  for (const s of [...railBusy, ...railSample, ...volanBusy, ...volanSample]) cases.push({ stopIds: [s], limit: 40, after });
+  for (const s of [...railBusy.slice(0, 4), ...railSample.slice(0, 8), ...volanSample.slice(0, 8)]) cases.push({ stopIds: [s], limit: 40, hours: 1, atLeast: 10, arrivals: true, after });
+  for (const s of longStops) cases.push({ stopIds: [s], limit: 100, hours: 6, arrivals: true, after });
+  cases.push({ stopIds: [...railBusy.slice(0, 3), ...volanBusy.slice(0, 3), ...busy.slice(0, 2)], limit: 300, perLine: 3, arrivals: true, after });
+  for (const v of named) {
+    cases.push({ stopIds: [v.stop_id], routeIds: [v.route_id], limit: 30, hours: 6, after });
+    cases.push({ stopIds: [v.stop_id], routeIds: [book.canonical(v.route_id)], limit: 30, hours: 6, after });
+  }
+}
+
+// Trains still on their way two days after they set out: asked for at the stops they reach past 48:00, on such a day
+const late = db.all(
+  `SELECT st.stop_id, st.departure_timestamp AS dep, MIN(cd.date) AS date FROM stop_times st JOIN trips t ON t.trip_id = st.trip_id
+   JOIN calendar_dates cd ON cd.service_id = t.service_id AND cd.exception_type = 1 AND cd.date >= 20261123
+   WHERE st.departure_timestamp >= 172800 GROUP BY st.trip_id, st.stop_id LIMIT 12`
+);
+for (const l of late) {
+  const d = String(l.date);
+  const after = new Date(Date.parse(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}T00:00:00+01:00`) + l.dep * 1000 - 600_000).toISOString();
+  cases.push({ stopIds: [l.stop_id], limit: 60, arrivals: true, after });
 }
 
 let ok = 0, bad = 0, rows = 0, engineMs = 0, nonEmpty = 0, compared = 0, total = 0;
+const bkkStops = new Set(packStops.bkk);
+let otherRows = 0, longRows = 0;
 const resolverDefaults = { limit: 30, hours: 3, arrivals: false };
+let beyond = 0;
 const compare = async (q: DeparturesQuery, rt: Realtime) => {
+  // As the apps: a request the schedule's calendar doesn't reach to the end of goes to the API
+  if (covers(data, q.stopIds, q.after ? Date.parse(q.after as string) : Date.now()).length < q.stopIds.length) return (beyond++, []);
   total++;
   const server: any[] = await Q.departures(null, { ...resolverDefaults, ...q, after: q.after ? new Date(q.after as string) : undefined });
   const t = performance.now();
@@ -99,6 +152,10 @@ const compare = async (q: DeparturesQuery, rt: Realtime) => {
   const sa = new Set(a), sb = new Set(b);
   const onlyServer = a.filter((x) => !sb.has(x)), onlyLocal = b.filter((x) => !sa.has(x));
   rows += server.length;
+  for (const d of server) {
+    if (!bkkStops.has(d.stopId)) otherRows++;
+    if (new Date(d.departure).getTime() - Date.parse(`${d.serviceDate}T00:00:00+01:00`) >= 48 * 3_600_000) longRows++;
+  }
   if (server.length) nonEmpty++;
   compared += a.length;
   if (onlyServer.length || onlyLocal.length) {
@@ -150,5 +207,5 @@ for (const stop of [busy[0], busy[5], variantStops[0].stop_id]) {
   }
 }
 console.error = quiet;
-console.log(`${ok}/${total} cases identical (${scheduleCases} schedule-only, ${total - scheduleCases} with realtime; ${rows} resolver rows, ${compared} compared after tie cuts, ${nonEmpty} non-empty, ${rtLive} realtime rows), ${bad} mismatching; engine ${(engineMs / total).toFixed(2)} ms/query`);
+console.log(`${ok}/${total} cases identical (${beyond} more past the calendar's end: the API's; ${scheduleCases} schedule-only, ${total - scheduleCases} with realtime; ${rows} resolver rows, ${compared} compared after tie cuts, ${nonEmpty} non-empty, ${otherRows} rows at train and Volán stops, ${longRows} more than 48 h into their trip, ${rtLive} realtime rows), ${bad} mismatching; engine ${(engineMs / total).toFixed(2)} ms/query`);
 process.exit(bad ? 1 : 0);

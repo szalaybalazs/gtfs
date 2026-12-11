@@ -2,7 +2,7 @@ import { useQueries } from '@tanstack/react-query'
 import { gql, TIMETABLE_QUERY, type RouteRef, type Timetable } from '../api'
 import { localParts } from '../time'
 import { routeString, routeTripIds, routeTrips, runsOn } from './decode'
-import { calendarCovers, cleanHeadsign, dayNumber, localDate, serviceBase, type RouteBook, type ScheduleData } from './engine'
+import { cleanHeadsign, covers, dayNumber, localDate, serviceBase, type RouteBook, type ScheduleData } from './engine'
 import { scheduleEngine, storedScheduleLoaded, useSchedule } from './store'
 
 /**
@@ -56,8 +56,8 @@ export function scheduleTimetable(data: ScheduleData, book: RouteBook, q: { stop
 export function scheduleTimetableNow(stopId: string, routeId: string, days: number[]): ScheduleTimetableEntry[] | null {
   const engine = scheduleEngine()
   // The calendar must reach the day asked for (the middle one: its neighbours are for trips around midnight)
-  if (!engine || !days.length || !engine.data.stopNumber.has(stopId)) return null
-  if (!calendarCovers(engine.data.calendar, serviceBase(dateOfDay(days[days.length >> 1])) + 12 * 3_600_000)) return null
+  if (!engine || !days.length) return null
+  if (!covers(engine.data, [stopId], serviceBase(dateOfDay(days[days.length >> 1])) + 12 * 3_600_000).length) return null
   return scheduleTimetable(engine.data, engine.book, { stopId, routeId, days })
 }
 

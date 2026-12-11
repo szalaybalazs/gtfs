@@ -72,7 +72,7 @@ struct SettingsView: View {
                 Text("Same format as the web app: copy there, paste here (or the other way round). Existing favourites are kept.")
             }
             Section {
-                // The offline schedule on this device: its size and when the server built it (no per-operator choice: the shards mix them)
+                // The offline schedule on this device: its size and when the server built it (no per-operator choice: the packs mix them)
                 LabeledContent {
                     if let offline, offline.bytes > 0 {
                         Text(tr("\(ByteCountFormatter.string(fromByteCount: Int64(offline.bytes), countStyle: .file)) stored"))

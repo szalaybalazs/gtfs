@@ -2,15 +2,15 @@
 // timetable.sqlite: plans named Budapest trips, checks invariants (also against an independent connection scan), measures
 // query time and memory, and compares the pruning bounds. Reads only; no network.
 // Run from server/:  npx tsx scripts/try-planner.ts [sqlite] [--samples=300] [--quiet]
-import { DatabaseSync } from "node:sqlite";
 import v8 from "node:v8";
 import vm from "node:vm";
-import { buildSchedule } from "../src/common/schedule.ts";
+import { PACKS, buildSchedule } from "../src/common/schedule.ts";
+import { openLocalDb } from "./local-db.ts";
 import { buildStopsSnapshot } from "../src/common/stopsSnapshot.ts";
 // shared/ lives outside this project (loaded at run time, as check-schedule-parity.ts does)
 const shared = new URL("../../shared/src/", import.meta.url).href;
-const { decodeShard, routeTrips, routeTripIds, runsOn }: Record<string, any> = await import(shared + "schedule/decode.ts");
-const { RouteBook, indexSchedule, routeMeta, dayNumber, serviceBase }: Record<string, any> = await import(shared + "schedule/engine.ts");
+const { decodePack, newTables, routeTrips, routeTripIds, runsOn }: Record<string, any> = await import(shared + "schedule/decode.ts");
+const { RouteBook, indexSchedule, dayNumber, serviceBase }: Record<string, any> = await import(shared + "schedule/engine.ts");
 const { buildNetwork, stopsFromSnapshot, timetableFor }: Record<string, any> = await import(shared + "planner/network.ts");
 const { planJourneys, DEFAULT_SETTINGS }: Record<string, any> = await import(shared + "planner/plan.ts");
 const { buildHubTable, exactBounds, minGraph }: Record<string, any> = await import(shared + "planner/bounds.ts");
@@ -28,25 +28,25 @@ const mem = () => {
 };
 const MB = (b: number) => `${(b / 1048576).toFixed(1)} MB`;
 
-// ---- the data the apps have on the device: schedule shards, calendar, route table, stops snapshot
-const sqlite = new DatabaseSync(file, { readOnly: true });
-const db = {
-  all: (sql: string, ...p: any[]) => sqlite.prepare(sql).all(...p) as any[],
-  iterate: (sql: string, ...p: any[]) => sqlite.prepare(sql).iterate(...p) as Iterable<any>,
-};
+// ---- the data the apps have on the device: the schedule's packs and the stops snapshot. PACKS=bkk,rail,volan picks the
+// packs (default bkk: the named trips and the timings below are Budapest's)
+const { sqlite, db } = openLocalDb(file);
 let t0 = performance.now();
-const built = buildSchedule(db, { agencies: ["BKK", "HEV"], prevStops: [], prevServices: [] });
+const wanted = (process.env.PACKS ?? "bkk").split(",");
+const built = buildSchedule(db, { packs: PACKS.filter((p) => wanted.includes(p.name)) });
 const snapshot: any = buildStopsSnapshot(db.all).doc;
 sqlite.close();
 // Only bytes cross over, as on a device
-const shardBytes = [...built.shards.values()].map((s) => new Uint8Array(s.raw));
-const input = { stops: built.stops, calendar: built.calendar, routeTable: built.routeTable, stations: JSON.stringify(snapshot) };
-console.log(`schedule built from ${file} in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+const packBytes = built.packs.map((p) => new Uint8Array(p.raw));
+const input = { stations: JSON.stringify(snapshot) };
+console.log(`schedule (${wanted.join(", ")}) built from ${file} in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 
 const m0 = mem();
-const routes = shardBytes.flatMap((b) => decodeShard(b));
-const data = indexSchedule("local", null, input.stops, input.calendar, routes);
-const book = new RouteBook(routeMeta(input.routeTable), routes.map((r: any) => r.routeId));
+const tables = newTables();
+for (const b of packBytes) decodePack(b, tables);
+const data = indexSchedule("local", null, tables);
+const routes: any[] = tables.routes;
+const book = new RouteBook(tables.meta, routes.map((r: any) => r.routeId));
 // The snapshot as the clients parse it (shared/src/stopsSnapshot.ts)
 const raw = JSON.parse(input.stations);
 const stations = raw.stations.map(([stationId, name, lat, lon, , stops]: any[]) => ({

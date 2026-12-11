@@ -11,16 +11,17 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   `publishSchedule` builds and uploads the offline files, then uploads the zstd-compressed sqlite for the API.
   A failed publish doesn't stop the sqlite upload; the task exits non-zero afterwards.
 - **Publish** (`src/jobs/publishSchedule.ts` + `src/common/schedule.ts`): writes to the S3 bucket under `schedule/`
-  (content-hashed `.br` files, `Content-Encoding: br`, immutable cache), archives every manifest, writes
+  (content-hashed `.br` files, `Content-Encoding: br`, immutable cache): three packs (`bkk`: BKK + HÉV, `rail`: trains,
+  `volan`: Volán runs that touch Budapest; rules in `PACKS`), the stops snapshot and the line shapes. It archives every manifest, writes
   `schedule/manifest.json` last (30 s cache), and `history/<time>.json` + `history/latest.json` (what changed per import;
-  `latest.json` also carries the append-only service dictionary). The stop dictionary is read back from the previous
-  version's stops file. A lifecycle rule expires `schedule/` objects after 60 days; every import re-uploads all files, which
+  `latest.json` also carries a hash per route for the next import). Nothing is read back from the previous version but
+  those two. A lifecycle rule expires `schedule/` objects after 60 days; every import re-uploads all files, which
   refreshes their age.
 - **CloudFront**: the `Router` serves `/schedule/*` straight from the bucket (`routeBucket`), `/graphql` from the API Gateway
   Lambda, `/realtime` from a function URL, everything else the static web build.
 - **GraphQL Lambda** (`src/lambda.ts`, `src/resolvers.ts`): downloads and unpacks the sqlite on cold start (slow, hundreds of MB):
   that is why departures moved to the clients. Still serves trips, alerts, routes, vehicles, search, and departures for
-  stops the schedule doesn't cover (Volán/MÁV) and as the clients' fallback. Realtime feeds are mirrored into SQLite TEMP
+  stops the schedule doesn't cover (Volán stops away from Budapest, anything past the calendar's end) and as the clients' fallback. Realtime feeds are mirrored into SQLite TEMP
   tables (`src/realtime.ts`).
 - **Realtime Lambda** (`src/realtimeHandler.ts`): `GET /realtime?stops=a,b` (≤ 60, sorted), no SQLite. Shares feed
   fetching/decoding with the GraphQL path (`src/realtimeFeed.ts`). Responses cache 5 s in CloudFront, keyed by query string.
@@ -29,20 +30,22 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   password (`ApkPassword` secret; a copy in `~/.budapestgone/apk-password.txt`), then a 302 to a 5-minute presigned link for
   `apk/budapestgone.apk` in the bucket (never public). With `json=1` in the form it answers `{url}` instead (the app's
   own updater, which has the password built in). Upload a build: see mobile/AGENTS.md (Release).
-- Shared logic, one copy each (keep it that way): line variants + train labels `common/routeVariants.ts` (resolver + route
-  table), stop groups `common/stations.ts` (API + snapshot), stops snapshot `common/stopsSnapshot.ts` (publisher).
+- Shared logic, one copy each (keep it that way): line variants (BKK's and the regional grouping, `lineIndex`) + train labels
+  `common/routeVariants.ts` (resolver + the packs' route rows), stop groups `common/stations.ts` (API + snapshot), stops snapshot `common/stopsSnapshot.ts` (publisher).
 
 ## Commands (run from server/)
 - Type-check: `npx tsc --noEmit -p .` and filter out `.sst/` lines (the SST platform sources fail `noUnusedLocals`). As of
   2026-11-26 `src/resolvers.ts` has 4 known errors from in-progress work (unused import at line 10, `acc`/`stop` implicit any,
   unused `rest`); anything else is new.
 - `node scripts/build-schedule.ts [sqlite]`: runs the real publish code in dry-run mode on the local `timetable.sqlite` and prints
-  sizes (shards ~785 KB, routes ~1.5 KB, stations ~960 KB brotli; ~1–2.5 min). Uploads nothing.
-- `npx tsx scripts/check-schedule-parity.ts`: the web engine vs the GraphQL `departures` resolver on the local sqlite, 704
-  schedule-only cases (with the `atLeast` look-ahead to the next day) + 12 with synthetic realtime fed through both paths. Must print
-  `716/716 cases identical`. Run after changing the
-  resolver, the encoder or either engine. Takes ~45 s (most of it building the schedule).
-- `node scripts/check-schedule-stability.ts`: checks that shards stay byte-identical when the dictionaries only grow.
+  sizes (packs: bkk ~349 KB, rail ~109 KB, volan ~96 KB; stations ~960 KB brotli; ~1 min). Uploads nothing.
+- `npx tsx scripts/check-schedule-parity.ts`: the web engine vs the GraphQL `departures` resolver on the local sqlite: BKK, train
+  and Volán stops (only those the schedule covers whole, at times its calendar reaches), the `atLeast` look-ahead, trains
+  more than 48 h into their trip, + 12 cases with synthetic realtime fed through both paths. Must print
+  `1650/1650 cases identical` (the count moves with the cases). Run after changing the
+  resolver, the encoder or either engine. Takes ~2 min.
+- `npx tsx scripts/check-schedule-roundtrip.ts`: every trip of the packs, decoded by the apps' decoder, against the database's stop
+  times, and the covered flags against the trips left out. Run after changing the encoder or the decoder (~30 s).
 - `npx tsx scripts/serve-schedule.ts`: local stand-in for `/schedule/*` (built through the real publish code, S3 calls captured)
   and `/realtime` (no fresh data unless `REALTIME=1` under `sst shell`), on 127.0.0.1:4002. Web: `SCHEDULE_PROXY=http://127.0.0.1:4002
   pnpm dev` (launch config `web-schedule`). iOS simulator: `xcrun simctl spawn <device> defaults write com.actegon.budapestgone.app
@@ -58,13 +61,15 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
 
 ## Traps
 - The local `timetable.sqlite` (Nov 2026) predates `stop_routes`/`stop_headsigns`; the scripts create them as TEMP tables on
-  the read-only connection (slow but works). Production imports have them.
+  the read-only connection (slow but works). Production imports have them. It also predates the trains' service days in
+  `calendar_dates` (`common/calendar.ts`): `scripts/local-db.ts` writes them into a TEMP copy of the table, as of the day
+  the file's feeds start, and the parity script does the same on the resolver's connection. Without that no train runs.
 - The local sqlite is older than production: comparing the local engine with the live API gives different trips (works, replaced
   lines). Compare against the local resolver instead (the parity script does).
 - Ports on this Mac: 4000/4001 were taken by other node processes (an old checkout), and `[::1]:4002` by an unrelated Vite app;
   bind and call `127.0.0.1` explicitly.
 - `node:sqlite` read-only connections still allow TEMP tables (the realtime mirror relies on it).
 - The resolver's `route(id)` returns the canonical route's row, `departures` formats the raw route (same name/colour by
-  construction, text colour could differ). The route table follows `departures`.
+  construction, text colour could differ). The packs' route rows follow `departures`.
 - `realtime.ts`/`realtimeFeed.ts` hold module state (feed cache, vehicle trip memory); the parity script sets `feeds` directly
   and calls `notifyFeedUpdate` to rebuild the TEMP tables and the handler index.

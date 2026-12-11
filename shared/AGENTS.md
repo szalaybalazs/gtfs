@@ -10,7 +10,8 @@ the `.ts` sources). pnpm workspace at the repo root.
 - React hooks are fine (`react`, `@tanstack/react-query` are peer dependencies); markup is not: UI stays in each app.
 - `src/schedule/{decode,engine}.ts` are also imported by `server/scripts/check-schedule-parity.ts` and mirrored line by line
   by iOS (`app/timetable/Models/Schedule/`): after changing them run the parity check (server/AGENTS.md).
-- `src/planner/`: journey planner prototype, not used by any app yet: [docs/planner.md](docs/planner.md).
+- `src/planner/`: offline journey planner ([docs/planner.md](docs/planner.md)). `usePlanner.ts` wires it to the schedule store,
+  the stops snapshot and `/realtime`; `places.ts` holds the form, recent places and the `walk-kmh` setting. Web: `/plan`.
 - Storage keys (`favorites-v2`, `locale`, …) are the same on every platform: favourites export/import moves between them.
 
 ## Commands

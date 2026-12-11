@@ -1,5 +1,5 @@
 import { DEPARTURES_QUERY, gql, type Departure, type Departures } from '../api'
-import { calendarCovers, cleanHeadsign, covers, scheduleDepartures } from './engine'
+import { cleanHeadsign, covers, scheduleDepartures } from './engine'
 import { realtimeNow } from './realtime'
 import { scheduleEngine, storedScheduleLoaded } from './store'
 
@@ -17,14 +17,14 @@ export type DeparturesVars = {
 export const departuresViaApi = (v: DeparturesVars) => gql<Departures>(DEPARTURES_QUERY, v)
 
 /**
- * The requested stops split by who answers them: `covered` from the offline schedule, `rest` (operators not in it,
- * Volán/MÁV) from the API. Null while the schedule isn't loaded (everything from the API).
+ * The requested stops split by who answers them: `covered` from the offline schedule, `rest` (stops it lacks or has only
+ * some departures of: Volán away from Budapest) from the API. Null while the schedule isn't loaded (everything from the API).
  */
 export function splitStops(stopIds: string[], after?: string | null): { covered: string[]; rest: string[] } | null {
   const engine = scheduleEngine()
-  // A calendar that has run out would answer "no departures": the API answers instead
-  if (!engine || !calendarCovers(engine.data.calendar, after ? Date.parse(after) : Date.now())) return null
-  const covered = covers(engine.data, stopIds)
+  if (!engine) return null
+  // Only stops the schedule has whole, and while its calendar lasts (one that has run out would answer "no departures")
+  const covered = covers(engine.data, stopIds, after ? Date.parse(after) : Date.now())
   return { covered, rest: stopIds.filter((s) => !covered.includes(s)) }
 }
 

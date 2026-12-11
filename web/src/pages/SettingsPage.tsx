@@ -187,7 +187,7 @@ export default function SettingsPage() {
 
         <section>
           <h2 className="px-1 pb-heading text-xl font-bold">{t('settings.offline')}</h2>
-          {/* The offline schedule on this device: its size and when the server built it (no per-operator choice: shards mix them) */}
+          {/* The offline schedule on this device: its size and when the server built it (no per-operator choice: packs mix them) */}
           <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-gutter py-row">
             <span>
               {schedule.bytes > 0 ? t('settings.offlineSize', { size: formatBytes(schedule.bytes) }) : t(schedule.busy ? 'settings.offlineLoading' : 'settings.offlineNone')}

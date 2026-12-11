@@ -24,7 +24,7 @@ React 19 + Vite 8 + TanStack Query + Tailwind 4 PWA, pnpm. No test runner; Story
   stop asked for in the last 30 s, sorted chunks of 60). `realtimeNow` never waits: the deltas at hand (last ones up to 90 s
   old), plus a `pending` promise; `useDepartures` recomputes when it settles. Data-level test: `scripts/check-realtime-now.ts`
   (slow, failing and recovering `/realtime`; how to run it is in its first line).
-- `shared/src/schedule/departures.ts` + `shared/src/useDepartures.ts`: offline part first; stops of other operators (Volán/MÁV) from
+- `shared/src/schedule/departures.ts` + `shared/src/useDepartures.ts`: offline part first; stops of other operators (Volán away from Budapest) from
   GraphQL in a second query, merged in when it arrives (kept on failure); whole request from GraphQL only while the schedule isn't
   loaded (a failing `/realtime` keeps the schedule's times, never the API). Query key `['departures', ids, routeIds, limit, after, arrivals, perLine]` is relied on by
   Storybook stories.

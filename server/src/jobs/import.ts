@@ -8,6 +8,7 @@ import { buildRouteLines } from "../common/routeLines.ts";
 import { SOURCES, currentSignature } from "../common/sources.ts";
 import { logEvent } from "../common/log.ts";
 import { publishSchedule } from "./publishSchedule.ts";
+import { PACKS } from "../common/schedule.ts";
 import { stopTablesSql } from "../common/stopsSnapshot.ts";
 import { EXPAND_CALENDAR_SQL } from "../common/calendar.ts";
 
@@ -130,7 +131,7 @@ db.transaction(() => {
 })();
 console.log(`route_lines: ${lines.length} paths`);
 
-// Offline schedule shards (see publishSchedule.ts). A failure here must not stop the API database from updating: it is
+// Offline schedule packs (see publishSchedule.ts). A failure here must not stop the API database from updating: it is
 // reported by exiting non-zero once the upload below is done.
 let scheduleFailed = false;
 if (!process.env.SKIP_UPLOAD) {
@@ -143,7 +144,8 @@ if (!process.env.SKIP_UPLOAD) {
         all: (sql, ...p) => db.prepare(sql).all(...p) as any[],
         iterate: (sql, ...p) => db.prepare(sql).iterate(...p) as Iterable<any>,
       },
-      agencies: (process.env.SCHEDULE_AGENCIES ?? "BKK,HEV").split(","),
+      // SCHEDULE_PACKS=bkk,rail publishes only those packs (default: all)
+      packs: process.env.SCHEDULE_PACKS ? PACKS.filter((p) => process.env.SCHEDULE_PACKS!.split(",").includes(p.name)) : undefined,
       feed,
     });
   } catch (err) {

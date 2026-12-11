@@ -1,10 +1,13 @@
+import type { RouteRef } from '../api'
+
 /**
- * Decoder for the offline schedule shards (server/docs/schedule-format.md, format 1).
- * Patterns are decoded up front (they are small and build the stop index); a route's travel profiles, trips and trip ids
- * are decoded the first time a departure lookup needs that route.
+ * Decoder for the offline schedule's packs (server/docs/schedule-format.md, format 2).
+ * A pack numbers its stops, service days and strings from zero; `decodePack` renumbers stops and services into the shared
+ * `Tables` as it reads, so everything after it sees one schedule. Patterns are decoded up front (they are small and build
+ * the stop index); a route's travel profiles, trips and trip ids are decoded the first time a lookup needs that route.
  */
 
-export const FORMAT = 1
+export const FORMAT = 2
 
 const utf8 = new TextDecoder()
 
@@ -28,18 +31,34 @@ class Reader {
       mul *= 128
     }
   }
+  /** zigzag: 0, 1, 2, 3 … -> 0, -1, 1, -2 … */
+  z(): number {
+    const v = this.u()
+    return v % 2 ? -(v + 1) / 2 : v / 2
+  }
   /** varint length + bytes, as a sub-reader */
   section(): Reader {
     const len = this.u()
+    if (this.pos + len > this.end) throw new Error('schedule: truncated section')
     const r = new Reader(this.b, this.pos, this.pos + len)
     this.pos += len
     return r
   }
   str(): string {
     const len = this.u()
-    const s = utf8.decode(this.b.subarray(this.pos, this.pos + len))
+    const from = this.pos
     this.pos += len
-    return s
+    // Short ASCII (ids, most names) without the decoder: much faster where there is no JIT
+    if (len <= 64) {
+      let s = ''
+      for (let i = from; i < this.pos; i++) {
+        const c = this.b[i]
+        if (c >= 0x80) return utf8.decode(this.b.subarray(from, this.pos))
+        s += String.fromCharCode(c)
+      }
+      return s
+    }
+    return utf8.decode(this.b.subarray(from, this.pos))
   }
   get done() {
     return this.pos >= this.end
@@ -47,11 +66,13 @@ class Reader {
 }
 
 export type Pattern = {
+  /** 0 or 1; -1 when the feed gives none (trains) */
   direction: number
   wheelchair: number
   bikes: number
   /** string number (0 = none) of the trip headsign */
   headsign: number
+  /** stop numbers; patterns with the same stop list share the array */
   stops: Int32Array
   /** pickup*4 + dropoff per stop */
   flags: Uint8Array
@@ -77,10 +98,11 @@ export type Profiles = {
 
 export type ScheduleRoute = {
   routeId: string
+  /** the strings of the route's pack (shared by its routes) */
   strings: string[]
   patterns: Pattern[]
-  /** lazily decoded parts (raw sections kept until then) */
-  raw: { TR: Reader; DW: Reader; PR: Reader; T: Reader; ID: Reader } | null
+  /** where the lazily decoded parts are in the pack, and what to add to its service numbers */
+  raw: { b: Uint8Array; profiles: number; trips: number; ids: number; end: number; services: number }
   profiles: Profiles | null
   trips: Trips | null
   tripIds: string[] | null
@@ -89,118 +111,277 @@ export type ScheduleRoute = {
 /** string number n (1-based) of a route, null for 0 */
 export const routeString = (r: ScheduleRoute, n: number): string | null => (n > 0 ? r.strings[n - 1] ?? null : null)
 
-export function decodeShard(bytes: Uint8Array): ScheduleRoute[] {
+/** Service days: service number -> the days it runs on, as bits from `base` (bit k of byte k >> 3 = the day base + k) */
+export type Calendar = {
+  base: number
+  masks: Uint8Array[]
+  /** service number -> mask number (the same number; kept for its length) */
+  services: number[]
+}
+
+/** What the packs of a version add up to (see `decodePack`) */
+export type Tables = {
+  stops: string[]
+  stopNumber: Map<string, number>
+  /** per stop: 1 when every departure from it is in the packs (0: only some, the API must answer) */
+  covered: number[]
+  /** per stop: 1 when /realtime knows it */
+  realtime: number[]
+  /** per stop: the first day (days since 1970-01-01) the calendar of a pack serving it no longer reaches */
+  stopEnd: number[]
+  masks: Uint8Array[]
+  /** per mask: the day its bit 0 stands for (until `calendarOf` puts them on one base) */
+  maskBase: number[]
+  routes: ScheduleRoute[]
+  /** every route row: raw id -> the public route (line id, name, colours, type) */
+  meta: Map<string, RouteRef>
+  /** raw ids of the routes /realtime can name (the rows of the packs it knows) */
+  liveRoutes: Set<string>
+  /** the distinct stop lists, and for every pattern which one it has */
+  seqs: Int32Array[]
+  patternRoute: number[]
+  patternIndex: number[]
+  patternSeq: number[]
+  /** the latest scheduled time of any trip, in seconds from its service day's start */
+  maxSeconds: number
+}
+
+export const newTables = (): Tables => ({
+  stops: [], stopNumber: new Map(), covered: [], realtime: [], stopEnd: [], masks: [], maskBase: [], routes: [], meta: new Map(),
+  liveRoutes: new Set(), seqs: [], patternRoute: [], patternIndex: [], patternSeq: [], maxSeconds: 0,
+})
+
+const NO_FLAGS: Uint8Array[] = []
+const NO_HEADSIGNS: Int32Array[] = []
+
+/** Adds a pack to the tables */
+export function decodePack(bytes: Uint8Array, t: Tables): void {
   const r = new Reader(bytes)
   const format = r.u()
-  if (format !== FORMAT) throw new Error(`schedule: unsupported shard format ${format}`)
-  const count = r.u()
-  const routes: ScheduleRoute[] = []
-  for (let i = 0; i < count; i++) {
-    const routeId = r.str()
-    const S = r.section(), P = r.section(), TR = r.section(), DW = r.section(), PR = r.section(), T = r.section(), ID = r.section()
-    const strings: string[] = []
-    while (!S.done) strings.push(S.str())
-    const patterns: Pattern[] = []
-    const np = P.u()
-    for (let p = 0; p < np; p++) {
-      const dw = P.u()
-      const bikes = P.u()
-      const headsign = P.u()
-      const n = P.u()
-      const stops = new Int32Array(n), flags = new Uint8Array(n), stopHeadsigns = new Int32Array(n)
-      for (let k = 0; k < n; k++) {
-        stops[k] = P.u()
-        flags[k] = P.u()
-        stopHeadsigns[k] = P.u()
-      }
-      patterns.push({ direction: Math.floor(dw / 4), wheelchair: dw % 4, bikes, headsign, stops, flags, stopHeadsigns })
-    }
-    routes.push({ routeId, strings, patterns, raw: { TR, DW, PR, T, ID }, profiles: null, trips: null, tripIds: null })
+  if (format !== FORMAT) throw new Error(`schedule: unsupported pack format ${format}`)
+  const realtime = r.u() & 1
+  t.maxSeconds = Math.max(t.maxSeconds, r.u())
+  const STOPS = r.section(), COVERED = r.section(), CAL = r.section(), STRINGS = r.section(), STYLES = r.section(), SEQS = r.section()
+  const ROUTES = r.section(), PATTERNS = r.section(), PROFILES = r.section(), TRIPS = r.section(), IDS = r.section()
+
+  // Service days first: a stop is only answered while its pack's calendar lasts
+  const base = CAL.u()
+  const maskCount = CAL.u()
+  const services = t.masks.length
+  let days = 0
+  for (let i = 0; i < maskCount; i++) {
+    const m = CAL.section()
+    const bits = m.b.subarray(m.pos, m.end)
+    if (bits.length) days = Math.max(days, bits.length * 8 - Math.clz32(bits[bits.length - 1]) + 24)
+    t.masks.push(bits)
+    t.maskBase.push(base)
   }
-  return routes
+  const end = base + days
+
+  const stopCount = STOPS.u()
+  const stop = new Int32Array(stopCount)
+  for (let i = 0; i < stopCount; i++) {
+    const id = STOPS.str()
+    const covered = (COVERED.b[COVERED.pos + (i >> 3)] >> (i & 7)) & 1
+    let n = t.stopNumber.get(id)
+    if (n === undefined) {
+      n = t.stops.length
+      t.stopNumber.set(id, n)
+      t.stops.push(id)
+      t.covered.push(covered)
+      t.realtime.push(realtime)
+      t.stopEnd.push(end)
+    } else {
+      t.covered[n] &= covered
+      t.realtime[n] |= realtime
+      t.stopEnd[n] = Math.min(t.stopEnd[n], end)
+    }
+    stop[i] = n
+  }
+
+  const strings: string[] = []
+  while (!STRINGS.done) strings.push(STRINGS.str())
+  const string = (n: number) => (n > 0 ? strings[n - 1] ?? null : null)
+
+  const styleCount = STYLES.u()
+  const styles: [string | null, string | null, string | null, string | null][] = []
+  for (let i = 0; i < styleCount; i++) styles.push([string(STYLES.u()), string(STYLES.u()), string(STYLES.u()), string(STYLES.u())])
+
+  const seqCount = SEQS.u()
+  const seqBase = t.seqs.length
+  let prev = 0
+  for (let i = 0; i < seqCount; i++) {
+    const n = SEQS.u()
+    const list = new Int32Array(n)
+    for (let k = 0; k < n; k++) {
+      prev += SEQS.z()
+      list[k] = stop[prev]
+    }
+    t.seqs.push(list)
+  }
+
+  const routeCount = ROUTES.u()
+  let id = ''
+  let profiles = PROFILES.pos, trips = TRIPS.pos, ids = IDS.pos
+  for (let i = 0; i < routeCount; i++) {
+    const shared = ROUTES.u()
+    id = id.slice(0, shared) + ROUTES.str()
+    const line = ROUTES.u()
+    const [shortName, type, color, textColor] = styles[ROUTES.u()]
+    t.meta.set(id, { routeId: line ? strings[line - 1] : id, shortName, color, textColor, type: type as RouteRef['type'] })
+    if (realtime) t.liveRoutes.add(id)
+    const patternCount = ROUTES.u()
+    const lengths = [ROUTES.u(), ROUTES.u(), ROUTES.u()]
+    if (!patternCount) continue
+    const patterns: Pattern[] = []
+    for (let p = 0; p < patternCount; p++) {
+      const seq = seqBase + PATTERNS.u()
+      const stops = t.seqs[seq]
+      const n = stops.length
+      const bits = PATTERNS.u()
+      const headsign = PATTERNS.u()
+      let flags: Uint8Array, stopHeadsigns: Int32Array
+      if (bits & 64) {
+        flags = new Uint8Array(n)
+        for (let k = 0; k < n; k++) flags[k] = PATTERNS.u()
+      } else flags = NO_FLAGS[n] ??= new Uint8Array(n)
+      if (bits & 128) {
+        stopHeadsigns = new Int32Array(n)
+        for (let k = 0; k < n; k++) stopHeadsigns[k] = PATTERNS.u()
+      } else stopHeadsigns = NO_HEADSIGNS[n] ??= new Int32Array(n)
+      patterns.push({ direction: (bits & 3) - 1, wheelchair: (bits >> 2) & 3, bikes: (bits >> 4) & 3, headsign, stops, flags, stopHeadsigns })
+      t.patternRoute.push(t.routes.length)
+      t.patternIndex.push(p)
+      t.patternSeq.push(seq)
+    }
+    t.routes.push({
+      routeId: id, strings, patterns,
+      raw: { b: bytes, profiles, trips, ids, end: ids + lengths[2], services },
+      profiles: null, trips: null, tripIds: null,
+    })
+    profiles += lengths[0]
+    trips += lengths[1]
+    ids += lengths[2]
+  }
+}
+
+/** The service days of all packs on one base */
+export function calendarOf(t: Tables): Calendar {
+  const base = t.maskBase.reduce((a, b) => Math.min(a, b), Infinity)
+  const masks = t.masks.map((m, i) => {
+    const shift = t.maskBase[i] - base
+    if (!shift || !m.length) return m
+    const out = new Uint8Array(m.length + ((shift + 7) >> 3))
+    for (let k = 0; k < m.length * 8; k++) if ((m[k >> 3] >> (k & 7)) & 1) out[(k + shift) >> 3] |= 1 << ((k + shift) & 7)
+    return out
+  })
+  return { base: Number.isFinite(base) ? base : 0, masks, services: masks.map((_, i) => i) }
 }
 
 /** Profiles and trips of a route (decoded once) */
 export function routeTrips(route: ScheduleRoute): { profiles: Profiles; trips: Trips } {
   if (route.profiles && route.trips) return { profiles: route.profiles, trips: route.trips }
-  const raw = route.raw!
-  const TR = new Reader(raw.TR.b, raw.TR.pos, raw.TR.end)
-  const DW = new Reader(raw.DW.b, raw.DW.pos, raw.DW.end)
-  const PR = new Reader(raw.PR.b, raw.PR.pos, raw.PR.end)
-  const T = new Reader(raw.T.b, raw.T.pos, raw.T.end)
+  const raw = route.raw
+  const P = new Reader(raw.b, raw.profiles, raw.trips)
+  const nProfiles = P.u()
+  const heads = new Int32Array(nProfiles)
+  for (let p = 0; p < nProfiles; p++) heads[p] = P.u()
   const arr: Int32Array[] = [], dep: Int32Array[] = []
-  const nProfiles = PR.u()
   for (let p = 0; p < nProfiles; p++) {
-    const n = PR.u()
-    const travel: number[] = []
-    for (let k = 0; k < n - 1; k++) travel.push(TR.u())
-    const a = new Int32Array(n), d = new Int32Array(n)
+    const n = heads[p] >> 1
+    // Without dwell times: departure(i) = departure(i-1) + travel[i-1], and the arrivals are the same
+    const d = new Int32Array(n)
+    for (let k = 1; k < n; k++) d[k] = d[k - 1] + P.u()
+    dep.push(d)
+    arr.push(d)
+  }
+  for (let p = 0; p < nProfiles; p++) {
+    if (!(heads[p] & 1)) continue
+    // departure(0) = start, arrival(0) = start - dwell[0]; arrival(i) = departure(i-1) + travel[i-1], departure(i) = arrival(i) + dwell[i]
+    const n = heads[p] >> 1
+    const d = dep[p], a = new Int32Array(n)
+    let waited = 0
     for (let k = 0; k < n; k++) {
-      const dwell = DW.u()
-      // departure(0) = start, arrival(0) = start - dwell[0]; arrival(i) = departure(i-1) + travel[i-1], departure(i) = arrival(i) + dwell[i]
-      if (k === 0) {
-        d[0] = 0
-        a[0] = -dwell
-      } else {
-        a[k] = d[k - 1] + travel[k - 1]
-        d[k] = a[k] + dwell
+      const dwell = P.u()
+      if (k === 0) a[0] = -dwell
+      else {
+        a[k] = d[k] + waited
+        waited += dwell
+        d[k] += waited
       }
     }
-    arr.push(a)
-    dep.push(d)
+    arr[p] = a
   }
-  const count = T.u()
+
+  const T = new Reader(raw.b, raw.trips, raw.ids)
+  const runs = T.u()
+  const runPattern = new Int32Array(runs), runService = new Int32Array(runs), runCount = new Int32Array(runs)
+  let count = 0
+  for (let i = 0; i < runs; i++) {
+    runPattern[i] = T.u()
+    runService[i] = T.u() + raw.services
+    count += runCount[i] = T.u()
+  }
   const pattern = new Int32Array(count), profile = new Int32Array(count), service = new Int32Array(count), start = new Int32Array(count)
-  const perPattern: number[][] = route.patterns.map(() => [])
-  for (let i = 0; i < count; i++) {
-    pattern[i] = T.u()
-    profile[i] = T.u()
-    service[i] = T.u()
-    start[i] = T.u()
-    perPattern[pattern[i]]?.push(i)
+  const order = new Int32Array(count)
+  // Runs come sorted by pattern: a pattern's trips are one stretch
+  const first = new Int32Array(route.patterns.length).fill(-1), last = new Int32Array(route.patterns.length)
+  let i = 0, runStart = 0
+  for (let k = 0; k < runs; k++) {
+    const p = runPattern[k]
+    if (p < first.length && first[p] < 0) first[p] = i
+    for (let j = 0; j < runCount[k]; j++, i++) {
+      pattern[i] = p
+      service[i] = runService[k]
+      order[i] = i
+      if (j === 0) start[i] = runStart += T.z()
+      else start[i] = start[i - 1] + T.u()
+    }
+    if (p < last.length) last[p] = i
   }
+  const byPattern: Int32Array[] = route.patterns.map((_, p) => (first[p] < 0 ? order.subarray(0, 0) : order.subarray(first[p], last[p])))
+  for (let k = 0; k < count; k++) profile[k] = T.u()
   route.profiles = { arr, dep }
-  route.trips = { count, pattern, profile, service, start, byPattern: perPattern.map((l) => Int32Array.from(l)) }
+  route.trips = { count, pattern, profile, service, start, byPattern }
   return { profiles: route.profiles, trips: route.trips }
 }
 
-/** Trip ids of a route, in trip order (front-coded in the shard; decoded once) */
+/** An id around its last run of ASCII digits (at most 15): [where the digits start, where they end] */
+function digitsOf(id: string): [number, number] {
+  let end = id.length
+  while (end > 0 && !(id.charCodeAt(end - 1) >= 48 && id.charCodeAt(end - 1) <= 57)) end--
+  let start = end
+  while (start > 0 && end - start < 15 && id.charCodeAt(start - 1) >= 48 && id.charCodeAt(start - 1) <= 57) start--
+  return [start, end]
+}
+
+/** Trip ids of a route, in trip order (decoded once) */
 export function routeTripIds(route: ScheduleRoute): string[] {
   if (route.tripIds) return route.tripIds
-  const raw = route.raw!
-  const ID = new Reader(raw.ID.b, raw.ID.pos, raw.ID.end)
+  const ID = new Reader(route.raw.b, route.raw.ids, route.raw.end)
   const ids: string[] = []
   let prev = ''
   while (!ID.done) {
-    const k = ID.u()
-    prev = prev.slice(0, k) + ID.str()
+    const m = ID.u()
+    if (m === 0) {
+      const k = ID.u()
+      prev = prev.slice(0, k) + ID.str()
+    } else {
+      // The previous id with its number moved by a step, in as many digits
+      const step = (m - 1) % 2 ? -m / 2 : (m - 1) / 2
+      const [from, to] = digitsOf(prev)
+      prev = prev.slice(0, from) + String(Number(prev.slice(from, to)) + step).padStart(to - from, '0') + prev.slice(to)
+    }
     ids.push(prev)
   }
   route.tripIds = ids
   return ids
 }
 
-/** Calendar file: service number -> mask of service days */
-export type Calendar = { base: number; masks: string[]; services: number[] }
-
 /** Whether service `svc` runs on the day `day` (days since 1970-01-01) */
 export function runsOn(cal: Calendar, svc: number, day: number): boolean {
-  const m = cal.services[svc]
-  if (m == null || m < 0) return false
-  const hex = cal.masks[m]
+  const m = cal.masks[svc]
   const k = day - cal.base
-  if (k < 0 || !hex) return false
-  const nibble = hex.length - 1 - (k >> 2)
-  if (nibble < 0) return false
-  return ((parseInt(hex[nibble], 16) >> (k & 3)) & 1) === 1
-}
-
-/** fnv1a32 over UTF-8, the route -> bucket hash the server uses */
-export function bucketOf(routeId: string, buckets = 64): number {
-  let h = 2166136261
-  for (const c of new TextEncoder().encode(routeId)) {
-    h ^= c
-    h = Math.imul(h, 16777619)
-  }
-  return (h >>> 0) % buckets
+  if (!m || k < 0) return false
+  return ((m[k >> 3] >> (k & 7)) & 1) === 1
 }

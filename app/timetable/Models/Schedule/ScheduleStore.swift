@@ -19,21 +19,20 @@ import OSLog
 
 private struct ScheduleManifest: Codable {
     struct Ref: Codable { let key: String }
-    struct Shard: Codable { let key: String; let bytes: Int }
     let format: Int
     let version: String
     let builtAt: String
-    let stops: Ref
-    let calendar: Ref
+    /// The timetable itself, one self-contained file per pack: bkk (BKK + HÉV), rail, volan (around Budapest)
+    let packs: [String: Ref]
     let stations: Ref
-    let routes: Ref
-    /// Line shapes for the map (absent in manifests published before it)
+    /// Line shapes for the map
     let lines: Ref?
     /// The same for Volán buses: big, so loaded only when the map draws them
     let regionalLines: Ref?
-    let shards: [String: Shard]
 
-    var files: [String] { [stops.key, calendar.key, routes.key, stations.key] + (lines.map { [$0.key] } ?? []) + shards.keys.sorted().map { shards[$0]!.key } }
+    /// In a fixed order: the planner's ties depend on it
+    var packFiles: [String] { packs.keys.sorted().map { packs[$0]!.key } }
+    var files: [String] { [stations.key] + (lines.map { [$0.key] } ?? []) + packFiles }
 }
 
 struct ScheduleVia: Sendable {
@@ -105,7 +104,7 @@ actor ScheduleStore {
         if let kept, UserDefaults.standard.string(forKey: keptKey) == key { return kept }
         guard let (d, r) = try? await session.data(from: Self.origin.appendingPathComponent(key)),
               (r as? HTTPURLResponse)?.statusCode == 200, r.mimeType != "text/html" else { return kept }
-        let plain = Self.plain(d, isShard: false)
+        let plain = Self.plain(d, isPack: false)
         if (try? plain.write(to: file, options: .atomic)) != nil { UserDefaults.standard.set(key, forKey: keptKey) }
         return plain
     }
@@ -135,20 +134,13 @@ actor ScheduleStore {
     // MARK: Loading
 
     private func build(_ m: ScheduleManifest, _ files: [String: Data]) throws -> (ScheduleData, RouteBook) {
-        guard let stopsData = files[m.stops.key], let calData = files[m.calendar.key], let routesData = files[m.routes.key] else {
-            throw ScheduleError(message: "missing file")
+        // Every pack into the same tables: one schedule for the departures engine, the timetable and the planner
+        var tables = ScheduleTables()
+        for key in m.packFiles {
+            guard let d = files[key] else { throw ScheduleError(message: "missing pack") }
+            try ScheduleDecoder.decodePack(d, into: &tables)
         }
-        let stops = try JSONDecoder().decode([String].self, from: stopsData)
-        let calendar = try JSONDecoder().decode(ScheduleCalendar.self, from: calData)
-        let meta = try RouteBook.meta(routeTable: routesData)
-        var routes: [ScheduleRoute] = []
-        // In a fixed order: the planner's ties depend on it
-        for (_, s) in m.shards.sorted(by: { $0.key.compare($1.key, options: .numeric) == .orderedAscending }) {
-            guard let d = files[s.key] else { throw ScheduleError(message: "missing shard") }
-            routes += try ScheduleDecoder.decodeShard(d)
-        }
-        let data = ScheduleData(version: m.version, builtAt: m.builtAt, stops: stops, calendar: calendar, routes: routes)
-        return (data, RouteBook(meta: meta, scheduleRouteIds: routes.map(\.routeId)))
+        return (ScheduleData(version: m.version, builtAt: m.builtAt, tables: tables), RouteBook(meta: tables.meta, scheduleRouteIds: tables.routes.map(\.routeId)))
     }
 
     private func loadFromDisk() {
@@ -158,7 +150,7 @@ actor ScheduleStore {
               let m = try? JSONDecoder().decode(ScheduleManifest.self, from: md), m.format == ScheduleFormat.version else { return }
         // Only what the engine reads: the stops snapshot and line shapes are read by their users
         var files: [String: Data] = [:]
-        for key in [m.stops.key, m.calendar.key, m.routes.key] + m.shards.values.map(\.key) {
+        for key in m.packFiles {
             guard let d = try? Data(contentsOf: fileURL(key)) else { return }   // incomplete: the check downloads it again
             files[key] = d
         }
@@ -206,7 +198,7 @@ actor ScheduleStore {
                         let (d, r) = try await session.data(from: Self.origin.appendingPathComponent(key))
                         // (An HTML page with status 200 is the web app answering for a missing file)
                         guard (r as? HTTPURLResponse)?.statusCode == 200, r.mimeType != "text/html" else { throw URLError(.badServerResponse) }
-                        return (key, Self.plain(d, isShard: key.contains("/s/")))
+                        return (key, Self.plain(d, isPack: key.contains("/p/")))
                     }
                 }
                 for _ in 0..<6 { add() }
@@ -242,9 +234,9 @@ actor ScheduleStore {
 
     /// The files are served with `Content-Encoding: br`, which URLSession undoes. Should a response come through still
     /// compressed (an intermediary dropping the header), decompress it here.
-    nonisolated static func plain(_ d: Data, isShard: Bool) -> Data {
-        // A shard starts with its format byte, the others are JSON; whether they parse is checked when they are built
-        let looksPlain = isShard ? d.first == UInt8(ScheduleFormat.version) : (d.first == UInt8(ascii: "{") || d.first == UInt8(ascii: "["))
+    nonisolated static func plain(_ d: Data, isPack: Bool) -> Data {
+        // A pack starts with its format byte, the others are JSON; whether they parse is checked when they are built
+        let looksPlain = isPack ? d.first == UInt8(ScheduleFormat.version) : (d.first == UInt8(ascii: "{") || d.first == UInt8(ascii: "["))
         if looksPlain { return d }
         return brotliDecode(d) ?? d
     }
@@ -262,25 +254,27 @@ actor ScheduleStore {
         return out.prefix(n)
     }
 
-    /// The schedule's lines (BKK and HÉV, one per public line); empty while there is no stored schedule.
+    /// The schedule's city lines (BKK's and the HÉV's, one per public line; trains and Volán runs are left to the API's list);
+    /// empty while there is no stored schedule.
     func lines() -> [LineRef] {
         loadFromDisk()
-        guard let book else { return [] }
+        guard let data, let book else { return [] }
         var byId: [String: LineRef] = [:]
-        for r in book.meta.values { byId[r.routeId] = r }
+        for (raw, r) in book.meta where data.liveRoutes.contains(raw) { byId[r.routeId] = r }
         return Array(byId.values)
     }
 
     // MARK: Departures
 
     /// A trip's stops, BKK vias (stop headsign before "►") and scheduled departures (s from its service day's start);
-    /// nil when the schedule isn't loaded or doesn't know the trip
+    /// nil when the schedule isn't loaded, doesn't know the trip, or it is a train or Volán bus
     func tripVia(_ tripId: String, routeId: String?) -> ScheduleVia? {
         loadFromDisk()
         guard let data else { return nil }
         // The line's own variants first: a search through every route decodes all their trip ids
         let likely = routeId.flatMap { id in book.map { $0.routeVariants(id).compactMap { data.routeById[$0] } } } ?? []
-        for route in [likely, data.routes].joined() {
+        // Only BKK's stop headsigns carry a via
+        for route in [likely, data.routes].joined() where data.liveRoutes.contains(route.routeId) {
             guard let t = route.tripIds().firstIndex(of: tripId) else { continue }
             route.ensureTrips()
             guard t < route.tripPattern.count else { return nil }
@@ -296,16 +290,15 @@ actor ScheduleStore {
     }
 
     /// The part of a request the device answers itself: departures from the schedule + realtime deltas for the stops it
-    /// has, and the stops it doesn't have (other operators: the caller asks the API for those and merges them in).
-    /// Nil when the API must answer everything (no schedule yet, or no stop of the request in it).
+    /// covers, and the stops it doesn't (not in it, or only with some of their departures, as Volán's away from Budapest, or
+    /// past its calendar: the caller asks the API for those and merges them in).
+    /// Nil when the API must answer everything (no schedule yet, or no stop of the request covered).
     /// Never waits for /realtime: the deltas at hand apply, and `watch` says when there are newer ones. A failing
     /// /realtime never sends the request to the API.
     func departures(_ r: DeparturesRequest) async -> DeparturesViewModel.OfflinePart? {
         loadFromDisk()
-        // A calendar that has run out would answer "no departures": the API answers instead (small hours: the day before)
-        guard let data, let book,
-              data.calendar.covers(day: ServiceTime.localDay((r.after ?? Foundation.Date()).addingTimeInterval(-4 * 3600))) else { return nil }
-        let covered = data.covers(r.stopIds)
+        guard let data, let book else { return nil }
+        let covered = data.covers(r.stopIds, at: r.after ?? Foundation.Date())
         guard !covered.isEmpty else { return nil }
         // Pull to refresh: wait for a fresh answer for these stops
         if FreshRequest.on { await fetchFresh(covered) }
@@ -321,8 +314,7 @@ actor ScheduleStore {
     /// other operators' stops are among them (the schedule can't tell what comes later there).
     func lastDeparture(stopIds: [String], routeIds: [String]?) -> Foundation.Date? {
         loadFromDisk()
-        guard let data, let book, !stopIds.isEmpty, data.covers(stopIds).count == stopIds.count,
-              data.calendar.covers(day: ServiceTime.localDay(Foundation.Date().addingTimeInterval(20 * 3600))) else { return nil }
+        guard let data, let book, !stopIds.isEmpty, data.covers(stopIds, at: Foundation.Date()).count == stopIds.count else { return nil }
         return ScheduleEngine.lastDeparture(data, book: book, rt: currentRealtime(stopIds), stopIds: stopIds, routeIds: routeIds)
     }
 
@@ -330,8 +322,8 @@ actor ScheduleStore {
     func timetable(stopId: String, routeId: String, days: [Int]) -> [ScheduleTimetableEntry]? {
         loadFromDisk()
         // The calendar must reach the day asked for (the middle one: its neighbours are for trips around midnight)
-        guard let data, let book, !days.isEmpty, data.calendar.covers(day: days[days.count / 2]),
-              data.stopNumber[stopId] != nil else { return nil }
+        guard let data, let book, !days.isEmpty,
+              !data.covers([stopId], at: Foundation.Date(timeIntervalSince1970: ServiceTime.base(days[days.count / 2]) + 12 * 3600)).isEmpty else { return nil }
         return ScheduleEngine.timetable(data, book: book, stopId: stopId, routeId: routeId, days: days)
     }
 
@@ -497,7 +489,7 @@ actor ScheduleStore {
         loadFromDisk()
         let all = Set(watchers.values.flatMap(\.stops))
         guard let data else { return all }
-        return all.filter { data.stopNumber[$0] != nil }
+        return Set(data.realtimeStops(all))
     }
 
     private func schedule(after seconds: TimeInterval) {
@@ -583,7 +575,7 @@ actor ScheduleStore {
 
     /// Pull to refresh: asks for the newest data for these stops now, and waits for it.
     func fetchFresh(_ stops: [String], fresh: Bool = true) async {
-        let all = stops.sorted()
+        let all = (data?.realtimeStops(stops) ?? stops).sorted()
         await withTaskGroup(of: ([String], ScheduleRealtime?).self) { group in
             for start in stride(from: 0, to: all.count, by: 60) {
                 let chunk = Array(all[start..<min(start + 60, all.count)])

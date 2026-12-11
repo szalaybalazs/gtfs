@@ -19,7 +19,7 @@ import { snakeToCamel } from "./common/camel";
 import { distanceM, stationIndex, type Station } from "./stations";
 import { buildRouteLines } from "./common/routeLines";
 import { runDirections, type RunStop } from "./common/directions";
-import { routeVariantIndex, trainLabel, type VariantIndex } from "./common/routeVariants";
+import { regionalVariantIndex, routeVariantIndex, trainLabel, type VariantIndex } from "./common/routeVariants";
 import { score } from "./search";
 import { getAlerts } from "./alerts";
 
@@ -253,26 +253,9 @@ const wheelchairBool = (v: unknown): boolean | null =>
 const routeIdSet = (): Set<string> => memo("routeIds", () => new Set((db.query("SELECT route_id FROM routes").all() as any[]).map((r) => String(r.route_id))));
 /** MÁV and Volán publish one route per train / run: all runs of a name (S10, 701 ...) are variants of one line, the lowest id is its public one */
 const regionalIndex = (): VariantIndex =>
-  memo("regionalVariants", () => {
-    const rows = db
-      .query(
-        `SELECT route_id, agency_id, CASE WHEN agency_id = '1743' THEN 'GyV' ELSE route_short_name END AS route_short_name FROM routes
-         WHERE (agency_id IN ('198', 'hkir_V') AND route_short_name GLOB '[A-Za-z0-9]*') OR agency_id = '1743' ORDER BY route_id`
-      )
-      .all() as any[];
-    const byName = new Map<string, string[]>();
-    for (const r of rows) {
-      const key = `${r.agency_id}|${r.route_short_name}`;
-      byName.set(key, [...(byName.get(key) ?? []), String(r.route_id)]);
-    }
-    const canonical = new Map<string, string>();
-    const variants = new Map<string, string[]>();
-    for (const ids of byName.values()) {
-      variants.set(ids[0], ids);
-      for (const id of ids) canonical.set(id, ids[0]);
-    }
-    return { canonical, variants };
-  });
+  memo("regionalVariants", () =>
+    regionalVariantIndex(db.query("SELECT route_id, agency_id, route_short_name FROM routes WHERE agency_id IN ('198', 'hkir_V', '1743')").all() as any[])
+  );
 const canonicalRoute = (id: string): string => variantIndex().canonical.get(String(id)) ?? regionalIndex().canonical.get(String(id)) ?? id;
 /** Every route_id behind a (canonical or variant) ID */
 const routeVariants = (id: string): string[] => {
@@ -517,6 +500,12 @@ const viaStop = (tripId: string, fromSequence: number): string | null => {
 /** How far `atLeast` looks for departures (the clients' engines use the same) */
 const LOOK_AHEAD_HOURS = 36;
 
+/**
+ * How many service days back a trip can still be running: international trains pass 48:00 (none 72:00). The offline schedule
+ * takes it from its longest trip (`maxSeconds`); the parity check fails if this is ever too small.
+ */
+export const LOOK_BACK_DAYS = 2;
+
 /** Departures (schedule with the realtime feed merged in) within `hours` of `start`; arguments already clamped and expanded */
 function departuresWithin(
   { stopIds, routeIds, limit, hours, arrivals, perLine, start }:
@@ -524,11 +513,11 @@ function departuresWithin(
 ) {
   const from = start - 60_000;
   const to = start + hours * 3_600_000;
-  // Service days that can have departures in [from, to]: yesterday (trips
-  // past midnight) to the day of `to`
+  // Service days that can have departures in [from, to]: from LOOK_BACK_DAYS before (trips still on
+  // their way after midnight) to the day of `to`
   const dates: string[] = [];
   const last = dayjs(to).tz(TIMEZONE).format("YYYY-MM-DD");
-  for (let i = -1; ; i++) {
+  for (let i = -LOOK_BACK_DAYS; ; i++) {
     const d = dayjs(from).tz(TIMEZONE).add(i, "day").format("YYYY-MM-DD");
     dates.push(d);
     if (d >= last) break;

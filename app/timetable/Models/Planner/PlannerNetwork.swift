@@ -222,7 +222,7 @@ final class PlannerNetwork {
 
     func buildTimetable(day: Int, delays: PlannerDelays?) -> PlannerTimetable {
         let cal = data.calendar
-        let runs = (0..<cal.services.count).map { svc in (0..<3).reduce(0) { $0 | (cal.runs(svc, on: day + $1 - 1) ? 1 << $1 : 0) } }
+        let runs = (0..<cal.masks.count).map { svc in (0..<3).reduce(0) { $0 | (cal.runs(svc, on: day + $1 - 1) ? 1 << $1 : 0) } }
         let dates = (0..<3).map { ServiceTime.isoDate(day + $0 - 1).replacingOccurrences(of: "-", with: "") }
         var lines: [PlannerLine] = []
         struct Run { let start: Int; let trip: Int; let day: Int }
