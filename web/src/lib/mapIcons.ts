@@ -61,10 +61,11 @@ export function vehicleIcon(route: RouteRef | null, bearing: number | null, full
       // Only the disc takes taps (pointer-events), so of overlapping vehicles the one drawn on top gets the tap, not one whose
       // invisible box (or arrow) reaches over it; glmap turns the marker's own box off for markers with a data-disc
       `<div style="position:relative;width:${size}px;height:${size}px;pointer-events:none">` +
-      // The heading arrow on the rim: only at full size; fades and scales in like a stop's badges. A white edge (a larger
-      // white triangle behind) like the disc's rim: it points along the trip's own line, in the same colour
+      // The heading arrow on the rim. Zoomed out it shrinks with the disc to a small one on the dot's rim (it is what tells a
+      // vehicle from a stop there). A white edge (a larger white triangle behind) like the disc's rim: it points along the
+      // trip's own line, in the same colour
       (bearing != null
-        ? `<div data-arrow="1" style="position:absolute;inset:-7px;transform:rotate(${Math.round(bearing)}deg) scale(calc(.6 + .4 * var(--vl,1)));opacity:var(--vl,1);transition:opacity .2s ease,transform .2s ease"><div style="position:relative;margin:0 auto;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:10px solid #fff;top:-2px"><div style="position:absolute;left:-5px;top:2.5px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:7px solid ${bg}"></div></div></div>`
+        ? `<div data-arrow="1" style="position:absolute;inset:-7px;transform:rotate(${Math.round(bearing)}deg) scale(calc(.55 + .45 * var(--vl,1)));transition:transform .25s cubic-bezier(.4,0,.2,1)"><div style="position:relative;margin:0 auto;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:10px solid #fff;top:-2px"><div style="position:absolute;left:-5px;top:2.5px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:7px solid ${bg}"></div></div></div>`
         : '') +
       `<div data-halo="1" style="position:absolute;inset:-7px;border-radius:50%;background:${bg};opacity:0;transform:scale(0.6);transition:transform .25s cubic-bezier(.34,1.56,.64,1),opacity .2s ease;pointer-events:none"></div>` +
       `<div data-disc="1" style="position:absolute;inset:calc((${size} - var(--vd,28) - ${size - 28} * (var(--vd,28) - 14) / 14) / 2 * 1px);box-sizing:border-box;border-radius:50%;background:${bg};color:${fg};border:2px solid #fff;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:auto;font:700 ${label.length > 3 ? 9 : 11}px system-ui;transition:inset .25s cubic-bezier(.4,0,.2,1)">` +

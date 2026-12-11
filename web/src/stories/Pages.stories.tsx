@@ -39,7 +39,7 @@ export const Home: Story = {
           seeds.nearby(qc, f)
           seeds.stop(qc, f)
           // Favourite cards ask for their own departures (limit 8 per line, 40 per stop)
-          qc.setQueryData(['departures', [STOP_ID], null, 40, null, false, null], f.stopDepartures)
+          qc.setQueryData(['departures', [STOP_ID], null, 40, null, false, null, 3], f.stopDepartures)
         }}
       />
     </>

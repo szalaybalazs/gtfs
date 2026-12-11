@@ -6,6 +6,8 @@ import Timetable from '../components/Timetable'
 import { ViewSwitch, type View } from '../components/ViewToggle'
 import type { RouteRef, TimetableEntry } from '@gone/shared/api'
 import { useState } from 'react'
+import type { QueryClient } from '@tanstack/react-query'
+import { localDay } from '@gone/shared/schedule/timetable'
 import { Providers } from './harness'
 
 const meta: Meta = { title: 'Components / Timetable', parameters: { layout: 'padded' } }
@@ -44,6 +46,13 @@ function entries(headsigns: string[], every: number, count: number): TimetableEn
   })
 }
 
+/** As useScheduleTimetable keeps them: scheduled times only (the delay taken off), keyed by line, stop, day and schedule version */
+const seedTimetable = (qc: QueryClient, r: RouteRef, list: TimetableEntry[]) =>
+  qc.setQueryData(
+    ['schedule-timetable', r.routeId, STOP_ID, localDay(Date.now()), null],
+    list.map((e) => ({ tripId: e.tripId, serviceDate: e.departure.slice(0, 10), departure: new Date(e.departure), headsign: e.headsign, accessible: e.wheelchairAccessible === 'AVAILABLE' })),
+  )
+
 /** The stop header that sits above the timetable on the page: stop name, the lines that stop here. */
 function StopHeader({ name, routes }: { name: string; routes: RouteRef[] }) {
   return (
@@ -67,7 +76,7 @@ export const SingleLine: Story = {
   render: () => {
     const r = route('22', '22', '0A84FF')
     return (
-      <Providers seed={(qc) => qc.setQueryData(['timetable', r.routeId, STOP_ID], { timetable: entries(MIXED, 7, 24) })}>
+      <Providers seed={(qc) => seedTimetable(qc, r, entries(MIXED, 7, 24))}>
         <StopHeader name="Széll Kálmán tér" routes={[r]} />
         <Timetable lines={[{ route: r, stopId: STOP_ID }]} />
       </Providers>
@@ -84,8 +93,8 @@ export const TwoLines: Story = {
     return (
       <Providers
         seed={(qc) => {
-          qc.setQueryData(['timetable', a.routeId, STOP_ID], { timetable: entries(['Déli pu. A', 'Óbuda (E)'], 9, 12) })
-          qc.setQueryData(['timetable', b.routeId, STOP_ID], { timetable: entries(['Déli pu. A', 'Kelenföld'], 11, 10) })
+          seedTimetable(qc, a, entries(['Déli pu. A', 'Óbuda (E)'], 9, 12))
+          seedTimetable(qc, b, entries(['Déli pu. A', 'Kelenföld'], 11, 10))
         }}
       >
         <StopHeader name="Széll Kálmán tér" routes={[a, b]} />
@@ -122,7 +131,7 @@ export const FourLines: Story = {
     return (
       <Providers
         seed={(qc) =>
-          lines.forEach((r, i) => qc.setQueryData(['timetable', r.routeId, STOP_ID], { timetable: entries(heads[i], 6 + i * 2, 10) }))
+          lines.forEach((r, i) => seedTimetable(qc, r, entries(heads[i], 6 + i * 2, 10)))
         }
       >
         <StopHeader name="Széll Kálmán tér" routes={lines} />
@@ -138,7 +147,7 @@ export const Empty: Story = {
   render: () => {
     const r = route('22', '22', '0A84FF')
     return (
-      <Providers seed={(qc) => qc.setQueryData(['timetable', r.routeId, STOP_ID], { timetable: [] })}>
+      <Providers seed={(qc) => seedTimetable(qc, r, [])}>
         <Timetable lines={[{ route: r, stopId: STOP_ID }]} />
       </Providers>
     )

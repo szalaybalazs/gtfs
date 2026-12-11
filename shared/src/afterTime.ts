@@ -100,12 +100,12 @@ export const earlierKey = (stopIds: string[], routeIds: string[] | null | undefi
  * the last 3 hours. The list already shows from 60 s before its start, so look before that; try short windows first so
  * a busy stop group can't hit the row limit and skip the real predecessor.
  */
-export async function findEarlier(stopIds: string[], routeIds: string[] | null, after: Date | null): Promise<Date | null> {
+export async function findEarlier(stopIds: string[], routeIds: string[] | null, after: Date | null, arrivals = false): Promise<Date | null> {
   const start = after ?? new Date(Math.floor(Date.now() / 60_000) * 60_000)
   const edge = start.getTime() - 60_000
   for (const minutes of [15, 60, 180]) {
     const from = new Date(edge - minutes * 60_000)
-    const data = await fetchDepartures({ stopIds, routeIds, limit: 200, hours: Math.ceil(minutes / 60), after: from.toISOString() })
+    const data = await fetchDepartures({ stopIds, routeIds, limit: 200, hours: Math.ceil(minutes / 60), after: from.toISOString(), arrivals })
     const before = data.departures.map((d) => new Date(d.departure).getTime()).filter((ts) => ts < edge)
     if (before.length) return new Date(Math.max(...before))
   }

@@ -4,11 +4,11 @@ import CategoryIcon from './CategoryIcon'
 import type { RouteRef } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import RouteBadge from './RouteBadge'
-import { lineBase } from '@gone/shared/timetableModifier'
-import { timetableVariants, variantOf, variantPaint } from '@gone/shared/lineVariants'
+import { useTimetablePaint } from '../lib/timetableColours'
 
 /**
  * Header card for a stop or stop group: name, direction, lines. The map's bottom card shows the same content (`bare`).
+ * The line badges follow the timetable view's colours by themselves (lib/timetableColours).
  * Direction matters most for telling platforms apart, so it gets its own line.
  */
 export default function StopInfoCard({
@@ -17,7 +17,6 @@ export default function StopInfoCard({
   routes,
   note,
   compact,
-  recolor,
   bare,
   children,
 }: {
@@ -27,14 +26,14 @@ export default function StopInfoCard({
   note?: string
   /** Many lines (a whole stop group): show the kinds of transport as pictograms instead of every badge */
   compact?: boolean
-  /** The timetable view: with several lines, each badge takes the colour its minutes have there */
-  recolor?: boolean
   /** Inside another card (the map's bottom card): no surface of its own, room for the close button */
   bare?: boolean
   children?: ReactNode
 }) {
   const t = useT()
-  const mixed = new Set(routes.map((r) => lineBase(r.shortName))).size > 1
+  // While the timetable of these lines is on screen (wherever: this page, or under the map's card), each badge takes the
+  // colour its minutes have there
+  const paint = useTimetablePaint(routes)
   return (
     <section className={bare ? '' : 'rounded-2xl bg-surface p-gutter'}>
       <div className={bare ? 'pr-10' : ''}>
@@ -58,7 +57,7 @@ export default function StopInfoCard({
       ) : routes.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {routes.map((r) => (
-            <RouteBadge key={r.routeId} route={r} paint={recolor && mixed ? variantPaint(variantOf(timetableVariants(routes), r.shortName)!) : undefined} />
+            <RouteBadge key={r.routeId} route={r} paint={paint(r)} />
           ))}
         </div>
       )}

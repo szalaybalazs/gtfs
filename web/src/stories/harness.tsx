@@ -39,9 +39,9 @@ export function Page({ path, entry, element, seed }: { path: string; entry: stri
 const platformIds = (f: Fixtures) =>
   (f.station.station!.stops ?? []).filter((s) => (s.routes ?? []).some(Boolean)).map((s) => s.stopId).sort()
 
-/** ['departures', ids, routeIds, limit, after, arrivals, perLine] as useDepartures builds it */
+/** ['departures', ids, routeIds, limit, after, arrivals, perLine, atLeast] as useDepartures builds it (stop pages ask for at least 10) */
 const depKey = (ids: string[], limit: number, perLine: number | null, arrivals = false) =>
-  ['departures', ids, null, limit, null, arrivals, perLine] as const
+  ['departures', ids, null, limit, null, arrivals, perLine, 10] as const
 
 export const seeds = {
   station: (view: 'board' | 'time'): Seed => (qc, f) => {

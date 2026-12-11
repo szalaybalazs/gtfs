@@ -8,6 +8,7 @@ export type DeparturesVars = {
   routeIds?: string[] | null
   limit?: number
   hours?: number
+  atLeast?: number
   after?: string | null
   arrivals?: boolean
   perLine?: number | null

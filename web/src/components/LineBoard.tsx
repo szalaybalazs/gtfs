@@ -4,6 +4,8 @@ import { Link, useSearchParams } from 'react-router'
 import type { Departure } from '@gone/shared/api'
 import { boardCountdown, lineBoardRows } from '@gone/shared/lineBoard'
 import { useT } from '@gone/shared/i18n'
+import { dayBreak } from '@gone/shared/dayBreaks'
+import { DayBanner } from './Departures'
 import { useNow } from '@gone/shared/useTimetable'
 import { ChevronIcon, LiveIcon } from './Icons'
 import RouteBadge from './RouteBadge'
@@ -30,11 +32,19 @@ export default function LineBoard({
   const shownUpcoming = useRef(new Set<string>())
   const rows = lineBoardRows(departures, now, reference, shownUpcoming.current)
 
+  // Lines whose next departure is only the next day (the last one today has gone) go together at the bottom, under "Tomorrow"
+  const breakOf = (list: Departure[]) => dayBreak(now, new Date(list[0].terminates ? list[0].arrival : list[0].departure), live)
+  const today = rows.filter(([, list]) => !breakOf(list))
+  const later = rows.filter(([, list]) => breakOf(list))
+  // One banner: the day of the earliest of them
+  const banner = later.map(([, list]) => breakOf(list)!).sort((a, b) => a.date.getTime() - b.date.getTime())[0]
+  const row = ([key, list]: (typeof rows)[number]) => <BoardRow key={key} list={list} fixed={!!reference} now={now} stationPath={stationPath} />
+
   return (
     <ul className="divide-y divide-separator">
-      {rows.map(([key, list]) => (
-        <BoardRow key={key} list={list} fixed={!!reference} now={now} stationPath={stationPath} />
-      ))}
+      {today.map(row)}
+      {banner && <DayBanner day={banner} />}
+      {later.map(row)}
     </ul>
   )
 }

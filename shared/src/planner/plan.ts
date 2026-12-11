@@ -1,0 +1,505 @@
+import { routeString, routeTripIds } from '../schedule/decode'
+import { cleanHeadsign, localDate, serviceBase, type RouteBook } from '../schedule/engine'
+import { exactBounds, hubBounds, INF, type HubTable } from './bounds'
+import { buildTimetable, dateOfDay, footpath, metres, stopsNear, timetableFor, type Network, type Timetable, type TripDelay } from './network'
+import { latestTrip, raptor, workspace, type RawJourney, type RawRide, type RunInput } from './raptor'
+
+/**
+ * Offline journey planner (experimental; design and measurements: shared/docs/planner.md).
+ *
+ * `planJourneys` answers "leave at T from A to B" with a few genuinely different options:
+ * - safe ones: every connection holds at your own walking pace with `slackS` to spare;
+ * - "hurry" ones: journeys that only work if you walk faster on some leg, with how much sooner you must be at the stop,
+ *   at what pace, and how much earlier you arrive than with the best safe option;
+ * - fragile transfers are flagged with the arrival you fall back to when the connection is missed.
+ * All times are seconds from `baseMs` (GTFS midnight of the query's service day; can pass 86 400).
+ */
+
+export type PlannerSettings = {
+  /** your own walking speed */
+  walkKmh: number
+  /** hurrying = walking this many times faster (1.3: 5 km/h -> 6.5 km/h) */
+  hurryFactor: number
+  /** walking distance = straight line x this (an estimate: there is no street network on the device) */
+  detour: number
+  /** spare seconds wanted before every boarding */
+  slackS: number
+  /** spare seconds a hurried walk still keeps */
+  hurrySlackS: number
+  /** furthest stop to start from / finish at, straight-line metres */
+  maxAccessM: number
+  /** longest walk between two stops when changing, straight-line metres (at most FOOTPATH_MAX_M) */
+  maxTransferM: number
+  maxRides: number
+  /** a transfer with less spare time than this (after the walk) is flagged fragile */
+  fragileMarginS: number
+  /** the "robust" search wants this much spare time at every transfer */
+  robustMarginS: number
+  /** a hurry option is offered only if it arrives at least this much earlier than the best safe one… */
+  hurryMinGainS: number
+  /** …and gains at least this many times the seconds you have to make up… */
+  hurryGainRatio: number
+  /** …and no single leg asks for more than this many seconds made up */
+  hurryMaxNeedS: number
+  maxOptions: number
+  /** the "less walking" search: transfers no longer than this, and only the stops closest to both ends */
+  lessWalkTransferM: number
+  /** walking all the way is offered up to this long */
+  maxDirectWalkS: number
+  /** an alternative may arrive this much later than the fastest: max(altLaterS, altLaterShare x its duration) */
+  altLaterS: number
+  altLaterShare: number
+  /** lower bounds used for pruning: one Dijkstra per query, the hub table (net.hubs must be set), or none */
+  bounds: 'exact' | 'hubs' | 'none'
+  /** extra searches: off = only the plain earliest-arrival search (for measurements) */
+  alternatives: boolean
+}
+
+export const DEFAULT_SETTINGS: PlannerSettings = {
+  walkKmh: 5,
+  hurryFactor: 1.3,
+  detour: 1.3,
+  slackS: 60,
+  hurrySlackS: 15,
+  maxAccessM: 1500,
+  maxTransferM: 400,
+  maxRides: 5,
+  fragileMarginS: 180,
+  robustMarginS: 300,
+  hurryMinGainS: 300,
+  hurryGainRatio: 3,
+  hurryMaxNeedS: 300,
+  maxOptions: 6,
+  lessWalkTransferM: 150,
+  maxDirectWalkS: 2700,
+  altLaterS: 900,
+  altLaterShare: 0.5,
+  bounds: 'exact',
+  alternatives: true,
+}
+
+export type Place = { lat: number; lon: number; name?: string }
+export type PlanQuery = {
+  from: Place
+  to: Place
+  /** leave at or after this instant (ms) */
+  departAt: number
+  settings?: Partial<PlannerSettings>
+  /** realtime hook: a per-trip shift or cancellation (see `delaysFromRealtime`); the day's timetable is then rebuilt for this query */
+  delay?: TripDelay | null
+}
+
+export type StopRef = { stopId: string; name: string; lat: number; lon: number }
+
+/** How a boarding is reached: the time you have against the time your walk takes */
+export type Connection = {
+  /** seconds from being free to go (leaving the origin, or the previous vehicle's arrival) to the departure */
+  availableS: number
+  /** availableS minus the walk at your pace */
+  marginS: number
+  /**
+   * set when the connection fails at your pace with slackS to spare: be at the stop `needS` sooner, by walking at `kmh`
+   * (which still keeps hurrySlackS; equal to your own pace when giving up part of the slack is enough)
+   */
+  hurry: { needS: number; kmh: number } | null
+  /** a transfer with marginS under fragileMarginS */
+  fragile: boolean
+  /** for hurry and fragile connections: when you arrive if you miss it (null: not computed, or no way found) */
+  ifMissedArrival: number | null
+}
+
+export type WalkLeg = {
+  kind: 'walk'
+  role: 'access' | 'transfer' | 'egress' | 'direct'
+  from: StopRef | Place
+  to: StopRef | Place
+  /** estimated walking metres (straight line x detour) */
+  distanceM: number
+  /** at your pace */
+  durationS: number
+  start: number
+  /** the boarding this walk leads to (null for egress and direct walks) */
+  connection: Connection | null
+}
+export type RideLeg = {
+  kind: 'ride'
+  /** the raw route id (shards, realtime) and the public line id */
+  routeId: string
+  lineId: string
+  line: string
+  type: string | null
+  color: string | null
+  headsign: string | null
+  tripId: string
+  serviceDate: string
+  from: StopRef
+  to: StopRef
+  dep: number
+  arr: number
+  /** stops passed between boarding and alighting */
+  stopsBetween: number
+}
+export type Leg = WalkLeg | RideLeg
+export type Label = 'fastest' | 'hurry' | 'fewest-transfers' | 'least-walking' | 'robust' | 'walk'
+
+export type Journey = {
+  kind: 'safe' | 'hurry'
+  labels: Label[]
+  /** when to leave the origin (as late as the first vehicle allows) and when you are at the destination */
+  departure: number
+  arrival: number
+  rides: number
+  walkM: number
+  walkS: number
+  /** total seconds to make up by hurrying (0 for safe journeys) */
+  effortS: number
+  /** fragile transfers */
+  fragile: number
+  /** hurry journeys: seconds gained on the best safe journey (null when there is no safe one) and that journey's arrival */
+  hurry: { gainS: number | null; safeArrival: number | null; needS: number } | null
+  legs: Leg[]
+}
+
+export type PlanResult = {
+  /** ms of time 0 (seconds in the journeys count from here) */
+  baseMs: number
+  date: string
+  journeys: Journey[]
+  /** searches run (RAPTOR runs), for measurements */
+  runs: number
+}
+
+/** Searches spent per query on "what if this connection is missed" (options are served in order of arrival) */
+const MAX_MISS_RUNS = 8
+
+type Tier = { spm: number; walk: number; same: number }
+type Conn = { distM: number; walkS: number; availableS: number; marginS: number; needS: number; ifMissed: number | null }
+type J = {
+  rides: RawRide[]
+  accDist: number
+  accStop: number
+  egrDist: number
+  egrStop: number
+  leave: number
+  arr: number
+  conns: Conn[]
+  walkS: number
+  walkM: number
+  effort: number
+  risk: number
+  kind: 'safe' | 'hurry'
+  sigLines: string
+  sigStops: string
+  labels: Label[]
+}
+
+function around(net: Network, p: Place, radius: number) {
+  let r = stopsNear(net, p.lat, p.lon, radius)
+  if (!r.stops.length) {
+    // Nothing that close: the nearest stop within 6 km and those within 300 m more
+    r = stopsNear(net, p.lat, p.lon, 6000)
+    const min = Math.min(...r.dist)
+    const keep = r.stops.map((_, i) => i).filter((i) => r.dist[i] <= min + 300)
+    r = { stops: keep.map((i) => r.stops[i]), dist: keep.map((i) => r.dist[i]) }
+  }
+  return r
+}
+
+const better = (a: J, b: J) => a.arr - b.arr || a.effort - b.effort || a.risk - b.risk || b.leave - a.leave || a.walkS - b.walkS
+/** `a` is at least as good as `b` in arrival, rides, walking, hurry effort and fragile transfers, and better in one */
+const dominates = (a: J, b: J) =>
+  a.arr <= b.arr && a.rides.length <= b.rides.length && a.walkS <= b.walkS && a.effort <= b.effort && a.risk <= b.risk &&
+  (a.arr < b.arr || a.rides.length < b.rides.length || a.walkS < b.walkS || a.effort < b.effort || a.risk < b.risk)
+
+export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery): PlanResult {
+  const S: PlannerSettings = { ...DEFAULT_SETTINGS, ...q.settings }
+  const date = localDate(q.departAt)
+  const baseMs = serviceBase(date)
+  const T = Math.ceil((q.departAt - baseMs) / 1000)
+  const tt: Timetable = q.delay ? buildTimetable(net, date, q.delay) : timetableFor(net, date)
+  const ws = workspace(net, tt)
+  const runs0 = ws.runs
+  const { lines } = tt
+  const spm = (S.detour * 3.6) / S.walkKmh
+  const spmH = spm / S.hurryFactor
+  const walk = (d: number, pace = spm) => Math.ceil(d * pace)
+
+  const acc = around(net, q.from, S.maxAccessM), egr = around(net, q.to, S.maxAccessM)
+  const result = (journeys: Journey[]): PlanResult => ({ baseMs, date, journeys, runs: ws.runs - runs0 })
+  const direct = metres(q.from.lat, q.from.lon, q.to.lat, q.to.lon)
+  const pool: J[] = []
+  if (walk(direct) <= S.maxDirectWalkS || !acc.stops.length || !egr.stops.length)
+    pool.push({ rides: [], accDist: direct, accStop: -1, egrDist: 0, egrStop: -1, leave: T, arr: T + walk(direct), conns: [], walkS: walk(direct), walkM: Math.round(direct * S.detour), effort: 0, risk: 0, kind: 'safe', sigLines: '', sigStops: '', labels: [] })
+
+  const egress = new Int32Array(net.n).fill(INF)
+  egr.stops.forEach((s, i) => (egress[s] = walk(egr.dist[i])))
+  const accSec = acc.dist.map((d) => walk(d))
+  let lb: Int32Array | null = null
+  if (S.bounds === 'exact') lb = exactBounds(net, egr.stops, egr.dist.map((d) => d * spmH), spmH)
+  else if (S.bounds === 'hubs' && net.hubs) {
+    const table = net.hubs as HubTable
+    if (table.secPerM <= spmH) lb = hubBounds(net, table, egr.stops, egr.dist.map((d) => d * table.secPerM))
+  }
+
+  const base: RunInput = { tt, t0: T, accessStops: acc.stops, accessSec: accSec, egress, secPerM: spm, slackWalk: S.slackS, slackSame: S.slackS, maxTransferM: S.maxTransferM, maxRides: S.maxRides, lb, banned: null }
+  const comfort: Tier = { spm, walk: Math.max(S.fragileMarginS, S.slackS), same: Math.max(S.fragileMarginS, S.slackS) }
+  const plain: Tier = { spm, walk: S.slackS, same: S.slackS }
+  const rush: Tier = { spm: spmH, walk: S.hurrySlackS, same: S.slackS }
+  const canonical = (id: string) => book?.canonical(id) ?? id
+  const depOf = (r: RawRide) => lines[r.line].start[r.trip] + lines[r.line].dep[r.trip][r.board]
+  const arrOf = (r: RawRide) => lines[r.line].start[r.trip] + lines[r.line].arr[r.trip][r.alight]
+  const boardStop = (r: RawRide) => lines[r.line].stops[r.board]
+  const alightStop = (r: RawRide) => lines[r.line].stops[r.alight]
+
+  /**
+   * A found journey, made presentable: earlier rides are moved to the latest trip that still connects (with comfortable spare
+   * time if possible, else with the slack, else, for hurry searches, at the hurried pace), so the waiting happens at the
+   * origin; then every connection is measured at the personal pace.
+   */
+  const finish = (raw: RawJourney, from: { stops: number[]; dist: number[] }, tiers: Tier[], egressOf: Int32Array): J => {
+    const rides = raw.rides.map((r) => ({ ...r }))
+    const gap = (i: number) => Math.max(0, footpath(net, alightStop(rides[i]), boardStop(rides[i + 1])))
+    for (let i = rides.length - 2; i >= 0; i--) {
+      const d = gap(i), nextDep = depOf(rides[i + 1])
+      for (const tier of tiers) {
+        const t = latestTrip(lines[rides[i].line], rides[i].alight, nextDep - (d === 0 ? tier.same : walk(d, tier.spm) + tier.walk))
+        if (t >= rides[i].trip) {
+          rides[i].trip = t
+          break
+        }
+      }
+    }
+    const accStop = from.stops[raw.accessIdx], accDist = from.dist[raw.accessIdx]
+    const conns: Conn[] = []
+    const dep0 = depOf(rides[0])
+    const accS = walk(accDist)
+    const leave = Math.max(T, dep0 - accS - S.slackS)
+    conns.push({ distM: accDist, walkS: accS, availableS: dep0 - leave, marginS: dep0 - leave - accS, needS: Math.max(0, accS + S.slackS - (dep0 - leave)), ifMissed: null })
+    let walkDist = accDist, risk = 0
+    for (let i = 1; i < rides.length; i++) {
+      const d = gap(i - 1)
+      const w = walk(d), available = depOf(rides[i]) - arrOf(rides[i - 1])
+      const needS = d === 0 ? 0 : Math.max(0, w + S.slackS - available)
+      conns.push({ distM: d, walkS: w, availableS: available, marginS: available - w, needS, ifMissed: null })
+      if (!needS && available - w < S.fragileMarginS) risk++
+      walkDist += d
+    }
+    const lastRide = rides[rides.length - 1]
+    const egrStop = alightStop(lastRide)
+    const egrS = egressOf[egrStop]
+    const egrDist = egr.dist[egr.stops.indexOf(egrStop)]
+    walkDist += egrDist
+    const effort = conns.reduce((n, c) => n + c.needS, 0)
+    return {
+      rides, accDist, accStop, egrDist, egrStop, leave, arr: arrOf(lastRide) + egrS, conns,
+      walkS: conns.reduce((n, c) => n + c.walkS, 0) + egrS, walkM: Math.round(walkDist * S.detour), effort, risk,
+      kind: effort > 0 ? 'hurry' : 'safe',
+      sigLines: rides.map((r) => canonical(lines[r.line].route.routeId)).join('>'),
+      sigStops: rides.map((r) => `${net.station[boardStop(r)]}-${net.station[alightStop(r)]}`).join('>'),
+      labels: [],
+    }
+  }
+  /** Keeps one journey per route: the same lines in the same order, or the same boarding and alighting stations */
+  const add = (j: J) => {
+    for (let i = 0; i < pool.length; i++) {
+      const o = pool[i]
+      if (o.kind !== j.kind || !o.rides.length || (o.sigLines !== j.sigLines && o.sigStops !== j.sigStops)) continue
+      if (better(j, o) < 0) pool[i] = j
+      return
+    }
+    pool.push(j)
+  }
+  const bestSafe = () => pool.reduce<J | null>((b, j) => (j.kind === 'safe' && (!b || better(j, b) < 0) ? j : b), null)
+
+  if (!acc.stops.length || !egr.stops.length) return result(pool.map((j) => publish(j, null)))
+
+  // 1. The plain search at the personal pace
+  for (const raw of raptor(net, ws, base)) add(finish(raw, acc, [comfort, plain], egress))
+  const first = bestSafe()
+  const window = first ? first.arr + Math.max(S.altLaterS, S.altLaterShare * (first.arr - T)) : INF
+
+  if (S.alternatives) {
+    // 2. Hurrying: walks at the faster pace with less to spare. Only journeys gaining enough are wanted, which bounds the search
+    const hurried = raptor(net, ws, { ...base, accessSec: acc.dist.map((d) => walk(d, spmH)), secPerM: spmH, slackWalk: S.hurrySlackS, bound: first ? first.arr - S.hurryMinGainS + 1 : undefined })
+    for (const raw of hurried) add(finish(raw, acc, [comfort, plain, rush], egress))
+    if (first && first.rides.length) {
+      const bound = window + 1
+      // 3. Robust: plenty of spare time at every change
+      const robust: Tier = { spm, walk: S.robustMarginS, same: S.robustMarginS }
+      if (first.risk) for (const raw of raptor(net, ws, { ...base, slackWalk: S.robustMarginS, slackSame: S.robustMarginS, bound })) add(finish(raw, acc, [robust], egress))
+      // 4. Less walking: the closest stops at both ends, short changes
+      const near = (r: { stops: number[]; dist: number[] }) => {
+        const limit = Math.max(300, Math.min(...r.dist) + 150)
+        const keep = r.stops.map((_, i) => i).filter((i) => r.dist[i] <= limit)
+        return { stops: keep.map((i) => r.stops[i]), dist: keep.map((i) => r.dist[i]) }
+      }
+      const accNear = near(acc), egrNear = near(egr)
+      const egressNear = new Int32Array(net.n).fill(INF)
+      egrNear.stops.forEach((s, i) => (egressNear[s] = walk(egrNear.dist[i])))
+      for (const raw of raptor(net, ws, { ...base, accessStops: accNear.stops, accessSec: accNear.dist.map((d) => walk(d)), egress: egressNear, maxTransferM: Math.min(S.maxTransferM, S.lessWalkTransferM), bound }))
+        add(finish(raw, accNear, [comfort, plain], egressNear))
+      // 5. Different routes: the fastest journey again, each time without every line that runs one of its rides' corridor
+      for (const ride of first.rides.slice(0, 3)) {
+        const a = net.station[boardStop(ride)], b = net.station[alightStop(ride)]
+        const banned = new Uint8Array(lines.length)
+        for (let l = 0; l < lines.length; l++) {
+          const st = lines[l].stops
+          let seen = false
+          for (let i = 0; i < st.length; i++) {
+            const g = net.station[st[i]]
+            if (g === a) seen = true
+            else if (seen && g === b) {
+              banned[l] = 1
+              break
+            }
+          }
+        }
+        for (const raw of raptor(net, ws, { ...base, banned, bound })) add(finish(raw, acc, [comfort, plain], egress))
+      }
+    }
+  }
+
+  // Selection: relevant, worthwhile, not dominated (the top may have been replaced by an equally fast, calmer variant)
+  const top = bestSafe()
+  let list = pool.filter((j) => {
+    if (j.kind === 'safe') return j === top || j.arr <= window
+    if (!top) return true
+    const gain = top.arr - j.arr
+    return gain >= S.hurryMinGainS && gain >= S.hurryGainRatio * j.effort && j.conns.every((c) => c.needS <= S.hurryMaxNeedS)
+  })
+  list = list.filter((j) => !list.some((o) => o !== j && dominates(o, j)))
+  list.sort(better)
+  const safe = list.filter((j) => j.kind === 'safe')
+  // (an equally early journey with less walking or fewer rides may have displaced `top`)
+  const fastest = safe[0] ?? null
+  if (fastest) fastest.labels.push('fastest')
+  for (const j of list) {
+    if (j.kind === 'hurry') j.labels.push('hurry')
+    if (!j.rides.length) j.labels.push('walk')
+  }
+  const pick = (label: Label, score: (j: J) => number, enough: (best: number, quickest: number) => boolean) => {
+    if (!fastest) return
+    const best = safe.filter((j) => j.rides.length).reduce<J | null>((b, j) => (!b || score(j) < score(b) ? j : b), null)
+    if (best && best !== fastest && enough(score(best), score(fastest))) best.labels.push(label)
+  }
+  pick('fewest-transfers', (j) => j.rides.length, (b, f) => b < f)
+  pick('least-walking', (j) => j.walkS, (b, f) => b <= f - 120)
+  if (fastest?.risk) {
+    const calm = safe.find((j) => j.rides.length > 0 && j.risk === 0 && j.conns.slice(1).every((c) => c.marginS >= S.robustMarginS))
+    if (calm) calm.labels.push('robust')
+  }
+  if (list.length > S.maxOptions) {
+    const keep = list.filter((j) => j.labels.length)
+    for (const j of list) if (keep.length < S.maxOptions && !keep.includes(j)) keep.push(j)
+    list = keep.slice(0, Math.max(S.maxOptions, 1)).sort(better)
+  }
+
+  // What a missed connection costs: the best safe journey onward from where you would be standing, once it has left
+  let missRuns = 0
+  for (const j of list) {
+    for (let i = 0; i < j.conns.length; i++) {
+      const c = j.conns[i]
+      if (!c.needS && (i === 0 || c.marginS >= S.fragileMarginS)) continue
+      if (i === 0) {
+        c.ifMissed = top ? top.arr : null
+        continue
+      }
+      if (missRuns >= MAX_MISS_RUNS) continue
+      missRuns++
+      const prev = j.rides[i - 1], stop = alightStop(prev)
+      const t0 = Math.max(arrOf(prev), depOf(j.rides[i]) + 1 - c.walkS - S.slackS)
+      const stops = [stop], sec = [0]
+      for (let k = net.fpOff[stop]; k < net.fpOff[stop + 1]; k++)
+        if (net.fpDist[k] <= S.maxTransferM) {
+          stops.push(net.fpTo[k])
+          sec.push(walk(net.fpDist[k]))
+        }
+      let best = egress[stop] < INF ? t0 + egress[stop] : INF
+      for (const raw of raptor(net, ws, { ...base, t0, accessStops: stops, accessSec: sec, bound: best })) best = Math.min(best, raw.arr)
+      // (an alternative's own continuation may not be the best way on from there: then missing it costs nothing)
+      c.ifMissed = best < INF ? Math.max(best, j.arr) : null
+    }
+  }
+  return result(list.map((j) => publish(j, top)))
+
+  function publish(j: J, safeBest: J | null): Journey {
+    const stopRef = (s: number): StopRef => ({ stopId: net.data.stops[s], name: net.name[s], lat: net.lat[s], lon: net.lon[s] })
+    const legs: Leg[] = []
+    const connection = (i: number): Connection => {
+      const c = j.conns[i]
+      // (when giving up some of the slack is enough, the pace stays your own)
+      const pace = c.needS && c.availableS > S.hurrySlackS ? Math.max(S.walkKmh, (c.distM * S.detour * 3.6) / (c.availableS - S.hurrySlackS)) : S.walkKmh
+      return {
+        availableS: c.availableS,
+        marginS: c.marginS,
+        hurry: c.needS ? { needS: c.needS, kmh: Math.round(pace * 10) / 10 } : null,
+        fragile: i > 0 && !c.needS && c.marginS < S.fragileMarginS,
+        ifMissedArrival: c.ifMissed,
+      }
+    }
+    if (!j.rides.length) legs.push({ kind: 'walk', role: 'direct', from: q.from, to: q.to, distanceM: j.walkM, durationS: j.walkS, start: j.leave, connection: null })
+    j.rides.forEach((r, i) => {
+      const c = j.conns[i]
+      const line = lines[r.line]
+      if (i === 0) legs.push({ kind: 'walk', role: 'access', from: q.from, to: stopRef(j.accStop), distanceM: Math.round(c.distM * S.detour), durationS: c.walkS, start: j.leave, connection: connection(0) })
+      else legs.push({ kind: 'walk', role: 'transfer', from: stopRef(alightStop(j.rides[i - 1])), to: stopRef(boardStop(r)), distanceM: Math.round(c.distM * S.detour), durationS: c.walkS, start: arrOf(j.rides[i - 1]), connection: connection(i) })
+      const route = line.route, pattern = route.patterns[line.pattern]
+      const meta = book?.meta.get(route.routeId)
+      legs.push({
+        kind: 'ride',
+        routeId: route.routeId,
+        lineId: canonical(route.routeId),
+        line: meta?.shortName ?? route.routeId,
+        type: meta?.type ?? null,
+        color: meta?.color ?? null,
+        headsign: cleanHeadsign(routeString(route, pattern.stopHeadsigns[r.board]) ?? routeString(route, pattern.headsign)),
+        tripId: routeTripIds(route)[line.trip[r.trip]],
+        serviceDate: dateOfDay(tt.day + line.day[r.trip]),
+        from: stopRef(boardStop(r)),
+        to: stopRef(alightStop(r)),
+        dep: depOf(r),
+        arr: arrOf(r),
+        stopsBetween: r.alight - r.board - 1,
+      })
+    })
+    if (j.rides.length) {
+      const last = j.rides[j.rides.length - 1]
+      legs.push({ kind: 'walk', role: 'egress', from: stopRef(j.egrStop), to: q.to, distanceM: Math.round(j.egrDist * S.detour), durationS: j.arr - arrOf(last), start: arrOf(last), connection: null })
+    }
+    return {
+      kind: j.kind,
+      labels: j.labels,
+      departure: j.leave,
+      arrival: j.arr,
+      rides: j.rides.length,
+      walkM: j.walkM,
+      walkS: j.walkS,
+      effortS: j.effort,
+      fragile: j.risk,
+      hurry: j.kind === 'hurry' ? { gainS: safeBest ? safeBest.arr - j.arr : null, safeArrival: safeBest ? safeBest.arr : null, needS: j.effort } : null,
+      legs,
+    }
+  }
+}
+
+/**
+ * The realtime hook from the departures engine's deltas (`Realtime`, schedule/engine.ts): each trip is shifted by its latest
+ * reported delay, cancelled trips are dropped. Coarse on purpose (one shift per trip keeps the timetable's order): skipped
+ * stops, live-only trips and delays that change along the trip are not modelled.
+ */
+export function delaysFromRealtime(rt: { updates: { trip: { tripId: string; startDate: string | null }; seq: number | null; arrivalDelay: number | null; departureDelay: number | null }[]; cancelled: Map<string, (string | null)[]> }): TripDelay {
+  const delays = new Map<string, { seq: number; delay: number }>()
+  for (const u of rt.updates) {
+    const delay = u.departureDelay ?? u.arrivalDelay
+    if (delay == null) continue
+    const key = `${u.trip.tripId}|${u.trip.startDate ?? ''}`
+    const old = delays.get(key)
+    if (!old || (u.seq ?? 0) >= old.seq) delays.set(key, { seq: u.seq ?? 0, delay })
+  }
+  return (tripId, date) => {
+    const dates = rt.cancelled.get(tripId)
+    const ymd = date.replace(/-/g, '')
+    if (dates && dates.some((d) => d == null || d.replace(/-/g, '') === ymd)) return null
+    return (delays.get(`${tripId}|${ymd}`) ?? delays.get(`${tripId}|${date}`) ?? delays.get(`${tripId}|`))?.delay
+  }
+}

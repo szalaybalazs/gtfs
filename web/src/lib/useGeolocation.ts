@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { savePosition } from '@gone/shared/lastPosition'
 import { useT } from '@gone/shared/i18n'
 
 export type { Coords } from '@gone/shared/platform'
@@ -45,6 +46,43 @@ function mockLocation(): Coords | null {
   }
 }
 
+// ---- The newest fix of this visit, from whoever asked for it: the map opens there
+
+let latest: Coords | null = null
+const fixListeners = new Set<() => void>()
+/** Every fix goes through here: kept for the next visit (where the map opens) and handed to whoever waits for one */
+function gotFix(coords: Coords) {
+  latest = coords
+  savePosition(coords)
+  fixListeners.forEach((l) => l())
+}
+/** The newest position this visit has had (null until the first one) */
+export const useLatestFix = () =>
+  useSyncExternalStore(
+    (l) => {
+      fixListeners.add(l)
+      return () => fixListeners.delete(l)
+    },
+    () => latest,
+  )
+
+/**
+ * Looks up the position as the app opens, only if that needs no question: the permission is already granted. (A first
+ * visit is asked by Home's nearby stops, or by the map's location button.)
+ */
+export function locateAtStart() {
+  const mock = mockLocation()
+  if (mock) return gotFix(mock)
+  if (!('geolocation' in navigator) || !navigator.permissions?.query) return
+  navigator.permissions
+    .query({ name: 'geolocation' })
+    .then((status) => {
+      if (status.state !== 'granted') return
+      navigator.geolocation.getCurrentPosition((pos) => gotFix({ lat: pos.coords.latitude, lon: pos.coords.longitude }), () => {}, { enableHighAccuracy: false, timeout: 10_000, maximumAge: 60_000 })
+    })
+    .catch(() => {})
+}
+
 export function useGeolocation(auto = false) {
   const t = useT()
   const [state, setState] = useState<State>({ coords: null, failure: null, loading: false })
@@ -52,6 +90,7 @@ export function useGeolocation(auto = false) {
   const request = useCallback(() => {
     const mock = mockLocation()
     if (mock) {
+      gotFix(mock)
       setState({ coords: mock, failure: null, loading: false })
       return
     }
@@ -60,8 +99,11 @@ export function useGeolocation(auto = false) {
       return
     }
     setState((s) => ({ ...s, loading: true, failure: null }))
-    const ok = (pos: GeolocationPosition) =>
-      setState({ coords: { lat: pos.coords.latitude, lon: pos.coords.longitude }, failure: null, loading: false })
+    const ok = (pos: GeolocationPosition) => {
+      const coords = { lat: pos.coords.latitude, lon: pos.coords.longitude }
+      gotFix(coords)
+      setState({ coords, failure: null, loading: false })
+    }
     const fail = (err: GeolocationPositionError) =>
       setState((s) => ({
         ...s,

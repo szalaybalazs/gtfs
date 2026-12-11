@@ -19,6 +19,7 @@ import { recordVisit } from '@gone/shared/usage'
 import { fetchStation, findCachedStation, stationKey } from '@gone/shared/prefetch'
 import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
 import { useDeparturesView } from '@gone/shared/departuresView'
+import { useLastDeparture } from '@gone/shared/useLastDeparture'
 import type { Departure } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 
@@ -98,7 +99,9 @@ export default function StationPage({ sheet: embed }: {
   const board = canBoard && view === 'lines'
   // A single platform always asks for arrivals (we don't know yet if it's a terminus when the request
   // starts, in parallel with the stop group); rows that end here are dropped below unless wanted
-  const departures = useDepartures(ids, { perLine: board ? 4 : null, limit: board ? 300 : fetchLimit, enabled: !!station || !!from, after, routeIds: multi ? lineIds : null, arrivals: arrivals || !!from })
+  const departures = useDepartures(ids, { perLine: board ? 4 : null, limit: board ? 300 : fetchLimit, enabled: !!station || !!from, after, routeIds: multi ? lineIds : null, arrivals: arrivals || !!from, atLeast: 10 })
+  // Said only for "now": with a chosen time the list isn't about today's end
+  const last = useLastDeparture(ids, multi ? lineIds : null, !after && (!!station || !!from))
   const shownDepartures = useMemo(() => shownStationDepartures(departures.data?.departures ?? [], arrivals), [departures.data, arrivals])
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
 
@@ -168,14 +171,12 @@ export default function StationPage({ sheet: embed }: {
                     : t('station.samePlatform')
                 }
                 routes={selectedLines}
-                recolor={timetable}
               />
             ) : fromPlatform ? (
               <StopInfoCard
                 name={fromPlatform.name ?? station.name}
                 headsigns={fromPlatform.headsigns}
                 routes={(fromPlatform.routes ?? []).filter((r): r is NonNullable<typeof r> => r != null && servesLines({ routes: [r] }))}
-                recolor={timetable}
               />
             ) : (
               <StopInfoCard
@@ -209,6 +210,7 @@ export default function StationPage({ sheet: embed }: {
                     stopIds={ids}
                     routeIds={multi ? lineIds : null}
                     hideEarlier={board}
+                    arrivals={arrivals}
                     extra={
                       <>
                       {!terminus && (
@@ -236,6 +238,7 @@ export default function StationPage({ sheet: embed }: {
                 }
                 board={board && shownDepartures.length > 0 ? <LineBoard reference={picked} departures={shownDepartures} stationPath={`/stations/${encodeURIComponent(station.stationId)}`} /> : undefined}
                 show={limit}
+                last={last}
                 footer={!board && (departures.data?.departures.length ?? 0) >= fetchLimit ? <MoreButton onClick={() => setMore((m) => m + 1)} /> : null}
                 includePast={!!after}
                 highlightTrip={arrivedOn}

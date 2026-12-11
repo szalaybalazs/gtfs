@@ -1,98 +1,223 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { LinesCard, LineStopCard, StationCard, StopCard } from '../components/FavoriteCards'
-import { GearIcon } from '../components/Icons'
+import ActionMenu, { type Action } from '../components/ActionMenu'
+import { FavoriteCard } from '../components/FavoriteCards'
+import { CloseIcon, GearIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import NearbyList from '../components/NearbyList'
-import RouteTile from '../components/RouteTile'
+import ReorderList from '../components/ReorderList'
+import RouteBadge from '../components/RouteBadge'
 import { TAB_SWITCH, useTabLink } from '../lib/tabNav'
-import { useFavorites } from '@gone/shared/favorites'
+import { useFavorites, type Favorite, type FavoriteTab } from '@gone/shared/favorites'
+import { useHomeNearby } from '@gone/shared/homeNearby'
 import { useT } from '@gone/shared/i18n'
 
+const MoreIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden>
+    <circle cx="5" cy="12" r="1.8" />
+    <circle cx="12" cy="12" r="1.8" />
+    <circle cx="19" cy="12" r="1.8" />
+  </svg>
+)
+
+/**
+ * Home: the favourites of the chosen tab as one list of cards, in the order they were put in, then the nearby stops.
+ * "Edit" turns the cards into ones that can be dragged into a new order, removed or moved to another tab, and shows the
+ * tab controls (new, rename, move, delete). The tab chips show only with two or more tabs (always while editing).
+ */
 export default function HomePage() {
   const t = useT()
   const tabLink = useTabLink()
-  const { favorites, lines, lineStops, stops, multiLines, stations } = useFavorites()
+  const fav = useFavorites()
+  const { favorites, tabs, tab, shown } = fav
+  const [nearby] = useHomeNearby()
+  const [editing, setEditing] = useState(false)
+  /** The Lines card whose lines are being edited */
+  const [linesOf, setLinesOf] = useState<string | null>(null)
+  const linesCard = shown.find((f): f is Extract<Favorite, { kind: 'badges' }> => f.id === linesOf && f.kind === 'badges')
+  const tabName = (x: FavoriteTab) => x.name || t('home.tab.main')
+
+  const askName = (current = '') => window.prompt(t('home.tab.name'), current)?.trim() || null
+  const tabActions = (x: FavoriteTab): Action[] => {
+    const i = tabs.indexOf(x)
+    return [
+      { title: t('home.tab.rename'), onSelect: () => ((name) => name && fav.renameTab(x.id, name))(askName(x.name)) },
+      { title: t('home.tab.left'), disabled: i === 0, onSelect: () => fav.moveTab(x.id, -1) },
+      { title: t('home.tab.right'), disabled: i === tabs.length - 1, onSelect: () => fav.moveTab(x.id, 1) },
+      {
+        title: t('home.tab.delete'),
+        destructive: true,
+        disabled: tabs.length < 2,
+        onSelect: () => {
+          const first = tabs.find((o) => o.id !== x.id)!
+          if (window.confirm(`${t('home.tab.delete')}: ${tabName(x)}\n${t('home.tab.deleteHint', { name: tabName(first) })}`)) fav.removeTab(x.id)
+        },
+      },
+    ]
+  }
+  const cardActions = (f: Favorite): Action[] => [
+    ...(f.kind === 'badges' ? [{ title: t('home.editLines'), onSelect: () => setLinesOf(f.id) }] : []),
+    { title: t('fav.remove'), destructive: true, onSelect: () => fav.remove(f.id) },
+    ...(tabs.length > 1 ? [{ heading: t('home.tab.moveTo') }, ...tabs.filter((x) => x.id !== tab).map((x) => ({ title: tabName(x), onSelect: () => fav.moveToTab(f.id, x.id) }))] : []),
+  ]
+
+  const chip = 'shrink-0 rounded-full px-3.5 py-1.5 text-[15px] font-semibold whitespace-nowrap'
   return (
     <div className="min-h-dvh">
       <NavBar
         title={t('nav.home')}
         menu
         trailing={
-          // Phones have no side menu and Settings isn't a tab: a gear here
-          <Link to="/settings" aria-label={t('nav.settings')} className="rounded-md p-2 active:opacity-50 md:hidden">
-            <GearIcon className="h-6 w-6" />
-          </Link>
+          <>
+            <button type="button" onClick={() => setEditing((e) => !e)} aria-pressed={editing} className="rounded-md px-2 py-1.5 text-[17px] font-medium text-accent active:opacity-50">
+              {editing ? t('common.done') : t('fav.edit')}
+            </button>
+            {/* Phones have no side menu and Settings isn't a tab: a gear here */}
+            <Link to="/settings" aria-label={t('nav.settings')} className="rounded-md p-2 active:opacity-50 md:hidden">
+              <GearIcon className="h-6 w-6" />
+            </Link>
+          </>
         }
       />
       <main className="mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        {favorites.length === 0 && (
+        {(tabs.length > 1 || editing) && (
+          // Not a scroller while editing: the chip's menu must be able to hang out of the row
+          <div role="tablist" className={`-mx-gutter flex gap-2 px-gutter ${editing ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]'}`}>
+            {tabs.map((x) => {
+              const on = x.id === tab
+              const colours = on ? 'bg-accent text-white' : 'bg-surface text-label'
+              return editing && on ? (
+                <ActionMenu key={x.id} label={`${tabName(x)}: ${t('home.tab.options')}`} actions={tabActions(x)} align="left" className={`${chip} ${colours} flex items-center gap-1.5`}>
+                  {tabName(x)}
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </ActionMenu>
+              ) : (
+                <button key={x.id} type="button" role="tab" aria-selected={on} onClick={() => fav.selectTab(x.id)} className={`${chip} ${colours} active:opacity-60`}>
+                  {tabName(x)}
+                </button>
+              )
+            })}
+            {editing && (
+              <button type="button" aria-label={t('home.tab.new')} title={t('home.tab.new')} onClick={() => ((name) => name && fav.addTab(name))(askName())} className={`${chip} bg-surface text-accent active:opacity-60`}>
+                +
+              </button>
+            )}
+          </div>
+        )}
+
+        {favorites.length === 0 ? (
           <p className="rounded-2xl bg-surface p-gutter text-secondary">
             {t('home.empty')}{' '}
             <Link to="/routes" className="font-medium text-accent">
               {t('home.browseLines')}
             </Link>
           </p>
+        ) : shown.length === 0 ? (
+          <p className="rounded-2xl bg-surface p-gutter text-secondary">{t('home.tab.empty')}</p>
+        ) : editing ? (
+          <ReorderList ids={shown.map((f) => f.id)} onMove={fav.move} className="space-y-2">
+            {(id, handle) => {
+              const f = shown.find((x) => x.id === id)!
+              return (
+                <div className="flex items-center rounded-2xl bg-surface pl-1">
+                  {handle}
+                  {/* The card brings its own side padding: the handle and the menu stand in for most of it */}
+                  <div className="-mx-2 min-w-0 flex-1">
+                    <FavoriteCard fav={f} link={false} />
+                  </div>
+                  <ActionMenu label={t('fav.edit')} actions={cardActions(f)} className="mr-1 flex h-11 w-10 items-center justify-center rounded-md text-secondary active:opacity-50">
+                    <MoreIcon />
+                  </ActionMenu>
+                </div>
+              )
+            }}
+          </ReorderList>
+        ) : (
+          <ul className="space-y-2">
+            {shown.map((f) => (
+              <li key={f.id} className="overflow-hidden rounded-2xl bg-surface">
+                <FavoriteCard fav={f} />
+              </li>
+            ))}
+          </ul>
         )}
 
-        {lines.length > 0 && (
+        {nearby && (
           <section>
-            <h2 className="px-1 pb-heading text-xl font-bold">{t('home.lines')}</h2>
-            <div className="flex flex-wrap gap-2">
-              {lines.map((f) => (
-                <RouteTile key={f.id} route={f.route} compact />
-              ))}
-            </div>
+            <NearbyList
+              limit={5}
+              title={t('home.nearbyStops')}
+              trailing={
+                <Link to="/stops" state={TAB_SWITCH} onClick={(e) => tabLink(e, '/stops')} className="text-[15px] font-medium text-accent">
+                  {t('home.seeAll')}
+                </Link>
+              }
+            />
           </section>
         )}
-
-        {(lineStops.length > 0 || multiLines.length > 0) && (
-          <section>
-            <h2 className="px-1 pb-heading text-xl font-bold">{t('home.linesFromStops')}</h2>
-            <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
-              {lineStops.map((f) => (
-                <li key={f.id}>
-                  <LineStopCard fav={f} />
-                </li>
-              ))}
-              {multiLines.map((f) => (
-                <li key={f.id}>
-                  <LinesCard fav={f} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {stops.length + stations.length > 0 && (
-          <section>
-            <h2 className="px-1 pb-heading text-xl font-bold">{t('home.stops')}</h2>
-            <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
-              {stations.map((f) => (
-                <li key={f.id}>
-                  <StationCard fav={f} />
-                </li>
-              ))}
-              {stops.map((f) => (
-                <li key={f.id}>
-                  <StopCard fav={f} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        <section>
-          <NearbyList
-            limit={5}
-            title={t('home.nearbyStops')}
-            trailing={
-              <Link to="/stops" state={TAB_SWITCH} onClick={(e) => tabLink(e, '/stops')} className="text-[15px] font-medium text-accent">
-                {t('home.seeAll')}
-              </Link>
-            }
-          />
-        </section>
       </main>
+      {linesCard && <LinesSheet card={linesCard} onClose={() => setLinesOf(null)} />}
+    </div>
+  )
+}
+
+/** "Edit lines": the Lines card's lines as a plain list, to reorder by their handles or take out. Without lines the card goes. */
+function LinesSheet({ card, onClose }: { card: Extract<Favorite, { kind: 'badges' }>; onClose: () => void }) {
+  const t = useT()
+  const { setLines } = useFavorites()
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const { routes } = card
+  const move = (id: string, before: string | null) => {
+    const moved = routes.find((r) => r.routeId === id)
+    if (!moved) return
+    const rest = routes.filter((r) => r.routeId !== id)
+    const at = before == null ? -1 : rest.findIndex((r) => r.routeId === before)
+    rest.splice(at < 0 ? rest.length : at, 0, moved)
+    setLines(card.id, rest)
+  }
+  return (
+    <div className="fixed inset-0 z-[1100] flex items-end justify-center bg-black/30 sm:items-center" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('home.editLines')}
+        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-canvas p-gutter pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl sm:rounded-3xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-xl font-bold">{t('home.editLines')}</h2>
+          <button type="button" onClick={onClose} className="text-[17px] font-medium text-accent">
+            {t('common.done')}
+          </button>
+        </div>
+        <ReorderList ids={routes.map((r) => r.routeId)} onMove={move} className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
+          {(id, handle) => {
+            const r = routes.find((x) => x.routeId === id)!
+            return (
+              <div className="flex items-center gap-2 bg-surface py-1 pr-1 pl-1">
+                {handle}
+                <span className="flex min-w-0 flex-1 items-center">
+                  <RouteBadge route={r} />
+                </span>
+                <button
+                  type="button"
+                  aria-label={`${t('fav.remove')}: ${r.shortName ?? ''}`}
+                  onClick={() => setLines(card.id, routes.filter((x) => x.routeId !== id))}
+                  className="flex h-11 w-10 items-center justify-center rounded-md text-late active:opacity-50"
+                >
+                  <CloseIcon className="h-5 w-5" />
+                </button>
+              </div>
+            )
+          }}
+        </ReorderList>
+      </div>
     </div>
   )
 }

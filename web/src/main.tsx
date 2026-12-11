@@ -11,6 +11,7 @@ import { initLocale } from '@gone/shared/i18n'
 import { applyTheme } from './lib/theme'
 import { initInstallTracking } from './lib/analytics'
 import { startSchedule } from '@gone/shared/schedule/store'
+import { locateAtStart } from './lib/useGeolocation'
 import HomePage from './pages/HomePage'
 import NearbyDeparturesPage from './pages/NearbyDeparturesPage'
 import AlertsPage from './pages/AlertsPage'
@@ -25,6 +26,7 @@ initLocale((locale) => (document.documentElement.lang = locale))
 preloadMapWhenIdle()
 initInstallTracking()
 startSchedule()
+locateAtStart()
 
 const queryClient = new QueryClient({
   defaultOptions: {

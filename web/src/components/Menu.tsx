@@ -13,6 +13,7 @@ export default function Menu<T extends string>({
   options,
   onChange,
   more,
+  align = 'right',
 }: {
   icon: ReactNode
   label: string
@@ -22,6 +23,8 @@ export default function Menu<T extends string>({
   options: { value: T; title: string; detail?: ReactNode; example?: ReactNode }[]
   onChange: (value: T) => void
   /** A second, separate choice under the first */
+  /** Which edge of the button the card lines up with */
+  align?: 'left' | 'right'
   more?: { label: string; value: string; options: { value: string; title: string }[]; onChange: (value: string) => void }
 }) {
   const [open, setOpen] = useState(false)
@@ -51,7 +54,7 @@ export default function Menu<T extends string>({
         {icon}
       </button>
       {open && (
-        <div role="menu" className="absolute top-full right-0 z-[1200] mt-1 w-64 max-h-[70dvh] overflow-y-auto rounded-2xl bg-surface shadow-xl ring-1 ring-separator">
+        <div role="menu" className={`absolute top-full z-[1200] mt-1 max-h-[70dvh] w-64 overflow-y-auto rounded-2xl bg-surface shadow-xl ring-1 ring-separator ${align === 'left' ? 'left-0' : 'right-0'}`}>
           <p className="px-gutter pt-3 text-[12px] font-semibold text-secondary uppercase">{label}</p>
           {hint && <p className="px-gutter pb-1 text-[13px] text-secondary">{hint}</p>}
           {options.map((o) => (

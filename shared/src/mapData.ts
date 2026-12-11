@@ -180,14 +180,14 @@ type LineFeature = { type: 'Feature'; properties: { type?: RouteType; color?: st
 export type LineCollection = { type: 'FeatureCollection'; features: LineFeature[] }
 
 /**
- * The line shapes to draw (GeoJSON text from the offline schedule or the API): those of the chosen categories. Day and night
- * buses share a type; they are told apart like the Routes page does.
+ * The line shapes to draw (GeoJSON texts: the offline schedule's or the API's, and Volán's own): those of the chosen
+ * categories. Day and night buses share a type; they are told apart like the Routes page does.
  */
-export function chosenLines(text: string | null | undefined, lines: MapLayers['lines']): LineCollection | null {
-  if (!text || lines.length === 0) return null
-  const all = JSON.parse(text) as LineCollection
+export function chosenLines(texts: (string | null | undefined)[], lines: MapLayers['lines']): LineCollection | null {
+  if (lines.length === 0 || !texts.some(Boolean)) return null
   const want = new Set(lines)
-  return { type: 'FeatureCollection', features: all.features.filter((f) => want.has(categoryOf({ type: f.properties?.type, color: f.properties?.color, kind: typeof f.properties?.kind === 'string' ? f.properties.kind : null }).key)) }
+  const all = texts.flatMap((text) => (text ? (JSON.parse(text) as LineCollection).features : []))
+  return { type: 'FeatureCollection', features: all.filter((f) => want.has(categoryOf({ type: f.properties?.type, color: f.properties?.color, kind: typeof f.properties?.kind === 'string' ? f.properties.kind : null }).key)) }
 }
 
 /** Stop groups worth drawing: those some line serves */

@@ -19,7 +19,11 @@ import { distance, formatDistance, hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { recordVisit } from '@gone/shared/usage'
 import { useDepartures } from '@gone/shared/useDepartures'
+import { useLastDeparture } from '@gone/shared/useLastDeparture'
 import { useGeolocation, type Coords } from '../lib/useGeolocation'
+
+/** With fewer departures than this in the next hours, the list goes on with the next ones (see useDepartures) */
+const AT_LEAST = 10
 
 /** A stop further than this doesn't count as "near you". */
 const NEAR_M = 1000
@@ -36,7 +40,11 @@ function choose(directions: Direction[], dirParam: number | null, stopParam: str
   const has = (id: string | null) => (d: Direction) => d.stops.some((s) => s.stopId === id)
 
   if (stopParam || dirParam != null) {
+    // A stop where one direction ends and the other starts (a terminus with one stop id) belongs to the one leaving from it
+    const departs = (d: Direction) => d.stops.slice(0, -1).some((s) => s.stopId === stopParam)
     const direction =
+      directions.find((d) => d.directionId === dirParam && (!stopParam || departs(d))) ??
+      directions.find(departs) ??
       directions.find((d) => d.directionId === dirParam && (!stopParam || has(stopParam)(d))) ??
       directions.find(has(stopParam)) ??
       directions.find((d) => d.directionId === dirParam) ??
@@ -88,12 +96,20 @@ export default function RouteDetailsPage() {
 
   const { after, picked } = useAfter()
   const arrivedOn = useSearchParams()[0].get('trip')
-  // Everything on this line in the next 90 minutes (filtered by line on the server)
-  const departuresQuery = useDepartures(stop ? [stop.stopId] : [], { limit: 60, after, routeIds: [routeId] })
+  // Everything on this line in the next 90 minutes (filtered by line on the server); a sparse line's next AT_LEAST instead
+  // (the rest of the day, or tomorrow morning's)
+  const departuresQuery = useDepartures(stop ? [stop.stopId] : [], { limit: 60, after, routeIds: [routeId], atLeast: AT_LEAST })
+  const last = useLastDeparture(stop ? [stop.stopId] : [], [routeId], !after && !!stop)
   const windowEnd = (after?.getTime() ?? Date.now()) + 90 * 60_000
-  const departures = (departuresQuery.data?.departures ?? []).filter(
-    (d) => d.route?.routeId === (route?.routeId ?? routeId) && new Date(d.departure).getTime() <= windowEnd,
+  // A stop both directions call at (a loop, a shared terminus): a departure is hidden only when its headsign is one of the
+  // other direction's and not one of this direction's. An unknown headsign stays.
+  const mine = new Set(direction?.headsigns ?? [])
+  const others = new Set(directions.filter((d) => d !== direction).flatMap((d) => d.headsigns ?? []))
+  const ofLine = (departuresQuery.data?.departures ?? []).filter(
+    (d) => d.route?.routeId === (route?.routeId ?? routeId) && !(d.headsign != null && others.has(d.headsign) && !mine.has(d.headsign)),
   )
+  const soon = ofLine.filter((d) => new Date(d.departure).getTime() <= windowEnd)
+  const departures = soon.length >= AT_LEAST ? soon : ofLine.slice(0, Math.max(AT_LEAST, soon.length))
 
   const setParam = (changes: Record<string, string | null>) =>
     setParams(
@@ -225,6 +241,7 @@ export default function RouteDetailsPage() {
                 includePast={!!after}
                 highlightTrip={arrivedOn}
                 title={null}
+                last={last}
                 departures={departures}
                 empty={t('route.empty')}
                 isPending={departuresQuery.isPending}

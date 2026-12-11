@@ -19,6 +19,7 @@ import { recordVisit } from '@gone/shared/usage'
 import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
 import type { Departure } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
+import { useLastDeparture } from '@gone/shared/useLastDeparture'
 
 /** One platform: its lines, then departures or the combined timetable. */
 export default function StopPage() {
@@ -47,7 +48,8 @@ export default function StopPage() {
   const limit = 10 + more * 20
   const [fetched, setFetched] = useState<Departure[] | undefined>()
   const fetchLimit = useSteadyLimit(limit, fetched, !!after)
-  const departures = useDepartures([stopId], { limit: fetchLimit, after })
+  const departures = useDepartures([stopId], { limit: fetchLimit, after, atLeast: 10 })
+  const last = useLastDeparture([stopId], null, !after)
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
 
   return (
@@ -87,7 +89,6 @@ export default function StopPage() {
                 name={stop.name ?? stopId}
                 headsigns={stop.headsigns}
                 routes={routes}
-                recolor={view === 'timetable'}
               />
               <Link
                 to={`/stations/${encodeURIComponent(stopId)}?from=${encodeURIComponent(stopId)}`}
@@ -114,6 +115,7 @@ export default function StopPage() {
                     reference={picked}
                     toolbar={<AfterFilter stopIds={[stopId]} />}
                     show={limit}
+                    last={last}
                 footer={(departures.data?.departures.length ?? 0) >= fetchLimit ? <MoreButton onClick={() => setMore((m) => m + 1)} /> : null}
                 includePast={!!after}
                 highlightTrip={arrivedOn}

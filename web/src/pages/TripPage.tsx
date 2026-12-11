@@ -37,7 +37,11 @@ export default function TripPage({ sheet }: {
   const now = useNow(1_000)
   useEffect(() => track('view_trip', { id: tripId }), [tripId])
   // Stops 1…foldEnd are folded away. Decided once, when the trip first loads (the vehicle moving on doesn't fold more); one tap opens them for good
-  const [foldEnd, setFoldEnd] = useState<number | null | undefined>(undefined)
+  // Kept per trip: the page stays mounted from one trip to the next (a link from trip to trip), and the next one decides anew
+  const foldKey = `${tripId}|${date ?? ''}`
+  const [fold, setFold] = useState<{ key: string; end: number | null } | null>(null)
+  const foldEnd = fold?.key === foldKey ? fold.end : undefined
+  const setFoldEnd = (end: number | null) => setFold({ key: foldKey, end })
 
   const query = useQuery({
     queryKey: tripKey(tripId, date),
@@ -67,6 +71,7 @@ export default function TripPage({ sheet }: {
   const currentFoldEnd = foldEndFor(progress)
   useEffect(() => {
     if (foldEnd === undefined && stops.length > 0) setFoldEnd(currentFoldEnd)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foldEnd, stops.length, currentFoldEnd])
   const end = foldEnd === undefined ? currentFoldEnd : foldEnd
   const isFolded = (i: number) => isFoldedAt(end, i, fromIndex)

@@ -3,7 +3,8 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Departure } from '@gone/shared/api'
 import { countdown, justLeftValue } from '@gone/shared/countdown'
-import { useT } from '@gone/shared/i18n'
+import { intlLocale, useT } from '@gone/shared/i18n'
+import { dayBreaks, dayBreakTitle, type DayBreak } from '@gone/shared/dayBreaks'
 import { formatTime } from '@gone/shared/time'
 import { prefetchTrip, type TripPreview } from '@gone/shared/prefetch'
 import { realtimeStatus, statusColor, statusLabel } from '@gone/shared/realtimeStatus'
@@ -35,7 +36,10 @@ export default function Departures({
   highlightTrip,
   board,
   reference,
+  last,
 }: {
+  /** The day's last departure from here, when it leaves soon (useLastDeparture): one small line under the list */
+  last?: Date | null
   /** Count from this time instead of now (a chosen time, or when you arrive on a trip): planning a transfer */
   reference?: Date | null
   /** Replaces the row list (e.g. the per-line board), keeping the toolbar, loading and error states */
@@ -88,6 +92,9 @@ export default function Departures({
     }
   })
 
+  // "Tomorrow" before the first row of the next day (sparse lines, or the last one today has gone)
+  const breaks = dayBreaks(upcoming.map((d) => new Date(d.terminates ? d.arrival : d.departure)), now, live)
+
   return (
     <section>
       {title === undefined && <h2 className="flex items-center gap-2 px-1 pb-heading text-xl font-bold">{t('departures.title')}</h2>}
@@ -115,20 +122,28 @@ export default function Departures({
           <p className="p-6 text-center text-secondary">{empty ?? t('departures.empty')}</p>
         ) : (
           <ul className="divide-y divide-separator">
-            {upcoming.map((d) => {
+            {upcoming.flatMap((d, i) => {
               const key = rowKey(d)
               // Rows that weren't there before slide in: from the top when earlier ones load, from below otherwise
               if (seen.current.size > 0 && !seen.current.has(key) && !entered.current.has(key))
                 entered.current.set(key, firstSeen !== -1 && upcoming.indexOf(d) < firstSeen ? 'top' : 'bottom')
               const enter = entered.current.get(key)
-              return <DepartureRow key={key} departure={d} now={now} fixed={!!reference} mine={d.tripId === highlightTrip} autoHide={!includePast} enter={enter} />
+              const row = <DepartureRow key={key} departure={d} now={now} fixed={!!reference} mine={d.tripId === highlightTrip} autoHide={!includePast} enter={enter} />
+              return breaks[i] ? [<DayBanner key={`day-${key}`} day={breaks[i]} />, row] : [row]
             })}
           </ul>
         )}
         {!isPending && upcoming.length > 0 && footer}
+        {!isPending && last && <p className="border-t border-separator px-gutter py-2 text-[13px] text-secondary tabular-nums">{t('dep.last', { time: formatTime(last) })}</p>}
       </div>
     </section>
   )
+}
+
+/** A row between departures where the next day starts: "Tomorrow", or the weekday and date further ahead */
+export function DayBanner({ day }: { day: DayBreak }) {
+  const t = useT()
+  return <li className="bg-fill px-gutter py-1.5 text-[13px] font-semibold text-secondary">{dayBreakTitle(day, t, intlLocale())}</li>
 }
 
 const rowKey = (d: Departure) => `${d.tripId}-${d.serviceDate}-${d.stopId}`

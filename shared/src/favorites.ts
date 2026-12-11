@@ -3,23 +3,28 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { RouteRef } from './api'
 
 /**
- * Favourites, kept in this browser only. Three kinds:
- * - line: just the line (a small badge)
+ * Favourites, kept on this device only, in one list: the order Home shows them in. Kinds:
+ * - badges: the "Lines" card, a set of line badges (at most one per Home tab)
  * - lineStop: one line from one stop (its next departures)
  * - stop: a stop with all its lines and departures
  * - lines: several lines from one stop group (or one of its stops), e.g. "4 or 6 from Blaha"
  * - station: a whole stop group, as itself (no line list): opens the plain stop group page; its card shows the group's
  *   current platforms and lines (stops snapshot), the saved ones only until that is loaded
+ * `tab`: the Home tab it is on; absent or unknown means the first one (see `favoritesOn`).
  */
-export type Favorite =
-  | { kind: 'line'; id: string; route: RouteRef }
+export type Favorite = { tab?: string } & (
+  | { kind: 'badges'; id: string; routes: RouteRef[] }
   | { kind: 'lineStop'; id: string; route: RouteRef; stopId: string; stationId: string; stopName: string; headsign: string | null }
   | { kind: 'stop'; id: string; stopId: string; stationId: string; name: string; headsigns: string[]; routes: RouteRef[] }
   | { kind: 'lines'; id: string; routes: RouteRef[]; stationId: string; stopIds: string[]; from: string | null; name: string; headsigns: string[] }
   | { kind: 'station'; id: string; stationId: string; name: string; stopIds: string[]; routes: RouteRef[] }
+)
+/** A tab on Home. The first one always exists and may have no name of its own ('': shown as `home.tab.main`). */
+export type FavoriteTab = { id: string; name: string }
 
-type Draft<K extends Favorite['kind']> = Omit<Extract<Favorite, { kind: K }>, 'id'>
-export type FavoriteDraft = Draft<'line'> | Draft<'lineStop'> | Draft<'stop'> | Draft<'lines'> | Draft<'station'>
+type Draft<K extends Favorite['kind']> = Omit<Extract<Favorite, { kind: K }>, 'id' | 'tab'>
+/** What a star button saves. A `line` goes into (or out of) the Lines card. */
+export type FavoriteDraft = { kind: 'line'; route: RouteRef } | Draft<'lineStop'> | Draft<'stop'> | Draft<'lines'> | Draft<'station'>
 
 export function favoriteId(f: FavoriteDraft): string {
   if (f.kind === 'line') return `line:${f.route.routeId}`
@@ -30,32 +35,70 @@ export function favoriteId(f: FavoriteDraft): string {
 }
 
 const KEY = 'favorites-v2'
-const LEGACY_KEY = 'favorite-routes'
-const listeners = new Set<() => void>()
-let cache: Favorite[] | null = null
+const TABS_KEY = 'favorite-tabs-v1'
+const TAB_KEY = 'home-tab'
+const MAIN_TAB: FavoriteTab = { id: 'main', name: '' }
 
-function read(): Favorite[] {
-  if (cache) return cache
-  try {
-    const raw = storage.getItem(KEY)
-    if (raw) cache = JSON.parse(raw) as Favorite[]
-    else {
-      // One-time move of the old "favourite routes" list into line favourites
-      const legacy = JSON.parse(storage.getItem(LEGACY_KEY) ?? '[]') as RouteRef[]
-      cache = legacy.map((route) => ({ kind: 'line' as const, id: `line:${route.routeId}`, route }))
-      if (legacy.length) write(cache)
+type State = { favorites: Favorite[]; tabs: FavoriteTab[]; tab: string }
+const EMPTY: State = { favorites: [], tabs: [MAIN_TAB], tab: MAIN_TAB.id }
+const listeners = new Set<() => void>()
+let cache: State | null = null
+
+const onTab = (f: { tab?: string }, tabs: FavoriteTab[]) => (tabs.some((t) => t.id === f.tab) ? f.tab! : tabs[0].id)
+/** The favourites on a tab, in Home's order */
+export const favoritesOn = (favorites: Favorite[], tabs: FavoriteTab[], tab: string) => favorites.filter((f) => onTab(f, tabs) === tab)
+
+/**
+ * One Lines card per tab, with each line once: where single line favourites (how they were saved before) or a second Lines
+ * card (moved from another tab, or imported) are found, their lines join the tab's first one. Empty ones go.
+ */
+function tidy(list: (Favorite | { kind: 'line'; id: string; route: RouteRef; tab?: string })[], tabs: FavoriteTab[]): Favorite[] {
+  const out: Favorite[] = []
+  const cards = new Map<string, Extract<Favorite, { kind: 'badges' }>>()
+  for (const f of list) {
+    if (f.kind !== 'line' && f.kind !== 'badges') {
+      out.push(f)
+      continue
     }
-  } catch {
-    cache = []
+    const tab = onTab(f, tabs)
+    let card = cards.get(tab)
+    if (!card) {
+      card = { kind: 'badges', id: `badges:${tab}`, tab, routes: [] }
+      cards.set(tab, card)
+      out.push(card)
+    }
+    for (const r of f.kind === 'line' ? [f.route] : f.routes) if (!card.routes.some((x) => x.routeId === r.routeId)) card.routes.push(r)
   }
-  return cache!
+  return out.filter((f) => f.kind !== 'badges' || f.routes.length > 0)
 }
 
-function write(next: Favorite[]) {
-  cache = next
+const parse = <T>(key: string): T | null => {
   try {
-    storage.setItem(KEY, JSON.stringify(next))
-    storage.removeItem(LEGACY_KEY)
+    return JSON.parse(storage.getItem(key) ?? 'null') as T | null
+  } catch {
+    return null
+  }
+}
+
+function read(): State {
+  if (cache) return cache
+  const saved = parse<FavoriteTab[]>(TABS_KEY)
+  const tabs = Array.isArray(saved) && saved.length ? saved : [MAIN_TAB]
+  const list = parse<Favorite[]>(KEY)
+  const tab = storage.getItem(TAB_KEY) ?? ''
+  cache = { favorites: tidy(Array.isArray(list) ? list : [], tabs), tabs, tab: tabs.some((t) => t.id === tab) ? tab : tabs[0].id }
+  return cache
+}
+
+function write(next: Partial<State>) {
+  const s = { ...read(), ...next }
+  if (next.favorites || next.tabs) s.favorites = tidy(s.favorites, s.tabs)
+  if (!s.tabs.some((t) => t.id === s.tab)) s.tab = s.tabs[0].id
+  cache = s
+  try {
+    storage.setItem(KEY, JSON.stringify(s.favorites))
+    storage.setItem(TABS_KEY, JSON.stringify(s.tabs))
+    storage.setItem(TAB_KEY, s.tab)
   } catch {
     // Storage unavailable (private mode): keep the in-memory copy for this session
   }
@@ -67,42 +110,94 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-const EMPTY: Favorite[] = []
+const newId = () => Math.random().toString(36).slice(2, 10)
+const update = (id: string, change: (f: Favorite) => Favorite) => write({ favorites: read().favorites.map((f) => (f.id === id ? change(f) : f)) })
 
-export function useFavorites() {
-  const favorites = useSyncExternalStore(subscribe, read, () => EMPTY)
-  const has = useCallback((id: string) => favorites.some((f) => f.id === id), [favorites])
-  const toggle = useCallback((draft: FavoriteDraft) => {
+/** Changes to the favourites and tabs; also usable outside React */
+export const favoriteActions = {
+  state: () => read(),
+  /** Star on or off. New ones go to the tab Home is on: lines into its Lines card, the rest to the end. */
+  toggle(draft: FavoriteDraft) {
+    const { favorites, tabs, tab } = read()
     const id = favoriteId(draft)
-    const current = read()
-    const had = current.some((f) => f.id === id)
+    const had = isSaved(favorites, id)
     track(had ? 'favorite_removed' : 'favorite_added', { kind: draft.kind })
-    write(had ? current.filter((f) => f.id !== id) : [...current, { ...draft, id } as Favorite])
-  }, [])
-  const clear = useCallback(() => write([]), [])
-  /** Removes one favourite (Edit favourites) */
-  const remove = useCallback((id: string) => {
-    const current = read()
-    const gone = current.find((f) => f.id === id)
+    if (draft.kind === 'line') {
+      const { routeId } = draft.route
+      if (had) {
+        write({ favorites: favorites.map((f) => (f.kind === 'badges' ? { ...f, routes: f.routes.filter((r) => r.routeId !== routeId) } : f)) })
+      } else {
+        // Joins the tab's Lines card; a first one goes on top (`tidy` merges them)
+        const card: Favorite = { kind: 'badges', id: 'new', tab, routes: [draft.route] }
+        const hasCard = favoritesOn(favorites, tabs, tab).some((f) => f.kind === 'badges')
+        write({ favorites: hasCard ? [...favorites, card] : [card, ...favorites] })
+      }
+    } else write({ favorites: had ? favorites.filter((f) => f.id !== id) : [...favorites, { ...draft, id, tab } as Favorite] })
+  },
+  clear() {
+    write({ favorites: [] })
+  },
+  remove(id: string) {
+    const gone = read().favorites.find((f) => f.id === id)
     if (!gone) return
     track('favorite_removed', { kind: gone.kind })
-    write(current.filter((f) => f.id !== id))
-  }, [])
-  /** Moves the favourite at `from` to `to` in the whole list (the order Home shows within each group) */
-  const move = useCallback((from: number, to: number) => {
-    const next = [...read()]
-    if (from === to || from < 0 || from >= next.length) return
-    const [f] = next.splice(from, 1)
-    next.splice(Math.max(0, Math.min(to, next.length)), 0, f)
-    write(next)
-  }, [])
-  /** All favourites as JSON (to copy to another device or browser) */
-  const exportJson = useCallback(() => JSON.stringify({ app: 'budapestgone', version: 2, favorites: read() }), [])
+    write({ favorites: read().favorites.filter((f) => f.id !== id) })
+  },
+  /** Puts a favourite before another one of its tab (null: last) */
+  move(id: string, before: string | null) {
+    const list = [...read().favorites]
+    const from = list.findIndex((f) => f.id === id)
+    if (from < 0 || id === before) return
+    const [f] = list.splice(from, 1)
+    const to = before == null ? -1 : list.findIndex((x) => x.id === before)
+    list.splice(to < 0 ? list.length : to, 0, f)
+    write({ favorites: list })
+  },
+  /** Moves a favourite to the end of another tab (a Lines card joins the one there) */
+  moveToTab(id: string, tab: string) {
+    const f = read().favorites.find((x) => x.id === id)
+    if (f) write({ favorites: [...read().favorites.filter((x) => x.id !== id), { ...f, tab }] })
+  },
+  /** The lines of a Lines card, reordered or with some taken out (none: the card goes) */
+  setLines(id: string, routes: RouteRef[]) {
+    update(id, (f) => (f.kind === 'badges' ? { ...f, routes } : f))
+  },
+  selectTab(tab: string) {
+    write({ tab })
+  },
+  /** Adds a tab and switches to it */
+  addTab(name: string) {
+    const tab = { id: newId(), name }
+    write({ tabs: [...read().tabs, tab], tab: tab.id })
+  },
+  renameTab(id: string, name: string) {
+    write({ tabs: read().tabs.map((t) => (t.id === id ? { ...t, name } : t)) })
+  },
+  /** One place to the left (-1) or right (1) */
+  moveTab(id: string, step: -1 | 1) {
+    const { tabs, favorites } = read()
+    const from = tabs.findIndex((t) => t.id === id)
+    const to = from + step
+    if (from < 0 || to < 0 || to >= tabs.length) return
+    const next = [...tabs]
+    next.splice(to, 0, ...next.splice(from, 1))
+    // Those without a tab of their own are on the first one: pinned there before the first one changes
+    write({ tabs: next, favorites: favorites.map((f) => ({ ...f, tab: onTab(f, tabs) })) })
+  },
+  /** Deletes a tab (never the last one); its favourites go to the first one left */
+  removeTab(id: string) {
+    const { tabs, favorites } = read()
+    if (tabs.length < 2) return
+    const left = tabs.filter((t) => t.id !== id)
+    write({ tabs: left, favorites: favorites.map((f) => (onTab(f, tabs) === id ? { ...f, tab: left[0].id } : { ...f, tab: onTab(f, tabs) })) })
+  },
+  /** All favourites and tabs as JSON (to copy to another device or browser) */
+  exportJson: () => JSON.stringify({ app: 'budapestgone', version: 3, tabs: read().tabs, favorites: read().favorites }),
   /**
-   * Adds favourites from exported JSON (the object above, or a bare list); ones already
-   * here are skipped. Returns how many were added, or null if it isn't valid.
+   * Adds favourites (and their tabs) from exported JSON (the object above, or a bare list); ones already here are skipped.
+   * Returns how many were added, or null if it isn't valid.
    */
-  const importJson = useCallback((text: string): number | null => {
+  importJson(text: string): number | null {
     let data: unknown
     try {
       data = JSON.parse(text.trim())
@@ -111,30 +206,38 @@ export function useFavorites() {
     }
     const list = Array.isArray(data) ? data : (data as { favorites?: unknown })?.favorites
     if (!Array.isArray(list)) return null
-    const kinds = new Set(['line', 'lineStop', 'stop', 'lines', 'station'])
+    const kinds = new Set(['line', 'badges', 'lineStop', 'stop', 'lines', 'station'])
     const valid = list.filter((f): f is Favorite => !!f && typeof f === 'object' && kinds.has((f as Favorite).kind) && typeof (f as Favorite).id === 'string')
     if (valid.length === 0 && list.length > 0) return null
-    const current = read()
-    const known = new Set(current.map((f) => f.id))
-    const added = valid.filter((f) => !known.has(f.id) && (known.add(f.id), true))
-    if (added.length) write([...current, ...added])
-    return added.length
-  }, [])
-  const groups = useMemo(
-    () => ({
-      lines: favorites.filter((f): f is Extract<Favorite, { kind: 'line' }> => f.kind === 'line'),
-      lineStops: favorites.filter((f): f is Extract<Favorite, { kind: 'lineStop' }> => f.kind === 'lineStop'),
-      stops: favorites.filter((f): f is Extract<Favorite, { kind: 'stop' }> => f.kind === 'stop'),
-      multiLines: favorites.filter((f): f is Extract<Favorite, { kind: 'lines' }> => f.kind === 'lines'),
-      stations: favorites.filter((f): f is Extract<Favorite, { kind: 'station' }> => f.kind === 'station'),
-    }),
-    [favorites],
-  )
-  return { favorites, ...groups, has, toggle, clear, remove, move, exportJson, importJson }
+    const { favorites, tabs } = read()
+    const given = (data as { tabs?: unknown })?.tabs
+    const newTabs = (Array.isArray(given) ? given : []).filter(
+      (t): t is FavoriteTab => !!t && typeof t.id === 'string' && typeof t.name === 'string' && !tabs.some((x) => x.id === t.id),
+    )
+    const known = new Set(favorites.map((f) => f.id))
+    // A Lines card always goes in: its lines join the card that is here
+    const added = valid.filter((f) => (f.kind as string) === 'line' || f.kind === 'badges' || (!known.has(f.id) && (known.add(f.id), true)))
+    const count = (s: Favorite[]) => s.reduce((n, f) => n + (f.kind === 'badges' ? f.routes.length : 1), 0)
+    const before = count(favorites)
+    if (added.length || newTabs.length) write({ tabs: [...tabs, ...newTabs], favorites: [...favorites, ...added] })
+    return count(read().favorites) - before
+  },
+}
+
+/** Whether a star is on: `id` from `favoriteId` (a line is saved when any Lines card has it) */
+const isSaved = (favorites: Favorite[], id: string) =>
+  id.startsWith('line:') ? favorites.some((f) => f.kind === 'badges' && f.routes.some((r) => `line:${r.routeId}` === id)) : favorites.some((f) => f.id === id)
+
+export function useFavorites() {
+  const { favorites, tabs, tab } = useSyncExternalStore(subscribe, read, () => EMPTY)
+  const has = useCallback((id: string) => isSaved(favorites, id), [favorites])
+  /** The favourites of the tab Home is on */
+  const shown = useMemo(() => favoritesOn(favorites, tabs, tab), [favorites, tabs, tab])
+  return { favorites, tabs, tab, shown, has, ...favoriteActions }
 }
 
 /** A platform's direction(s) as one label for a saved line-from-stop ("Széll Kálmán tér" or "A / B") */
 export const towardsOf = (headsigns: string[] | null | undefined) => (headsigns?.length ? headsigns.join(' / ') : null)
 
 /** The favourites now, outside React (the Android widget reads them headless) */
-export const favoritesNow = (): Favorite[] => read()
+export const favoritesNow = (): Favorite[] => read().favorites

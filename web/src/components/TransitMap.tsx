@@ -13,14 +13,14 @@ import StopInfoCard from './StopInfoCard'
 import MapCard from './MapCard'
 import VehicleInfoCard, { DelayStatus } from './VehicleInfoCard'
 import { latestDelay } from '@gone/shared/delay'
-import { useScheduleLines, useScheduleVia } from '@gone/shared/schedule/store'
+import { useRegionalLines, useScheduleLines, useScheduleVia } from '@gone/shared/schedule/store'
+import { startCenter } from '@gone/shared/lastPosition'
 import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, type NearbyStations, type TripDetails, type VehiclePosition, type Vehicles } from '@gone/shared/api'
 import { prefetchStation, prefetchTripPath, tripKey } from '@gone/shared/prefetch'
 import { BADGES_ZOOM, groupIcon, GROUPS_ZOOM, STOPS_ZOOM, vehicleIcon } from '../lib/mapIcons'
 import {
   chosenLines,
   cullBounds,
-  DEFAULT_CENTER,
   inBounds,
   lineTypesOf,
   mapGroups,
@@ -42,7 +42,7 @@ import { LIVE_ICON_HTML, statusCss } from '@gone/shared/realtimeStatus'
 import { useMapLayers } from '@gone/shared/mapLayers'
 import LayersMenu from './LayersMenu'
 import { tappedMarker, useGeoJson, useGlMap, useMarkers, VEHICLES_MIN_ZOOM, VEHICLES_FULL_ZOOM, type GlMap, type HtmlMarker } from '../lib/glmap'
-import { useGeolocation } from '../lib/useGeolocation'
+import { useGeolocation, useLatestFix } from '../lib/useGeolocation'
 import { useT } from '@gone/shared/i18n'
 import { track } from '../lib/analytics'
 
@@ -106,7 +106,7 @@ export default function TransitMap({
   const [restored] = useState(() => (main && navType === 'POP' ? recallMap(route.key) : null))
   // Only until that sheet is closed: a card opened afterwards starts small
   const [returning, setReturning] = useState(!!restored)
-  const map = useGlMap(container, bounds ? { bounds, padding: compact ? 24 : 48, interactive: !compact } : { center: restored?.center ?? DEFAULT_CENTER, zoom: restored?.zoom ?? 15 })
+  const map = useGlMap(container, bounds ? { bounds, padding: compact ? 24 : 48, interactive: !compact } : { center: restored?.center ?? startCenter(), zoom: restored?.zoom ?? 15 })
   // With a trip: just that trip until "show everything"
   const [showAll, setShowAll] = useState(!trip && !only)
   const [layers] = useMapLayers()
@@ -147,11 +147,18 @@ export default function TransitMap({
       st.setProperty('--vl', full ? '1' : '0')
     }
     setVz()
+    // The visible area follows a pinch too (a few times a second): zooming out, the stops and vehicles of what comes into
+    // view show while the fingers are still down, not only once the zoom settles
+    let viewAt = 0
     const onZoom = () => {
       setVz()
       setBand(bandOf(map.getZoom()))
       setBadgesLive(map.getZoom() >= BADGES_ZOOM)
       setVehHtml(map.getZoom() >= VEHICLES_MIN_ZOOM)
+      if (performance.now() - viewAt > 200) {
+        viewAt = performance.now()
+        setView(viewOf(map))
+      }
     }
     map.on('zoom', onZoom)
     // Where people look (for a heatmap): the centre once the map has settled for a moment
@@ -183,6 +190,32 @@ export default function TransitMap({
   useEffect(() => {
     if (map && location.coords) map.flyTo({ center: [location.coords.lon, location.coords.lat], zoom: 15.5 })
   }, [map, location.coords])
+
+  // The Map page opens where the device last was (startCenter); the first fix of this visit (asked for as the app opens,
+  // or by Home) then centres it, unless the map has been moved or something is selected by then
+  const fix = useLatestFix()
+  const touched = useRef(!!restored)
+  useEffect(() => {
+    if (!map) return
+    // Only what the user does counts: our own moves have no original event
+    const onUser = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) touched.current = true
+    }
+    map.on('movestart', onUser)
+    map.on('zoomstart', onUser)
+    return () => {
+      map.off('movestart', onUser)
+      map.off('zoomstart', onUser)
+    }
+  }, [map])
+  useEffect(() => {
+    if (!main || !map || !fix || touched.current) return
+    touched.current = true
+    if (!selected && !selectedStop) map.jumpTo({ center: [fix.lon, fix.lat] })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [main, map, fix])
+  // Your position shows as soon as any part of the app has it
+  const here = location.coords ?? (main ? fix : null)
 
   // Stop groups around the centre; radius covers the visible area (capped), rounded so small pans reuse the cache
   const enabled = !!view && band >= 1 && showAll && layers.stops
@@ -285,24 +318,26 @@ export default function TransitMap({
 
   const me = useMemo<HtmlMarker[]>(
     () =>
-      location.coords
+      here
         ? [
             {
               key: 'me',
-              at: [location.coords.lon, location.coords.lat],
+              at: [here.lon, here.lat],
               html: '<div style="width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:#2563eb;border:3px solid #fff"></div>',
               size: [18, 18],
               z: 1500,
             },
           ]
         : [],
-    [location.coords],
+    [here],
   )
 
   // Lines layer: every line of the chosen types, under everything else, in its own colour
   const lineTypes = lineTypesOf(layers.lines)
   // From the offline schedule's file; the API only while there is none
   const storedLines = useScheduleLines()
+  // Volán's lines are a file of their own, loaded only while that layer is on
+  const regionalLines = useRegionalLines(showAll && layers.lines.includes('regional'))
   const linesQuery = useQuery({
     queryKey: ['routeLines', lineTypes],
     queryFn: () => gql<{ routeLines: string }>(ROUTE_LINES_QUERY, { types: lineTypes }),
@@ -311,9 +346,9 @@ export default function TransitMap({
   })
   const lines = useMemo(() => {
     if (lineTypes.length === 0 || !showAll) return null
-    return chosenLines(storedLines ?? linesQuery.data?.routeLines, layers.lines) as GeoJSON.FeatureCollection | null
+    return chosenLines([storedLines ?? linesQuery.data?.routeLines, regionalLines], layers.lines) as GeoJSON.FeatureCollection | null
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storedLines, linesQuery.data, layers.lines.join(','), showAll])
+  }, [storedLines, regionalLines, linesQuery.data, layers.lines.join(','), showAll])
   useGeoJson(map, 'route-lines', lines, [
     {
       id: 'route-lines',
@@ -505,7 +540,7 @@ export default function TransitMap({
           'bottom-[calc(env(safe-area-inset-bottom)+1.5rem)]'
         }`}
       >
-        <LocationIcon filled={!!location.coords} className={`h-5 w-5 ${location.loading ? 'animate-pulse' : ''}`} />
+        <LocationIcon filled={!!here} className={`h-5 w-5 ${location.loading ? 'animate-pulse' : ''}`} />
       </button>}
     </div>
   )

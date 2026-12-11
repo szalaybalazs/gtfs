@@ -191,6 +191,8 @@ export type DeparturesQuery = {
   routeIds?: string[] | null
   limit?: number
   hours?: number
+  /** When fewer departures than this are within `hours`, the next ones are looked up further ahead (LOOK_AHEAD_HOURS) */
+  atLeast?: number
   after?: Date | string | null
   arrivals?: boolean
   perLine?: number | null
@@ -232,6 +234,9 @@ const hasTrip = (route: ScheduleRoute | undefined, tripId: string) => {
   return set.has(tripId)
 }
 
+/** How far `atLeast` looks for departures (as in the resolver and the Swift engine) */
+const LOOK_AHEAD_HOURS = 36
+
 /**
  * Departures from the given stops (only the ones in the schedule: see `covers`). Same clamps, windows and filters as the
  * resolver; `stopName` names a live-only trip's destination (its last stop).
@@ -243,19 +248,34 @@ export function scheduleDepartures(
   q: DeparturesQuery,
   stopName: (stopId: string) => string | null,
 ): Departure[] {
+  const limit = Math.min(Math.max(1, q.limit ?? 30), q.perLine ? 400 : 200)
+  const hours = Math.min(Math.max(1, q.hours ?? 3), 6)
+  const fill = Math.min(q.atLeast ?? 0, limit, 20)
+  const rows = departuresWithin(data, book, rt, q, stopName, limit, hours)
+  return rows.length < fill ? departuresWithin(data, book, rt, q, stopName, fill, LOOK_AHEAD_HOURS) : rows
+}
+
+function departuresWithin(
+  data: ScheduleData,
+  book: RouteBook,
+  rt: Realtime,
+  q: DeparturesQuery,
+  stopName: (stopId: string) => string | null,
+  limit: number,
+  hours: number,
+): Departure[] {
   const stopIds = q.stopIds.slice(0, 60)
   const routeIds = q.routeIds?.length ? book.expand(q.routeIds.slice(0, 60)) : null
   const routeSet = routeIds ? new Set(routeIds) : null
   const perLine = q.perLine ? Math.min(Math.max(1, q.perLine), 10) : null
-  const limit = Math.min(Math.max(1, q.limit ?? 30), perLine ? 400 : 200)
-  const hours = Math.min(Math.max(1, q.hours ?? 3), 6)
   const arrivals = !!q.arrivals
   if (stopIds.length === 0) return []
   const start = q.after ? new Date(q.after).getTime() : q.now ?? Date.now()
   const from = start - 60_000
   const to = start + hours * 3_600_000
   const fromDay = dayNumber(localDate(from))
-  const dates = [...new Set([dateOfDay(fromDay - 1), dateOfDay(fromDay), localDate(to)])]
+  const toDay = dayNumber(localDate(to))
+  const dates = Array.from({ length: toDay - fromDay + 2 }, (_, i) => dateOfDay(fromDay - 1 + i))
   const windows = dates.map((date) => {
     const base = serviceBase(date)
     return { date, day: dayNumber(date), compact: date.replace(/-/g, ''), base, lo: Math.floor((from - 30 * 60_000 - base) / 1000), hi: Math.ceil((to + 5 * 60_000 - base) / 1000) }
@@ -381,6 +401,25 @@ export function scheduleDepartures(
     })
   }
   return out
+}
+
+/** A last departure is worth saying this long before it leaves */
+const LAST_SOON_MS = 2 * 3_600_000
+
+/**
+ * When the last departure of the day leaves (of these lines, or of any at these stops), if that is soon; null otherwise. The
+ * day ends at 3:00; service that goes on through the night within 90 minutes has no last one.
+ */
+export function lastDeparture(data: ScheduleData, book: RouteBook, rt: Realtime, q: Pick<DeparturesQuery, 'stopIds' | 'routeIds'>, now = Date.now()): Date | null {
+  const soon = departuresWithin(data, book, rt, { ...q, now }, () => null, 1000, LAST_SOON_MS / 3_600_000)
+  const last = soon.length ? new Date(soon[soon.length - 1].departure).getTime() : 0
+  if (last <= now) return null
+  const dayEnd = serviceBase(dateOfDay(dayNumber(localDate(now - 3 * 3_600_000)) + 1)) + 3 * 3_600_000
+  const until = Math.max(dayEnd, last + 90 * 60_000)
+  // From a minute after the last one (the window starts a minute before `after`)
+  const from = last + 120_000
+  const later = until > from && departuresWithin(data, book, rt, { ...q, after: new Date(from) }, () => null, 1, (until - from) / 3_600_000)
+  return later && later.length ? null : new Date(last)
 }
 
 /**

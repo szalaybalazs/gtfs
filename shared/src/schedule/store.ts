@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { platform, track } from '../platform'
 import { installStopsSnapshot, snapshotStopName } from '../stopsSnapshot'
 import { viaOf } from '../via'
@@ -26,6 +26,8 @@ type Manifest = {
   stations: { key: string }
   /** Line shapes for the map (absent in manifests published before it) */
   lines?: { key: string }
+  /** The same for Volán buses: big, so loaded only when that layer is drawn */
+  regionalLines?: { key: string }
   shards: Record<string, { key: string; bytes: number }>
 }
 
@@ -201,6 +203,35 @@ export async function resetSchedule() {
 export function useScheduleLines(): string | null {
   const lines = useSyncExternalStore(subscribe, () => state.lines)
   return useMemo(() => (lines ? new TextDecoder().decode(lines) : null), [lines])
+}
+
+/**
+ * Volán's line shapes (GeoJSON text), downloaded when first `wanted` (~240 KB) and kept until a version has other ones; null
+ * until then, and offline without a stored copy.
+ */
+export function useRegionalLines(wanted: boolean): string | null {
+  const version = useSyncExternalStore(subscribe, () => state.data?.version ?? null)
+  const [text, setText] = useState<string | null>(null)
+  useEffect(() => {
+    if (!wanted || !version) return
+    let gone = false
+    void (async () => {
+      const key = (await kvGet<Manifest>('manifest'))?.regionalLines?.key
+      if (!key) return
+      const kept = await kvGet<{ key: string; text: string }>('regional-lines')
+      if (kept && !gone) setText(kept.text)
+      if (kept?.key === key) return
+      const res = await platform().fetchBytes(`${platform().origin}/${key}`)
+      if (!res.ok || res.html) return
+      const fresh = new TextDecoder().decode(res.bytes)
+      await kvPut('regional-lines', { key, text: fresh })
+      if (!gone) setText(fresh)
+    })().catch(() => {}) // offline: what is kept stays
+    return () => {
+      gone = true
+    }
+  }, [wanted, version])
+  return wanted ? text : null
 }
 
 /** The offline schedule's lines (one per public line id); empty while there is no stored schedule */

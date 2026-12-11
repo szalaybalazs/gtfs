@@ -64,7 +64,8 @@ export const ROUTES_QUERY = /* GraphQL */ `
 
 export type Stop = { stopId: string; name: string | null; code?: string | null; lat?: number | null; lon?: number | null }
 
-export type Direction = { directionId: number; headsign: string; stops: Stop[] }
+/** `headsigns`: every headsign the direction's trips have, for matching departures to it */
+export type Direction = { directionId: number; headsign: string; headsigns?: string[]; stops: Stop[] }
 
 export type RouteDetails = {
   route:
@@ -87,6 +88,7 @@ export const ROUTE_QUERY = /* GraphQL */ `
       flags { lowFloor circular demandResponsive frontDoor replacement }
       directions {
         headsign
+        headsigns
         directionId
         stops {
           stopId
@@ -255,8 +257,8 @@ export type Departure = {
 export type Departures = { departures: Departure[] }
 
 export const DEPARTURES_QUERY = /* GraphQL */ `
-  query Departures($stopIds: [ID!]!, $routeIds: [ID!], $limit: Int, $hours: Int, $after: DateTime, $arrivals: Boolean, $perLine: Int) {
-    departures(stopIds: $stopIds, routeIds: $routeIds, limit: $limit, hours: $hours, after: $after, arrivals: $arrivals, perLine: $perLine) {
+  query Departures($stopIds: [ID!]!, $routeIds: [ID!], $limit: Int, $hours: Int, $atLeast: Int, $after: DateTime, $arrivals: Boolean, $perLine: Int) {
+    departures(stopIds: $stopIds, routeIds: $routeIds, limit: $limit, hours: $hours, atLeast: $atLeast, after: $after, arrivals: $arrivals, perLine: $perLine) {
       tripId serviceDate stopId headsign arrival departure arrivalDelay departureDelay
       realtime wheelchairAccessible bikesAllowed frontDoor onRequest terminates
       route { ${ROUTE_REF} }

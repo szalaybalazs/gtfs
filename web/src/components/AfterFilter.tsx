@@ -185,7 +185,10 @@ export default function AfterFilter({
   routeIds = null,
   extra,
   hideEarlier = false,
+  arrivals = false,
 }: {
+  /** The list shows arrivals too: "Earlier" then finds those as well */
+  arrivals?: boolean
   /** No "Earlier" (e.g. on the per-line board, which only looks ahead) */
   hideEarlier?: boolean
   stopIds: string[]
@@ -209,7 +212,7 @@ export default function AfterFilter({
     if (busy || stopIds.length === 0) return
     setBusy(true)
     try {
-      const found = await findEarlier(stopIds, routeIds, after)
+      const found = await findEarlier(stopIds, routeIds, after, arrivals)
       if (found) loadEarlier(found)
       else setNoneFor(key)
     } catch {
