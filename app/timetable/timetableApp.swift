@@ -17,7 +17,15 @@ struct timetableApp: App {
         if #unavailable(iOS 26) {
             let bar = UITabBarAppearance()
             bar.configureWithDefaultBackground()
+            // The brand colour said outright: left to the app's accent colour, the chosen tab was iOS's blue in dark mode (iOS 18.6)
+            let accent = UIColor(Theme.accent)
+            for item in [bar.stackedLayoutAppearance, bar.inlineLayoutAppearance, bar.compactInlineLayoutAppearance] {
+                item.selected.iconColor = accent
+                item.selected.titleTextAttributes = [.foregroundColor: accent]
+            }
+            UITabBar.appearance().standardAppearance = bar
             UITabBar.appearance().scrollEdgeAppearance = bar
+            UITabBar.appearance().tintColor = accent
         }
         // Departures come from the offline schedule once it is loaded (the API until then)
         DeparturesViewModel.offline = { await ScheduleStore.shared.departures($0) }

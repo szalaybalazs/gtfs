@@ -39,6 +39,7 @@ struct ContentView: View {
             NavigationStack(path: $paths[4]) { PlannerView() }
                 .tabItem { Label { Text("Plan") } icon: { Image(tab == 4 ? "tab_plan_solid" : "tab_plan") } }.tag(4)
         }
+        .brandTint()
         .environment(\.tabReselect, reselect)
         .environment(settings)
         .preferredColorScheme(settings.appearance.scheme)
@@ -52,6 +53,14 @@ struct ContentView: View {
             paths[0] = NavigationPath()
             if let station { paths[0].append(station) } else if let trip { paths[0].append(trip) }
         }
+    }
+}
+
+private extension View {
+    /// Buttons and links in the brand colour, said outright before iOS 26 (see timetableApp). From iOS 26 the accent colour does
+    /// it, and a tint here would also colour the toolbar's glass buttons.
+    @ViewBuilder func brandTint() -> some View {
+        if #available(iOS 26, *) { self } else { tint(Theme.accent) }
     }
 }
 
