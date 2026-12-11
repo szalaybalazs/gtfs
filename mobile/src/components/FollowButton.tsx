@@ -28,7 +28,7 @@ export default function FollowButton({ trip, from, to }: { trip: NonNullable<Tri
   return (
     <>
       <Pressable
-        onPress={() => (on ? setOpen(true) : void start())}
+        onPress={() => (on ? setOpen(true) : void start().catch(() => {}))}
         hitSlop={8}
         accessibilityRole="button"
         accessibilityLabel={t(on ? 'follow.following' : 'follow.start')}

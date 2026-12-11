@@ -72,7 +72,8 @@ export async function fetchDepartures(v: DeparturesVars): Promise<Departures> {
 export function mergeDepartures(lists: Departure[][], v: DeparturesVars): Departure[] {
   const byId = new Map<string, Departure>()
   for (const list of lists) for (const d of list) {
-    const id = `${d.tripId}|${d.serviceDate}|${d.stopId}`
+    // By scheduled time too: a trip that calls at the stop twice (a loop) has two rows
+    const id = `${d.tripId}|${d.serviceDate}|${d.stopId}|${new Date(d.departure).getTime() - (d.departureDelay ?? 0) * 1000}`
     if (!byId.has(id)) byId.set(id, d)
   }
   const all = [...byId.values()].sort(

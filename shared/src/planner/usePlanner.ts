@@ -62,7 +62,7 @@ type Live = { delay: TripDelay; routes: Set<string> } | null
 function liveFor(stops: string[], list: PlannedJourney[]): Live {
   if (!stops.length) return null
   const { rt } = realtimeNow(stops, false)
-  if (!rt.updates.length) return null
+  if (!rt.updates.length && !rt.cancelled.size) return null
   const routes = new Set(list.flatMap((p) => rides(p.journey).map((r) => r.routeId)))
   for (const u of rt.updates) if (u.trip.routeId) routes.add(u.trip.routeId)
   return { delay: delaysFromRealtime(rt), routes }
@@ -109,7 +109,9 @@ export function usePlanner(q: PlannerQuery) {
     return () => clearTimeout(id)
   }, [schedule.ready, schedule.version, stations])
 
-  const key = q.from && q.to ? [q.from.lat, q.from.lon, q.to.lat, q.to.lon, q.mode, q.mode === 'now' ? '' : q.at, q.walkKmh, schedule.version].join('|') : null
+  // Rounded to about 10 m: a new GPS fix a few steps away ("My location" as an end) is the same question, not a new plan
+  const near = (n: number) => Math.round(n * 1e4)
+  const key = q.from && q.to ? [near(q.from.lat), near(q.from.lon), near(q.to.lat), near(q.to.lon), q.mode, q.mode === 'now' ? '' : q.at, q.walkKmh, schedule.version].join('|') : null
   const [found, setFound] = useState<Found | null>(null)
   const latest = useRef({ q, found, live: null as Live })
   latest.current.q = q
@@ -140,7 +142,7 @@ export function usePlanner(q: PlannerQuery) {
       // Those added by "Later" aren't searched for again: their times are brought up to date instead
       const fresh = (list: PlannedJourney[]) => {
         const { rt } = realtimeNow(stopsOf(list), false)
-        return rt.updates.length ? list.map((p) => ({ ...p, journey: updatedJourney(p.journey, p.baseMs, walkKmh, rt) })) : list
+        return rt.updates.length || rt.cancelled.size ? list.map((p) => ({ ...p, journey: updatedJourney(p.journey, p.baseMs, walkKmh, rt) })) : list
       }
       const show = (first: PlannedJourney[]) => {
         const old = latest.current.found

@@ -38,6 +38,8 @@ final class RouteDetailsViewModel {
     private(set) var hint = ""
     private(set) var locating = false
     private var chosenAutomatically = false
+    /// Choosing again on a later visit (the model is cached): away from the line the page goes back to the first stop
+    private var again = false
 
     private let client: GraphQLClient
 
@@ -92,11 +94,21 @@ final class RouteDetailsViewModel {
         }
         // Not near the line: stay on one end stop and don't move the view to the closest end.
         // The direction button switches to the other end (see swapDirection).
-        if stopId == nil {
+        if stopId == nil || again {
             directionId = route.directions.first?.directionId ?? 0
             stopId = route.directions.first?.stops.first?.stopId
         }
         hint = ""
+    }
+
+    /// The page was opened (not come back to): the nearest stop is looked for anew, as on the web. The model outlives the
+    /// page (`RouteCache`), so without this a line opened again elsewhere showed the stop and "nearest stop" of last time.
+    /// The last stop stays on screen until the position is known.
+    func visit() async {
+        again = chosenAutomatically
+        chosenAutomatically = false
+        await chooseNearest()
+        again = false
     }
 
     /// Back to the automatic choice (the location button).

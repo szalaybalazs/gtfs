@@ -78,7 +78,7 @@ export default function TripPage({ sheet }: {
   // How many folded stops in a row start at i
   const foldedRun = (i: number) => foldedRunAt(end, i, fromIndex)
   const vehicle = trip?.vehicle
-  const via = useScheduleVia(tripId, date, trip?.stops)
+  const via = useScheduleVia(tripId, date, trip?.stops, trip?.route?.routeId ?? preview?.route?.routeId)
   // Reference for the relative-minutes column: the stop you came from
   const reference = stops.find((x) => x.stop.stopId === from)
   const referenceTime = reference ? new Date(reference.departure).getTime() : null
@@ -130,7 +130,7 @@ export default function TripPage({ sheet }: {
 
       <main className={sheet ? 'space-y-section pt-section' : 'mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]'}>
         {query.isPending && !sheet && <TripSkeleton preview={preview} />}
-        {query.isError && (
+        {query.isError && !query.data && (
           <p className="p-6 text-center text-secondary">
             {t('trip.loadError')}{' '}
             <button type="button" className="font-medium text-accent" onClick={() => query.refetch()}>

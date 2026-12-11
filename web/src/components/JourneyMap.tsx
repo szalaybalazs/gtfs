@@ -42,7 +42,10 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
   const regional = useRegionalLines(usesRegional(journey))
   const stored = useScheduleLines()
   const paths = useMemo(() => pathLines([stored, regional]), [stored, regional])
-  const { data, bounds } = useMemo(() => journeyShape(journey, paths), [journey, paths])
+  // Live times change the journey every few seconds, its way seldom: the lines are only worked out again for the latter
+  const rides = journey.legs.map((l) => (l.kind === 'ride' ? `${l.tripId}|${l.serviceDate}|${l.from.stopId}` : '')).join('>')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const { data, bounds } = useMemo(() => journeyShape(journey, paths), [rides, paths])
   // With the vehicles coming to where you board (those known as the map opens)
   const [wide] = useState(() => boxWith(bounds, vehicles.map((v): LngLat => [v.longitude, v.latitude])))
   const map = useGlMap(container, { bounds: wide, padding: onClose ? { top: 70, right: 70, bottom: 250, left: 40 } : 36, interactive: !!onClose })

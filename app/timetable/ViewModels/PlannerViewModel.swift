@@ -179,7 +179,9 @@ final class PlannerViewModel {
         for _ in 0..<8 {
             guard let next = from.map({ $0.departure.addingTimeInterval(60) }).min(), next > after else { break }
             after = next
-            guard let found = await ScheduleStore.shared.journeys(q, .leave(next)) else { return }
+            // With the delays known for what is listed (as the web): a late vehicle is offered at its real time, a
+            // cancelled one not at all
+            guard let found = await ScheduleStore.shared.journeys(q, .leave(next), seen: isSoon ? journeys : [], ask: false) else { return }
             // Another search was started meanwhile
             guard planned == wanted else { return }
             from = found.filter { !$0.rides.isEmpty }

@@ -316,7 +316,11 @@ final class FavoritesStore {
         let object = any as? [String: Any]
         guard let list = any as? [Any] ?? object?["favorites"] as? [Any] else { return nil }
         func decode<T: Decodable>(_ list: [Any]?) -> [T] {
-            (list ?? []).compactMap { item in (try? JSONSerialization.data(withJSONObject: item)).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+            // Only objects: writing anything else as JSON raises an Objective-C exception, which `try?` doesn't catch (a crash)
+            (list ?? []).compactMap { item in
+                guard item is [String: Any], JSONSerialization.isValidJSONObject(item) else { return nil }
+                return (try? JSONSerialization.data(withJSONObject: item)).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+            }
         }
         let valid: [Favorite] = decode(list)
         if valid.isEmpty && !list.isEmpty { return nil }

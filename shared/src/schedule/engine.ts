@@ -337,7 +337,8 @@ function departuresWithin(
   const dates = Array.from({ length: toDay - fromDay + 1 + back }, (_, i) => dateOfDay(fromDay - back + i))
   const windows = dates.map((date) => {
     const base = serviceBase(date)
-    return { date, day: dayNumber(date), compact: date.replace(/-/g, ''), base, lo: Math.floor((from - 30 * 60_000 - base) / 1000), hi: Math.ceil((to + 5 * 60_000 - base) / 1000) }
+    // From 90 min before: a vehicle running that late is still to come (rows that have left are cut below)
+    return { date, day: dayNumber(date), compact: date.replace(/-/g, ''), base, lo: Math.floor((from - 90 * 60_000 - base) / 1000), hi: Math.ceil((to + 5 * 60_000 - base) / 1000) }
   })
 
   const rows: Row[] = []

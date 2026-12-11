@@ -588,7 +588,7 @@ export function VehicleCard({ v, qc }: CardProps & { v: VehiclePosition }) {
   }, [qc, tripId, serviceDate])
   const delay = trip.data?.trip ? latestDelay(trip.data.trip.stops, now.getTime()) : null
   // The stored schedule knows the via at once; the trip query then corrects where the vehicle is
-  const via = useScheduleVia(tripId, serviceDate, trip.data?.trip?.stops)
+  const via = useScheduleVia(tripId, serviceDate, trip.data?.trip?.stops, v.trip?.route?.routeId ?? trip.data?.trip?.route?.routeId)
   // The trip page reads the same query, so both show the same age
   const reported = trip.data?.trip?.vehicle?.timestamp ?? v.timestamp
   const age = reported ? Math.max(0, (now.getTime() - new Date(reported).getTime()) / 1000) : null

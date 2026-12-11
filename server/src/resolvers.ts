@@ -7,11 +7,6 @@ import {
 } from "./constants";
 import { db, generation } from "./db";
 import { ensureRealtime, vehicleModel } from "./realtime";
-import {
-  Feature,
-  FeatureCollection,
-  LineString,
-} from "graphql-geojson-scalar-types";
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
@@ -523,10 +518,10 @@ function departuresWithin(
     if (d >= last) break;
   }
   // Filter by scheduled time in SQL (per service day, in GTFS seconds), padded
-  // 30 min early / 5 min late so delayed realtime departures still qualify
+  // 90 min early / 5 min late so delayed realtime departures still qualify (a bus 40 min late is still to come)
   const windows = dates.map((d) => {
     const base = gtfsTime(d, "00:00:00").getTime();
-    return [d, Math.floor((from - 30 * 60_000 - base) / 1000), Math.ceil((to + 5 * 60_000 - base) / 1000)];
+    return [d, Math.floor((from - 90 * 60_000 - base) / 1000), Math.ceil((to + 5 * 60_000 - base) / 1000)];
   });
   const placeholders = stopIds.map(() => "?").join(", ");
   const routeMarks = routeIds?.map(() => "?").join(", ");
@@ -639,6 +634,14 @@ function departuresWithin(
     }));
 }
 
+/** Page arguments within bounds: a public API, and SQLite reads a negative LIMIT as "no limit" (the apps ask for 1000 lines at most) */
+const paging = ({ limit = 50, page = 0 }: { limit?: number; page?: number }) => ({
+  limit: Math.min(Math.max(1, Math.floor(limit) || 50), 1000),
+  page: Math.max(0, Math.floor(page) || 0),
+});
+/** "Nearby" is a few kilometres at most (the apps' widest setting is 5 km) */
+const nearRadius = (radius: number) => Math.min(Math.max(0, Number(radius) || 0), 10_000);
+
 export const resolvers = {
   Agency: {
     routes: async (parent: any) => {
@@ -722,7 +725,7 @@ export const resolvers = {
           .all(activeVariant(parent.route_id))
           .map(formatStop);
 
-      const closestStop = stops.reduce((acc, stop) => {
+      const closestStop = stops.reduce((acc: any, stop: any) => {
         if (!acc) return stop;
         const distance = Math.sqrt(
           Math.pow(stop.lat - args.lat, 2) + Math.pow(stop.lon - args.lon, 2)
@@ -886,8 +889,9 @@ export const resolvers = {
   Query: {
     agencies: async (
       _: any,
-      { limit = 50, page = 0 }: { limit: number; page: number }
+      args: { limit: number; page: number }
     ) => {
+      const { limit, page } = paging(args);
       const agencies = db
         .query(
           "SELECT *, COUNT(*) OVER() AS total_count FROM agency LIMIT ? OFFSET ?"
@@ -908,8 +912,9 @@ export const resolvers = {
     },
     routes: async (
       _: any,
-      { limit = 50, page = 0 }: { limit: number; page: number }
+      args: { limit: number; page: number }
     ) => {
+      const { limit, page } = paging(args);
       const rows = db
         .query(
           "SELECT *, COUNT(*) OVER() AS total_count FROM routes WHERE agency_id = 'BKK' ORDER BY route_sort_order LIMIT ? OFFSET ?"
@@ -929,15 +934,16 @@ export const resolvers = {
       };
     },
 
-    route: async (_: any, { id, ...rest }: { id: string }) => {
+    route: async (_: any, { id }: { id: string }) => {
       const r = db.query("SELECT * FROM routes WHERE route_id = ?").get(canonicalRoute(id));
       return r ? formatRoute(r) : null;
     },
 
     stops: async (
       _: any,
-      { limit = 50, page = 0 }: { limit: number; page: number }
+      args: { limit: number; page: number }
     ) => {
+      const { limit, page } = paging(args);
       const stops = db
         .query(
           "SELECT *, COUNT(*) OVER() AS total_count FROM stops LIMIT ? OFFSET ?"
@@ -967,8 +973,9 @@ export const resolvers = {
     },
     stopsByRadius: async (
       _: any,
-      { lat, lon, radius }: { lat: number; lon: number; radius: number }
+      { lat, lon, radius: asked }: { lat: number; lon: number; radius: number }
     ) => {
+      const radius = nearRadius(asked);
       const stops = db
         .query(
           `
@@ -1011,8 +1018,9 @@ export const resolvers = {
 
     stations: (
       _: any,
-      { limit = 50, page = 0, search }: { limit: number; page: number; search?: string }
+      { search, ...args }: { limit: number; page: number; search?: string }
     ) => {
+      const { limit, page } = paging(args);
       // Accent-insensitive, ranked: exact > prefix > word prefix > contains > fuzzy
       const all = search?.trim()
         ? stationIndex()
@@ -1082,7 +1090,7 @@ export const resolvers = {
     ) =>
       stationIndex()
         .stations.map((s) => ({ s, d: distanceM(lat, lon, s.lat, s.lon) }))
-        .filter(({ d }) => d <= radius)
+        .filter(({ d }) => d <= nearRadius(radius))
         .sort((a, b) => a.d - b.d)
         .map(({ s }) => s),
 
@@ -1232,36 +1240,6 @@ export const resolvers = {
         })
       );
     },
-    shapes: async () => {
-      const res = db
-        .query("SELECT * FROM shapes ORDER BY shape_dist_traveled")
-        .all();
-      const shapeIds = Array.from(new Set(res.map((r: any) => r.shape_id)));
-
-      const shapes = shapeIds.map((shapeId: string) => {
-        const points = res.filter((r: any) => r.shape_id === shapeId);
-
-        return {
-          type: "Feature",
-          properties: {
-            shapeId,
-          },
-          geometry: {
-            type: "LineString",
-            coordinates: points.map((p: any) => [
-              p.shape_pt_lon,
-              p.shape_pt_lat,
-            ]),
-          },
-        };
-      });
-
-      return {
-        type: "FeatureCollection",
-        features: shapes,
-      };
-    },
-
     timetable: async (
       _: any,
       {

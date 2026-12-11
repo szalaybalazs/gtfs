@@ -12,6 +12,8 @@ export function useAlerts(routeIds: string[], stopIds: string[] = []) {
     queryFn: () => gql<{ alerts: Alert[] }>(ALERTS_QUERY, { ...ids, lang }),
     enabled: ids.routeIds.length + ids.stopIds.length > 0,
     staleTime: 5 * 60_000,
+    // A page left open (Home) still learns of a new disruption; only while it is on screen
+    refetchInterval: 10 * 60_000,
   })
 }
 

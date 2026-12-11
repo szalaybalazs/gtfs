@@ -49,7 +49,12 @@ export function useDepartures(
   // Switch to the offline schedule as soon as it is loaded (or a new version is), not at the next refresh
   const { ready, version } = useSchedule()
   const { refetch } = query
+  // Only on a change: at mount the query's own fetch already answers (asking again then cancelled it and worked the rows
+  // out a second time, for every card on Home)
+  const loaded = useRef({ ready, version })
   useEffect(() => {
+    if (loaded.current.ready === ready && loaded.current.version === version) return
+    loaded.current = { ready, version }
     if (ready && enabled && ids.length > 0) void refetch()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, version])

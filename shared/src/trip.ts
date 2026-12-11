@@ -185,9 +185,11 @@ export function tripBounds(stops: TripStop[]): [[number, number], [number, numbe
 
 /** The trip's stops for its map: position, time, status, passed, and the stop you came from (`strong`) */
 export function tripMapStops(stops: TripStop[], nextIndex: number, from: string | null | undefined): TripMapStop[] {
+  // Positions in the whole trip (`nextIndex` and "the last stop" count every stop), also when a stop without coordinates is left out
   return stops
-    .filter((s) => s.stop.lat != null && s.stop.lon != null)
-    .map((s, i) => ({
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => s.stop.lat != null && s.stop.lon != null)
+    .map(({ s, i }) => ({
       stopId: s.stop.stopId,
       stationId: s.stop.station?.stationId ?? null,
       name: s.stop.name ?? s.stop.stopId,

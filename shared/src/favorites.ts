@@ -39,7 +39,13 @@ const TABS_KEY = 'favorite-tabs-v1'
 const TAB_KEY = 'home-tab'
 /** When a tab was last picked by hand (ms): `tabByPlace.ts` leaves it alone for a while */
 const PICKED_KEY = 'home-tab-picked'
-const picked = () => storage.setItem(PICKED_KEY, String(Date.now()))
+const picked = () => {
+  try {
+    storage.setItem(PICKED_KEY, String(Date.now()))
+  } catch {
+    // Storage unavailable: the tab still changes for this session
+  }
+}
 const MAIN_TAB: FavoriteTab = { id: 'main', name: '' }
 
 type State = { favorites: Favorite[]; tabs: FavoriteTab[]; tab: string }
@@ -75,6 +81,42 @@ function tidy(list: (Favorite | { kind: 'line'; id: string; route: RouteRef; tab
   return out.filter((f) => f.kind !== 'badges' || f.routes.length > 0)
 }
 
+type Stored = Favorite | { kind: 'line'; id: string; route: RouteRef; tab?: string }
+const isRoute = (r: unknown): r is RouteRef => !!r && typeof r === 'object' && typeof (r as RouteRef).routeId === 'string'
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+/**
+ * A stored or pasted entry made whole (a missing list becomes an empty one), or null when it lacks what its card needs.
+ * Home reads these fields without checking, and one bad entry would break it at every start.
+ */
+function sound(f: unknown): Stored | null {
+  if (!f || typeof f !== 'object') return null
+  const x = f as Record<string, unknown>
+  if (typeof x.id !== 'string') return null
+  const text = (k: string) => (typeof x[k] === 'string' ? (x[k] as string) : '')
+  const routes = Array.isArray(x.routes) ? x.routes.filter(isRoute) : []
+  const whole = (fields: Record<string, unknown>) => ({ ...x, ...fields, tab: typeof x.tab === 'string' ? x.tab : undefined }) as Stored
+  switch (x.kind) {
+    case 'line':
+      return isRoute(x.route) ? whole({}) : null
+    case 'badges':
+      return whole({ routes })
+    case 'lineStop':
+      return isRoute(x.route) && text('stopId') && text('stationId') ? whole({ stopName: text('stopName'), headsign: typeof x.headsign === 'string' ? x.headsign : null }) : null
+    case 'stop':
+      return text('stopId') && text('stationId') ? whole({ name: text('name'), headsigns: strings(x.headsigns), routes }) : null
+    case 'lines':
+      return text('stationId') && routes.length
+        ? whole({ name: text('name'), routes, stopIds: strings(x.stopIds), headsigns: strings(x.headsigns), from: typeof x.from === 'string' ? x.from : null })
+        : null
+    case 'station':
+      return text('stationId') ? whole({ name: text('name'), stopIds: strings(x.stopIds), routes }) : null
+    default:
+      return null
+  }
+}
+const soundTab = (t: unknown): t is FavoriteTab => !!t && typeof t === 'object' && typeof (t as FavoriteTab).id === 'string' && typeof (t as FavoriteTab).name === 'string'
+const soundList = (list: unknown): Stored[] => (Array.isArray(list) ? list.flatMap((f) => sound(f) ?? []) : [])
+
 const parse = <T>(key: string): T | null => {
   try {
     return JSON.parse(storage.getItem(key) ?? 'null') as T | null
@@ -85,11 +127,11 @@ const parse = <T>(key: string): T | null => {
 
 function read(): State {
   if (cache) return cache
-  const saved = parse<FavoriteTab[]>(TABS_KEY)
-  const tabs = Array.isArray(saved) && saved.length ? saved : [MAIN_TAB]
-  const list = parse<Favorite[]>(KEY)
+  const saved = parse<unknown[]>(TABS_KEY)
+  const known = Array.isArray(saved) ? saved.filter(soundTab) : []
+  const tabs = known.length ? known : [MAIN_TAB]
   const tab = storage.getItem(TAB_KEY) ?? ''
-  cache = { favorites: tidy(Array.isArray(list) ? list : [], tabs), tabs, tab: tabs.some((t) => t.id === tab) ? tab : tabs[0].id }
+  cache = { favorites: tidy(soundList(parse<unknown>(KEY)), tabs), tabs, tab: tabs.some((t) => t.id === tab) ? tab : tabs[0].id }
   return cache
 }
 
@@ -213,20 +255,19 @@ export const favoriteActions = {
     }
     const list = Array.isArray(data) ? data : (data as { favorites?: unknown })?.favorites
     if (!Array.isArray(list)) return null
-    const kinds = new Set(['line', 'badges', 'lineStop', 'stop', 'lines', 'station'])
-    const valid = list.filter((f): f is Favorite => !!f && typeof f === 'object' && kinds.has((f as Favorite).kind) && typeof (f as Favorite).id === 'string')
+    const valid = soundList(list)
     if (valid.length === 0 && list.length > 0) return null
     const { favorites, tabs } = read()
     const given = (data as { tabs?: unknown })?.tabs
     const newTabs = (Array.isArray(given) ? given : []).filter(
-      (t): t is FavoriteTab => !!t && typeof t.id === 'string' && typeof t.name === 'string' && !tabs.some((x) => x.id === t.id),
+      (t): t is FavoriteTab => soundTab(t) && !tabs.some((x) => x.id === t.id),
     )
     const known = new Set(favorites.map((f) => f.id))
     // A Lines card always goes in: its lines join the card that is here
-    const added = valid.filter((f) => (f.kind as string) === 'line' || f.kind === 'badges' || (!known.has(f.id) && (known.add(f.id), true)))
+    const added = valid.filter((f) => f.kind === 'line' || f.kind === 'badges' || (!known.has(f.id) && (known.add(f.id), true)))
     const count = (s: Favorite[]) => s.reduce((n, f) => n + (f.kind === 'badges' ? f.routes.length : 1), 0)
     const before = count(favorites)
-    if (added.length || newTabs.length) write({ tabs: [...tabs, ...newTabs], favorites: [...favorites, ...added] })
+    if (added.length || newTabs.length) write({ tabs: [...tabs, ...newTabs], favorites: [...favorites, ...added] as Favorite[] })
     return count(read().favorites) - before
   },
 }

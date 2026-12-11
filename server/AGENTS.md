@@ -36,9 +36,8 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   `common/routeVariants.ts` (resolver + the packs' route rows), stop groups `common/stations.ts` (API + snapshot), stops snapshot `common/stopsSnapshot.ts` (publisher).
 
 ## Commands (run from server/)
-- Type-check: `npx tsc --noEmit -p .` and filter out `.sst/` lines (the SST platform sources fail `noUnusedLocals`). As of
-  2026-11-26 `src/resolvers.ts` has 4 known errors from in-progress work (unused import at line 10, `acc`/`stop` implicit any,
-  unused `rest`); anything else is new.
+- Type-check: `npx tsc --noEmit -p .` and filter out `.sst/` lines (the SST platform sources fail `noUnusedLocals`). Nothing
+  else should be left (clean since 2026-12-11).
 - `node scripts/build-schedule.ts [sqlite]`: runs the real publish code in dry-run mode on the local `timetable.sqlite` and prints
   sizes (packs: bkk ~349 KB, rail ~109 KB, volan ~96 KB; stations ~960 KB brotli; ~1 min). Uploads nothing.
   `WALK_GRAPH=path` (an `.osm.pbf` extract, or a stored graph) adds the walks file (~67 KB); `serve-schedule.ts` and

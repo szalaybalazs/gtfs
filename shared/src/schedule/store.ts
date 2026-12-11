@@ -87,7 +87,7 @@ function build(m: Manifest, files: Map<string, ArrayBuffer>): { data: ScheduleDa
   for (const key of packsOf(m)) decodePack(new Uint8Array(files.get(key)!), tables)
   const data = indexSchedule(m.version, m.builtAt, tables)
   // The stop groups for lists, search and nearby (same download, same lifetime)
-  installStopsSnapshot(new TextDecoder().decode(files.get(m.stations.key)!), m.stations.key)
+  installStopsSnapshot(() => new TextDecoder().decode(files.get(m.stations.key)!), m.stations.key)
   return { data, book: new RouteBook(tables.meta, tables.routes.map((r) => r.routeId)), lines: m.lines ? files.get(m.lines.key)! : null, walks: m.walks ? files.get(m.walks.key)! : null }
 }
 const sizeOf = (files: Map<string, ArrayBuffer>) => [...files.values()].reduce((n, b) => n + b.byteLength, 0)
@@ -97,22 +97,41 @@ const sizeOf = (files: Map<string, ArrayBuffer>) => [...files.values()].reduce((
 let lastCheck = 0
 let checking: Promise<void> | null = null
 
-async function check() {
-  lastCheck = Date.now()
+/**
+ * A download that hasn't finished by now is given up, so a stalled connection ends the check instead of holding `checking`
+ * for good (no later check would run, and "Delete and re-download" would wait on it for ever).
+ */
+const MANIFEST_WAIT = 15_000
+const FILE_WAIT = 180_000
+async function download(url: string, wait: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('schedule: timed out')), wait)))
+  const answer = platform().fetchBytes(url)
+  answer.catch(() => {})
+  try {
+    return await Promise.race([answer, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function check(retry = false): Promise<void> {
   let m: Manifest
   try {
-    const res = await platform().fetchBytes(`${platform().origin}/schedule/manifest.json`)
+    const res = await download(`${platform().origin}/schedule/manifest.json`, MANIFEST_WAIT)
     if (!res.ok) return
     m = json<Manifest>(res.bytes)
   } catch {
-    return // offline: keep what we have
+    return // offline: keep what we have (and look again when the app next comes to the front)
   }
+  lastCheck = Date.now()
   if (m.format !== FORMAT || m.version === state.data?.version) return
   // A version that failed to decode is tried again with everything downloaded anew; after MAX_TRIES it waits for the next one
   const rejected = await kvGet<{ version: string; tries: number }>('rejected')
   const tries = rejected?.version === m.version ? rejected.tries : 0
   if (tries >= MAX_TRIES) return
   set({ busy: true })
+  let again = false
   try {
     const store = files()!
     const have = new Set(await store.keys())
@@ -127,7 +146,7 @@ async function check() {
           continue
         }
       }
-      const res = await platform().fetchBytes(`${platform().origin}/${key}`)
+      const res = await download(`${platform().origin}/${key}`, FILE_WAIT)
       // (An HTML page with status 200 is the web app answering for a missing file)
       if (!res.ok || res.html) throw new Error(`schedule: ${key} HTTP ${res.status}`)
       downloaded += res.bytes.byteLength
@@ -137,19 +156,24 @@ async function check() {
     try {
       built = build(m, got)
     } catch (err) {
-      void kvPut('rejected', { version: m.version, tries: tries + 1 })
+      await kvPut('rejected', { version: m.version, tries: tries + 1 })
+      // The first try read the files already held: one of those may be the broken one, so everything is downloaded now
+      // (not at the next check, half an hour or a restart away, with the API answering until then)
+      again = tries === 0 && !retry
       throw err
     }
+    // In use even if it can't be stored (no space): the version decoded, and the next start downloads it again
+    set({ ...built, bytes: sizeOf(got), builtAt: m.builtAt })
     // Together: the new files, dropping files no longer referenced, and the manifest
     const put = new Map([...got].filter(([key]) => !have.has(key) || tries))
     await store.commit(put, [...have].filter((key) => !got.has(key)), m)
-    set({ ...built, bytes: sizeOf(got), builtAt: m.builtAt })
     track('schedule_downloaded', { version: m.version, kb: Math.round(downloaded / 1024) })
   } catch {
     // A failed download is retried at the next check (at most every 30 min)
   } finally {
     set({ busy: false })
   }
+  if (again) return check(true)
 }
 
 function checkVersion() {
@@ -197,6 +221,8 @@ export function startSchedule() {
 
 /** Delete everything stored and download the current version again (Settings) */
 export async function resetSchedule() {
+  // A check that is running would write files and a manifest around the clearing: let it end first
+  if (checking) await checking
   set({ data: null, book: null, bytes: 0, builtAt: null, lines: null, walks: null })
   try {
     await files()?.clear()
@@ -260,13 +286,21 @@ export function useScheduleRoutes(): RouteRef[] {
  * BKK's via for a run, as of the stop the vehicle last left: from the live stop times when given, else from the timetable.
  * Undefined while the stored schedule isn't loaded, null when there is none (or it doesn't know the trip).
  */
-export function useScheduleVia(tripId: string | null, date: string | null | undefined, live?: { departure: string; stop: { stopId: string } }[]): string | null | undefined {
+export function useScheduleVia(
+  tripId: string | null,
+  date: string | null | undefined,
+  live: { departure: string; stop: { stopId: string } }[] | undefined,
+  /** The trip's line, once known: only its trips are searched (without it, every trip id of the schedule would be decoded) */
+  routeId: string | null | undefined,
+): string | null | undefined {
   const data = useSyncExternalStore(subscribe, () => state.data)
+  const book = useSyncExternalStore(subscribe, () => state.book)
   const found = useMemo(() => {
-    if (!data || !tripId) return null
-    for (const route of data.routes) {
+    if (!data || !book || !tripId || !routeId) return null
+    for (const id of book.routeVariants(routeId)) {
+      const route = data.routeById.get(id)
       // Only BKK's stop headsigns carry a via
-      if (!data.liveRoutes.has(route.routeId)) continue
+      if (!route || !data.liveRoutes.has(route.routeId)) continue
       const t = routeTripIds(route).indexOf(tripId)
       if (t < 0) continue
       const { trips, profiles } = routeTrips(route)
@@ -278,7 +312,7 @@ export function useScheduleVia(tripId: string | null, date: string | null | unde
       }
     }
     return null
-  }, [data, tripId])
+  }, [data, book, tripId, routeId])
   if (!data) return undefined
   if (!found) return null
   const now = Date.now()

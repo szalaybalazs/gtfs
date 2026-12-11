@@ -5,14 +5,20 @@ import { realtimeNow, resetRealtime, STALE_MS } from '@gone/shared/schedule/real
 
 installPlatform({ origin: 'http://test', wantsFresh: () => false, track: () => {} } as any)
 
-let mode: 'slow' | 'fail' | 'ok' = 'slow'
+let mode: 'slow' | 'fail' | 'ok' | 'hang' | 'old' = 'slow'
 let calls = 0
-const body = (delay: number) => ({ v: 1, trips: [['T1', '20261126', 'R1', 10, 'S9']], u: [[0, 'S1', 3, delay, delay, null, null, 0]], c: [] })
+// `at`: when the server fetched the feed (unix seconds); null would mean "no fresh data"
+let feedAt = 1000
+const body = (delay: number) => ({ v: 1, at: feedAt++, h: null, trips: [['T1', '20261126', 'R1', 10, 'S9']], u: [[0, 'S1', 3, delay, delay, null, null, 0]], c: [] })
 let delay = 120
-;(globalThis as any).fetch = async (url: string) => {
+;(globalThis as any).fetch = async (url: string, init?: { signal?: AbortSignal }) => {
   calls++
   if (mode === 'fail') return { ok: false, status: 502, json: async () => ({}) }
   if (mode === 'slow') await new Promise((r) => setTimeout(r, 300))
+  // A dead connection: never answers by itself, only when given up on
+  if (mode === 'hang') return new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))))
+  // An answer from an older feed than the last one (a cached copy)
+  if (mode === 'old') return { ok: true, status: 200, json: async () => ({ ...body(999), at: 1 }) }
   return { ok: true, status: 200, json: async () => body(delay) }
 }
 const assert = (c: boolean, m: string) => { if (!c) { console.log('FAIL', m); process.exit(1) } else console.log('ok  ', m) }
@@ -60,4 +66,26 @@ offset += 15_000
 a = realtimeNow(['S1'])
 await a.pending
 assert(realtimeNow(['S1'], false).rt.updates.length === 1, 'recovers when /realtime answers again')
+// 5. An answer from an older feed doesn't replace newer deltas
+const held = realtimeNow(['S1'], false).rt.updates[0]?.departureDelay
+mode = 'old'
+offset += 15_000
+a = realtimeNow(['S1'])
+await a.pending
+assert(realtimeNow(['S1'], false).rt.updates[0]?.departureDelay === held, 'an older answer is ignored')
+// 6. A request that never answers is given up after 5 s, and the next one goes out (it doesn't join the dead one)
+mode = 'hang'
+offset += 15_000
+t0 = realNow()
+calls = 0
+a = realtimeNow(['S1'])
+await a.pending
+const waited = realNow() - t0
+assert(waited > 4000 && waited < 7000, `a hung request is given up (${waited} ms)`)
+assert(realtimeNow(['S1'], false).rt.updates[0]?.departureDelay === held, 'the last deltas stay meanwhile')
+mode = 'ok'
+a = realtimeNow(['S1'])
+assert(!!a.pending, 'the next request goes out')
+await a.pending
+assert(calls === 2 && realtimeNow(['S1'], false).rt.updates[0]?.departureDelay === delay, 'and its answer applies')
 console.log('all passed')

@@ -15,6 +15,13 @@ const ACTIVE_MS = 30_000
 const MAX_STOPS = 60
 /** Deltas this old still apply while a newer answer is out or /realtime fails; older ones are dropped (schedule only). */
 export const STALE_MS = 90_000
+/**
+ * A request that hasn't answered by now is given up (a dead connection after a network change would otherwise hold its stops
+ * "in flight" until the socket dies, and every list would wait on it). `fresh=1` makes the server wait for BKK, up to 5 s.
+ * The same limits as iOS (ScheduleFiles.swift).
+ */
+const TIMEOUT_MS = 5_000
+const FRESH_TIMEOUT_MS = 8_000
 
 /** /realtime only knows BKK's feed: stops only trains or Volán serve are never asked for (the schedule store says which) */
 let known: (stopIds: string[]) => string[] = (stopIds) => stopIds
@@ -22,18 +29,45 @@ export function limitRealtime(to: (stopIds: string[]) => string[]) {
   known = to
 }
 
-type StopEntry = { at: number; updates: RtUpdate[] }
+/** `at`: when the answer came (device clock, ms); `feedAt`: when the server fetched the feed it is from (its clock, s) */
+type StopEntry = { at: number; feedAt: number; updates: RtUpdate[] }
 const byStop = new Map<string, StopEntry>()
 const lastAsked = new Map<string, number>()
 let cancelled = new Map<string, (string | null)[]>()
+let cancelledFeedAt = 0
+/** When the cancellations came (device clock, ms): like the deltas they stop applying after STALE_MS */
+let cancelledAt = 0
 let pending: { stops: Set<string>; done: Promise<void> } | null = null
 /** Stops whose request is out (a cold /realtime can take seconds): asking again joins it instead of sending another. */
 const inFlight = new Map<string, Promise<void>>()
 
+async function fetchBody(stops: string[]): Promise<RealtimeResponse> {
+  const fresh = platform().wantsFresh('realtime')
+  const giveUp = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // The race ends the wait even where the runtime's fetch ignores the signal
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      giveUp.abort()
+      reject(new Error('realtime: timed out'))
+    }, fresh ? FRESH_TIMEOUT_MS : TIMEOUT_MS)
+  })
+  const answer = (async () => {
+    const res = await fetch(`${platform().origin}/realtime?stops=${stops.map(encodeURIComponent).join(',')}${fresh ? '&fresh=1' : ''}`, { signal: giveUp.signal })
+    if (!res.ok) throw new Error(`realtime: HTTP ${res.status}`)
+    return (await res.json()) as RealtimeResponse
+  })()
+  // Given up on: its late failure is nobody's to handle
+  answer.catch(() => {})
+  try {
+    return await Promise.race([answer, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function fetchChunk(stops: string[]) {
-  const res = await fetch(`${platform().origin}/realtime?stops=${stops.map(encodeURIComponent).join(',')}${platform().wantsFresh('realtime') ? '&fresh=1' : ''}`)
-  if (!res.ok) throw new Error(`realtime: HTTP ${res.status}`)
-  const body = (await res.json()) as RealtimeResponse
+  const body = await fetchBody(stops)
   if (body.v !== 1) throw new Error('realtime: unsupported response')
   // No fresh feed on the server: says nothing about delays, so the last deltas stay
   if (body.at == null) throw new Error('realtime: no data')
@@ -42,11 +76,21 @@ async function fetchChunk(stops: string[]) {
   const fresh = new Map<string, RtUpdate[]>(stops.map((s) => [s, []]))
   for (const [ti, stopId, seq, ad, dd, at, dt, sk] of body.u)
     fresh.get(stopId)?.push({ trip: trips[ti], stopId, seq, arrivalDelay: ad, departureDelay: dd, arrivalTime: at, departureTime: dt, skipped: sk === 1 })
-  for (const [s, updates] of fresh) byStop.set(s, { at: now, updates })
-  // Cancellations come whole with every response: the latest wins
+  // An answer from an older feed than the one held (a cached one landing after a `fresh=1` one, a chunk overtaken by the
+  // next cycle's) says nothing new: the newer deltas stay, and their age isn't reset
+  const feedAt = body.at
+  for (const [s, updates] of fresh) {
+    const held = byStop.get(s)
+    if (held && held.feedAt > feedAt && now - held.at <= STALE_MS) continue
+    byStop.set(s, { at: now, feedAt, updates })
+  }
+  // Cancellations come whole with every response: the latest feed's win
+  if (feedAt < cancelledFeedAt) return
   const c = new Map<string, (string | null)[]>()
   for (const [tripId, date] of body.c) c.set(tripId, [...(c.get(tripId) ?? []), date])
   cancelled = c
+  cancelledFeedAt = feedAt
+  cancelledAt = now
 }
 
 function request(stops: string[]): Promise<void> {
@@ -59,8 +103,11 @@ function request(stops: string[]): Promise<void> {
     pending = null
     const now = Date.now()
     for (const [s, t] of lastAsked) {
-      if (now - t > ACTIVE_MS) lastAsked.delete(s)
-      else if (now - (byStop.get(s)?.at ?? 0) > REFRESH_AFTER_MS) batch.stops.add(s)
+      if (now - t > ACTIVE_MS) {
+        lastAsked.delete(s)
+        // Nobody shows it any more, and its deltas are too old to be used again
+        if (now - (byStop.get(s)?.at ?? 0) > STALE_MS) byStop.delete(s)
+      } else if (now - (byStop.get(s)?.at ?? 0) > REFRESH_AFTER_MS && !inFlight.has(s)) batch.stops.add(s)
     }
     const all = [...batch.stops].sort()
     const chunks: string[][] = []
@@ -108,8 +155,11 @@ export function realtimeNow(stopIds: string[], ask = true): { rt: Realtime; pend
     if (list) list.push(u)
     else byTripStop.set(k, [u])
   }
-  return { rt: { updates, byTripStop, cancelled, stops: new Set(stops) }, pending, at }
+  // Cancellations age like the deltas: offline for a day, yesterday's cancelled trip isn't hidden today
+  return { rt: { updates, byTripStop, cancelled: now - cancelledAt <= STALE_MS ? cancelled : NONE, stops: new Set(stops) }, pending, at }
 }
+
+const NONE = new Map<string, (string | null)[]>()
 
 /** For tests: forget every answer. */
 export function resetRealtime() {
@@ -117,5 +167,7 @@ export function resetRealtime() {
   lastAsked.clear()
   inFlight.clear()
   cancelled = new Map()
+  cancelledFeedAt = 0
+  cancelledAt = 0
   pending = null
 }

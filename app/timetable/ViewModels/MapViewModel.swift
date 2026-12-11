@@ -50,6 +50,9 @@ final class MapViewModel {
     private(set) var vehicles: [Vehicle] = []
     private(set) var stations: [Station] = []
     private(set) var lines: [LineFeature] = []
+    /// The two files `lines` is made of, kept apart so loading one again replaces it instead of adding a second copy
+    private var baseLines: [LineFeature] = []
+    private var regionalLines: [LineFeature] = []
     private var linesRequested = false
     private var regionalRequested = false
 
@@ -138,11 +141,12 @@ final class MapViewModel {
     func loadLines() async {
         guard !linesRequested else { return }
         linesRequested = true
-        var bytes = ScheduleStore.storedLines()
-        if bytes == nil { bytes = await linesFromAPI() }
-        guard let bytes else { return }
-        // Decoding the whole GeoJSON takes a while: off the main thread
-        lines += await Task.detached { Self.parseLines(bytes) }.value
+        // Reading and decoding the whole GeoJSON takes a while: off the main thread
+        var parsed = await Task.detached { ScheduleStore.storedLines().map(Self.parseLines) }.value
+        if parsed == nil, let bytes = await linesFromAPI() { parsed = await Task.detached { Self.parseLines(bytes) }.value }
+        guard let parsed else { return }
+        baseLines = parsed
+        lines = baseLines + regionalLines
     }
 
     /// Volán's network: a file of its own, only for those who show it.
@@ -150,7 +154,8 @@ final class MapViewModel {
         guard !regionalRequested else { return }
         regionalRequested = true
         guard let bytes = await ScheduleStore.shared.regionalLines() else { regionalRequested = false; return }
-        lines += await Task.detached { Self.parseLines(bytes) }.value
+        regionalLines = await Task.detached { Self.parseLines(bytes) }.value
+        lines = baseLines + regionalLines
     }
 
     private func linesFromAPI() async -> Data? {

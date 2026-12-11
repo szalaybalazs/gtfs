@@ -14,7 +14,7 @@ import { useThemeSetting, type Theme } from '@gone/shared/themeSetting'
 import * as Clipboard from 'expo-clipboard'
 import { router } from 'expo-router'
 import { useState, type ComponentType, type ReactNode } from 'react'
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native'
+import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Header from '../../../components/Header'
 import PickerSheet, { type PickerGroup } from '../../../components/PickerSheet'
@@ -72,9 +72,18 @@ export default function Settings() {
   const [favNote, setFavNote] = useState<string | null>(null)
 
   const copyFavorites = async () => {
-    await Clipboard.setStringAsync(exportJson())
-    setFavNote(t('settings.favCopied', { n: favorites.length }))
+    try {
+      await Clipboard.setStringAsync(exportJson())
+      setFavNote(t('settings.favCopied', { n: favorites.length }))
+    } catch {
+      // The clipboard refused: nothing was copied, so nothing is claimed
+    }
   }
+  const askClear = () =>
+    Alert.alert(t('common.clear'), t('settings.favouriteCount', { n: favorites.length }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.clear'), style: 'destructive', onPress: clear },
+    ])
   const pasteFavorites = async () => {
     const text = await Clipboard.getStringAsync().catch(() => '')
     const added = text.trim() ? importJson(text) : null
@@ -176,7 +185,7 @@ export default function Settings() {
         <View>
           <Group title={t('settings.favourites')}>
             <Row label={t('settings.favouriteCount', { n: favorites.length })} note={t('settings.storedOnDevice')}>
-              <Pressable disabled={favorites.length === 0} onPress={clear} hitSlop={8}>
+              <Pressable disabled={favorites.length === 0} onPress={askClear} hitSlop={8}>
                 <Text style={{ color: c.late, fontSize: 17, fontWeight: '500', opacity: favorites.length === 0 ? 0.4 : 1 }}>{t('common.clear')}</Text>
               </Pressable>
             </Row>

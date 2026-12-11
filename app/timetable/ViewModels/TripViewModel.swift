@@ -66,10 +66,11 @@ final class TripViewModel {
             state = .idle
             // Vehicle is separate and non-fatal: the trip shows even if this part fails
             vehicle = newer((try? await client.fetch(TripVehicleQuery(id: tripId, serviceDate: .some(serviceDate))))?.trip?.vehicle.map(TripVehicle.init))
-            if !pathLoaded {
+            // Asked again at the next refresh after a failure or a cancelled load (leaving the page mid-request):
+            // only an answer settles it
+            if !pathLoaded, let d = try? await client.fetch(TripPathQuery(id: tripId, serviceDate: .some(serviceDate))), !Task.isCancelled {
                 pathLoaded = true
-                if let d = try? await client.fetch(TripPathQuery(id: tripId, serviceDate: .some(serviceDate))),
-                   let cs = d.trip?.path?.coordinates {
+                if let cs = d.trip?.path?.coordinates {
                     path = cs.compactMap { c in
                         guard let c, c.count >= 2 else { return nil }
                         return CLLocationCoordinate2D(latitude: c[1], longitude: c[0])

@@ -22,6 +22,7 @@ struct RouteDetailsView: View {
     @State private var reference: Foundation.Date?
     @State private var timeSheet = false
     @State private var timetableOn = false
+    @State private var visited = false
 
     init(id: String, shortName: String? = nil, line: LineRef? = nil) {
         self.id = id
@@ -49,7 +50,7 @@ struct RouteDetailsView: View {
         ScrollView {
             VStack(spacing: 24) {
                 if let message = model.state.errorMessage, model.route == nil {
-                    ErrorView(message: message) { await model.load() }
+                    ErrorView(message: message) { await model.load(); await model.chooseNearest() }
                 } else if let route = model.route {
                     header(route)
                     AlertsSection(routeIds: [route.line.routeId])
@@ -88,7 +89,8 @@ struct RouteDetailsView: View {
         }
         .task {
             await model.ensureLoaded()
-            await model.chooseNearest()
+            // Once per visit; coming back from a trip keeps the stop
+            if visited { await model.chooseNearest() } else { visited = true; await model.visit() }
         }
         .task(id: request) { if let r = request { await departures.run(r) } }
     }

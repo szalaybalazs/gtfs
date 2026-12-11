@@ -101,7 +101,7 @@ export default function TripScreen() {
   }, [foldEnd, stops.length, currentFoldEnd])
   const end = foldEnd === undefined ? currentFoldEnd : foldEnd
   const vehicle = trip?.vehicle
-  const via = useScheduleVia(tripId, date, trip?.stops)
+  const via = useScheduleVia(tripId, date, trip?.stops, trip?.route?.routeId)
   // Reference for the relative-minutes column: the stop you came from
   const reference = stops.find((x) => x.stop.stopId === from)
   const referenceTime = reference ? new Date(reference.departure).getTime() : null

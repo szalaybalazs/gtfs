@@ -227,6 +227,9 @@ export const feeds: Record<Kind, Feed> = {
   vehicles: { rows: [], header: 0, fetchedAt: 0 },
 };
 const inflight: Partial<Record<Kind, Promise<void>>> = {};
+/** When a feed's refresh last failed: with no usable rows, requests don't each wait for BKK again right away */
+const failedAt: Record<Kind, number> = { trips: 0, vehicles: 0 };
+const RETRY_AFTER_MS = 15_000;
 const listeners = new Set<(kind: Kind) => void>();
 /** Called after a feed's rows were replaced */
 export const onFeedUpdate = (fn: (kind: Kind) => void) => listeners.add(fn);
@@ -250,10 +253,12 @@ const refreshFeed = (kind: Kind) => {
         header: header || feeds[kind].header,
         fetchedAt: Date.now(),
       };
+      failedAt[kind] = 0;
       notifyFeedUpdate(kind);
     } catch (err) {
       // A failed refresh keeps the last good rows (until MAX_AGE_MS)
       console.error(`${kind} refresh failed`, err);
+      failedAt[kind] = Date.now();
     } finally {
       inflight[kind] = undefined;
     }
@@ -275,9 +280,12 @@ export const setForced = (value: boolean) => (forced = value);
 export const ensureFeeds = async (kinds: Kind[]) => {
   const wait = forced ? FORCED_WAIT_MS : REFRESH_WAIT_MS;
   const now = Date.now();
-  for (const kind of kinds) {
+  // The feeds side by side: a slow one doesn't add its wait to the other's
+  await Promise.all(kinds.map(async (kind) => {
     const age = now - feeds[kind].fetchedAt;
     if (feeds[kind].fetchedAt === 0 || age > MAX_AGE_MS) {
+      // BKK just failed: answer from the schedule now instead of every request waiting out the fetch's timeout again
+      if (!forced && now - failedAt[kind] < RETRY_AFTER_MS) return;
       await refreshFeed(kind);
     } else if (age > (forced ? FORCED_TTL_MS : TTL_MS[kind])) {
       // TEMP-CODE (remove later?): wait briefly for a refresh instead of firing and forgetting. A Lambda can freeze
@@ -285,5 +293,5 @@ export const ensureFeeds = async (kinds: Kind[]) => {
       // If BKK is slow, the request still goes out with the cached rows after REFRESH_WAIT_MS.
       await Promise.race([refreshFeed(kind), new Promise((r) => setTimeout(r, wait))]);
     }
-  }
+  }));
 };

@@ -15,6 +15,7 @@ import VehicleInfoCard, { DelayStatus } from './VehicleInfoCard'
 import { latestDelay } from '@gone/shared/delay'
 import { useRegionalLines, useScheduleLines, useScheduleVia } from '@gone/shared/schedule/store'
 import { startCenter } from '@gone/shared/lastPosition'
+import { stationsNear, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, type NearbyStations, type TripDetails, type VehiclePosition, type Vehicles } from '@gone/shared/api'
 import { prefetchStation, prefetchTripPath, tripKey } from '@gone/shared/prefetch'
 import { BADGES_ZOOM, groupIcon, GROUPS_ZOOM, STOPS_ZOOM, vehicleIcon } from '../lib/mapIcons'
@@ -220,10 +221,17 @@ export default function TransitMap({
   // Stop groups around the centre; radius covers the visible area (capped), rounded so small pans reuse the cache
   const enabled = !!view && band >= 1 && showAll && layers.stops
   const { center, radius } = view ? stationsArea(view) : { center: { lat: 0, lon: 0 }, radius: 0 }
+  // From the stored stops snapshot once there is one (no request, works offline); the API only until then
+  const snapshot = useStopsSnapshot()
+  const local = useMemo(
+    () => (snapshot.ready && enabled && radius > 0 ? stationsNear(center.lat, center.lon, radius).map((x) => x.station) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [snapshot.ready, snapshot.stations, enabled, center.lat, center.lon, radius],
+  )
   const stations = useQuery({
     queryKey: ['mapStations', center, radius],
     queryFn: () => gql<NearbyStations>(MAP_STOPS_QUERY, { ...center, radius }),
-    enabled,
+    enabled: enabled && !snapshot.ready,
     staleTime: 60 * 60_000,
     placeholderData: (prev) => prev,
   })
@@ -263,7 +271,7 @@ export default function TransitMap({
     [vehicleQuery.data, view, showAll, trip?.tripId, layers.vehicles, selected],
   )
 
-  const groups = useMemo(() => mapGroups(stations.data), [stations.data])
+  const groups = useMemo(() => local ?? mapGroups(stations.data), [local, stations.data])
 
   // Only the zoom thresholds matter for the icons, not the raw zoom (that would rebuild every icon on each zoom gesture)
   const stopsZoom = band >= 2
@@ -606,7 +614,7 @@ export function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle
     }
   }, [qc, tripId, serviceDate])
   // The stored schedule knows the via at once; the trip query then corrects where the vehicle is
-  const via = useScheduleVia(tripId, serviceDate, trip.data?.trip?.stops)
+  const via = useScheduleVia(tripId, serviceDate, trip.data?.trip?.stops, v?.trip?.route?.routeId ?? trip.data?.trip?.route?.routeId)
   // The trip page reads the same query, so both show the same age; the map's own report covers the wait for it
   const reported = trip.data?.trip?.vehicle?.timestamp ?? v?.timestamp
   const age = reported ? Math.max(0, (Date.now() - new Date(reported).getTime()) / 1000) : null

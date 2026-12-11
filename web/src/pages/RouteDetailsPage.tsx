@@ -12,64 +12,16 @@ import StationStops from '../components/StationStops'
 import StopPicker from '../components/StopPicker'
 import Timetable from '../components/Timetable'
 import { useView, ViewSwitch } from '../components/ViewToggle'
-import { gql, ROUTE_QUERY, type Direction, type RouteDetails, type Stop } from '@gone/shared/api'
+import { gql, ROUTE_QUERY, type RouteDetails } from '@gone/shared/api'
 import FavoriteSheet from '../components/FavoriteSheet'
 import { favoriteId, useFavorites, type FavoriteDraft } from '@gone/shared/favorites'
-import { distance, formatDistance, hex } from '@gone/shared/geo'
+import { formatDistance, hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { recordVisit } from '@gone/shared/usage'
 import { useDepartures } from '@gone/shared/useDepartures'
+import { AT_LEAST, chooseStop, lineDepartures } from '@gone/shared/routePage'
 import { useLastDeparture } from '@gone/shared/useLastDeparture'
-import { useGeolocation, type Coords } from '../lib/useGeolocation'
-
-/** With fewer departures than this in the next hours, the list goes on with the next ones (see useDepartures) */
-const AT_LEAST = 10
-
-/** A stop further than this doesn't count as "near you". */
-const NEAR_M = 1000
-
-type Choice = { direction: Direction; stop: Stop; reason: 'chosen' | 'nearest' | 'terminus' | 'first'; metres?: number }
-
-/**
- * Which stop to show. An explicit choice in the URL wins. Otherwise the
- * nearest stop on the route if it is within NEAR_M, else the first stop
- * of the first direction.
- */
-function choose(directions: Direction[], dirParam: number | null, stopParam: string | null, here: Coords | null): Choice | null {
-  if (directions.length === 0) return null
-  const has = (id: string | null) => (d: Direction) => d.stops.some((s) => s.stopId === id)
-
-  if (stopParam || dirParam != null) {
-    // A stop where one direction ends and the other starts (a terminus with one stop id) belongs to the one leaving from it
-    const departs = (d: Direction) => d.stops.slice(0, -1).some((s) => s.stopId === stopParam)
-    const direction =
-      directions.find((d) => d.directionId === dirParam && (!stopParam || departs(d))) ??
-      directions.find(departs) ??
-      directions.find((d) => d.directionId === dirParam && (!stopParam || has(stopParam)(d))) ??
-      directions.find(has(stopParam)) ??
-      directions.find((d) => d.directionId === dirParam) ??
-      directions[0]
-    const stop = direction.stops.find((s) => s.stopId === stopParam) ?? direction.stops[0]
-    if (stop) return { direction, stop, reason: 'chosen' }
-  }
-
-  const located = (s: Stop) => here && s.lat != null && s.lon != null
-  const metres = (s: Stop) => distance(here!, { lat: s.lat!, lon: s.lon! })
-
-  if (here) {
-    // Nearest stop overall, skipping each direction's last stop (nothing departs there)
-    const candidates = directions.flatMap((direction) =>
-      direction.stops.slice(0, -1).filter(located).map((stop) => ({ direction, stop, m: metres(stop) })),
-    )
-    const nearest = candidates.sort((a, b) => a.m - b.m)[0]
-    if (nearest && nearest.m <= NEAR_M) return { direction: nearest.direction, stop: nearest.stop, reason: 'nearest', metres: nearest.m }
-
-    // Not near the line: stay on the first direction's first end stop (no jump to the closest end; the direction switch moves to the other)
-  }
-
-  const direction = directions[0]
-  return direction.stops[0] ? { direction, stop: direction.stops[0], reason: 'first' } : null
-}
+import { useGeolocation } from '../lib/useGeolocation'
 
 export default function RouteDetailsPage() {
   const t = useT()
@@ -90,7 +42,7 @@ export default function RouteDetailsPage() {
   })
   const route = routeQuery.data?.route
   const directions = useMemo(() => route?.directions ?? [], [route])
-  const choice = choose(directions, dirParam, stopParam, location.coords)
+  const choice = chooseStop(directions, dirParam, stopParam, location.coords)
   const direction = choice?.direction
   const stop = choice?.stop
 
@@ -100,16 +52,7 @@ export default function RouteDetailsPage() {
   // (the rest of the day, or tomorrow morning's)
   const departuresQuery = useDepartures(stop ? [stop.stopId] : [], { limit: 60, after, routeIds: [routeId], atLeast: AT_LEAST })
   const last = useLastDeparture(stop ? [stop.stopId] : [], [routeId], !after && !!stop)
-  const windowEnd = (after?.getTime() ?? Date.now()) + 90 * 60_000
-  // A stop both directions call at (a loop, a shared terminus): a departure is hidden only when its headsign is one of the
-  // other direction's and not one of this direction's. An unknown headsign stays.
-  const mine = new Set(direction?.headsigns ?? [])
-  const others = new Set(directions.filter((d) => d !== direction).flatMap((d) => d.headsigns ?? []))
-  const ofLine = (departuresQuery.data?.departures ?? []).filter(
-    (d) => d.route?.routeId === (route?.routeId ?? routeId) && !(d.headsign != null && others.has(d.headsign) && !mine.has(d.headsign)),
-  )
-  const soon = ofLine.filter((d) => new Date(d.departure).getTime() <= windowEnd)
-  const departures = soon.length >= AT_LEAST ? soon : ofLine.slice(0, Math.max(AT_LEAST, soon.length))
+  const departures = lineDepartures(departuresQuery.data?.departures ?? [], route?.routeId ?? routeId, directions, direction, after?.getTime() ?? Date.now())
 
   const setParam = (changes: Record<string, string | null>) =>
     setParams(
@@ -145,13 +88,11 @@ export default function RouteDetailsPage() {
   const hint =
     choice?.reason === 'nearest'
       ? t('route.nearest', { d: formatDistance(choice.metres!) })
-      : choice?.reason === 'terminus'
-        ? t('route.terminus', { d: formatDistance(choice.metres!) })
-        : location.loading
-          ? t('route.finding')
-          : choice?.reason === 'first'
-            ? (location.error ?? '')
-            : ''
+      : location.loading
+        ? t('route.finding')
+        : choice?.reason === 'first'
+          ? (location.error ?? '')
+          : ''
 
   return (
     <div className="min-h-dvh">

@@ -148,8 +148,9 @@ function TabEdit() {
               initial={naming === 'rename' ? (current?.name ?? '') : ''}
               onClose={() => setNaming(null)}
               onDone={(name) => {
+                if (!name) return
                 if (naming === 'rename') renameTab(tab, name)
-                else if (name) addTab(name)
+                else addTab(name)
               }}
             />
           )}

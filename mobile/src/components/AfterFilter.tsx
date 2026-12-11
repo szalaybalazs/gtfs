@@ -4,7 +4,7 @@ import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { localParts } from '@gone/shared/time'
 import * as Haptics from 'expo-haptics'
-import { router, useLocalSearchParams } from 'expo-router'
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -250,6 +250,9 @@ export default function AfterFilter({
   const c = useColors()
   const { after, loadEarlier } = useAfter()
   const [busy, setBusy] = useState(false)
+  // The answer can come after another page was opened: setParams would then write onto that page
+  const focused = useRef(true)
+  focused.current = useIsFocused()
   // Reset when the stops or the start change (the button may have something to show again)
   const key = earlierKey(stopIds, routeIds, after)
   const [noneFor, setNoneFor] = useState<string | null>(null)
@@ -263,6 +266,7 @@ export default function AfterFilter({
     setBusy(true)
     try {
       const found = await findEarlier(stopIds, routeIds, after, arrivals)
+      if (!focused.current) return
       if (found) loadEarlier(found)
       else setNoneFor(key)
     } catch {

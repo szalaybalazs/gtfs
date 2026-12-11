@@ -179,7 +179,7 @@ export default function SettingsPage() {
             <button
               type="button"
               disabled={favorites.length === 0}
-              onClick={clear}
+              onClick={() => window.confirm(`${t('common.clear')}: ${t('settings.favouriteCount', { n: favorites.length })}`) && clear()}
               className="font-medium text-late disabled:opacity-40"
             >
               {t('common.clear')}

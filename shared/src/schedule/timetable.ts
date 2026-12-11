@@ -138,11 +138,20 @@ function hourWindow(hours: TimetableHour[]): number {
  */
 export function timetableSections(entries: TimetableChip[], o: { now: Date; day: number; earlier: boolean; fullDay: boolean }): TimetableSection[] {
   const today = localDay(o.now)
+  // Budapest's offset is whole hours, so every time within one clock hour has the same day and hour: one Intl call per
+  // hour instead of several per departure (thousands at a busy stop, on every tick)
+  const seen = new Map<number, { day: number; hour: string }>()
+  const at = (d: Date) => {
+    const k = Math.floor(d.getTime() / 3_600_000)
+    let v = seen.get(k)
+    if (!v) seen.set(k, (v = { day: localDay(d), hour: localParts(d).hour }))
+    return v
+  }
   const hoursOf = (day: number): TimetableHour[] => {
     const hours = new Map<string, TimetableChip[]>()
     for (const e of entries) {
-      if (localDay(e.departure) !== day) continue
-      const h = localParts(e.departure).hour
+      const { day: d, hour: h } = at(e.departure)
+      if (d !== day) continue
       const list = hours.get(h)
       if (list) list.push(e)
       else hours.set(h, [e])
@@ -151,7 +160,7 @@ export function timetableSections(entries: TimetableChip[], o: { now: Date; day:
   }
   if (o.day !== today) return [{ day: o.day, hours: hoursOf(o.day), hidden: 0 }]
   const currentHour = localParts(o.now).hour
-  const leftToday = entries.filter((e) => localDay(e.departure) === today && e.departure >= o.now).length
+  const leftToday = entries.filter((e) => e.departure >= o.now && at(e.departure).day === today).length
   // Tomorrow too when little is left of today: few departures, or fewer than 4 hours of the day (times after midnight)
   const enough = leftToday >= FEW_LEFT_TODAY && +currentHour <= 20
   return (enough ? [today] : [today, today + 1]).map((day) => {

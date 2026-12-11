@@ -332,7 +332,8 @@ enum ScheduleEngine {
             let base = ServiceTime.base(day)
             let date = ServiceTime.isoDate(day)
             return (day, date, date.replacingOccurrences(of: "-", with: ""), base,
-                    Int((from - 1800 - base).rounded(.down)), Int((to + 300 - base).rounded(.up)))
+                    // From 90 min before: a vehicle running that late is still to come (rows that have left are cut below)
+                    Int((from - 5400 - base).rounded(.down)), Int((to + 300 - base).rounded(.up)))
         }
 
         var rows: [Row] = []

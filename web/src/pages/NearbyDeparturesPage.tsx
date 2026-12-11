@@ -1,10 +1,8 @@
 import { Snow } from '@mynaui/icons-react'
-import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import Departures from '../components/Departures'
 import { CompassIcon, LocationIcon, RangeIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
-import { gql, NEARBY_STATIONS_QUERY, type NearbyStations } from '@gone/shared/api'
 import { inCone } from '@gone/shared/aim'
 import { ANGLES, NEAR, RANGES, WIDTHS, useAimRange, useAimWidth, type Range, type Width } from '@gone/shared/aimRange'
 import Menu from '../components/Menu'
@@ -12,7 +10,7 @@ import { distance, formatDistance } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { hasCompass, useCompass } from '../lib/useCompass'
 import { useDepartures } from '@gone/shared/useDepartures'
-import { useGeolocation } from '../lib/useGeolocation'
+import { useNearbyStations } from '@gone/shared/useNearbyStops'
 
 const AimMap = lazy(() => import('../components/AimMap'))
 
@@ -23,19 +21,12 @@ const AimMap = lazy(() => import('../components/AimMap'))
  */
 export default function NearbyDeparturesPage() {
   const t = useT()
-  const location = useGeolocation(true)
-  const here = location.coords
   const [range, setRange] = useAimRange()
   const [width, setWidth] = useAimWidth()
   const angle = ANGLES[width]
-  const reach = Math.max(range, NEAR) + 100
-  const stations = useQuery({
-    queryKey: ['hereStations', here && [Math.round(here.lat * 2000), Math.round(here.lon * 2000)], reach],
-    queryFn: () => gql<NearbyStations>(NEARBY_STATIONS_QUERY, { ...here!, radius: reach }),
-    enabled: !!here,
-    staleTime: 5 * 60_000,
-    placeholderData: (prev) => prev,
-  })
+  // Stops from the stored stops snapshot (no request, works offline); the API only until there is one
+  const { location, query: stationsQuery, stations } = useNearbyStations(Math.max(range, NEAR) + 100)
+  const here = location.coords
   const compass = useCompass()
   const [aiming, setAiming] = useState(false)
   // Frozen: the cone stays where it is, so you can lower the phone and read the list
@@ -44,10 +35,10 @@ export default function NearbyDeparturesPage() {
   const pointing = aiming && !compass.failure
   const spots = useMemo(
     () =>
-      (stations.data?.stationsByRadius ?? [])
-        .flatMap((s) => s.stops ?? [])
+      stations
+        .flatMap(({ station }) => station.stops ?? [])
         .flatMap((p) => (p.lat != null && p.lon != null && (p.routes ?? []).some(Boolean) ? [{ stopId: p.stopId, lat: p.lat, lon: p.lon }] : [])),
-    [stations.data],
+    [stations],
   )
   const stopIds = useMemo(
     () => (here ? spots.filter((p) => (pointing ? inCone(here, p, heading, range, angle) : distance(here, p) <= NEAR)).map((p) => p.stopId) : []),
@@ -76,7 +67,7 @@ export default function NearbyDeparturesPage() {
       <LocationIcon filled={!!here} className={`h-5 w-5 ${location.loading ? 'animate-pulse' : ''}`} />
     </button>
   )
-  const message = location.error ? location.error : !here ? t('nearby.finding') : stations.isSuccess && stopIds.length === 0 ? pointing ? t('nearbyDep.noneAim') : t('nearbyDep.none', { n: NEAR }) : null
+  const message = location.error ? location.error : !here ? t('nearby.finding') : !stationsQuery.isPending && !stationsQuery.isError && stopIds.length === 0 ? pointing ? t('nearbyDep.noneAim') : t('nearbyDep.none', { n: NEAR }) : null
 
   return (
     <div className="min-h-dvh">
@@ -140,7 +131,7 @@ export default function NearbyDeparturesPage() {
         {message ? (
           <p className="rounded-2xl bg-surface p-gutter text-secondary">{message}</p>
         ) : (
-          <Departures departures={listed} isPending={departures.isPending || stations.isPending} error={departures.isError} onRetry={() => departures.refetch()} show={20} />
+          <Departures departures={listed} isPending={departures.isPending || stationsQuery.isPending} error={departures.isError} onRetry={() => departures.refetch()} show={20} />
         )}
       </main>
     </div>

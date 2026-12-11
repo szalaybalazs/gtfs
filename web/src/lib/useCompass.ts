@@ -34,6 +34,8 @@ export function useCompass() {
       // Safari gives the heading itself; elsewhere alpha counts anticlockwise from north, if it's absolute
       const raw = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? 360 - e.alpha : null)
       if (raw == null) return
+      // A reading after the wait below gave up: the compass works after all
+      if (!heard) setFailure(null)
       heard = true
       const next = (raw + (screen.orientation?.angle ?? 0) + 360) % 360
       // Small wobbles are ignored

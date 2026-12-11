@@ -15,6 +15,8 @@ export { vehicleModel } from "./realtimeFeed";
 // existing SQL joins keep working.
 
 let loadedGeneration = -1;
+/** Whether the TEMP tables hold rows of each feed: once a feed is too old to serve, they are emptied too */
+const holds = { trips: false, vehicles: false };
 // The TEMP tables need rebuilding from the new rows
 onFeedUpdate(() => (loadedGeneration = -1));
 
@@ -37,9 +39,13 @@ const load = () => {
   const now = Date.now();
   db.exec("BEGIN");
   try {
-    fill("stop_time_updates", STOP_TIME_UPDATE_COLUMNS, fresh("trips", now));
-    fill("vehicle_positions", VEHICLE_POSITION_COLUMNS, fresh("vehicles", now));
+    const trips = fresh("trips", now);
+    const vehicles = fresh("vehicles", now);
+    fill("stop_time_updates", STOP_TIME_UPDATE_COLUMNS, trips);
+    fill("vehicle_positions", VEHICLE_POSITION_COLUMNS, vehicles);
     db.exec("COMMIT");
+    holds.trips = trips.length > 0;
+    holds.vehicles = vehicles.length > 0;
   } catch (err) {
     db.exec("ROLLBACK");
     throw err;
@@ -50,5 +56,8 @@ const load = () => {
 /** Make sure the realtime TEMP tables are ready (see ensureFeeds for when this waits on BKK). */
 export const ensureRealtime = async () => {
   await ensureFeeds(["trips", "vehicles"]);
-  if (loadedGeneration !== generation) load();
+  // Also when a feed went stale since (BKK down on a warm instance): its rows must not be served as realtime for hours
+  const now = Date.now();
+  const stale = (holds.trips && !fresh("trips", now).length) || (holds.vehicles && !fresh("vehicles", now).length);
+  if (loadedGeneration !== generation || stale) load();
 };

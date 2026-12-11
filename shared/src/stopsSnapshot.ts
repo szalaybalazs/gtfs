@@ -58,9 +58,9 @@ function parse(raw: Raw, version: string): State {
 }
 
 /** Installs a stored or downloaded snapshot (`key`: its content key; the same key is not parsed twice). Throws if unreadable. */
-export function installStopsSnapshot(text: string, key: string) {
+export function installStopsSnapshot(text: () => string, key: string) {
   if (state.ready && state.version === key) return
-  set(parse(JSON.parse(text) as Raw, key))
+  set(parse(JSON.parse(text()) as Raw, key))
 }
 
 const subscribe = (l: () => void) => {
@@ -106,7 +106,11 @@ function markUsed() {
   track('stops_snapshot_used')
 }
 
-const withLines = () => state.stations.filter((s) => s.routes.length > 0)
+let lined: { stations: SnapshotStation[]; list: SnapshotStation[] } | null = null
+const withLines = () => {
+  if (lined?.stations !== state.stations) lined = { stations: state.stations, list: state.stations.filter((s) => s.routes.length > 0) }
+  return lined.list
+}
 
 /** Stop groups matching `query`, best first (text match plus how often you open them); no query = all, as stored. */
 export function searchStations(query: string): SnapshotStation[] {
@@ -120,8 +124,14 @@ export function searchStations(query: string): SnapshotStation[] {
 export function stationsNear(lat: number, lon: number, radiusM: number): { station: SnapshotStation; distance: number }[] {
   markUsed()
   const here = { lat, lon }
-  return withLines()
-    .map((station) => ({ station, distance: distance(here, station) }))
-    .filter((x) => x.distance <= radiusM)
-    .sort((a, b) => a.distance - b.distance)
+  // A box around the circle first (a little wide): the map asks on every move, and most of the country's stops are far away
+  const dLat = (radiusM / 111_000) * 1.01
+  const dLon = dLat / Math.max(0.2, Math.cos((lat * Math.PI) / 180))
+  const out: { station: SnapshotStation; distance: number }[] = []
+  for (const station of withLines()) {
+    if (Math.abs(station.lat - lat) > dLat || Math.abs(station.lon - lon) > dLon) continue
+    const d = distance(here, station)
+    if (d <= radiusM) out.push({ station, distance: d })
+  }
+  return out.sort((a, b) => a.distance - b.distance)
 }

@@ -21,7 +21,11 @@ export function WidgetConfigScreen({ widgetInfo, renderWidget: draw, setResult }
   const toggle = (id: string) => setChosen((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : ids.length < WIDGET_MAX ? [...ids, id] : ids))
   const done = async () => {
     saveChosen(widgetInfo.widgetId, chosen)
-    draw(await renderWidget(widgetInfo))
+    try {
+      draw(await renderWidget(widgetInfo))
+    } catch {
+      // The choice is saved; the widget draws itself at its next update
+    }
     setResult('ok')
   }
   const tabName = (f: WidgetFavorite) => {

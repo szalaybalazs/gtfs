@@ -13,6 +13,7 @@ the `.ts` sources). pnpm workspace at the repo root.
 - `src/planner/`: offline journey planner ([docs/planner.md](docs/planner.md)). `usePlanner.ts` wires it to the schedule store,
   the stops snapshot and `/realtime`; `places.ts` holds the form, recent places and the `walk-kmh` setting. Web: `/plan`.
 - Storage keys (`favorites-v2`, `locale`, …) are the same on every platform: favourites export/import moves between them.
+- `src/routePage.ts`: which stop a line's page shows and its departures there (web and Android; iOS: `RouteDetailsViewModel`).
 
 ## Commands
 - Type-check: `pnpm --filter @gone/shared typecheck` (or `npx tsc -p .` here). Web's `npx tsc -b` also checks what it imports.

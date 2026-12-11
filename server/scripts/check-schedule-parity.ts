@@ -173,12 +173,18 @@ const scheduleCases = total;
 const after = "2026-11-25T07:40:00+01:00";
 const at = new Date(after).getTime() / 1000;
 let rtLive = 0;
+// A vehicle more than half an hour late: scheduled 40 min before the window, running 45 min late, so still to come
+let lateWanted = 0, lateShown = 0;
 for (const stop of [busy[0], busy[5], variantStops[0].stop_id]) {
   const base = scheduleDepartures(data, book, EMPTY_REALTIME, { stopIds: [stop], limit: 40, after }, () => null);
   const d = base.map((x: any) => ({ ...x, ts: new Date(x.departure).getTime() / 1000, date: x.serviceDate.replace(/-/g, "") }));
   const row = (tripId: string, date: string | null, route: string | null, stopId: string | null, seq: number | null, ad: number | null, dd: number | null, dts: number | null, ats: number | null, rel: string | null) =>
     [tripId, null, date, 0, route, stopId, seq, ad, dd, dts == null ? null : String(dts), ats == null ? null : String(ats), rel, at, at];
   const r = (i: number) => d[i % d.length];
+  const early = scheduleDepartures(data, book, EMPTY_REALTIME, { stopIds: [stop], limit: 5, after: new Date((at - 40 * 60) * 1000).toISOString() }, () => null)
+    .map((x: any) => ({ ...x, ts: new Date(x.departure).getTime() / 1000, date: x.serviceDate.replace(/-/g, "") }))
+    .find((x: any) => x.ts < at - 30 * 60 - 60 && !d.slice(0, 7).some((y: any) => y.tripId === x.tripId));
+  if (early) lateWanted++;
   const feed = [
     row(r(0).tripId, r(0).date, r(0).route!.routeId, stop, 3, null, null, r(0).ts + 120, r(0).ts + 110, "SCHEDULED"),
     row(r(1).tripId, r(1).date, r(1).route!.routeId, stop, 3, 300, 300, null, null, "SCHEDULED"),
@@ -192,6 +198,7 @@ for (const stop of [busy[0], busy[5], variantStops[0].stop_id]) {
     row("LIVE-1", "20261125", "3046", busy[2], 10, null, null, at + 1900, at + 1900, "SKIPPED"),
     row("LIVE-2", null, "3046", stop, 7, null, null, null, at + 600, "SCHEDULED"),
     row("LIVE-3", "20261125", "NO-SUCH-ROUTE", stop, 2, null, null, at + 700, at + 700, "SCHEDULED"),
+    ...(early ? [row(early.tripId, early.date, early.route!.routeId, stop, null, 2700, 2700, null, null, "SCHEDULED")] : []),
   ];
   feeds.trips = { rows: feed as any, header: Math.floor(Date.now() / 1000), fetchedAt: Date.now() };
   feeds.vehicles = { rows: [], header: 0, fetchedAt: Date.now() };
@@ -204,8 +211,9 @@ for (const stop of [busy[0], busy[5], variantStops[0].stop_id]) {
   ] as DeparturesQuery[]) {
     const local = await compare(q, parseRealtime(realtimeFor(q.stopIds) as any, q.stopIds));
     rtLive += local.filter((x) => x.realtime).length;
+    if (early && q.limit === 40 && !q.arrivals && !q.routeIds && local.some((x) => x.tripId === early.tripId && x.realtime)) lateShown++;
   }
 }
 console.error = quiet;
-console.log(`${ok}/${total} cases identical (${beyond} more past the calendar's end: the API's; ${scheduleCases} schedule-only, ${total - scheduleCases} with realtime; ${rows} resolver rows, ${compared} compared after tie cuts, ${nonEmpty} non-empty, ${otherRows} rows at train and Volán stops, ${longRows} more than 48 h into their trip, ${rtLive} realtime rows), ${bad} mismatching; engine ${(engineMs / total).toFixed(2)} ms/query`);
-process.exit(bad ? 1 : 0);
+console.log(`${ok}/${total} cases identical (${beyond} more past the calendar's end: the API's; ${scheduleCases} schedule-only, ${total - scheduleCases} with realtime; ${rows} resolver rows, ${compared} compared after tie cuts, ${nonEmpty} non-empty, ${otherRows} rows at train and Volán stops, ${longRows} more than 48 h into their trip, ${rtLive} realtime rows, ${lateShown}/${lateWanted} vehicles over 30 min late still listed), ${bad} mismatching; engine ${(engineMs / total).toFixed(2)} ms/query`);
+process.exit(bad || lateShown !== lateWanted ? 1 : 0);

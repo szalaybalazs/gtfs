@@ -17,4 +17,11 @@ interface Response {
   readonly status: number
   json(): Promise<unknown>
 }
-declare function fetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<Response>
+interface AbortSignal {
+  readonly aborted: boolean
+}
+declare class AbortController {
+  readonly signal: AbortSignal
+  abort(): void
+}
+declare function fetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }): Promise<Response>

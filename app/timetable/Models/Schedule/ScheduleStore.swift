@@ -286,11 +286,12 @@ actor ScheduleStore {
 
     /// Journeys from the stored schedule, with the delays known for the stops `seen` journeys use (asked for first);
     /// nil while there is no schedule on the device. `time`: leave at, or be there by.
-    func journeys(_ q: JourneyQuery, _ time: PlanTime, seen: [Journey] = []) async -> [Journey]? {
+    /// `ask` false: with the delays at hand, without a new `/realtime` request ("Later" searches several times in a row).
+    func journeys(_ q: JourneyQuery, _ time: PlanTime, seen: [Journey] = [], ask: Bool = true) async -> [Journey]? {
         loadFromDisk()
         guard let book, data != nil else { return nil }
         let stops = Set(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 })
-        if !stops.isEmpty { await fetchFresh(Array(stops), fresh: FreshRequest.on) }
+        if !stops.isEmpty, ask { await fetchFresh(Array(stops), fresh: FreshRequest.on) }
         let positions = network == nil || network!.data !== data ? await StopsSnapshotStore.shared.plannerStops() : []
         guard let data else { return nil }
         if network == nil || network!.data !== data {
@@ -326,7 +327,7 @@ actor ScheduleStore {
     }
 
     private func lookup() -> (look: JourneyLive.Lookup, cancelled: (String, String) -> Bool) {
-        let now = Foundation.Date(), all = rtCancelled
+        let now = Foundation.Date(), all = cancelledNow
         let fresh = rtByStop.filter { now.timeIntervalSince($0.value.received) <= Self.staleSeconds }
         return ({ trip, date, stop in fresh[stop]?.updates.first { $0.trip.tripId == trip && ($0.trip.startDate == nil || $0.trip.startDate == date) && !$0.skipped } },
                 { trip, date in all[trip]?.contains { $0 == nil || $0 == date } ?? false })
@@ -378,6 +379,12 @@ actor ScheduleStore {
     private var rtByStop: [String: StopDeltas] = [:]
     private var rtCancelled: [String: [String?]] = [:]
     private var rtCancelledAt = 0
+    /// When they came: like the deltas they stop applying after `staleSeconds` (offline for a day, yesterday's cancelled
+    /// trip isn't hidden today)
+    private var rtCancelledReceived = Foundation.Date.distantPast
+    private var cancelledNow: [String: [String?]] {
+        Foundation.Date().timeIntervalSince(rtCancelledReceived) <= Self.staleSeconds ? rtCancelled : [:]
+    }
     private var watchers: [UUID: Watcher] = [:]
     private var rtDue: [String: Foundation.Date] = [:]
     private var rtFailures: [String: Int] = [:]
@@ -510,7 +517,7 @@ actor ScheduleStore {
             rtByStop[s] = StopDeltas(at: rt.at, received: now, updates: list)
         }
         // Cancellations come whole with every response: the newest wins
-        if rt.at >= rtCancelledAt { rtCancelled = rt.cancelled; rtCancelledAt = rt.at }
+        if rt.at >= rtCancelledAt { rtCancelled = rt.cancelled; rtCancelledAt = rt.at; rtCancelledReceived = now }
         let changed = Set(stops)
         for w in watchers.values where w.stops.contains(where: changed.contains) { w.continuation.yield() }
     }
@@ -518,7 +525,7 @@ actor ScheduleStore {
     private func currentRealtime(_ stops: [String]) -> ScheduleRealtime {
         let now = Foundation.Date()
         var rt = ScheduleRealtime()
-        rt.cancelled = rtCancelled
+        rt.cancelled = cancelledNow
         for s in stops {
             guard let e = rtByStop[s], now.timeIntervalSince(e.received) <= Self.staleSeconds else { continue }
             for u in e.updates {
@@ -550,6 +557,8 @@ actor ScheduleStore {
 
     /// Deletes everything stored and downloads the current version again.
     func reset() async {
+        // A check that is running would write into the folder being deleted and leave nothing behind: let it end first
+        while checking { try? await Task.sleep(for: .milliseconds(200)) }
         try? FileManager.default.removeItem(at: dir)
         UserDefaults.standard.removeObject(forKey: rejectedKey)
         data = nil; book = nil; bytes = 0; builtAt = nil

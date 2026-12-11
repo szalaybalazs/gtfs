@@ -595,3 +595,104 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   guarantees); or ship the walking graph (~4 MB, `server/src/common/walks.ts`) and route on the phone, which also works offline.
 - **Done when:** a plan on the phone shows the same first/last walk distances as the web for the same ends (online), and still plans
   offline with estimates.
+
+## T-47: Server: hardening left from the December code review
+
+- **Status:** todo (each needs a deploy; the infra ones a decision)
+- **Added:** 2026-12-11 (code review; the code-only fixes of the same review are in: paging and radius limits, the unused `shapes`
+  query removed, no stack traces in errors, stale realtime rows dropped, a pause after a failed BKK fetch, `/apk` slows wrong passwords)
+- **Area:** `server/sst.config.ts`, `server/src/resolvers.ts`, `server/src/lambda.ts`, `server/src/jobs/`
+- **Do, most useful first:**
+  - Cap the API Lambda (`concurrency: { reserved: 3 }`, free): today parallel requests scale to the account's limit.
+  - A depth limit on queries (about 8) or remove the fields no app uses (`Stop.trips`, `Route.trips`, `Agency.stops`): the schema
+    has cycles (Stop → Route → Stop), so one request can fan out until the 29 s timeout. Clamp the `timetable` range and the bbox span too.
+  - `/graphql` through a function URL like `/realtime` (API Gateway bills each request and cuts at 30 s), with `readTimeout`
+    on the route (SST's default is 20 s, shorter than a cold start that downloads the database).
+  - Import: refuse to publish a pack whose trip count fell by more than about 30% against the last manifest (unless forced);
+    after a failed publish store the source signature with a mark, so the next check runs the import again.
+  - `Stop.routes` / `Station.routes` / `Stop.headsigns` from the import's `stop_routes` and `stop_headsigns` tables instead of
+    aggregating `stop_times` on each cold instance (1.3 s + 0.8 s for the stops around Deák tér on the Mac).
+  - Shapes are 37% of the database the Lambda downloads (86% of them Volán's): simplify or drop them before the upload.
+  - `ensureRealtime(kinds)`: `departures` doesn't need the vehicles feed, and one feed's update shouldn't refill both tables.
+  - Lifecycle: the manifest archive expires with the 60-day rule (move it to `history/`), and nothing aborts unfinished
+    multipart uploads (a 1-day rule).
+
+## T-48: A vehicle more than 30 minutes late leaves the list while still on its way
+
+- **Status:** done (2026-12-11): the look-back is 90 min in the shared engine, the Swift engine and the resolver (needs a deploy for the API's part)
+- **Added:** 2026-12-11 (code review)
+- **Area:** `shared/src/schedule/engine.ts`, `app/timetable/Models/Schedule/ScheduleEngine.swift`, `server/src/resolvers.ts`
+- **Was:** trips were looked for from 30 min before now by their scheduled time, so a bus due 10:00 and running 40 min late
+  had no row from 10:31 until it left.
+
+## T-49: Planner: findings of the December code review
+
+- **Status:** todo
+- **Added:** 2026-12-11 (code review; read from the code, none reproduced)
+- **Area:** `shared/src/planner/`, `app/timetable/Models/Planner/` (the same on both: change them together and compare, see app/AGENTS.md)
+- **Do:**
+  - "Later" restarts from the journeys it added last, so other lines' departures in between are never offered (A 10:00,
+    B 10:02 listed; Later adds A 10:10; B 10:04 and 10:09 are skipped). Keep the last search time and its whole result.
+    The web also restarts from its last six extras where iOS uses the last batch.
+  - Arrive-by keeps the "hurry" variant of a route over a safe one found by an earlier search (same lines, later departure wins).
+  - A trip that calls at a stop twice (243, 197, 281, 60A, Volán loops): the journey's live times take the first update for
+    the stop, whichever call it is. Rides need the stop sequence. RAPTOR can also ride such a loop back to the stop it boarded at.
+  - With live delays the whole day's timetable is rebuilt for every plan (twice per refresh, up to 8 times for "Later"): rebuild
+    only the delayed lines, share it between the plans of one refresh, and show the first list before looking for more.
+  - The hurry search's lower bound assumes walks of 1.3 × the straight line; OpenStreetMap walks are often shorter, so it can
+    prune a journey up to about 50 s better per walked change.
+  - On the night the clocks go back, between 00:00 and 01:00, trips of the day before are missing (`network.ts`, `o === 0 && … < 0`).
+  - The planner reads only delays from `/realtime`, the journey page also absolute times.
+  - "leave at" within 90 min: iOS plans again every 30 s, the web only in "now" mode.
+
+## T-50: What the three apps still do differently
+
+- **Status:** todo (a list to pick from; found in the December code review)
+- **Added:** 2026-12-11
+- **Missing on iOS (web has it):** stop search that ignores accents and learns from use (iOS: prefix, then contains); "Earlier"
+  and "Stops here" on a line's page; a saved line-from-stop opens the stop group, not the line's page; the trip marker doesn't
+  ignore a small step back; clear all favourites and their count; Home's "browse lines" and "See all".
+- **Missing on the web:** address and place search in the planner (stops only); "Stop group view" in Settings; asking before a
+  favourite is removed on Home; dragging tabs.
+- **Missing on Android (web has it):** the "Stops here" map full screen; Home's empty state link and the nearby section's
+  "See all", pin, denied hint and retry; Retry on Stops; the tapped row's line and destination while a trip loads; the compass
+  button hides on the web without a sensor, not on Android.
+- **Numbers that differ (iOS / web and Android):** list refresh 10 s / 15 s; a line's page asks for at least 20 and shows 5 with
+  "Show more" / 10 and no "Show more"; station "Show more" widens to 6 h / adds 20 rows; favourite cards look 6 h / 3 h ahead;
+  Nearby 2 h, 25 rows, gone rows stay 8 s / 3 h, 20 rows, 10 s; planner stop picker 12 / 30 stops; timetable days: today + 2 and
+  a calendar / 7 days (app/AGENTS.md says 7); Stops paging 30 / 20; alerts kept 60 s / 5 min.
+- **Nobody links to:** the full alerts page (`/alerts` on web and Android, `AlertsListView` on iOS).
+- **Same logic written twice (web and Android), to move into `shared/`:** favourite → stops, lines, title and link (three
+  copies with the widget); the timetable's state and colours; departure rows (key, kept and leaving rows); Routes grouping and
+  chip colours; the Nearby page's model; `platformNote`, `linesUrl`, `formatBytes`, the theme and language lists.
+
+## T-51: Speed: what the December code review measured or suspects
+
+- **Status:** todo (measure on the phones first; times below are from the Mac)
+- **Added:** 2026-12-11
+- **Do:**
+  - Start: the stops snapshot (5.9 MB of JSON, 46 ms on the Mac) is parsed before the schedule (22 ms) becomes usable, so the
+    first departures wait for it. Making the schedule usable first needs care: lists ask the API while the snapshot isn't ready.
+  - Engine: every trip of every service of a pattern is tested, also on days it doesn't run (9,338 calls for 1,019 that run at
+    the busiest stop; 71,887 for a group of 8 platforms). Skip a pattern's service that runs on no day of the window; give
+    `lastDeparture` an early exit. Mirrored in Swift: compare after.
+  - Web: every departure row draws again each second (Android compares rows first: `memo(Row, sameRow)`); Home's cards measure
+    every child each tick.
+  - iOS: the trip page works out its length and map region from the whole path every second; the station timeline regroups
+    every second (with T-4).
+  - iOS: zooming out starts vehicle requests that are never cancelled; alerts and "Disruption" tags are only fetched when a
+    page appears.
+
+## T-52: Smaller findings of the December code review
+
+- **Status:** todo
+- **Added:** 2026-12-11
+- **Do:**
+  - Favourites: when reading them fails once (storage busy, damaged JSON) the list is empty in memory and the next change
+    stores that. Tell "nothing stored" from "couldn't read", and keep a copy before the first write.
+  - A trip that calls at a stop twice gives two rows with one key (web and Android lists; iOS keys them by call).
+  - `gql` treats an answer with errors and only null fields as "not found" (no retry offered).
+  - Android "Earlier": the answer is dropped if another page was opened meanwhile (it used to write onto that page); it could
+    apply to its own page instead.
+  - 33 texts in `shared/src/i18n.ts` are used nowhere (`trip.*`, `map.*`, `after.*`, `route.terminus`); English `map.refreshed`
+    is the Hungarian word.

@@ -14,6 +14,8 @@ const server = new ApolloServer({
   typeDefs,
   resolvers,
   introspection: true,
+  // No file paths or SQLite messages to whoever sends a bad query
+  includeStacktraceInErrorResponses: false,
 });
 
 const graphql = startServerAndCreateLambdaHandler(

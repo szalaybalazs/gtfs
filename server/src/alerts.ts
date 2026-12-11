@@ -162,7 +162,8 @@ const refresh = async () => {
         description: withCause(translations(a.descriptionText, true), a.cause),
         url: urls.en ?? urls.hu ?? Object.values(urls)[0] ?? null,
         start: periods.length ? Math.min(...periods.map((p: any) => p.start ?? 0)) || null : null,
-        end: periods.length ? Math.max(...periods.map((p: any) => p.end ?? 0)) || null : null,
+        // Open-ended while any period is (one that ended must not hide a notice another period keeps up)
+        end: periods.length && periods.every((p: any) => p.end) ? Math.max(...periods.map((p: any) => p.end)) : null,
         updated: modified.get(e.id) ?? null,
         effect: a.effect ?? null,
         routeIds: [...new Set<string>((a.informedEntity ?? []).map((i: any) => i.routeId).filter(Boolean))],

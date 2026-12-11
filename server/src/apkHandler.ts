@@ -64,6 +64,8 @@ export async function handler(event: Event) {
   const form = readForm(event);
   if (!passwordOk(form.get("password") ?? "")) {
     logEvent("apk_denied", {});
+    // Slow guessing down: with two instances at most, two tries a second
+    await new Promise((r) => setTimeout(r, 1000));
     return html(401, '<p class="error">Wrong password.</p>');
   }
   // The app's crash reports (it keeps each one until this answers `logged`): one log line, searched by "app_crash"
