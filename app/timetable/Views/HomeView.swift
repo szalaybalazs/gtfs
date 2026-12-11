@@ -215,7 +215,7 @@ struct HomeView: View {
             VStack(spacing: 12) {
                 LocationBar(model: model, radius: settings.nearbyRadius)
                 if !model.locationAvailable {
-                    Text("Tap Use my location to try again.").font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                    // The row above says it all
                 } else if let message = model.nearbyState.errorMessage {
                     ErrorView(message: message) { await model.loadNearby(radius: settings.nearbyRadius) }
                 } else if model.nearby.isEmpty {

@@ -8,30 +8,49 @@
 import SwiftUI
 import Flow
 
-/// Compact one-line location control: asks for permission or refreshes the position (web: NearbyList).
+/// One row in place of the nearby stops while there is no position. What it says and does follows the permission: "finding" only
+/// when allowed; once refused, iOS never asks again, so the button opens Settings.
 struct LocationBar: View {
     let model: StationsViewModel
     let radius: Int
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        if !model.locationAvailable { bar }
+        if !model.locationAvailable {
+            bar
+                // Back from Settings with the permission given
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active, LocationManager.shared.access == .allowed { load() }
+                }
+        }
     }
 
+    private func load() { Task { await model.loadNearby(radius: radius) } }
+
     private var bar: some View {
-        Button { Task { await model.loadNearby(radius: radius) } } label: {
+        let access = LocationManager.shared.access
+        let finding = access == .allowed && model.nearbyState.isLoading
+        return Button {
+            if access == .refused, let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } else { load() }
+        } label: {
             HStack(spacing: 12) {
-                Image(systemName: "location.slash")
+                Image(systemName: access == .allowed ? "location" : "location.slash")
                     .foregroundStyle(Theme.accent)
-                Text(model.nearbyState.isLoading ? tr("Finding your location…") : tr("Location off"))
+                Text(finding ? tr("Finding your location…") : access == .allowed ? tr("Location not found") : tr("Location off"))
                     .foregroundStyle(Theme.secondary)
                 Spacer()
-                Text(tr("Use my location")).fontWeight(.medium).foregroundStyle(Theme.accent)
+                if !finding {
+                    Text(access == .refused ? tr("Settings") : access == .allowed ? tr("Retry") : tr("Use my location"))
+                        .fontWeight(.medium).foregroundStyle(Theme.accent)
+                }
             }
             // As tall as every other row
             .font(.system(size: 17)).lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .buttonStyle(RowButtonStyle())
+        .disabled(finding)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }

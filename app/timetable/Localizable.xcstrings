@@ -2438,6 +2438,23 @@
         }
       }
     },
+    "Location not found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nincs meg a helyzeted"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem localização"
+          }
+        }
+      }
+    },
     "Location off" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4585,23 +4602,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Toque na estrela numa linha ou paragem para a fixar aqui."
-          }
-        }
-      }
-    },
-    "Tap Use my location to try again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Koppints a Helyzetem használata gombra az újrapróbáláshoz."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toque em Usar a minha localização para tentar novamente."
           }
         }
       }

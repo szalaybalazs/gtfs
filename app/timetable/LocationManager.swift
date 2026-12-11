@@ -31,6 +31,15 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
     }
 
+    enum Access { case undecided, allowed, refused }
+    var access: Access {
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways: .allowed
+        case .notDetermined: .undecided
+        default: .refused
+        }
+    }
+
     func currentLocation() async -> CLLocationCoordinate2D? {
         switch manager.authorizationStatus {
         case .authorizedWhenInUse, .authorizedAlways:
