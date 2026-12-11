@@ -60,6 +60,8 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   budget). **Agents don't deploy unless the owner asks.**
 
 ## Traps
+- A Lambda that times out gets a new process but keeps `/tmp`. The API's database is 2.3 GB there: `db.ts` clears leftovers before
+  it downloads (2026-12-11: half of `/graphql` answered 500 "no space left on device" after an import until that was added).
 - The local `timetable.sqlite` (Nov 2026) predates `stop_routes`/`stop_headsigns`; the scripts create them as TEMP tables on
   the read-only connection (slow but works). Production imports have them. It also predates the trains' service days in
   `calendar_dates` (`common/calendar.ts`): `scripts/local-db.ts` writes them into a TEMP copy of the table, as of the day
