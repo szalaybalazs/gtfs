@@ -2,11 +2,15 @@
 // timetable.sqlite: plans named Budapest trips, checks invariants (also against an independent connection scan), measures
 // query time and memory, and compares the pruning bounds. Reads only; no network.
 // Run from server/:  npx tsx scripts/try-planner.ts [sqlite] [--samples=300] [--quiet]
+// WALK_GRAPH=path (an .osm.pbf extract or a stored walking graph): with OpenStreetMap's walks between stops, as the walks file
+// gives them on a device (common/walks.ts).
+import { readFileSync } from "node:fs";
 import v8 from "node:v8";
 import vm from "node:vm";
 import { PACKS, buildSchedule } from "../src/common/schedule.ts";
 import { openLocalDb } from "./local-db.ts";
 import { buildStopsSnapshot } from "../src/common/stopsSnapshot.ts";
+import { buildWalkGraph, decodeWalkGraph, encodeWalks, stopWalks } from "../src/common/walks.ts";
 // shared/ lives outside this project (loaded at run time, as check-schedule-parity.ts does)
 const shared = new URL("../../shared/src/", import.meta.url).href;
 const { decodePack, newTables, routeTrips, routeTripIds, runsOn }: Record<string, any> = await import(shared + "schedule/decode.ts");
@@ -15,6 +19,7 @@ const { buildNetwork, stopsFromSnapshot, timetableFor }: Record<string, any> = a
 const { planJourneys, DEFAULT_SETTINGS }: Record<string, any> = await import(shared + "planner/plan.ts");
 const { buildHubTable, exactBounds, minGraph }: Record<string, any> = await import(shared + "planner/bounds.ts");
 const { workspace }: Record<string, any> = await import(shared + "planner/raptor.ts");
+const { applyWalks, decodeWalks }: Record<string, any> = await import(shared + "planner/walks.ts");
 
 const args = process.argv.slice(2);
 const file = args.find((a) => !a.startsWith("--")) ?? "./timetable.sqlite";
@@ -38,6 +43,14 @@ const snapshot: any = buildStopsSnapshot(db.all).doc;
 sqlite.close();
 // Only bytes cross over, as on a device
 const packBytes = built.packs.map((p) => new Uint8Array(p.raw));
+let walksBytes: Uint8Array | null = null;
+if (process.env.WALK_GRAPH) {
+  const g = process.env.WALK_GRAPH.endsWith(".pbf") ? buildWalkGraph(readFileSync(process.env.WALK_GRAPH)) : decodeWalkGraph(readFileSync(process.env.WALK_GRAPH));
+  const inPacks = new Set(built.packs.flatMap((p) => p.stopIds));
+  const ws: { id: string; lat: number; lon: number }[] = [];
+  for (const [, , lat, lon, , list] of snapshot.stations) for (const [id, , dLat, dLon] of list) if (dLat != null && inPacks.has(id)) ws.push({ id, lat: lat + dLat / 1e5, lon: lon + dLon / 1e5 });
+  walksBytes = encodeWalks(ws, stopWalks(g, ws).pairs);
+}
 const input = { stations: JSON.stringify(snapshot) };
 console.log(`schedule (${wanted.join(", ")}) built from ${file} in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 
@@ -56,6 +69,7 @@ const stations = raw.stations.map(([stationId, name, lat, lon, , stops]: any[]) 
 const m1 = mem();
 t0 = performance.now();
 const net = buildNetwork(data, stopsFromSnapshot(stations));
+if (walksBytes) applyWalks(net, decodeWalks(walksBytes));
 const tNet = performance.now() - t0;
 const m2 = mem();
 const DATE = "2026-11-25";
@@ -70,7 +84,9 @@ workspace(net, tt);
 const m4 = mem();
 let usable = 0;
 for (const u of net.usable) usable += u;
-console.log(`${routes.length} routes, ${data.stops.length} stops (${usable} served with a position), ${net.fpTo.length} footpaths <= 400 m`);
+let walked = 0, noWalk = 0;
+for (const w of net.fpWalk) w > 0 ? walked++ : w < 0 && noWalk++;
+console.log(`${routes.length} routes, ${data.stops.length} stops (${usable} served with a position), ${net.fpTo.length} footpaths <= 400 m${walksBytes ? `: ${walked} with OpenStreetMap's walk, ${noWalk} with none` : " (estimated)"}`);
 console.log(`timetable ${DATE}: ${tt.lines.length} lines, ${tt.trips} trips (with the evening before and the morning after)`);
 console.log(`build: network ${tNet.toFixed(0)} ms, day timetable ${tDay.toFixed(0)} ms (decodes every route's trips), bounds graph ${tGraph.toFixed(0)} ms`);
 console.log(`memory: decoded schedule (patterns only) + parsed stops snapshot ${MB(m1 - m0)}; planner extra: network ${MB(m2 - m1)}, day timetable incl. all trips decoded ${MB(m3 - m2)}, bounds graph + search scratch ${MB(m4 - m3)}; total extra ${MB(m4 - m1)}`);
@@ -155,7 +171,14 @@ function check(name: string, q: any, res: any, settings: any = S) {
       // walks: the stated duration is the walk at the personal pace over the stated geometry, and it fits before the next ride
       if (l.start < clock) fail(`walk starts ${hm(l.start)} before ${hm(clock)}`);
       const straight = haversine(l.from, l.to);
-      const need = Math.ceil(paceS(straight, settings.walkKmh));
+      // a change with OpenStreetMap's walk: that / detour stands for the straight line (network.ts fpMetres)
+      let eq = straight;
+      if (l.role === "transfer" && l.from.stopId !== l.to.stopId) {
+        const a = data.stopNumber.get(l.from.stopId), b = data.stopNumber.get(l.to.stopId);
+        for (let k = net.fpOff[a]; k < net.fpOff[a + 1]; k++) if (net.fpTo[k] === b && net.fpWalk[k] > 0) eq = net.fpWalk[k] / settings.detour;
+        for (let k = net.fpOff[a]; k < net.fpOff[a + 1]; k++) if (net.fpTo[k] === b && net.fpWalk[k] < 0) fail(`a change ${l.from.name} → ${l.to.name} where OpenStreetMap has no walk`);
+      }
+      const need = Math.ceil(paceS(eq, settings.walkKmh));
       if (Math.abs(need - l.durationS) > 2) fail(`walk ${l.role} takes ${l.durationS} s, recomputed ${need} s`);
       const next = j.legs[i + 1];
       if (l.role === "egress" || l.role === "direct") {
@@ -173,7 +196,7 @@ function check(name: string, q: any, res: any, settings: any = S) {
       if (c.hurry) {
         // not possible at the personal pace with the slack, possible at the hurried pace with the smaller one
         if (need + settings.slackS <= c.availableS) fail(`hurry flagged on a connection that holds at ${hm(next.dep)}`);
-        const fast = Math.ceil(paceS(straight, settings.walkKmh * settings.hurryFactor)) + settings.hurrySlackS;
+        const fast = Math.ceil(paceS(eq, settings.walkKmh * settings.hurryFactor)) + settings.hurrySlackS;
         if (fast > c.availableS + 2) fail(`hurried walk (${fast} s) does not fit ${c.availableS} s at ${l.to.name}`);
         if (c.hurry.kmh > settings.walkKmh * settings.hurryFactor + 0.06) fail(`hurry pace ${c.hurry.kmh} km/h above the limit`);
         if (Math.abs(c.hurry.needS - (need + settings.slackS - c.availableS)) > 2) fail(`hurry need wrong`);
@@ -253,8 +276,9 @@ function scan(date: string, q: any, settings: any = S): number {
     if (a + egress[s] < best) best = a + egress[s];
     if (a + settings.slackS < ready[s]) ready[s] = a + settings.slackS;
     for (let k = net.fpOff[s]; k < net.fpOff[s + 1]; k++) {
-      if (net.fpDist[k] > settings.maxTransferM) continue;
-      const r = a + Math.ceil(net.fpDist[k] * spm) + settings.slackS;
+      const w = net.fpWalk[k];
+      if (w < 0 || net.fpDist[k] > settings.maxTransferM) continue;
+      const r = a + Math.ceil((w > 0 ? w / settings.detour : net.fpDist[k]) * spm) + settings.slackS;
       if (r < ready[net.fpTo[k]]) ready[net.fpTo[k]] = r;
     }
   }

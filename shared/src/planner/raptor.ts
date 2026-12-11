@@ -81,6 +81,8 @@ export type RunInput = {
   egress: Int32Array
   /** transfer walking pace: seconds per straight-line metre (detour included) */
   secPerM: number
+  /** the detour factor in secPerM: footpaths with a known walk cost walk / detour x secPerM (network.ts fpMetres) */
+  detour: number
   /** spare seconds required before boarding after a walk / at the stop you arrived at */
   slackWalk: number
   slackSame: number
@@ -95,9 +97,9 @@ export type RunInput = {
 }
 
 export function raptor(net: Network, ws: Workspace, q: RunInput): RawJourney[] {
-  const { tt, lb, banned, egress, secPerM, slackWalk, slackSame, maxTransferM } = q
+  const { tt, lb, banned, egress, secPerM, slackWalk, slackSame, maxTransferM, detour } = q
   const { lines, slOff, slLine, slPos } = tt
-  const { fpOff, fpTo, fpDist } = net
+  const { fpOff, fpTo, fpDist, fpWalk } = net
   const rounds = Math.min(q.maxRides, ws.rounds)
   const { bestArr, marked, qPos } = ws
   bestArr.fill(INF)
@@ -194,9 +196,10 @@ export function raptor(net: Network, ws: Workspace, q: RunInput): RawJourney[] {
         }
       }
       for (let j = fpOff[s]; j < fpOff[s + 1]; j++) {
-        if (fpDist[j] > maxTransferM) continue
+        const w = fpWalk[j]
+        if (w < 0 || fpDist[j] > maxTransferM) continue
         const p = fpTo[j]
-        const at = a + Math.ceil(fpDist[j] * secPerM)
+        const at = a + Math.ceil((w > 0 ? w / detour : fpDist[j]) * secPerM)
         if (at + slackWalk < ready[p] && at + (lb ? lb[p] : 0) < targetBest) {
           ready[p] = at + slackWalk
           rFrom[p] = s

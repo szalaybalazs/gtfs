@@ -12,7 +12,9 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   A failed publish doesn't stop the sqlite upload; the task exits non-zero afterwards.
 - **Publish** (`src/jobs/publishSchedule.ts` + `src/common/schedule.ts`): writes to the S3 bucket under `schedule/`
   (content-hashed `.br` files, `Content-Encoding: br`, immutable cache): three packs (`bkk`: BKK + HÉV, `rail`: trains,
-  `volan`: Volán runs that touch Budapest; rules in `PACKS`), the stops snapshot and the line shapes. It archives every manifest, writes
+  `volan`: Volán runs that touch Budapest; rules in `PACKS`), the stops snapshot, the line shapes and the walks between nearby
+  stops (`common/walks.ts`, from the OpenStreetMap walking graph `jobs/walkGraph.ts` keeps in S3 at `osm/walk-graph.br` and
+  rebuilds from BBBike's Budapest extract, ~60 MB, when it is a month old). It archives every manifest, writes
   `schedule/manifest.json` last (30 s cache), and `history/<time>.json` + `history/latest.json` (what changed per import;
   `latest.json` also carries a hash per route for the next import). Nothing is read back from the previous version but
   those two. A lifecycle rule expires `schedule/` objects after 60 days; every import re-uploads all files, which
@@ -39,6 +41,8 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   unused `rest`); anything else is new.
 - `node scripts/build-schedule.ts [sqlite]`: runs the real publish code in dry-run mode on the local `timetable.sqlite` and prints
   sizes (packs: bkk ~349 KB, rail ~109 KB, volan ~96 KB; stations ~960 KB brotli; ~1 min). Uploads nothing.
+  `WALK_GRAPH=path` (an `.osm.pbf` extract, or a stored graph) adds the walks file (~67 KB); `serve-schedule.ts` and
+  `try-planner.ts` take it too. Ask the owner before downloading an extract (BBBike's Budapest one is ~60 MB).
 - `npx tsx scripts/check-schedule-parity.ts`: the web engine vs the GraphQL `departures` resolver on the local sqlite: BKK, train
   and Volán stops (only those the schedule covers whole, at times its calendar reaches), the `atLeast` look-ahead, trains
   more than 48 h into their trip, + 12 cases with synthetic realtime fed through both paths. Must print

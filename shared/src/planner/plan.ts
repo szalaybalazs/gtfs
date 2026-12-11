@@ -1,7 +1,7 @@
 import { routeString, routeTripIds, routeTrips } from '../schedule/decode'
 import { cleanHeadsign, localDate, serviceBase, type RouteBook } from '../schedule/engine'
 import { exactBounds, hubBounds, INF, type HubTable } from './bounds'
-import { buildTimetable, dateOfDay, footpath, metres, stopsNear, timetableFor, type Network, type Timetable, type TripDelay } from './network'
+import { buildTimetable, dateOfDay, footpath, fpMetres, metres, stopsNear, timetableFor, type Network, type Timetable, type TripDelay } from './network'
 import { latestTrip, raptor, workspace, type RawJourney, type RawRide, type RunInput } from './raptor'
 
 /**
@@ -20,7 +20,7 @@ export type PlannerSettings = {
   walkKmh: number
   /** hurrying = walking this many times faster (1.3: 5 km/h -> 6.5 km/h) */
   hurryFactor: number
-  /** walking distance = straight line x this (an estimate: there is no street network on the device) */
+  /** a walk with no known distance (OpenStreetMap's between stops, `PlanQuery.walks` at the ends) = straight line x this */
   detour: number
   /** spare seconds wanted before every boarding */
   slackS: number
@@ -89,6 +89,15 @@ export type PlanQuery = {
   delay?: TripDelay | null
   /** the routes `delay` knows about (default: ask it for every trip) */
   delayRoutes?: Set<string> | null
+  /** real walking metres at the ends, where a router gave them (./walks.ts); the others are estimated */
+  walks?: KnownWalks | null
+}
+
+/** Walking metres known for this query's ends: by stop id, from `from` to the stop and from the stop to `to` */
+export type KnownWalks = {
+  access?: { get(stopId: string): number | null | undefined }
+  egress?: { get(stopId: string): number | null | undefined }
+  direct?: number | null
 }
 
 export type StopRef = { stopId: string; name: string; lat: number; lon: number }
@@ -115,7 +124,7 @@ export type WalkLeg = {
   role: 'access' | 'transfer' | 'egress' | 'direct'
   from: StopRef | Place
   to: StopRef | Place
-  /** estimated walking metres (straight line x detour) */
+  /** walking metres: OpenStreetMap's or a router's when known, else straight line x detour */
   distanceM: number
   /** at your pace */
   durationS: number
@@ -234,9 +243,14 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
   const spmH = spm / S.hurryFactor
   const walk = (d: number, pace = spm) => Math.ceil(d * pace)
 
-  const acc = around(net, q.from, S.maxAccessM), egr = around(net, q.to, S.maxAccessM)
+  // Distances are "estimate metres" (straight line, or a known walk / detour: network.ts fpMetres); x detour = the walk
+  const known = (r: { stops: number[]; dist: number[] }, w: KnownWalks['access']) => {
+    if (!w) return r
+    return { stops: r.stops, dist: r.dist.map((d, i) => { const m = w.get(net.data.stops[r.stops[i]]); return m != null && m > 0 ? m / S.detour : d }) }
+  }
+  const acc = known(around(net, q.from, S.maxAccessM), q.walks?.access), egr = known(around(net, q.to, S.maxAccessM), q.walks?.egress)
   const result = (journeys: Journey[]): PlanResult => ({ baseMs, date, journeys, runs: ws.runs - runs0 })
-  const direct = metres(q.from.lat, q.from.lon, q.to.lat, q.to.lon)
+  const direct = q.walks?.direct != null && q.walks.direct > 0 ? q.walks.direct / S.detour : metres(q.from.lat, q.from.lon, q.to.lat, q.to.lon)
   const pool: J[] = []
   if (walk(direct) <= S.maxDirectWalkS)
     pool.push({ rides: [], accDist: direct, accStop: -1, egrDist: 0, egrStop: -1, leave: T, arr: T + walk(direct), conns: [], walkS: walk(direct), walkM: Math.round(direct * S.detour), effort: 0, risk: 0, kind: 'safe', sigLines: '', sigStops: '', labels: [] })
@@ -251,7 +265,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
     if (table.secPerM <= spmH) lb = hubBounds(net, table, egr.stops, egr.dist.map((d) => d * table.secPerM))
   }
 
-  const base: RunInput = { tt, t0: T, accessStops: acc.stops, accessSec: accSec, egress, secPerM: spm, slackWalk: S.slackS, slackSame: S.slackS, maxTransferM: S.maxTransferM, maxRides: S.maxRides, lb, banned: null }
+  const base: RunInput = { tt, t0: T, accessStops: acc.stops, accessSec: accSec, egress, secPerM: spm, detour: S.detour, slackWalk: S.slackS, slackSame: S.slackS, maxTransferM: S.maxTransferM, maxRides: S.maxRides, lb, banned: null }
   const comfort: Tier = { spm, walk: Math.max(S.fragileMarginS, S.slackS), same: Math.max(S.fragileMarginS, S.slackS) }
   const plain: Tier = { spm, walk: S.slackS, same: S.slackS }
   const rush: Tier = { spm: spmH, walk: S.hurrySlackS, same: S.slackS }
@@ -268,7 +282,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
    */
   const finish = (raw: RawJourney, from: { stops: number[]; dist: number[] }, tiers: Tier[], egressOf: Int32Array): J => {
     const rides = raw.rides.map((r) => ({ ...r }))
-    const gap = (i: number) => Math.max(0, footpath(net, alightStop(rides[i]), boardStop(rides[i + 1])))
+    const gap = (i: number) => Math.max(0, footpath(net, alightStop(rides[i]), boardStop(rides[i + 1]), S.detour))
     for (let i = rides.length - 2; i >= 0; i--) {
       const d = gap(i), nextDep = depOf(rides[i + 1])
       for (const tier of tiers) {
@@ -420,9 +434,9 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
       const t0 = Math.max(arrOf(prev), depOf(j.rides[i]) + 1 - c.walkS - S.slackS)
       const stops = [stop], sec = [0]
       for (let k = net.fpOff[stop]; k < net.fpOff[stop + 1]; k++)
-        if (net.fpDist[k] <= S.maxTransferM) {
+        if (net.fpDist[k] <= S.maxTransferM && fpMetres(net, k, S.detour) >= 0) {
           stops.push(net.fpTo[k])
-          sec.push(walk(net.fpDist[k]))
+          sec.push(walk(fpMetres(net, k, S.detour)))
         }
       let best = egress[stop] < INF ? t0 + egress[stop] : INF
       for (const raw of raptor(net, ws, { ...base, t0, accessStops: stops, accessSec: sec, bound: best })) best = Math.min(best, raw.arr)

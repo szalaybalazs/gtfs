@@ -51,6 +51,8 @@ final class PlannerWorkspace {
         var egress: [Int32]
         /// Transfer walking pace: seconds per straight-line metre
         var secPerM: Double
+        /// The detour factor in `secPerM`: a footpath with a known walk costs walk / detour x secPerM
+        var detour: Double
         var slackWalk: Int
         var slackSame: Int
         var maxTransferM: Double
@@ -138,10 +140,10 @@ final class PlannerWorkspace {
                     if !marked[s] { marked[s] = true; mark.append(s) }
                 }
                 for j in Int(net.fpOff[s])..<Int(net.fpOff[s + 1]) {
-                    let d = Double(net.fpDist[j])
-                    if d > q.maxTransferM { continue }
+                    let d = Double(net.fpDist[j]), w = net.fpWalk[j]
+                    if w < 0 || d > q.maxTransferM { continue }
                     let p = Int(net.fpTo[j])
-                    let at = a + Int((d * q.secPerM).rounded(.up))
+                    let at = a + Int(((w > 0 ? Double(w) / q.detour : d) * q.secPerM).rounded(.up))
                     if at + q.slackWalk < Int(cur.ready[p]) && at + Int(q.lb[p]) < target {
                         cur.ready[p] = Int32(at + q.slackWalk)
                         cur.rFrom[p] = Int32(s)

@@ -6,7 +6,8 @@ import { dayNumber, serviceBase, type ScheduleData } from '../schedule/engine'
  * - static part (per schedule version): stop coordinates, footpaths between nearby stops, a grid for "stops near a point";
  * - per service day (built on first use, ~tens of ms, cached): every trip running that day, the evening before or the
  *   morning after, grouped into "lines" (a pattern's trips that never overtake each other, sorted by time) as RAPTOR needs.
- * No street network exists on the device: walking distances are straight lines, multiplied by a detour factor at query time.
+ * Walks between nearby stops come from OpenStreetMap when the schedule has its walks file (`applyWalks`, ./walks.ts); any
+ * other walk is a straight line, multiplied by a detour factor at query time.
  */
 
 /** A stop as the stops snapshot has it (shared/src/stopsSnapshot.ts): its id, its stop group and its position */
@@ -68,6 +69,8 @@ export type Network = {
   fpTo: Int32Array
   /** straight-line metres */
   fpDist: Float32Array
+  /** walking metres from OpenStreetMap (./walks.ts): 0 = not known (the straight line x detour is used), -1 = no walk */
+  fpWalk: Float32Array
   grid: Map<number, number[]>
   days: Map<string, Timetable>
   /** minimum ride seconds between consecutive stops, any day (forward and reversed), for lower bounds: built on first use */
@@ -137,7 +140,7 @@ export function buildNetwork(data: ScheduleData, stops: PlannerStop[]): Network 
     if (list) list.push(s)
     else grid.set(c, [s])
   }
-  const net: Network = { data, n, lat, lon, name, station, usable, fpOff: new Int32Array(n + 1), fpTo: new Int32Array(0), fpDist: new Float32Array(0), grid, days: new Map(), minGraph: null, ws: null, hubs: null }
+  const net: Network = { data, n, lat, lon, name, station, usable, fpOff: new Int32Array(n + 1), fpTo: new Int32Array(0), fpDist: new Float32Array(0), fpWalk: new Float32Array(0), grid, days: new Map(), minGraph: null, ws: null, hubs: null }
   const to: number[] = [], dist: number[] = []
   for (let s = 0; s < n; s++) {
     net.fpOff[s] = to.length
@@ -152,13 +155,23 @@ export function buildNetwork(data: ScheduleData, stops: PlannerStop[]): Network 
   net.fpOff[n] = to.length
   net.fpTo = Int32Array.from(to)
   net.fpDist = Float32Array.from(dist)
+  net.fpWalk = new Float32Array(to.length)
   return net
 }
 
-/** Straight-line metres of the footpath a -> b (0 for the same stop, -1 when there is none) */
-export function footpath(net: Network, a: number, b: number): number {
+/**
+ * Footpath j in "estimate metres": what times `detour` is the walk. The real walk / detour when OpenStreetMap's is known, else
+ * the straight line, so the planner's estimate arithmetic stays the same either way; -1 when there is no walk.
+ */
+export function fpMetres(net: Network, j: number, detour: number): number {
+  const w = net.fpWalk[j]
+  return w > 0 ? w / detour : w < 0 ? -1 : net.fpDist[j]
+}
+
+/** The footpath a -> b in estimate metres (`fpMetres`; 0 for the same stop, -1 when there is none) */
+export function footpath(net: Network, a: number, b: number, detour: number): number {
   if (a === b) return 0
-  for (let j = net.fpOff[a]; j < net.fpOff[a + 1]; j++) if (net.fpTo[j] === b) return net.fpDist[j]
+  for (let j = net.fpOff[a]; j < net.fpOff[a + 1]; j++) if (net.fpTo[j] === b) return fpMetres(net, j, detour)
   return -1
 }
 

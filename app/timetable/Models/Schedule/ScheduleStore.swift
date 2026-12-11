@@ -61,7 +61,7 @@ actor ScheduleStore {
         if let kept, UserDefaults.standard.string(forKey: keptKey) == key { return kept }
         guard let (d, r) = try? await session.data(from: ScheduleFiles.origin.appendingPathComponent(key)),
               (r as? HTTPURLResponse)?.statusCode == 200, r.mimeType != "text/html" else { return kept }
-        let plain = Self.plain(d, isPack: false)
+        let plain = Self.plain(d, key: key)
         if (try? plain.write(to: file, options: .atomic)) != nil { UserDefaults.standard.set(key, forKey: keptKey) }
         return plain
     }
@@ -148,7 +148,7 @@ actor ScheduleStore {
                         let (d, r) = try await session.data(from: ScheduleFiles.origin.appendingPathComponent(key))
                         // (An HTML page with status 200 is the web app answering for a missing file)
                         guard (r as? HTTPURLResponse)?.statusCode == 200, r.mimeType != "text/html" else { throw URLError(.badServerResponse) }
-                        return (key, Self.plain(d, isPack: key.contains("/p/")))
+                        return (key, Self.plain(d, key: key))
                     }
                 }
                 for _ in 0..<6 { add() }
@@ -185,9 +185,11 @@ actor ScheduleStore {
 
     /// The files are served with `Content-Encoding: br`, which URLSession undoes. Should a response come through still
     /// compressed (an intermediary dropping the header), decompress it here.
-    nonisolated static func plain(_ d: Data, isPack: Bool) -> Data {
-        // A pack starts with its format byte, the others are JSON; whether they parse is checked when they are built
-        let looksPlain = isPack ? d.first == UInt8(ScheduleFormat.version) : (d.first == UInt8(ascii: "{") || d.first == UInt8(ascii: "["))
+    nonisolated static func plain(_ d: Data, key: String) -> Data {
+        // A pack starts with its format byte, the walks file with its own (1), the others are JSON; whether they parse is
+        // checked when they are used
+        let looksPlain = key.contains("/p/") ? d.first == UInt8(ScheduleFormat.version)
+            : key.contains("/walks/") ? d.first == 1 : (d.first == UInt8(ascii: "{") || d.first == UInt8(ascii: "["))
         if looksPlain { return d }
         return brotliDecode(d) ?? d
     }
@@ -293,7 +295,10 @@ actor ScheduleStore {
         guard let data else { return nil }
         if network == nil || network!.data !== data {
             guard !positions.isEmpty else { return nil }
-            network = PlannerNetwork(data: data, stops: positions)
+            let net = PlannerNetwork(data: data, stops: positions)
+            // Walks between stops from OpenStreetMap, when the schedule has them
+            if let key = ScheduleFiles.manifest()?.walks?.key, let walks = ScheduleFiles.data(key) { net.applyWalks(walks) }
+            network = net
         }
         guard let network, !Task.isCancelled else { return nil }
         let delays = stops.isEmpty ? nil : PlannerDelays(currentRealtime(stops.sorted()), routes: Set(seen.flatMap(\.rides).flatMap { book.routeVariants($0.line.routeId) }))

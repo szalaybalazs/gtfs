@@ -583,3 +583,15 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Do:** the kinds filter the stops too. A stop shows while at least one of its lines is of a kind that is on (a stop group served by
   bus and tram stays while either is on). Check on all three; keep the stop marker's colour in line with what is still shown.
 - **Done when:** with only Tram on, the map shows tram lines, tram vehicles and stops that trams serve, and nothing else.
+
+## T-46: Android: real walks at a journey's ends
+
+- **Status:** todo
+- **Added:** 2026-12-11 (owner: iOS measures them with Apple Maps, web with an OpenStreetMap router; Android later)
+- **Area:** `mobile/` (install a router with `setWalkRouter`, `shared/src/planner/walks.ts`)
+- **Now:** walks between stops are real on Android too (the schedule's walks file, from OpenStreetMap). The walk from the origin to the
+  first stop and from the last stop to the destination are still the straight line × 1.3.
+- **Options:** the same public OpenStreetMap foot router as the web (`web/src/lib/walkRouter.ts`: online only, light use, no
+  guarantees); or ship the walking graph (~4 MB, `server/src/common/walks.ts`) and route on the phone, which also works offline.
+- **Done when:** a plan on the phone shows the same first/last walk distances as the web for the same ends (online), and still plans
+  offline with estimates.

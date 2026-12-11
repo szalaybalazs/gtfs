@@ -80,6 +80,7 @@ final class PlannerViewModel {
         guard let a = await point(from), let b = await point(to) else { return nil }
         var q = JourneyQuery(from: a, to: b)
         q.settings.walkKmh = walkKmh
+        q.walks = await WalkRouter.shared.known(from: a, to: b)
         return q
     }
 
@@ -113,6 +114,13 @@ final class PlannerViewModel {
                 guard !Task.isCancelled else { return }
                 journeys = found
                 state = .ready
+                // The walks at the ends, measured by Apple Maps: planned again with them (twice at most: the second plan may
+                // use other stops)
+                for _ in 0..<2 where !Task.isCancelled {
+                    guard await WalkRouter.shared.measure(journeys), let q = await query(walkKmh),
+                          let again = await ScheduleStore.shared.journeys(q, time), !Task.isCancelled else { break }
+                    journeys = again
+                }
                 // Not everyone leaves this minute: a few more without asking
                 if case .arrive = time {} else {
                     for _ in 0..<3 where !Task.isCancelled && journeys.contains(where: { !$0.rides.isEmpty }) && journeys.count < Self.atLeast { await more(walkKmh: walkKmh) }

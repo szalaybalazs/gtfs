@@ -8,15 +8,16 @@ Decoded by `shared/src/schedule/decode.ts` (web, Android) and its Swift port. Re
 
 | Path | Cache | What |
 |---|---|---|
-| `schedule/manifest.json` | 30 s | The current version: `{format: 2, version, builtAt, feed, firstDay, lastDay, packs: {bkk: {key, bytes, routes, trips, stops}, rail: {…}, volan: {…}}, stations: {key, bytes}, lines: {key, bytes}, regionalLines: {key, bytes}}` |
+| `schedule/manifest.json` | 30 s | The current version: `{format: 2, version, builtAt, feed, firstDay, lastDay, packs: {bkk: {key, bytes, routes, trips, stops}, rail: {…}, volan: {…}}, stations: {key, bytes}, lines: {key, bytes}, regionalLines: {key, bytes}, walks?: {key, bytes, pairs}}` |
 | `schedule/p/<hash>.br` | immutable | One pack (below). Brotli (quality 11, window 24), served with `Content-Encoding: br` |
 | `schedule/stations/<hash>.br` | immutable | Stops snapshot (every operator's stop groups, stops, directions, lines), JSON v3, see below |
 | `schedule/lines/<hash>.br` | immutable | Line shapes for the map: a GeoJSON FeatureCollection, simplified paths of BKK and HÉV lines per direction and of every train line in the country (track that only fast trains skip straight across is left out), properties `{routeId, name, type, color}` (`src/common/routeLines.ts`). ~100 KB |
 | `schedule/regional/<hash>.br` | immutable | The same for Volán (`regionalLines` in the manifest), ~236 KB. Not part of an update: an app downloads it when the map shows Volán lines |
+| `schedule/walks/<hash>.br` | immutable | Walking metres between nearby stops, for the journey planner (below). ~67 KB. Absent when the import had no walking graph: clients then estimate every walk |
 | `schedule/manifests/<time>-<version>.json` | | Every manifest, kept to diff versions |
 | `history/<time>.json`, `history/latest.json` | | Per-import summary of what changed (analysis data); `latest.json` also has a hash per route for the next import to compare with |
 
-Update: fetch `manifest.json`; if `version` is unchanged, stop. Otherwise download the stations, lines and every pack whose
+Update: fetch `manifest.json`; if `version` is unchanged, stop. Otherwise download the stations, lines, walks and every pack whose
 `key` differs from the one you hold (keys are content hashes), then swap them in together. `bytes` is the compressed size.
 A client loads every pack the manifest lists, whatever its name.
 
@@ -133,6 +134,19 @@ not only the schedule's. `{v: 3, routes: [[lineId, shortName, color, textColor, 
 [[stationId, name, lat, lon, [route index…], [[stopId, code, dLat, dLon, [headsign index…], [route index…]]…]]]}`; stop
 positions are offsets from the station in 1e-5°. Deterministic (ordered queries, no version or time inside), so its key changes
 only when its content does. Lines come from the import's `stop_routes` table, directions from `stop_headsigns`.
+
+## Walks
+Built at import by `src/common/walks.ts` from an OpenStreetMap walking graph (`src/jobs/walkGraph.ts`: BBBike's Budapest extract,
+kept in S3 at `osm/walk-graph.br`, rebuilt when older than 30 days). Each stop of the packs is placed on the nearest walkable way
+(within 100 m, on the largest connected part of the graph; stops outside the extract, about half of the Volán and train stops,
+are not placed). Every pair of placed stops within 405 m in a straight line (the planner's 400 m footpaths, positions as the
+snapshot gives them) gets the shortest walk over the graph, at least the straight line; a walk over 1500 m counts as none.
+Walks are the same both ways. The file changes only when stops move or the graph is rebuilt, not with every feed.
+
+`u(1)` version, `u(count)` stops, `count` front-coded stop ids (sorted by id, plain string order), then per stop i: `u(k)` and
+k pairs `u(j − previous j − 1)` (the previous j starts at i), `u(metres)` (0: no walk), for its pairs with a later stop j.
+A pair not in the file (a stop that could not be placed) is estimated as before. Nov 2026: 34 837 pairs (105 with no walk),
+67 KB brotli; the median walk is 1.28 × the straight line, p90 1.94 ×.
 
 ## Not in this format (yet)
 Realtime (served by `GET /realtime?stops=…`, `src/realtimeHandler.ts`: delays, cancelled trips, skipped stops, live-only trips,

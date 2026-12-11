@@ -11,7 +11,7 @@ import Foundation
 struct PlannerSettings: Sendable {
     var walkKmh = 5.0
     var hurryFactor = 1.3
-    /// Walking distance = straight line x this (there is no street network on the device)
+    /// A walk with no known distance (OpenStreetMap's between stops, `JourneyQuery.walks` at the ends) = straight line x this
     var detour = 1.3
     var slackS = 60
     var hurrySlackS = 15
@@ -116,6 +116,15 @@ struct JourneyQuery: Sendable {
     var from: JourneyPoint
     var to: JourneyPoint
     var settings = PlannerSettings()
+    /// Real walking metres at the ends, where Apple Maps gave them (`WalkRouter`); the others are estimated
+    var walks = KnownWalks()
+}
+
+/// Walking metres known for a query's ends, by stop id: from `from` to the stop, from the stop to `to`
+struct KnownWalks: Sendable {
+    var access: [String: Double] = [:]
+    var egress: [String: Double] = [:]
+    var direct: Double?
 }
 
 enum JourneyPlanner {
@@ -173,8 +182,14 @@ enum JourneyPlanner {
         func walk(_ d: Double, _ pace: Double) -> Int { Int((d * pace).rounded(.up)) }
         func walk(_ d: Double) -> Int { walk(d, spm) }
 
-        let acc = around(net, q.from, S.maxAccessM), egr = around(net, q.to, S.maxAccessM)
-        let direct = PlannerNetwork.metres(q.from.lat, q.from.lon, q.to.lat, q.to.lon)
+        // Distances are "estimate metres" (straight line, or a known walk / detour: PlannerNetwork.fpMetres); x detour = the walk
+        func known(_ r: Near, _ w: [String: Double]) -> Near {
+            w.isEmpty ? r : r.map { e in
+                if let m = w[net.data.stops[e.stop]], m > 0 { (e.stop, m / S.detour) } else { e }
+            }
+        }
+        let acc = known(around(net, q.from, S.maxAccessM), q.walks.access), egr = known(around(net, q.to, S.maxAccessM), q.walks.egress)
+        let direct = q.walks.direct.flatMap { $0 > 0 ? $0 / S.detour : nil } ?? PlannerNetwork.metres(q.from.lat, q.from.lon, q.to.lat, q.to.lon)
         var pool: [Found] = []
         if walk(direct) <= S.maxDirectWalkS {
             pool.append(Found(rides: [], accStop: -1, egrStop: -1, egrM: 0, leave: T, arr: T + walk(direct), conns: [], walkS: walk(direct),
@@ -233,7 +248,7 @@ enum JourneyPlanner {
         }
         let egress = egressTimes(egr)
         let query = PlannerWorkspace.Query(
-            t0: T, accessStops: acc.map(\.stop), accessSec: acc.map { walk($0.metres) }, egress: egress, secPerM: spm, slackWalk: S.slackS,
+            t0: T, accessStops: acc.map(\.stop), accessSec: acc.map { walk($0.metres) }, egress: egress, secPerM: spm, detour: S.detour, slackWalk: S.slackS,
             slackSame: S.slackS, maxTransferM: S.maxTransferM, maxRides: S.maxRides, lb: net.bounds(egress: egr, secPerM: spmH))
         let comfort = Tier(spm: spm, walk: max(S.fragileMarginS, S.slackS), same: max(S.fragileMarginS, S.slackS))
         let plain = Tier(spm: spm, walk: S.slackS, same: S.slackS)
@@ -243,7 +258,7 @@ enum JourneyPlanner {
         /// the origin; then every connection is measured at your pace.
         func finish(_ raw: PlannerRaw, _ from: Near, _ tiers: [Tier], _ egressOf: [Int32]) -> Found {
             var rides = raw.rides
-            func gap(_ i: Int) -> Double { max(0, net.footpath(alightStop(rides[i]), boardStop(rides[i + 1]))) }
+            func gap(_ i: Int) -> Double { max(0, net.footpath(alightStop(rides[i]), boardStop(rides[i + 1]), detour: S.detour)) }
             for i in stride(from: rides.count - 2, through: 0, by: -1) {
                 let d = gap(i), nextDep = depOf(rides[i + 1])
                 for tier in tiers {
@@ -374,9 +389,9 @@ enum JourneyPlanner {
                 var m = query
                 m.t0 = max(arrOf(prev), depOf(j.rides[i]) + 1 - c.walkS - S.slackS)
                 m.accessStops = [stop]; m.accessSec = [0]
-                for k in Int(net.fpOff[stop])..<Int(net.fpOff[stop + 1]) where Double(net.fpDist[k]) <= S.maxTransferM {
+                for k in Int(net.fpOff[stop])..<Int(net.fpOff[stop + 1]) where Double(net.fpDist[k]) <= S.maxTransferM && net.fpMetres(k, detour: S.detour) >= 0 {
                     m.accessStops.append(Int(net.fpTo[k]))
-                    m.accessSec.append(walk(Double(net.fpDist[k])))
+                    m.accessSec.append(walk(net.fpMetres(k, detour: S.detour)))
                 }
                 var best = Int(egress[stop]) < inf ? m.t0 + Int(egress[stop]) : inf
                 m.bound = best

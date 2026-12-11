@@ -25,7 +25,9 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   `shared/src/planner/`; keep them in step. There is no test target: parity was checked by compiling those files on macOS with
   small stubs (`LineRef`, `Departure`, `DeparturesRequest`, `TimeFormat`, `RealtimeStatus`) against cases dumped from the shared
   code on the local sqlite (2026-12-11, format 2: every trip of all 9104 routes, 960 departure and last-departure cases, 4552 timetables, 400
-  planned journeys, all identical). The harness lived in a scratch folder; recreate it if either side changes.
+  planned journeys, all identical; again for the planner with the walks file and router walks at the ends: 300 queries,
+  all identical). The harness lived in a scratch folder; recreate it if either side changes. `WalkRouter.swift` (Apple Maps
+  walks at a journey's ends) has no TS twin: the web asks an OpenStreetMap router instead (`shared/src/planner/walks.ts`).
 - A stop is answered offline only if `ScheduleData.covers` it (every departure from it is in the packs and the calendar reaches
   far enough); `/realtime` is asked only for `realtimeStops` (BKK's and the HÉV's).
 - Realtime is a live subscription: lists call `ScheduleStore.watch(stops)` (through the `DeparturesViewModel.updates`

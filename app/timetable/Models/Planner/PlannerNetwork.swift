@@ -138,6 +138,8 @@ final class PlannerNetwork {
     private(set) var fpOff: [Int32] = []
     private(set) var fpTo: [Int32] = []
     private(set) var fpDist: [Float] = []
+    /// Walking metres from OpenStreetMap (the schedule's walks file, `applyWalks`): 0 = not known (straight line x detour), -1 = no walk
+    private(set) var fpWalk: [Float] = []
     private var grid: [Int: [Int]] = [:]
     private var days: [PlannerTimetable] = []
     private var graph: Graph?
@@ -175,6 +177,58 @@ final class PlannerNetwork {
             }
         }
         fpOff.append(Int32(fpTo.count))
+        fpWalk = [Float](repeating: 0, count: fpTo.count)
+    }
+
+    /// Puts the walks file's walks (server/docs/schedule-format.md, "Walks"; shared/src/planner/walks.ts) on the footpaths,
+    /// both ways; 0 metres in the file = no walk. An unreadable file changes nothing.
+    func applyWalks(_ file: Data) {
+        let b = [UInt8](file)
+        var pos = 0
+        func u() -> Int? {
+            var r = 0, mul = 1
+            while pos < b.count {
+                let x = Int(b[pos]); pos += 1
+                r += (x & 0x7f) * mul
+                if x & 0x80 == 0 { return r }
+                mul *= 128
+            }
+            return nil
+        }
+        guard u() == 1, let count = u() else { return }
+        var num = [Int](repeating: -1, count: count), prev = [UInt16]()
+        for i in 0..<count {
+            guard let shared = u(), let len = u(), pos + len <= b.count, shared <= prev.count else { return }
+            let id = String(decoding: prev[0..<shared], as: UTF16.self) + String(decoding: b[pos..<(pos + len)], as: UTF8.self)
+            pos += len
+            prev = Array(id.utf16)
+            num[i] = data.stopNumber[id].map(Int.init) ?? -1
+        }
+        var walks: [(Int, Int, Int)] = []
+        for i in 0..<count {
+            guard let k = u() else { return }
+            var j = i
+            for _ in 0..<k {
+                guard let d = u(), let m = u() else { return }
+                j += d + 1
+                if j < count { walks.append((i, j, m)) }
+            }
+        }
+        func set(_ from: Int, _ to: Int, _ m: Int) {
+            for j in Int(fpOff[from])..<Int(fpOff[from + 1]) where Int(fpTo[j]) == to { fpWalk[j] = m > 0 ? Float(m) : -1 }
+        }
+        for (i, j, m) in walks {
+            let x = num[i], y = num[j]
+            guard x >= 0, y >= 0, x < n, y < n else { continue }
+            set(x, y, m); set(y, x, m)
+        }
+    }
+
+    /// Footpath j in "estimate metres": what times `detour` is the walk (OpenStreetMap's walk / detour when known, else the
+    /// straight line), so the estimate arithmetic stays the same either way; -1 when there is no walk.
+    func fpMetres(_ j: Int, detour: Double) -> Double {
+        let w = fpWalk[j]
+        return w > 0 ? Double(w) / detour : w < 0 ? -1 : Double(fpDist[j])
     }
 
     private static func cell(_ lat: Double, _ lon: Double) -> Int { Int((lat / cellLat).rounded(.down)) * 100_000 + Int((lon / cellLon).rounded(.down)) }
@@ -203,10 +257,10 @@ final class PlannerNetwork {
         return out
     }
 
-    /// Straight-line metres of the footpath a -> b (0 for the same stop, -1 when there is none)
-    func footpath(_ a: Int, _ b: Int) -> Double {
+    /// The footpath a -> b in estimate metres (`fpMetres`; 0 for the same stop, -1 when there is none)
+    func footpath(_ a: Int, _ b: Int, detour: Double) -> Double {
         if a == b { return 0 }
-        for j in Int(fpOff[a])..<Int(fpOff[a + 1]) where Int(fpTo[j]) == b { return Double(fpDist[j]) }
+        for j in Int(fpOff[a])..<Int(fpOff[a + 1]) where Int(fpTo[j]) == b { return fpMetres(j, detour: detour) }
         return -1
     }
 

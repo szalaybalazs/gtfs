@@ -8,6 +8,7 @@ import { buildRouteLines } from "../common/routeLines.ts";
 import { SOURCES, currentSignature } from "../common/sources.ts";
 import { logEvent } from "../common/log.ts";
 import { publishSchedule } from "./publishSchedule.ts";
+import { walkGraph } from "./walkGraph.ts";
 import { PACKS } from "../common/schedule.ts";
 import { stopTablesSql } from "../common/stopsSnapshot.ts";
 import { EXPAND_CALENDAR_SQL } from "../common/calendar.ts";
@@ -147,6 +148,8 @@ if (!process.env.SKIP_UPLOAD) {
       // SCHEDULE_PACKS=bkk,rail publishes only those packs (default: all)
       packs: process.env.SCHEDULE_PACKS ? PACKS.filter((p) => process.env.SCHEDULE_PACKS!.split(",").includes(p.name)) : undefined,
       feed,
+      // Real walking distances between nearby stops (OpenStreetMap; see walkGraph.ts)
+      walkGraph: await walkGraph(s3, Resource.Gtfs.name),
     });
   } catch (err) {
     scheduleFailed = true;

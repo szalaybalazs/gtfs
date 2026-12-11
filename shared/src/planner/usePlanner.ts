@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { localDate } from '../schedule/engine'
 import { realtimeNow } from '../schedule/realtime'
-import { scheduleEngine, storedScheduleLoaded, useSchedule } from '../schedule/store'
+import { scheduleEngine, scheduleWalks, storedScheduleLoaded, useSchedule } from '../schedule/store'
 import { useStopsSnapshot, type SnapshotStation } from '../stopsSnapshot'
 import type { TFunction } from '../i18n'
 import { realtimeStatus } from '../realtimeStatus'
 import { buildNetwork, stopsFromSnapshot, timetableFor, type Network, type TripDelay } from './network'
 import { delaysFromRealtime, planArriveBy, planJourneys, type Connection, type Journey, type PlanResult, type RideLeg, type WalkLeg } from './plan'
 import { updatedJourney } from './live'
+import { applyWalks, decodeWalks, fetchWalks, knownWalks, missingWalks } from './walks'
 import type { PlanMode } from './places'
 
 /**
  * The journey planner wired to the app's data (web and Android; no DOM): the offline schedule and the stops snapshot give the
- * network (built once per schedule version), a query is planned from the schedule alone at once and again with /realtime
- * delays of the stops the found journeys use.
+ * network (built once per schedule version, with the schedule's walks between stops), a query is planned from the schedule
+ * alone at once and again with /realtime delays of the stops the found journeys use, and again when a walk router (./walks.ts)
+ * has measured the walks at its ends.
  */
 
 /** A journey with the midnight its seconds count from (lists can hold journeys of two service days) */
@@ -34,6 +36,14 @@ export function network(stations: SnapshotStation[]) {
   if (!engine || !stations.length) return null
   if (cache?.data !== engine.data || cache.stations !== stations) {
     const net = buildNetwork(engine.data, stopsFromSnapshot(stations as Parameters<typeof stopsFromSnapshot>[0]))
+    const walks = scheduleWalks()
+    if (walks) {
+      try {
+        applyWalks(net, decodeWalks(new Uint8Array(walks)))
+      } catch {
+        // an unreadable walks file: every walk stays estimated
+      }
+    }
     // Today's timetable now, not on the first query
     timetableFor(net, localDate(Date.now()))
     cache = { data: engine.data, stations, net }
@@ -72,7 +82,7 @@ function moreJourneys(net: NonNullable<ReturnType<typeof network>>, { from, to, 
     const next = Math.min(...batch.map(departMs)) + 60_000
     if (next <= after) break
     after = next
-    batch = withRides(listOf(planJourneys(net.net, net.book, { from, to, departAt: next, settings: { walkKmh }, delay: live?.delay, delayRoutes: live?.routes })))
+    batch = withRides(listOf(planJourneys(net.net, net.book, { from, to, departAt: next, settings: { walkKmh }, delay: live?.delay, delayRoutes: live?.routes, walks: knownWalks(net.net, from, to) })))
     // Hurrying is for what leaves now
     // (nor is it the fastest, or the one with fewest changes, of the whole list)
     added = batch.filter((p) => !seen.has(p.key) && p.journey.kind !== 'hurry').map((p) => ({ ...p, journey: { ...p.journey, labels: [] } }))
@@ -119,13 +129,14 @@ export function usePlanner(q: PlannerQuery) {
       const { from, to, mode, at, walkKmh } = latest.current.q
       if (!from || !to) return
       const when = mode === 'now' || at == null ? Date.now() : at
-      const ends = { from, to, settings: { walkKmh } }
-      const plan = (live: Live) =>
-        listOf(
+      const plan = (live: Live) => {
+        const ends = { from, to, settings: { walkKmh }, walks: knownWalks(net.net, from, to) }
+        return listOf(
           mode === 'arrive'
             ? planArriveBy(net.net, net.book, { ...ends, arriveBy: when, now: Date.now() })
             : planJourneys(net.net, net.book, { ...ends, departAt: when, delay: live?.delay, delayRoutes: live?.routes }),
         )
+      }
       // Those added by "Later" aren't searched for again: their times are brought up to date instead
       const fresh = (list: PlannedJourney[]) => {
         const { rt } = realtimeNow(stopsOf(list), false)
@@ -152,6 +163,17 @@ export function usePlanner(q: PlannerQuery) {
       let first = plan(live)
       latest.current.live = live
       const shown = show(first)
+      // The walks at the ends, measured: planned again with them (twice at most: the second plan may use other stops)
+      const measure = (list: PlannedJourney[], rounds: number) => {
+        const need = missingWalks(list.map((p) => p.journey))
+        if (!need.length) return
+        void fetchWalks(need).then((learnt) => {
+          if (stale || !learnt) return
+          const again = show(plan(latest.current.live))
+          if (rounds > 1) measure(again, rounds - 1)
+        })
+      }
+      measure(shown, 2)
       if (!wantsLive) return
       const stops = stopsOf(shown)
       if (!stops.length) return

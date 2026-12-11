@@ -6,12 +6,14 @@ import { buildStopsSnapshot } from "../common/stopsSnapshot.ts";
 import { logEvent } from "../common/log.ts";
 import { buildRouteLines } from "../common/routeLines.ts";
 import { lineIndex } from "../common/routeVariants.ts";
+import { encodeWalks, stopWalks, type WalkGraph, type WalkStop } from "../common/walks.ts";
 
 // Builds the offline schedule and publishes it to S3 under schedule/ (served by CloudFront at /schedule/…):
 //   schedule/p/<hash>.br        one pack each: bkk (BKK + HÉV), rail (trains), volan (around Budapest); immutable, content-addressed
 //   schedule/stations/<hash>.br stops snapshot: stop groups, stops, directions, lines (JSON, common/stopsSnapshot.ts)
 //   schedule/lines/<hash>.br    line shapes for the map (GeoJSON, common/routeLines.ts): BKK, HÉV, trains
 //   schedule/regional/<hash>.br the same for Volán buses (the whole country; clients load it when that layer is on)
+//   schedule/walks/<hash>.br    walking metres between nearby stops, from OpenStreetMap (common/walks.ts), for the planner
 //   schedule/manifest.json      what the current version is made of (short cache): clients fetch this, then only what changed
 //   schedule/manifests/<version>.json   every manifest kept, to diff versions later
 //   history/<time>.json, history/latest.json   one summary per import (what changed), the data to analyse update frequency
@@ -40,6 +42,8 @@ type Manifest = {
   stations: { key: string; bytes: number };
   lines: { key: string; bytes: number };
   regionalLines: { key: string; bytes: number };
+  /** Absent when the walking graph could not be had: clients then estimate every walk */
+  walks?: { key: string; bytes: number; pairs: number };
 };
 
 export type PublishResult = { manifest: Manifest; summary: Record<string, unknown> };
@@ -64,6 +68,8 @@ export const publishSchedule = async (opts: {
   feed: string;
   /** Build and report only; nothing is read from or written to S3 */
   dryRun?: boolean;
+  /** The walking graph (jobs/walkGraph.ts); without it no walks file is published */
+  walkGraph?: WalkGraph | null;
 }): Promise<PublishResult> => {
   const { s3, bucket, db, feed, dryRun } = opts;
   const prevManifest: Partial<Manifest> | undefined = dryRun ? undefined : await getJson(s3!, bucket, "schedule/manifest.json");
@@ -84,7 +90,8 @@ export const publishSchedule = async (opts: {
     totalBytes += body.length;
   }
 
-  const stationsBody = brotli(Buffer.from(JSON.stringify(buildStopsSnapshot(db.all).doc)));
+  const snapshot = buildStopsSnapshot(db.all).doc;
+  const stationsBody = brotli(Buffer.from(JSON.stringify(snapshot)));
   const stationsKey = `schedule/stations/${hashOf(stationsBody)}.br`;
   files.push({ key: stationsKey, body: stationsBody, type: "application/json", cache: IMMUTABLE });
 
@@ -104,7 +111,25 @@ export const publishSchedule = async (opts: {
   const lines = linesFile("lines", features.filter((f) => !isRegional(f)));
   const regionalLines = linesFile("regional", features.filter(isRegional));
 
-  const version = hashOf(Buffer.from(Object.values(packs).map((p) => p.key).join(",") + stationsKey + lines.key + regionalLines.key));
+  // Walks between the stops the planner uses (those of the packs), at the positions clients read from the snapshot
+  let walks: Manifest["walks"];
+  let walksStats: Record<string, number> | null = null;
+  if (opts.walkGraph) {
+    const t0 = Date.now();
+    const inPacks = new Set(built.packs.flatMap((p) => p.stopIds));
+    const stops: WalkStop[] = [];
+    for (const [, , lat, lon, , list] of snapshot.stations as any[])
+      for (const [stopId, , dLat, dLon] of list)
+        if (dLat != null && dLon != null && inPacks.has(stopId)) stops.push({ id: stopId, lat: lat + dLat / 1e5, lon: lon + dLon / 1e5 });
+    const { pairs, placed } = stopWalks(opts.walkGraph, stops);
+    const body = brotli(Buffer.from(encodeWalks(stops, pairs)));
+    const key = `schedule/walks/${hashOf(body)}.br`;
+    files.push({ key, body, type: "application/octet-stream", cache: IMMUTABLE });
+    walks = { key, bytes: body.length, pairs: pairs.length };
+    walksStats = { stops: stops.length, placed, pairs: pairs.length, noWalk: pairs.filter((p) => !p.m).length, seconds: (Date.now() - t0) / 1000 };
+  }
+
+  const version = hashOf(Buffer.from(Object.values(packs).map((p) => p.key).join(",") + stationsKey + lines.key + regionalLines.key + (walks?.key ?? "")));
   const manifest: Manifest = {
     format: FORMAT,
     version,
@@ -116,6 +141,7 @@ export const publishSchedule = async (opts: {
     stations: { key: stationsKey, bytes: stationsBody.length },
     lines,
     regionalLines,
+    ...(walks ? { walks } : {}),
   };
 
   // What changed since the last import (the analysis data): per route a hash of its timetable, whatever the numbering
@@ -142,6 +168,9 @@ export const publishSchedule = async (opts: {
     linesChanged: prevManifest?.lines?.key !== lines.key,
     regionalLinesBytes: regionalLines.bytes,
     stationsChanged: prevManifest?.stations?.key !== stationsKey,
+    walksBytes: walks?.bytes ?? null,
+    walks: walksStats,
+    walksChanged: prevManifest?.walks?.key !== walks?.key,
     // What a client that has the previous version downloads: every pack whose content changed, whole
     changedPacks,
     bytesChanged: changedPacks.reduce((n, name) => n + packs[name].bytes, 0),

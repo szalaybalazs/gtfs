@@ -29,6 +29,8 @@ type Manifest = {
   lines?: { key: string }
   /** The same for Volán buses: big, so loaded only when that layer is drawn */
   regionalLines?: { key: string }
+  /** Walking metres between nearby stops, for the planner (absent: walks are estimated) */
+  walks?: { key: string }
 }
 
 const CHECK_EVERY = 30 * 60_000
@@ -42,8 +44,10 @@ type State = {
   busy: boolean
   /** The line shapes file, decoded by whoever draws it */
   lines: ArrayBuffer | null
+  /** The walks file (planner/walks.ts decodes it) */
+  walks: ArrayBuffer | null
 }
-let state: State = { data: null, book: null, bytes: 0, builtAt: null, busy: false, lines: null }
+let state: State = { data: null, book: null, bytes: 0, builtAt: null, busy: false, lines: null, walks: null }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch }
@@ -72,19 +76,19 @@ async function kvPut(key: string, value: unknown) {
 
 const MAX_TRIES = 3
 const packsOf = (m: Manifest) => Object.keys(m.packs).sort().map((name) => m.packs[name].key)
-const filesOf = (m: Manifest) => [m.stations.key, ...(m.lines ? [m.lines.key] : []), ...packsOf(m)]
+const filesOf = (m: Manifest) => [m.stations.key, ...(m.lines ? [m.lines.key] : []), ...(m.walks ? [m.walks.key] : []), ...packsOf(m)]
 
 // ---- decoding a version
 
 const json = <T>(b: ArrayBuffer) => JSON.parse(new TextDecoder().decode(b)) as T
-function build(m: Manifest, files: Map<string, ArrayBuffer>): { data: ScheduleData; book: RouteBook; lines: ArrayBuffer | null } {
+function build(m: Manifest, files: Map<string, ArrayBuffer>): { data: ScheduleData; book: RouteBook; lines: ArrayBuffer | null; walks: ArrayBuffer | null } {
   // Every pack into the same tables: one schedule for the departures engine, the timetable and the planner
   const tables = newTables()
   for (const key of packsOf(m)) decodePack(new Uint8Array(files.get(key)!), tables)
   const data = indexSchedule(m.version, m.builtAt, tables)
   // The stop groups for lists, search and nearby (same download, same lifetime)
   installStopsSnapshot(new TextDecoder().decode(files.get(m.stations.key)!), m.stations.key)
-  return { data, book: new RouteBook(tables.meta, tables.routes.map((r) => r.routeId)), lines: m.lines ? files.get(m.lines.key)! : null }
+  return { data, book: new RouteBook(tables.meta, tables.routes.map((r) => r.routeId)), lines: m.lines ? files.get(m.lines.key)! : null, walks: m.walks ? files.get(m.walks.key)! : null }
 }
 const sizeOf = (files: Map<string, ArrayBuffer>) => [...files.values()].reduce((n, b) => n + b.byteLength, 0)
 
@@ -193,7 +197,7 @@ export function startSchedule() {
 
 /** Delete everything stored and download the current version again (Settings) */
 export async function resetSchedule() {
-  set({ data: null, book: null, bytes: 0, builtAt: null, lines: null })
+  set({ data: null, book: null, bytes: 0, builtAt: null, lines: null, walks: null })
   try {
     await files()?.clear()
   } catch {
@@ -290,6 +294,9 @@ export function useScheduleVia(tripId: string | null, date: string | null | unde
 }
 
 /** What departures need: null until a schedule and its line names are loaded (callers then use the API) */
+/** The walks file of the schedule held (null: none; the planner estimates every walk) */
+export const scheduleWalks = () => state.walks
+
 export function scheduleEngine() {
   // A live-only trip's destination is named from the stops snapshot (null until it is loaded)
   return state.data && state.book ? { data: state.data, book: state.book, stopName: snapshotStopName } : null

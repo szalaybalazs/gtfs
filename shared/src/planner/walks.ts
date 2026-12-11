@@ -1,0 +1,128 @@
+import type { Network } from './network'
+import type { Journey, KnownWalks, Place, StopRef } from './plan'
+
+/**
+ * Real walking distances for the planner (shared/docs/planner.md, "Walking").
+ * - Between nearby stops: the schedule's walks file (server/docs/schedule-format.md, "Walks"), from OpenStreetMap, put into
+ *   the network by `applyWalks`. Without it (or for a stop it doesn't place) the straight line x detour is used.
+ * - From the origin and to the destination: a router the app installs (`setWalkRouter`; the web app asks an OSM foot router).
+ *   A plan is made with what is known, the walks it uses are asked for, and it is planned again with the answers
+ *   (`missingWalks`, `fetchWalks`, `knownWalks`). Without a router (Android for now) those walks stay estimated.
+ */
+
+// ---- The walks file
+
+export type WalkTable = { ids: string[]; a: Int32Array; b: Int32Array; m: Int32Array }
+
+export function decodeWalks(bytes: Uint8Array): WalkTable {
+  let pos = 0
+  const u = () => {
+    let r = 0, mul = 1, b: number
+    do {
+      b = bytes[pos++]
+      r += (b & 0x7f) * mul
+      mul *= 128
+    } while (b & 0x80)
+    return r
+  }
+  const dec = new TextDecoder()
+  if (u() !== 1) throw new Error('walks: unknown version')
+  const count = u()
+  const ids: string[] = []
+  let prev = ''
+  for (let i = 0; i < count; i++) {
+    const shared = u(), len = u()
+    const id = prev.slice(0, shared) + dec.decode(bytes.subarray(pos, pos + len))
+    pos += len
+    ids.push(id)
+    prev = id
+  }
+  const a: number[] = [], b: number[] = [], m: number[] = []
+  for (let i = 0; i < count; i++) {
+    let j = i
+    for (let k = u(); k > 0; k--) {
+      j += u() + 1
+      a.push(i)
+      b.push(j)
+      m.push(u())
+    }
+  }
+  return { ids, a: Int32Array.from(a), b: Int32Array.from(b), m: Int32Array.from(m) }
+}
+
+/** Puts the file's walks on the network's footpaths (both ways; 0 metres in the file = no walk) */
+export function applyWalks(net: Network, t: WalkTable) {
+  const num = t.ids.map((id) => net.data.stopNumber.get(id) ?? -1)
+  const set = (from: number, to: number, m: number) => {
+    for (let j = net.fpOff[from]; j < net.fpOff[from + 1]; j++) if (net.fpTo[j] === to) net.fpWalk[j] = m > 0 ? m : -1
+  }
+  for (let k = 0; k < t.a.length; k++) {
+    const x = num[t.a[k]], y = num[t.b[k]]
+    if (x < 0 || y < 0 || x >= net.n || y >= net.n) continue
+    set(x, y, t.m[k])
+    set(y, x, t.m[k])
+  }
+}
+
+// ---- Walks at the ends, from a router
+
+type Point = { lat: number; lon: number }
+/** Walking metres for each pair (null: no route found); throws when the router can't be reached */
+export type WalkRouter = (pairs: [Point, Point][]) => Promise<(number | null)[]>
+
+let router: WalkRouter | null = null
+export const setWalkRouter = (r: WalkRouter | null) => (router = r)
+
+/** Answers by pair, ~10 m precision; null = the router found no route (estimated then) */
+const cache = new Map<string, number | null>()
+const MAX_CACHE = 2000
+const at = (p: Point) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`
+const keyOf = (a: Point, b: Point) => `${at(a)}>${at(b)}`
+/** After a failure (offline) no request for this long */
+const RETRY_MS = 2 * 60_000
+let failedAt = 0
+
+const cached = (a: Point, b: Point) => cache.get(keyOf(a, b)) ?? undefined
+
+/** What is known for a query's ends, as `PlanQuery.walks` */
+export function knownWalks(net: Network, from: Place, to: Place): KnownWalks | null {
+  if (!cache.size) return null
+  const stop = (id: string): Point | null => {
+    const s = net.data.stopNumber.get(id)
+    return s === undefined || Number.isNaN(net.lat[s]) ? null : { lat: net.lat[s], lon: net.lon[s] }
+  }
+  return {
+    access: { get: (id) => { const p = stop(id); return p ? cached(from, p) : undefined } },
+    egress: { get: (id) => { const p = stop(id); return p ? cached(p, to) : undefined } },
+    direct: cached(from, to),
+  }
+}
+
+/** The walks at the ends of these journeys that the router hasn't answered yet (none without a router) */
+export function missingWalks(journeys: Journey[]): [Point, Point][] {
+  if (!router || Date.now() - failedAt < RETRY_MS) return []
+  const out = new Map<string, [Point, Point]>()
+  for (const j of journeys)
+    for (const l of j.legs) {
+      if (l.kind !== 'walk' || l.role === 'transfer') continue
+      const a: Point = l.from as Place | StopRef, b: Point = l.to as Place | StopRef
+      const k = keyOf(a, b)
+      if (!cache.has(k)) out.set(k, [a, b])
+    }
+  return [...out.values()]
+}
+
+/** Asks the router; true when something new was learnt */
+export async function fetchWalks(pairs: [Point, Point][]): Promise<boolean> {
+  if (!router || !pairs.length) return false
+  let answers: (number | null)[]
+  try {
+    answers = await router(pairs)
+  } catch {
+    failedAt = Date.now()
+    return false
+  }
+  if (cache.size + pairs.length > MAX_CACHE) cache.clear()
+  pairs.forEach(([a, b], i) => cache.set(keyOf(a, b), answers[i] ?? null))
+  return answers.some((m) => m != null)
+}

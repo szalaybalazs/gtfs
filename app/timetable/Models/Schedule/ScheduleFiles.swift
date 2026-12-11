@@ -21,10 +21,12 @@ struct ScheduleManifest: Codable {
     let lines: Ref?
     /// The same for Volán buses: big, so loaded only when the map draws them
     let regionalLines: Ref?
+    /// Walking metres between nearby stops, for the planner (absent: walks are estimated)
+    let walks: Ref?
 
     /// In a fixed order: the planner's ties depend on it
     var packFiles: [String] { packs.keys.sorted().map { packs[$0]!.key } }
-    var files: [String] { [stations.key] + (lines.map { [$0.key] } ?? []) + packFiles }
+    var files: [String] { [stations.key] + (lines.map { [$0.key] } ?? []) + (walks.map { [$0.key] } ?? []) + packFiles }
 }
 
 enum ScheduleFiles {

@@ -116,6 +116,8 @@ export type BuiltPack = {
   routes: Map<string, BuiltRoute>;
   /** [rawId, lineId, shortName, type, color, textColor] per route row of the pack, sorted by id */
   routeTable: RouteTableRow[];
+  /** The pack's stops (those its patterns call at), in pack order */
+  stopIds: string[];
   stats: { routes: number; routeRows: number; trips: number; stops: number; coveredStops: number; services: number; patterns: number; profiles: number; maxSeconds: number };
 };
 export type Built = {
@@ -491,6 +493,7 @@ const encodePack = (o: {
     raw: body.buf(),
     routes: built,
     routeTable,
+    stopIds: stops.map((s) => o.stopIds[s]),
     stats: {
       routes: built.size,
       routeRows: rows.length,

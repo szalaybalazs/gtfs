@@ -34,9 +34,19 @@ stations (`stopsFromSnapshot` flattens them; only stop id, station id, name and 
 1. **Network** (`network.ts`). Stop positions come from the stops snapshot. Footpaths join stops within 400 m in a straight
    line. Per service day, every trip running that day, the evening before or the next morning is grouped into *lines*:
    a pattern's trips, sorted, split so that none overtakes another (RAPTOR needs that). Built on first use, cached.
-2. **Walking is estimated.** There is no street network on the device: walking distance = straight line × `detour` (1.3),
-   time = distance / `walkKmh`. Stairs, underpasses, metro depth and river crossings are not known. The detour factor is the
-   one number to calibrate against real walks.
+2. **Walking** (`walks.ts`), time = distance / `walkKmh`:
+   - **Between stops** (changes): the schedule's walks file, from OpenStreetMap (server/docs/schedule-format.md, "Walks"):
+     the shortest walk over the city's footways and streets, so the Danube, railways and big stations count. A pair with no
+     walk under 1500 m (the river with no bridge near) is no footpath at all. `applyWalks` puts them on the network (`fpWalk`).
+   - **At the ends** (origin to first stop, last stop to destination, walking all the way): a router the app installs
+     measures the walks of the journeys found, and the query is planned again with them (`PlanQuery.walks`, twice at most:
+     the second plan may use other stops). Web: an OpenStreetMap foot router (`web/src/lib/walkRouter.ts`); iOS: Apple Maps
+     (`WalkRouter.swift`); Android: none yet (TASKS.md T-46).
+   - **Otherwise** (no walks file, a stop it couldn't place, an end not measured): straight line × `detour` (1.3). OSM's walks
+     put the median walk between stops at 1.28 × the straight line (p90 1.94 ×), so 1.3 holds on average, not per pair.
+   - Inside the engine a known walk is carried as walk / `detour` "estimate metres" (`fpMetres`), so the estimate arithmetic
+     is the same either way; the lower bounds keep the straight line (never more than the walk).
+   Stairs, lifts and metro depth are only as good as OpenStreetMap's paths (the metro stop is placed on the nearest walkable way).
 3. **Search** (`raptor.ts`): RAPTOR rounds, one per ride, giving the earliest arrival for each number of rides. Each stop has
    two labels: when a vehicle gets you there, and when you can board there (arrival + walk + slack). One footpath between
    rides; origin and destination are coordinates reached on foot (`maxAccessM`, 1500 m straight line).
@@ -111,8 +121,8 @@ Tested in two forms (`bounds.ts`, last section of the script; 132 queries):
   transfers are most of what such an estimate leaves out, which is exactly what this planner is about.
 
 ## Known limits
-- Walking is a straight-line estimate (see above); the Danube, railways and hills are invisible. Same-named stops across a
-  wide junction get the same treatment as any other pair.
+- Walks are distances only: stairs, hills and crossings take no extra time. Stops outside BBBike's Budapest extract (about half
+  of the Volán and train stops) keep the estimate, and so do the ends on Android (T-46) and whenever the router can't be reached.
 - Depart-at only (no arrive-by), one walking leg between rides, no walk-then-walk, at most 5 rides, BKK + HÉV only (what the
   offline schedule holds).
 - "Hurry on the access leg" means "leave right now and walk briskly"; for a query in the future it just means leaving earlier,
@@ -123,7 +133,11 @@ Tested in two forms (`bounds.ts`, last section of the script; 132 queries):
 - Alternatives come from banning the fastest journey's corridors, not from a full multi-criteria search: a good third route
   can be missed.
 - No fares, accessibility, bikes, or line-specific boarding time (metro platforms are as far as their stop position).
-- The server's parity script doesn't cover it. iOS's copy was compared on 400 planned journeys (2026-12-11, identical; see app/AGENTS.md).
+- The server's parity script doesn't cover it. iOS's copy was compared on 400 planned journeys (2026-12-11, identical; see app/AGENTS.md),
+  and again with the walks file and walks at the ends (300 queries, identical).
+- With OSM's walks (`WALK_GRAPH=… npx tsx scripts/try-planner.ts`, 2026-12-11): 50 414 of 50 596 footpaths have a real walk,
+  142 none; every invariant holds on 563 journeys; the fastest arrival equals the connection scan's in 160 of 162 queries (the
+  other two need more than 5 rides).
 
 ## What a UI needs
 - A walking speed setting (km/h; could be learnt from the pedometer later) and origin/destination as coordinates.
