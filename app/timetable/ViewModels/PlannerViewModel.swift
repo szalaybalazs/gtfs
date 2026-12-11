@@ -123,6 +123,8 @@ final class PlannerViewModel {
             for _ in 0..<2 {
                 let before = journeys + later
                 if let live = await ScheduleStore.shared.journeys(q, time, seen: before), !Task.isCancelled {
+                    // Those added by "Later" aren't searched for again: their times are brought up to date instead
+                    later = await ScheduleStore.shared.live(later, walkKmh: walkKmh)
                     let known = Set(before.flatMap(\.rides).map(\.tripId))
                     merge(live)
                     if live.flatMap(\.rides).allSatisfy({ known.contains($0.tripId) }) { break }
@@ -161,7 +163,7 @@ final class PlannerViewModel {
         defer { loadingLater = false }
         guard let q = await query(walkKmh), let found = await ScheduleStore.shared.journeys(q, .leave(last.addingTimeInterval(60))) else { return }
         let seen = Set(journeys.map(\.id))
-        let new = found.filter { !$0.rides.isEmpty && !$0.hurry && !seen.contains($0.id) }
+        let new = found.filter { !$0.rides.isEmpty && !$0.hurry && !seen.contains($0.id) }.map { var j = $0; j.labels = []; return j }
         if !new.isEmpty { batch = new }
         later += new
         journeys += new

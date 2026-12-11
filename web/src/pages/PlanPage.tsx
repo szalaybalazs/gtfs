@@ -1,18 +1,16 @@
-import { Fragment, useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import NavBar from '../components/NavBar'
 import Menu from '../components/Menu'
+import JourneySummary from '../components/JourneySummary'
 import PlacePicker from '../components/PlacePicker'
-import RouteBadge from '../components/RouteBadge'
 import Segmented from '../components/Segmented'
-import { ChevronIcon, ClockIcon, LocationIcon, PinIcon, UpDownIcon, WalkIcon } from '../components/Icons'
-import { clock, delayColor, durationText } from '../lib/planText'
+import { ChevronIcon, ClockIcon, LocationIcon, PinIcon, UpDownIcon } from '../components/Icons'
 import { useGeolocation, useLatestFix } from '../lib/useGeolocation'
 import { useSheetHistory } from '../lib/useSheetHistory'
 import { intlLocale, useT, type MessageKey, type TFunction } from '@gone/shared/i18n'
-import type { RideLeg } from '@gone/shared/planner/plan'
 import { setPlanForm, setWalkKmh, usePlanForm, useWalkKmh, WALK_SPEEDS, type PlanEnd, type PlanMode, type WalkKmh } from '@gone/shared/planner/places'
-import { hurryLeg, minutes, rideRoute, selectJourney, shownDelay, usePlanner, type PlannedJourney } from '@gone/shared/planner/usePlanner'
+import { selectJourney, usePlanner, type PlannedJourney } from '@gone/shared/planner/usePlanner'
 import { localDate, serviceBase } from '@gone/shared/schedule/engine'
 import { formatTime, localParts, TIME_ZONE } from '@gone/shared/time'
 
@@ -201,62 +199,10 @@ export default function PlanPage() {
   )
 }
 
-const CHIPS = ['fastest', 'fewest-transfers', 'least-walking', 'robust', 'walk'] as const
-
-function JourneyCard({ planned, now }: { planned: PlannedJourney; /** set when leaving now: "Leave in 5 min" */ now: number | null }) {
-  const t = useT()
-  const { journey: j, baseMs } = planned
-  const rides = j.legs.filter((l): l is RideLeg => l.kind === 'ride')
-  const shown = j.legs.filter((l) => l.kind === 'ride' || l.durationS >= 60 || j.legs.length === 1)
-  const inMin = now == null ? null : Math.floor((baseMs + j.departure * 1000 - now) / 60_000)
-  const hurry = j.kind === 'hurry' ? hurryLeg(j) : null
-  const third = [
-    inMin == null ? null : inMin <= 0 ? t('plan.leaveNow') : t('plan.leaveIn', { n: inMin }),
-    j.walkS >= 30 && rides.length > 0 ? t('plan.walkMin', { n: Math.max(1, minutes(j.walkS)) }) : null,
-  ].filter(Boolean)
-  const chips = CHIPS.filter((c) => j.labels.includes(c))
+function JourneyCard({ planned, now }: { planned: PlannedJourney; now: number | null }) {
   return (
     <Link to="/plan/journey" onClick={() => selectJourney(planned)} className="block rounded-2xl bg-surface px-gutter py-row active:bg-fill">
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[22px] leading-tight font-bold tabular-nums">
-          <span className={delayColor(shownDelay(rides[0]))}>{clock(baseMs, j.departure)}</span>
-          {' – '}
-          <span className={delayColor(shownDelay(rides[rides.length - 1]))}>{clock(baseMs, j.arrival)}</span>
-        </p>
-        <p className="shrink-0 text-[17px] text-secondary">{durationText(t, j.arrival - j.departure)}</p>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1.5">
-        {shown.map((l, i) => (
-          <Fragment key={i}>
-            {i > 0 && <ChevronIcon className="h-3.5 w-3.5 shrink-0 text-secondary/60" />}
-            {l.kind === 'ride' ? (
-              <RouteBadge route={rideRoute(l)} />
-            ) : (
-              <span className="flex items-center text-[15px] text-secondary tabular-nums">
-                <WalkIcon className="h-5 w-5" />
-                {Math.max(1, minutes(l.durationS))}
-              </span>
-            )}
-          </Fragment>
-        ))}
-      </div>
-      {third.length > 0 && <p className="mt-2 text-[15px] text-secondary">{third.join(' · ')}</p>}
-      {chips.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {chips.map((c) => (
-            <span key={c} className="rounded-full bg-fill px-2.5 py-0.5 text-[13px] font-medium">
-              {t(`plan.label.${c}`)}
-            </span>
-          ))}
-        </div>
-      )}
-      {hurry && (
-        <p className="mt-2 rounded-xl bg-accent/10 px-3 py-2 text-[15px] leading-snug font-medium text-accent">
-          {t('plan.hurry.be', { stop: hurry.stop, n: hurry.needMin, kmh: hurry.kmh.toLocaleString(intlLocale()) })}
-          {hurry.gainMin != null && `: ${t('plan.hurry.gain', { n: hurry.gainMin })}`}
-          {hurry.ifMissed != null && `. ${t('plan.hurry.miss', { time: clock(baseMs, hurry.ifMissed) })}`}
-        </p>
-      )}
+      <JourneySummary planned={planned} now={now} />
     </Link>
   )
 }

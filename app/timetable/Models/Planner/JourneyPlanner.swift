@@ -93,7 +93,8 @@ struct Journey: Hashable, Sendable, Identifiable {
     enum Leg: Hashable, Sendable { case walk(Walk), ride(Ride) }
 
     let hurry: Bool
-    let labels: [Label]
+    /// Against the others of its search (none for those found with "Later")
+    var labels: [Label]
     /// When to leave the origin, as late as the first vehicle allows
     let departure: Date
     let arrival: Date
@@ -106,7 +107,8 @@ struct Journey: Hashable, Sendable, Identifiable {
     let legs: [Leg]
 
     var rides: [Ride] { legs.compactMap { if case .ride(let r) = $0 { r } else { nil } } }
-    var id: String { (hurry ? "h" : "s") + "\(Int(departure.timeIntervalSince1970))" + rides.map { "|\($0.tripId)\($0.from.stopId ?? "")" }.joined() }
+    /// The vehicles it takes: stays the same while their times change
+    var id: String { rides.isEmpty ? "walk" : rides.map { "\($0.tripId)|\($0.serviceDate)|\($0.from.stopId ?? "")" }.joined(separator: ">") }
     var lineKey: String { rides.map(\.line.routeId).joined(separator: ">") }
 }
 

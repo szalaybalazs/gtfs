@@ -55,14 +55,21 @@ final class JourneyViewModel {
     func follow() async {
         while !Task.isCancelled {
             let ahead = journey.rides.filter { $0.arrival > Date() }
-            if isNow, let region = region(ahead.flatMap { [$0.from] + $0.via + [$0.to] }.map(\.coordinate)) { await map.loadVehicles(region) }
+            if isNow, let region = region(ahead.flatMap { r in ([r.from] + r.via + [r.to]).map(\.coordinate) + Self.approach(r.from) }) { await map.loadVehicles(region) }
             try? await Task.sleep(for: .seconds(MapViewModel.refreshSeconds))
         }
     }
 
-    /// The whole journey in view
-    var region: MKCoordinateRegion? {
-        region(journey.legs.flatMap { leg -> [JourneyPoint] in
+    /// Vehicles still on their way to where you board: about 2 km around it
+    private static func approach(_ p: JourneyPoint) -> [CLLocationCoordinate2D] {
+        [-1.0, 1].map { .init(latitude: p.lat + $0 * 0.02, longitude: p.lon + $0 * 0.025) }
+    }
+
+    /// The whole journey in view, with the vehicles coming to it
+    var wideRegion: MKCoordinateRegion? { region(shape + vehicles.map(\.coordinate)) }
+    var region: MKCoordinateRegion? { region(shape) }
+    private var shape: [CLLocationCoordinate2D] {
+        (journey.legs.flatMap { leg -> [JourneyPoint] in
             switch leg { case .walk(let w): [w.from, w.to]; case .ride(let r): [r.from] + r.via + [r.to] }
         }.map(\.coordinate) + paths.values.flatMap { $0 })
     }
@@ -163,7 +170,7 @@ private struct JourneyMap: View {
     @State private var close = false
 
     var body: some View {
-        if let region = model.region {
+        if let region = big ? model.wideRegion : model.region {
             AppMapView(initialRegion: region, regionID: "\(model.paths.count)", lines: lines, stops: stops,
                        vehicles: model.vehicles.map { MapVehicle(id: $0.id, coordinate: $0.coordinate, bearing: $0.bearing, line: $0.route) },
                        selectedVehicleId: { if case .vehicle(let id)? = selection { id } else { nil } }(),

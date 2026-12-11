@@ -3,8 +3,11 @@ import { localDate } from '../schedule/engine'
 import { realtimeNow } from '../schedule/realtime'
 import { scheduleEngine, storedScheduleLoaded, useSchedule } from '../schedule/store'
 import { useStopsSnapshot, type SnapshotStation } from '../stopsSnapshot'
+import type { TFunction } from '../i18n'
+import { realtimeStatus } from '../realtimeStatus'
 import { buildNetwork, stopsFromSnapshot, timetableFor, type Network, type TripDelay } from './network'
 import { delaysFromRealtime, planArriveBy, planJourneys, type Connection, type Journey, type PlanResult, type RideLeg, type WalkLeg } from './plan'
+import { updatedJourney } from './live'
 import type { PlanMode } from './places'
 
 /**
@@ -23,9 +26,11 @@ const REFRESH_MS = 30_000
 const LIVE_WITHIN_MS = 90 * 60_000
 const MAX_RT_STOPS = 60
 const LATER_TRIES = 8
+/** Found without asking for "Later": not everyone leaves this minute */
+const AT_LEAST = 4
 
 let cache: { data: unknown; stations: unknown; net: Network } | null = null
-function network(stations: SnapshotStation[]) {
+export function network(stations: SnapshotStation[]) {
   const engine = scheduleEngine()
   if (!engine || !stations.length) return null
   if (cache?.data !== engine.data || cache.stations !== stations) {
@@ -54,6 +59,28 @@ function liveFor(stops: string[], list: PlannedJourney[]): Live {
   return { delay: delaysFromRealtime(rt), routes }
 }
 
+type Found = { key: string; first: PlannedJourney[]; extra: PlannedJourney[]; ended: boolean }
+const withRides = (l: PlannedJourney[]) => l.filter((p) => p.journey.rides > 0)
+
+/** The next journeys: the same search a minute after the last ones' first departure, until it gives something new */
+function moreJourneys(net: NonNullable<ReturnType<typeof network>>, { from, to, walkKmh }: PlannerQuery, f: Found, live: Live): Found {
+  if (!from || !to) return f
+  const seen = new Set([...f.first, ...f.extra].map((p) => p.key))
+  let batch = withRides(f.extra.length ? f.extra.slice(-6) : f.first)
+  let added: PlannedJourney[] = []
+  let after = 0
+  for (let i = 0; i < LATER_TRIES && !added.length && batch.length; i++) {
+    const next = Math.min(...batch.map(departMs)) + 60_000
+    if (next <= after) break
+    after = next
+    batch = withRides(listOf(planJourneys(net.net, net.book, { from, to, departAt: next, settings: { walkKmh }, delay: live?.delay, delayRoutes: live?.routes })))
+    // Hurrying is for what leaves now
+    // (nor is it the fastest, or the one with fewest changes, of the whole list)
+    added = batch.filter((p) => !seen.has(p.key) && p.journey.kind !== 'hurry').map((p) => ({ ...p, journey: { ...p.journey, labels: [] } }))
+  }
+  return { ...f, extra: [...f.extra, ...added], ended: !added.length }
+}
+
 export function usePlanner(q: PlannerQuery) {
   const schedule = useSchedule()
   const { stations } = useStopsSnapshot()
@@ -74,7 +101,7 @@ export function usePlanner(q: PlannerQuery) {
   }, [schedule.ready, schedule.version, stations])
 
   const key = q.from && q.to ? [q.from.lat, q.from.lon, q.to.lat, q.to.lon, q.mode, q.mode === 'now' ? '' : q.at, q.walkKmh, schedule.version].join('|') : null
-  const [found, setFound] = useState<{ key: string; first: PlannedJourney[]; extra: PlannedJourney[]; ended: boolean } | null>(null)
+  const [found, setFound] = useState<Found | null>(null)
   const latest = useRef({ q, found, live: null as Live })
   latest.current.q = q
   latest.current.found = found
@@ -100,27 +127,40 @@ export function usePlanner(q: PlannerQuery) {
             ? planArriveBy(net.net, net.book, { ...ends, arriveBy: when })
             : planJourneys(net.net, net.book, { ...ends, departAt: when, delay: live?.delay, delayRoutes: live?.routes }),
         )
+      // Those added by "Later" aren't searched for again: their times are brought up to date instead
+      const fresh = (list: PlannedJourney[]) => {
+        const { rt } = realtimeNow(stopsOf(list), false)
+        return rt.updates.length ? list.map((p) => ({ ...p, journey: updatedJourney(p.journey, p.baseMs, walkKmh, rt) })) : list
+      }
       const show = (first: PlannedJourney[]) => {
         const old = latest.current.found
-        setFound({ key, first, extra: old?.key === key ? old.extra : [], ended: old?.key === key && old.ended })
+        const keys = new Set(first.map((p) => p.key))
+        // Not those that have left meanwhile, nor those now among the first
+        const extra = old?.key === key ? fresh(old.extra).filter((p) => !keys.has(p.key) && (mode !== 'now' || departMs(p) > Date.now())) : []
+        let next: Found = { key, first, extra, ended: old?.key === key && old.ended }
+        if (mode !== 'arrive') while (!next.ended && withRides(first).length && first.length + next.extra.length < AT_LEAST) next = moreJourneys(net, latest.current.q, next, latest.current.live)
+        next = { ...next, extra: fresh(next.extra) }
+        latest.current.found = next
+        setFound(next)
+        return [...next.first, ...next.extra]
       }
       // (arrive-by runs a dozen searches: too slow with a rebuilt timetable each)
       const wantsLive = mode !== 'arrive' && Math.abs(when - Date.now()) < LIVE_WITHIN_MS
       // A refresh starts from the delays already at hand, so times don't flip back to the schedule in between
       const old = latest.current.found
-      const before = wantsLive && old?.key === key ? stopsOf(old.first) : []
+      const before = wantsLive && old?.key === key ? stopsOf([...old.first, ...old.extra]) : []
       let live = liveFor(before, old?.first ?? [])
       let first = plan(live)
       latest.current.live = live
-      show(first)
+      const shown = show(first)
       if (!wantsLive) return
-      const stops = stopsOf(first)
+      const stops = stopsOf(shown)
       if (!stops.length) return
       const { pending } = realtimeNow(stops)
       if (!pending && stops.join() === before.join()) return
       void (pending ?? Promise.resolve()).then(() => {
         if (stale) return
-        live = liveFor(stops, first)
+        live = liveFor(stops, shown)
         if (!live) return
         first = plan(live)
         latest.current.live = live
@@ -134,25 +174,12 @@ export function usePlanner(q: PlannerQuery) {
   }, [net, key, tick])
 
   const current = found && found.key === key ? found : null
-  /** The next journeys: the same search a minute after the last ones' first departure, until it gives something new */
   const later = useCallback(() => {
     const f = latest.current.found
-    const { from, to, walkKmh } = latest.current.q
-    if (!net || !f || !from || !to) return
-    const withRides = (l: PlannedJourney[]) => l.filter((p) => p.journey.rides > 0)
-    const seen = new Set([...f.first, ...f.extra].map((p) => p.key))
-    const live = latest.current.live
-    let batch = withRides(f.extra.length ? f.extra.slice(-6) : f.first)
-    let added: PlannedJourney[] = []
-    let after = 0
-    for (let i = 0; i < LATER_TRIES && !added.length && batch.length; i++) {
-      const next = Math.min(...batch.map(departMs)) + 60_000
-      if (next <= after) break
-      after = next
-      batch = withRides(listOf(planJourneys(net.net, net.book, { from, to, departAt: next, settings: { walkKmh }, delay: live?.delay, delayRoutes: live?.routes })))
-      added = batch.filter((p) => !seen.has(p.key))
-    }
-    setFound({ ...f, extra: [...f.extra, ...added], ended: !added.length })
+    if (!net || !f) return
+    setFound((latest.current.found = moreJourneys(net, latest.current.q, f, latest.current.live)))
+    // For the real times of those added
+    setTick((n) => n + 1)
   }, [net])
 
   const firstKeys = new Set(current?.first.map((p) => p.key))
@@ -175,18 +202,57 @@ export const selectedJourney = () => selected
 // ---- What the screens say about a journey
 
 export const minutes = (seconds: number) => Math.max(0, Math.round(seconds / 60))
-/** The leg a hurry journey asks the most of, with the stop to be at */
-export function hurryLeg(j: Journey): { stop: string; needMin: number; kmh: number; gainMin: number | null; ifMissed: number | null } | null {
-  let best: (WalkLeg & { connection: Connection }) | null = null
-  for (const l of j.legs) if (l.kind === 'walk' && l.connection?.hurry && (!best || l.connection.hurry.needS > best.connection.hurry!.needS)) best = l as WalkLeg & { connection: Connection }
-  if (!best) return null
-  const h = best.connection.hurry!
-  return { stop: best.to.name ?? '', needMin: Math.max(1, Math.ceil(h.needS / 60)), kmh: h.kmh, gainMin: j.hurry?.gainS == null ? null : minutes(j.hurry.gainS), ifMissed: best.connection.ifMissedArrival }
+/**
+ * The one warning a journey gets. 'hurry': right now, to catch the first vehicle. 'risky': a change later on that may not work
+ * out (nothing to hurry for yet).
+ */
+export function journeyWarning(j: Journey): JourneyWarning | null {
+  const of = (l: WalkLeg, kind: 'hurry' | 'risky') => {
+    const ride = rides(j).find((r) => r.from.stopId === (l.to as { stopId?: string }).stopId)
+    return { kind, stop: l.to.name ?? '', dep: ride?.dep ?? 0, gainS: j.hurry?.gainS ?? null, ifMissed: l.connection!.ifMissedArrival }
+  }
+  const walks = j.legs.filter((l): l is WalkLeg => l.kind === 'walk')
+  const first = walks.find((l) => l.role === 'access' && l.connection?.hurry)
+  if (first) return of(first, 'hurry')
+  const change = walks.find((l) => l.role === 'transfer' && isRisky(l.connection))
+  return change ? of(change, 'risky') : null
 }
+export type JourneyWarning = { kind: 'hurry' | 'risky'; stop: string; /** the first vehicle's departure */ dep: number; gainS: number | null; ifMissed: number | null }
+
+/** "Reach the stop within 11 min and you arrive 5 min earlier. Miss it and you arrive at 18:34." */
+export function hurryText(t: TFunction, { journey: j, baseMs }: Pick<PlannedJourney, 'journey' | 'baseMs'>, w: JourneyWarning, now: number, clock: (seconds: number) => string) {
+  const n = Math.max(0, Math.floor(w.dep / 60 - Math.max((now - baseMs) / 1000, j.departure) / 60))
+  const gain = w.gainS == null ? 0 : Math.round(w.gainS / 60)
+  const stop = stopPhrase(t.locale, w.stop)
+  const first = gain > 0 ? t('plan.reachGain', { n, stop, gain }) : t('plan.reach', { n, stop })
+  return [first, w.ifMissed != null && t('plan.miss', { time: clock(w.ifMissed) })].filter(Boolean).map((s) => `${s}.`).join(' ')
+}
+
+/**
+ * A stop's name inside a sentence. Hungarian needs its article ("a Községház utca", "az Örs vezér tere"); the sentence goes on
+ * with "megállóhoz" or "megállónál", so the name itself takes no ending. The metro and HÉV letters some names end in go.
+ */
+export function stopPhrase(locale: string, name: string) {
+  const plain = name.replace(/\s+[MH](\s*\+\s*[MH])*$/, '')
+  if (locale !== 'hu' || !plain) return plain
+  const digits = /^\d*/.exec(plain)![0]
+  // Read aloud: egy, öt, ötven, ezer… start with a vowel too
+  const vowel = digits ? digits[0] === '5' || (digits[0] === '1' && (digits.length - 1) % 3 === 0) : /^[aáeéiíoóöőuúüű]/i.test(plain)
+  return `${vowel ? 'az' : 'a'} ${plain}`
+}
+
+export const isRisky = (c: Connection | null) => !!c && (!!c.hurry || c.fragile)
 /** A ride's line as badges want it (the text colour comes from the route table) */
 export function rideRoute(r: RideLeg) {
   const meta = scheduleEngine()?.book.meta.get(r.routeId)
   return { routeId: r.lineId, shortName: r.line, color: meta?.color ?? r.color ?? '', textColor: meta?.textColor ?? '', type: meta?.type ?? null }
 }
-/** Seconds late (positive) or early enough to colour a time; 0 when within a minute or nothing live is known */
-export const shownDelay = (r: RideLeg | undefined) => (r && Math.abs(r.delayS) >= 60 ? r.delayS : 0)
+/** How a ride's times stand against the timetable, at its first or last stop */
+export const rideStatus = (r: RideLeg, end: 'dep' | 'arr' = 'dep') => realtimeStatus(r.live, end === 'dep' ? r.delayS : r.arrDelayS)
+/** The timetable's time of a ride that runs late or early, to cross out beside the real one; null when they are the same */
+export function plannedTime(r: RideLeg, end: 'dep' | 'arr') {
+  const s = rideStatus(r, end)
+  return s === 'late' || s === 'early' ? (end === 'dep' ? r.dep - r.delayS : r.arr - r.arrDelayS) : null
+}
+/** Where a planned ride's own page is: the trip, from the stop you board at */
+export const rideTrip = (r: RideLeg) => ({ tripId: r.tripId, date: r.serviceDate, from: r.from.stopId, to: r.to.stopId })

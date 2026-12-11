@@ -15,7 +15,7 @@ type Options = {
   center?: LngLat
   zoom?: number
   bounds?: LngLatBoundsLike
-  padding?: number
+  padding?: number | { top: number; right: number; bottom: number; left: number }
   interactive?: boolean
 }
 

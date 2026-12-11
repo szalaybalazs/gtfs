@@ -16,7 +16,7 @@ let scrolled = 0
  * with the rest of the page under the same header (never remounted). Back or a drag down lowers it again, another drag
  * down closes it; ✕ closes it from either. A new selection updates the same card.
  */
-export default function MapCard({ restored, onClose, action, children }: { restored?: boolean; onClose: () => void; action: { to: string; label: string; page: ReactNode } | null; children: ReactNode }) {
+export default function MapCard({ restored, onClose, action, children }: { restored?: boolean; onClose: () => void; action: { to: string; label: string; page: ReactNode; /** Wide screens, instead of following `to` */ open?: () => void } | null; children: ReactNode }) {
   const t = useT()
   const navigate = useNavigate()
   const location = useLocation()
@@ -212,9 +212,10 @@ export default function MapCard({ restored, onClose, action, children }: { resto
         <Link
           to={action.to}
           onClick={(e) => {
-            if (!phone() || e.metaKey || e.ctrlKey || e.shiftKey) return
+            if (e.metaKey || e.ctrlKey || e.shiftKey || (!phone() && !action.open)) return
             e.preventDefault()
-            expand()
+            if (phone()) expand()
+            else action.open!()
           }}
           className="mt-3 block rounded-[14px] max-md:mx-gutter bg-accent py-[14px] text-center text-[17px] font-semibold text-white active:opacity-60"
         >

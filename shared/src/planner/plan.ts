@@ -140,6 +140,11 @@ export type RideLeg = {
   arr: number
   /** seconds the trip runs late in this plan (0: as scheduled, or nothing live known); dep and arr include it */
   delayS: number
+  /** the same at `to` (delays change along the way once the journey is looked at: ./live.ts) */
+  arrDelayS: number
+  /** the feed says something about this trip */
+  live: boolean
+  cancelled: boolean
   /** stops passed between boarding and alighting */
   stopsBetween: number
   via: StopRef[]
@@ -450,6 +455,8 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
       else legs.push({ kind: 'walk', role: 'transfer', from: stopRef(alightStop(j.rides[i - 1])), to: stopRef(boardStop(r)), distanceM: Math.round(c.distM * S.detour), durationS: c.walkS, start: arrOf(j.rides[i - 1]), connection: connection(i) })
       const route = line.route, pattern = route.patterns[line.pattern]
       const meta = book?.meta.get(route.routeId)
+      const tripId = routeTripIds(route)[line.trip[r.trip]], serviceDate = dateOfDay(tt.day + line.day[r.trip])
+      const delayS = line.start[r.trip] - (routeTrips(route).trips.start[line.trip[r.trip]] + line.day[r.trip] * 86_400)
       legs.push({
         kind: 'ride',
         routeId: route.routeId,
@@ -458,13 +465,16 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
         type: meta?.type ?? null,
         color: meta?.color ?? null,
         headsign: cleanHeadsign(routeString(route, pattern.stopHeadsigns[r.board]) ?? routeString(route, pattern.headsign)),
-        tripId: routeTripIds(route)[line.trip[r.trip]],
-        serviceDate: dateOfDay(tt.day + line.day[r.trip]),
+        tripId,
+        serviceDate,
         from: stopRef(boardStop(r)),
         to: stopRef(alightStop(r)),
         dep: depOf(r),
         arr: arrOf(r),
-        delayS: line.start[r.trip] - (routeTrips(route).trips.start[line.trip[r.trip]] + line.day[r.trip] * 86_400),
+        delayS,
+        arrDelayS: delayS,
+        live: q.delay?.(tripId, serviceDate) != null,
+        cancelled: false,
         stopsBetween: r.alight - r.board - 1,
         via: Array.from(pattern.stops.subarray(r.board + 1, r.alight), stopRef),
       })

@@ -567,7 +567,7 @@ export type StopSelection = Omit<SharedStopSelection, 'link'> & { to: string }
  * The tapped vehicle or stop: the top of its page, as a card over the map. One component for both, so a new selection
  * updates the open card instead of replacing it.
  */
-function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle?: VehiclePosition | null; stop?: StopSelection | null; restored: boolean; onClose: () => void }) {
+export function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle?: VehiclePosition | null; stop?: StopSelection | null; restored: boolean; onClose: () => void }) {
   const t = useT()
   // Re-render every second so the age counts up continuously between refreshes
   const [, tick] = useState(0)

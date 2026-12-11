@@ -369,22 +369,33 @@ actor ScheduleStore {
         let stops: Set<String>
     }
 
+    /// These journeys' real times as they are at hand, not searched for again
+    func live(_ journeys: [Journey], walkKmh: Double) -> [Journey] {
+        let (look, cancelled) = lookup()
+        var S = PlannerSettings()
+        S.walkKmh = walkKmh
+        return journeys.map { JourneyLive.updated($0, settings: S, look, cancelled: cancelled) }
+    }
+
+    private func lookup() -> (look: JourneyLive.Lookup, cancelled: (String, String) -> Bool) {
+        let now = Foundation.Date(), all = rtCancelled
+        let fresh = rtByStop.filter { now.timeIntervalSince($0.value.received) <= Self.staleSeconds }
+        return ({ trip, date, stop in fresh[stop]?.updates.first { $0.trip.tripId == trip && ($0.trip.startDate == nil || $0.trip.startDate == date) && !$0.skipped } },
+                { trip, date in all[trip]?.contains { $0 == nil || $0 == date } ?? false })
+    }
+
     /// A journey as things stand, from the deltas at hand (watch `stops` to be told of newer ones). Pass the last answer's
     /// journey again: what the feed no longer mentions keeps its last known time.
     func now(_ journey: Journey, walkKmh: Double) -> JourneyNow {
         loadFromDisk()
         let now = Foundation.Date()
-        let fresh = rtByStop.filter { now.timeIntervalSince($0.value.received) <= Self.staleSeconds }
-        func look(_ trip: String, _ date: String, _ stop: String) -> ScheduleRealtime.Update? {
-            fresh[stop]?.updates.first { $0.trip.tripId == trip && ($0.trip.startDate == nil || $0.trip.startDate == date) && !$0.skipped }
-        }
-        func cancelled(_ trip: String, _ date: String) -> Bool { rtCancelled[trip]?.contains { $0 == nil || $0 == date } ?? false }
+        let (look, cancelled) = lookup()
         var S = PlannerSettings()
         S.walkKmh = walkKmh
         let j = JourneyLive.updated(journey, settings: S, look, cancelled: cancelled)
         var stops = Set(j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 }), options: [Int: [Journey.Ride]] = [:]
         if let network, let book, network.data === data { (options, stops) = JourneyLive.options(network, book: book, j, now: now, look, cancelled: cancelled) }
-        let at = j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0.flatMap { fresh[$0]?.at } }.max()
+        let at = j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0.flatMap { rtByStop[$0] } }.filter { now.timeIntervalSince($0.received) <= Self.staleSeconds }.map(\.at).max()
         return JourneyNow(journey: j, options: options, updated: at.map { Foundation.Date(timeIntervalSince1970: TimeInterval($0)) }, stops: stops)
     }
 

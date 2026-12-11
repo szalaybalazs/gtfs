@@ -75,7 +75,7 @@ function request(stops: string[]): Promise<void> {
  * request goes out (shared and batched) unless `ask` is false; `pending` settles when it has answered or failed, and the
  * caller then reads again. Departures never wait for /realtime: the schedule shows first, deltas apply when they come.
  */
-export function realtimeNow(stopIds: string[], ask = true): { rt: Realtime; pending: Promise<void> | null } {
+export function realtimeNow(stopIds: string[], ask = true): { rt: Realtime; pending: Promise<void> | null; at: number | null } {
   const now = Date.now()
   const stops = [...new Set(stopIds)]
   let pending: Promise<void> | null = null
@@ -93,6 +93,7 @@ export function realtimeNow(stopIds: string[], ask = true): { rt: Realtime; pend
     const e = byStop.get(s)
     return e && now - e.at <= STALE_MS ? e.updates : []
   })
+  const at = updates.length ? Math.max(0, ...stops.map((x) => byStop.get(x)?.at ?? 0)) : null
   const byTripStop = new Map<string, RtUpdate[]>()
   for (const u of updates) {
     const k = `${u.trip.tripId}|${u.stopId}`
@@ -100,7 +101,7 @@ export function realtimeNow(stopIds: string[], ask = true): { rt: Realtime; pend
     if (list) list.push(u)
     else byTripStop.set(k, [u])
   }
-  return { rt: { updates, byTripStop, cancelled, stops: new Set(stops) }, pending }
+  return { rt: { updates, byTripStop, cancelled, stops: new Set(stops) }, pending, at }
 }
 
 /** For tests: forget every answer. */
