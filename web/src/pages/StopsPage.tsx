@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { ChevronIcon, LocationIcon } from '../components/Icons'
+import { RangeIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import SearchInput from '../components/SearchInput'
 import StationRow from '../components/StationRow'
@@ -28,7 +28,16 @@ export default function StopsPage() {
 
   return (
     <div className="min-h-dvh">
-      <NavBar title={t('tab.stops')} menu>
+      <NavBar
+        title={t('tab.stops')}
+        menu
+        trailing={
+          // The side menu has it on larger screens
+          <Link to="/departures" aria-label={t('stops.nearbyRow')} className="rounded-md p-2 active:opacity-50 md:hidden">
+            <RangeIcon className="h-6 w-6" />
+          </Link>
+        }
+      >
         <div className="pb-2">
           <SearchInput
             scope="stops"
@@ -48,13 +57,6 @@ export default function StopsPage() {
         </div>
       </NavBar>
       <main className="mx-auto max-w-2xl px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        {!search && (
-          <Link to="/departures" className="mb-gutter flex items-center gap-3 rounded-2xl bg-surface px-gutter py-row text-[17px] font-medium active:bg-fill">
-            <LocationIcon className="h-5 w-5 text-accent" />
-            <span className="min-w-0 flex-1">{t('stops.nearbyRow')}</span>
-            <ChevronIcon className="h-4 w-4 shrink-0 text-secondary/60" />
-          </Link>
-        )}
         {isError && (
           <p className="p-6 text-center text-secondary">
             {t('nearby.loadError')}{' '}

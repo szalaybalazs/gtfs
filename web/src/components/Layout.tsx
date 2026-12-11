@@ -22,7 +22,7 @@ const LINKS: { to: string; label: MessageKey; icon: ReactNode; also?: string[] }
 /** The five tabs along the bottom on phones. `also` are other paths that belong to the same tab. */
 const TABS: { to: string; label: MessageKey; icon: ReactNode; also?: string[] }[] = [
   { to: '/', label: 'nav.home', icon: <HomeIcon className="h-6 w-6" /> },
-  // "Nearby" (/departures) opens from the top of the Stops page
+  // "Nearby" (/departures) opens from the button at the top of the Stops page
   { to: '/stops', label: 'tab.stops', icon: <PinIcon className="h-6 w-6" />, also: ['/stations', '/departures'] },
   { to: '/routes', label: 'nav.routes', icon: <BusIcon className="h-6 w-6" />, also: ['/lines'] },
   { to: '/map', label: 'nav.map', icon: <MapIcon className="h-6 w-6" /> },

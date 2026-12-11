@@ -4,8 +4,7 @@ import { router } from 'expo-router'
 import { useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Chevron from '../../../components/Chevron'
-import { LocationIcon, SearchIcon } from '../../../components/Icons'
+import { RangeIcon, SearchIcon } from '../../../components/Icons'
 import { Message } from '../../../components/Screen'
 import StationRow from '../../../components/StationRow'
 import { SPACE, useColors } from '../../../theme'
@@ -19,7 +18,12 @@ export default function Stops() {
   const list = useStationList(search)
   const header = (
     <View style={{ paddingTop: insets.top + 8, paddingBottom: 12, gap: 12 }}>
-      <Text style={{ color: c.label, fontSize: 34, fontWeight: '700', paddingHorizontal: 4 }}>{t('tab.stops')}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 }}>
+        <Text style={{ flex: 1, color: c.label, fontSize: 34, fontWeight: '700' }}>{t('tab.stops')}</Text>
+        <Pressable onPress={() => router.push('/nearby')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('stops.nearbyRow')} style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
+          <RangeIcon size={24} color={c.label} />
+        </Pressable>
+      </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: 10, paddingHorizontal: 10, gap: 6 }}>
         <SearchIcon size={16} color={c.secondary} />
         <TextInput
@@ -32,15 +36,6 @@ export default function Stops() {
           returnKeyType="search"
         />
       </View>
-      {!search && (
-        <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface }}>
-          <Pressable onPress={() => router.push('/nearby')} android_ripple={{ color: c.fill }} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}>
-            <LocationIcon size={20} color={c.accent} />
-            <Text style={{ flex: 1, color: c.label, fontSize: 17, fontWeight: '500' }}>{t('stops.nearbyRow')}</Text>
-            <Chevron />
-          </Pressable>
-        </View>
-      )}
     </View>
   )
   const empty = list.locating ? (
