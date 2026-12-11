@@ -500,7 +500,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 ## T-38: Trains and Volán in the offline schedule
 
 - **Status:** done (2026-12-11) as suggested: format 2, three packs (BKK + HÉV, trains, Volán around Budapest) at two thirds of the old
-  download. Needs a server deploy, an import, and new builds of the apps
+  download. Deployed and published 2026-12-11; the web reads it. App builds from before don't read format 2: they need a new build
 - **Added:** 2026-12-11 (owner)
 - **Area:** `server/` (publisher), `shared/src/schedule/`, `app/timetable/Models/Schedule/`
 - **Why:** those stops would no longer wait for the API (slow cold start), and the planner could use trains.
@@ -551,3 +551,23 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Area:** `server/` (publisher and resolver)
 - **Problem:** some international trains (473 from Keleti) have no headsign in the feed, so their rows show "—".
 - **Do:** use the last stop's name where the feed has none, in one place for the packs and the API.
+
+## T-43: A missed change keeps the old arrival time when the next way on isn't known
+
+- **Status:** todo
+- **Added:** 2026-12-11 (found in review)
+- **Area:** `shared/src/planner/live.ts`, `app/timetable/Models/Planner/JourneyLive.swift` (keep them in step)
+- **Problem:** when a delay makes you miss a change, the journey shows the arrival with the next vehicle, but only if the planner worked it
+  out (it does for tight changes only). For a change that had plenty of time, the row says you won't make it and the arrival stays.
+- **Do:** plan again from that stop once the change is missed, or take the next vehicle from the "These go there too" list.
+
+## T-44: Smaller findings of the December review
+
+- **Status:** todo
+- **Added:** 2026-12-11
+- **Do:**
+  - iOS: the Live Activity can stay on the lock screen after arrival while the app doesn't run (iOS decides when it may wake).
+  - iOS: "time sensitive" alerts are asked for without the entitlement, so a Focus may hold them back.
+  - iOS: a leave reminder keeps the time known when it was set, also when the bus runs late.
+  - Android: schedule files are written in place; a kill in the middle could leave a broken line-shapes file until its next version.
+  - Portuguese planner texts mix formal and informal address.

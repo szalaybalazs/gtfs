@@ -13,6 +13,10 @@ React 19 + Vite 8 + TanStack Query + Tailwind 4 PWA, pnpm. No test runner; Story
   (localStorage, IndexedDB, fetch origin, `fresh=1` after a reload); `main.tsx` imports it first.
 - pnpm workspace at the repo root (`web`, `shared`); the lockfile is the root one.
 
+## Layout
+- `components/Layout.tsx`: tabs along the bottom below 768 px, a side menu that is always open from there. Its width is the CSS variable
+  `--sidebar` (0 on phones, `index.css`): whatever is `fixed` and fills the page starts at `left-[var(--sidebar)]`.
+
 ## Departures data flow
 - `shared/src/schedule/store.ts`: the offline schedule, stored through the platform (web: IndexedDB `offline-schedule` in `src/platform.ts`, with
   `files` = content key -> ArrayBuffer and `kv` = manifest, rejected version). Stored copy used at start; manifest checked at start and on tab focus at most every 30 min;
