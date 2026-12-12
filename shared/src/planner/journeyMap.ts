@@ -3,7 +3,7 @@ import type { StopSelection } from '../mapData'
 import type { RealtimeStatus } from '../realtimeStatus'
 import { scheduleEngine } from '../schedule/store'
 import type { SnapshotStation } from '../stopsSnapshot'
-import { walkKey } from './osmFootRouter'
+import { walkEnds, walkKey } from './osmFootRouter'
 import type { Journey, RideLeg } from './plan'
 import { ridePath, type LngLat, type PathLine } from './ridePath'
 import { rideRoute, rideStatus } from './usePlanner'
@@ -61,8 +61,12 @@ export function journeyShape(journey: Journey, paths: PathLine[], walks?: Map<st
   }
   const point = (p: LngLat, properties: Record<string, string>) => features.push({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: p } })
   for (const l of journey.legs) {
-    if (l.kind === 'walk') line(walks?.get(walkKey(l.from, l.to)) ?? [at(l.from), at(l.to)], { kind: 'walk' })
-    else {
+    if (l.kind === 'walk') {
+      // Along the streets between the ends walked between: a metro platform's exit, not its point (a straight link joins them)
+      const [a, b] = walkEnds(l)
+      const way = walks?.get(walkKey(a, b)) ?? [at(a), at(b)]
+      line([...(l.fromExit ? [at(l.from)] : []), ...way, ...(l.toExit ? [at(l.to)] : [])], { kind: 'walk' })
+    } else {
       const ids = scheduleEngine()?.book.routeVariants(l.routeId) ?? [l.routeId]
       line(ridePath(paths, ids, l.type ?? undefined, [l.from, ...l.via, l.to].map(at)), { kind: 'ride', color: hex(l.color, '#666666') })
       for (const v of l.via) point(at(v), { kind: 'via' })

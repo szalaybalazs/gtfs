@@ -5,7 +5,7 @@ import { useT } from '@gone/shared/i18n'
 import { missesChange } from '@gone/shared/planner/live'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
-import { isRisky, minutes, optionArrival, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
+import { exitText, isRisky, minutes, optionArrival, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
 import { statusColor } from '@gone/shared/realtimeStatus'
 import { formatDelay } from '@gone/shared/time'
 import { clock, durationText } from '@gone/shared/planner/text'
@@ -80,6 +80,8 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
   // Changing at the same stop: no walk to show, only the time there is
   const still = leg.distanceM < 10 && leg.role === 'transfer'
   if (leg.durationS < 30 && leg.role !== 'transfer') return null
+  // (the metro exit it uses, when that has a letter)
+  const exit = exitText(t, leg)
   return (
     <Row
       mark={
@@ -93,7 +95,7 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
       <div className="py-2">
         <p className="flex items-center gap-1.5 text-[15px] text-secondary">
           {!still && <WalkIcon className="h-5 w-5 shrink-0" />}
-          {still ? t('plan.change') : `${t('plan.walkMin', { n: Math.max(1, minutes(leg.durationS)) })} · ${formatDistance(leg.distanceM)}`}
+          {still ? t('plan.change') : `${t('plan.walkMin', { n: Math.max(1, minutes(leg.durationS)) })} · ${formatDistance(leg.distanceM)}${exit ? ` · ${exit}` : ''}`}
         </p>
         {leg.role === 'transfer' && c && (
           missesChange(leg) ? (

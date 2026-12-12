@@ -699,15 +699,20 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-53: Metro exits in the journey planner
 
-- **Status:** server side done (2026-12-12, not deployed); the apps don't read the file yet
+- **Status:** server side and apps done in code (2026-12-12, nothing deployed, no app built): planner in TypeScript and Swift
+  (parity 364/364 with and without the exits file), the three journey pages and maps. Not yet seen on a device or in a browser
 - **Added:** 2026-12-12 (owner: walk to the right exit, show its letter, use both BKK's data and OpenStreetMap)
 - **Area:** `server/src/common/exits.ts`, `server/docs/schedule-format.md` (Exits); then `shared/src/planner/`,
   `app/timetable/Models/Planner/` and the three journey pages
 - **Have:** `schedule/exits/<hash>.br` (5.5 KB): 273 exits at the 48 metro stations (262 from BKK, 11 only in OpenStreetMap),
   173 with a letter, seconds between each exit and platform (BKK's 15/30 s grid: a floor, not a measurement), 20 line-change
   times; the walks file measures a metro platform from its best exit. HÉV and rail have no exit data.
-- **Do (apps):** decode it; add the walks that exist only because of an exit; add the exit's seconds to a walk and the change
-  seconds inside a station; walk to and from exits at a journey's ends; show "Exit C" and draw the walk to the exit.
+- **Apps:** `shared/src/planner/exits.ts` / `PlannerExits.swift` decode it (shared/docs/planner.md, "Metro exits"): the walks
+  that exist only because of an exit, the exit's seconds in a walk, the change seconds inside a station, exits at a journey's
+  ends; the walk row says "Exit C" / "Entrance C" / "by lift", the map draws the walk to the exit.
+- **Left:** build and look at it (iOS in Xcode, web, Android); `try-planner.ts` still plans without exits; the router is asked
+  only for the exit a plan chose; step-free exits are unused (no accessibility setting); nothing tells the user which exit
+  when it has no letter (107 of 273).
 - **After deploy:** the next import rebuilds the walking graph with the entrances (`REBUILD_WALK_GRAPH=1` forces it).
 - **Weak spots:** letters live in BKK's stop names and were not checked against the signs (Corvin-negyed differs from
   OpenStreetMap); Örs vezér tere A–E have no times.

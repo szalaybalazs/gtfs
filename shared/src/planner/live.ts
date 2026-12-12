@@ -1,7 +1,7 @@
 import { routeString, routeTripIds } from '../schedule/decode'
 import { cleanHeadsign, localDate, serviceBase, type Realtime, type RouteBook, type RtUpdate } from '../schedule/engine'
 import { callAt, dateOfDay, reportedDelay, timetableFor, type Network } from './network'
-import { DEFAULT_SETTINGS, type Journey, type Leg, type RideLeg, type StopRef } from './plan'
+import { DEFAULT_SETTINGS, leastS, type Journey, type Leg, type RideLeg, type StopRef } from './plan'
 import { earliestTrip } from './raptor'
 
 /**
@@ -62,10 +62,11 @@ export function updatedJourney(j: Journey, baseMs: number, walkKmh: number, rt: 
       departure = start
     }
     const availableS = next.dep - start, marginS = availableS - leg.durationS
-    const needS = previous && leg.distanceM === 0 ? 0 : Math.max(0, leg.durationS + S.slackS - availableS)
-    const pace = needS && availableS > S.hurrySlackS ? Math.max(walkKmh, (leg.distanceM * 3.6) / (availableS - S.hurrySlackS)) : walkKmh
+    const needS = previous && leg.distanceM === 0 && !leg.stationS && !leg.minS ? 0 : Math.max(0, leg.durationS + S.slackS - availableS)
+    // (the seconds inside a station are not walked any faster)
+    const pace = needS && availableS - leg.stationS > S.hurrySlackS ? Math.max(walkKmh, (leg.distanceM * 3.6) / (availableS - leg.stationS - S.hurrySlackS)) : walkKmh
     // Not even hurrying: the first vehicle as well as one after a change
-    const missed = availableS < leg.durationS / S.hurryFactor
+    const missed = availableS < leastS(leg, S.hurryFactor)
     if (missed) ifMissed = Math.max(ifMissed ?? 0, c.ifMissedArrival ?? 0) || null
     return {
       ...leg,
@@ -232,4 +233,4 @@ export function listed<T extends { baseMs: number; journey: Journey }>(list: T[]
 }
 
 /** A change you won't make: less time than the walk takes at a fast pace */
-export const missesChange = (l: { durationS: number; connection: { availableS: number } | null }) => !!l.connection && l.connection.availableS < l.durationS / DEFAULT_SETTINGS.hurryFactor
+export const missesChange = (l: { durationS: number; stationS: number; minS: number; connection: { availableS: number } | null }) => !!l.connection && l.connection.availableS < leastS(l)

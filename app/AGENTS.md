@@ -27,7 +27,7 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   decode + engine (README there; ~30 s, no Xcode build; must end `… lines identical`; 2026-12-11: 9,104 routes, 3,470
   departure, 2,640 last-departure and 416 timetable cases). Its `Stubs.swift` copies `LineRef`, `Departure`,
   `DeparturesRequest`, `TimeFormat`: add a field when the engine starts using one. `WalkRouter.swift` (Apple Maps walks at a
-  journey's ends, and every walk's line for the journey's map, `path(from:to:)`) has no TS twin: web and Android ask an
+  journey's ends, and every walk's line for the journey's map, `path(_ walk)`: to a metro platform's exit where the walk uses one) has no TS twin: web and Android ask an
   OpenStreetMap router instead (`shared/src/planner/osmFootRouter.ts`).
 - A stop is answered offline only if `ScheduleData.covers` it (every departure from it is in the packs and the calendar reaches
   far enough); `/realtime` is asked only for `realtimeStops` (BKK's and the HÉV's).

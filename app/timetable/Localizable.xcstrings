@@ -1784,6 +1784,40 @@
         }
       }
     },
+    "Entrance %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bejárat"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrada %@"
+          }
+        }
+      }
+    },
+    "Entrance by lift" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bejárat lifttel"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrada de elevador"
+          }
+        }
+      }
+    },
     "EVENT" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1797,6 +1831,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "EVENTO"
+          }
+        }
+      }
+    },
+    "Exit %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kijárat"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saída %@"
+          }
+        }
+      }
+    },
+    "Exit by lift" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kijárat lifttel"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saída de elevador"
           }
         }
       }

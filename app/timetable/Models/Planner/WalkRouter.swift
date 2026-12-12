@@ -28,6 +28,12 @@ actor WalkRouter {
 
     private static func end(_ p: JourneyPoint) -> String { p.stopId.map { "s:\($0)" } ?? String(format: "%.4f,%.4f", p.lat, p.lon) }
     private static func key(_ a: JourneyPoint, _ b: JourneyPoint) -> String { "\(end(a))>\(end(b))" }
+    /// What a walk is along the streets between, and its key: a metro platform's exit where it uses one (`e:<its key>`),
+    /// not the platform's point
+    private static func ends(_ w: Journey.Walk) -> (key: String, a: JourneyPoint, b: JourneyPoint) {
+        let a = w.fromExit.map { JourneyPoint(lat: $0.lat, lon: $0.lon) } ?? w.from, b = w.toExit.map { JourneyPoint(lat: $0.lat, lon: $0.lon) } ?? w.to
+        return ("\(w.fromExit.map { "e:\($0.key)" } ?? end(a))>\(w.toExit.map { "e:\($0.key)" } ?? end(b))", a, b)
+    }
 
     /// What is known for a query's ends, as `JourneyQuery.walks`
     func known(from: JourneyPoint, to: JourneyPoint) -> KnownWalks {
@@ -36,8 +42,9 @@ actor WalkRouter {
         for (k, m) in metres where !m.isNaN {
             guard let sep = k.firstIndex(of: ">") else { continue }
             let x = k[..<sep], y = k[k.index(after: sep)...]
-            if x == a, y.hasPrefix("s:") { w.access[String(y.dropFirst(2))] = m }
-            if y == b, x.hasPrefix("s:") { w.egress[String(x.dropFirst(2))] = m }
+            // (a stop by its id, a metro exit by its key)
+            if x == a, y.hasPrefix("s:") || y.hasPrefix("e:") { w.access[String(y.dropFirst(2))] = m }
+            if y == b, x.hasPrefix("s:") || x.hasPrefix("e:") { w.egress[String(x.dropFirst(2))] = m }
         }
         if let m = metres["\(a)>\(b)"], !m.isNaN { w.direct = m }
         return w
@@ -49,8 +56,8 @@ actor WalkRouter {
         var wanted: [(String, JourneyPoint, JourneyPoint)] = []
         for j in journeys {
             for case .walk(let w) in j.legs where w.role != .transfer {
-                let k = Self.key(w.from, w.to)
-                if metres[k] == nil, !wanted.contains(where: { $0.0 == k }) { wanted.append((k, w.from, w.to)) }
+                let (k, a, b) = Self.ends(w)
+                if metres[k] == nil, !wanted.contains(where: { $0.0 == k }) { wanted.append((k, a, b)) }
             }
         }
         guard !wanted.isEmpty else { return false }
@@ -79,8 +86,16 @@ actor WalkRouter {
 
     /// The line of a walk for the map, from one end to the other: Apple Maps' walking route, asked for now unless it was
     /// measured before. Nil when there is no route or it can't be asked (throttled, offline): the map draws a straight line.
-    func path(from a: JourneyPoint, to b: JourneyPoint) async -> [CLLocationCoordinate2D]? {
-        let k = Self.key(a, b)
+    func path(from a: JourneyPoint, to b: JourneyPoint) async -> [CLLocationCoordinate2D]? { await path(Self.key(a, b), a, b) }
+
+    /// The same for a journey's walk: between the exits it uses, where a metro platform is at an end (the caller joins the
+    /// exit and the platform)
+    func path(_ w: Journey.Walk) async -> [CLLocationCoordinate2D]? {
+        let (k, a, b) = Self.ends(w)
+        return await path(k, a, b)
+    }
+
+    private func path(_ k: String, _ a: JourneyPoint, _ b: JourneyPoint) async -> [CLLocationCoordinate2D]? {
         var line = lines[k]
         if line == nil {
             guard metres[k]?.isNaN != true, Date() >= pausedUntil else { return nil }

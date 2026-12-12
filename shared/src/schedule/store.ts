@@ -31,6 +31,8 @@ type Manifest = {
   regionalLines?: { key: string }
   /** Walking metres between nearby stops, for the planner (absent: walks are estimated) */
   walks?: { key: string }
+  /** Metro exits, for the planner (absent: every stop is a point) */
+  exits?: { key: string }
 }
 
 const CHECK_EVERY = 30 * 60_000
@@ -46,8 +48,10 @@ type State = {
   lines: ArrayBuffer | null
   /** The walks file (planner/walks.ts decodes it) */
   walks: ArrayBuffer | null
+  /** The metro exits file (planner/exits.ts decodes it) */
+  exits: ArrayBuffer | null
 }
-let state: State = { data: null, book: null, bytes: 0, builtAt: null, busy: false, lines: null, walks: null }
+let state: State = { data: null, book: null, bytes: 0, builtAt: null, busy: false, lines: null, walks: null, exits: null }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch }
@@ -76,17 +80,17 @@ async function kvPut(key: string, value: unknown) {
 
 const MAX_TRIES = 3
 const packsOf = (m: Manifest) => Object.keys(m.packs).sort().map((name) => m.packs[name].key)
-const filesOf = (m: Manifest) => [m.stations.key, ...(m.lines ? [m.lines.key] : []), ...(m.walks ? [m.walks.key] : []), ...packsOf(m)]
+const filesOf = (m: Manifest) => [m.stations.key, ...(m.lines ? [m.lines.key] : []), ...(m.walks ? [m.walks.key] : []), ...(m.exits ? [m.exits.key] : []), ...packsOf(m)]
 
 // ---- decoding a version
 
 const json = <T>(b: ArrayBuffer) => JSON.parse(new TextDecoder().decode(b)) as T
-function build(m: Manifest, files: Map<string, ArrayBuffer>): { data: ScheduleData; book: RouteBook; lines: ArrayBuffer | null; walks: ArrayBuffer | null } {
+function build(m: Manifest, files: Map<string, ArrayBuffer>): { data: ScheduleData; book: RouteBook; lines: ArrayBuffer | null; walks: ArrayBuffer | null; exits: ArrayBuffer | null } {
   // Every pack into the same tables: one schedule for the departures engine, the timetable and the planner
   const tables = newTables()
   for (const key of packsOf(m)) decodePack(new Uint8Array(files.get(key)!), tables)
   const data = indexSchedule(m.version, m.builtAt, tables)
-  return { data, book: new RouteBook(tables.meta, tables.routes.map((r) => r.routeId)), lines: m.lines ? files.get(m.lines.key)! : null, walks: m.walks ? files.get(m.walks.key)! : null }
+  return { data, book: new RouteBook(tables.meta, tables.routes.map((r) => r.routeId)), lines: m.lines ? files.get(m.lines.key)! : null, walks: m.walks ? files.get(m.walks.key)! : null, exits: m.exits ? files.get(m.exits.key)! : null }
 }
 /** The stop groups for lists, search and nearby (same download, same lifetime as the packs). Throws if unreadable. */
 const installStops = (m: Manifest, files: Map<string, ArrayBuffer>) =>
@@ -189,7 +193,7 @@ function checkVersion() {
  * until the departures that the packs allow have been drawn (a few frames).
  */
 const STOPS_AFTER_MS = 60
-const NOTHING: Partial<State> = { data: null, book: null, bytes: 0, builtAt: null, lines: null, walks: null }
+const NOTHING: Partial<State> = { data: null, book: null, bytes: 0, builtAt: null, lines: null, walks: null, exits: null }
 
 /** Makes the stored packs usable; what it returns reads the stored stops after them (nothing when there is no whole copy). */
 async function loadStored(): Promise<(() => Promise<void>) | undefined> {
@@ -356,6 +360,8 @@ export function useScheduleVia(
 /** What departures need: null until a schedule and its line names are loaded (callers then use the API) */
 /** The walks file of the schedule held (null: none; the planner estimates every walk) */
 export const scheduleWalks = () => state.walks
+/** The metro exits file of the schedule held (null: none; every stop is a point) */
+export const scheduleExits = () => state.exits
 
 export function scheduleEngine() {
   // A live-only trip's destination is named from the stops snapshot (null until it is loaded)

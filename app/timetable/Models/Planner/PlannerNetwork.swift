@@ -160,6 +160,21 @@ final class PlannerNetwork {
     private(set) var fpDist: [Float] = []
     /// Walking metres from OpenStreetMap (the schedule's walks file, `applyWalks`): 0 = not known (straight line x detour), -1 = no walk
     private(set) var fpWalk: [Float] = []
+    /// With the schedule's metro exits (all zero without them), per footpath, in its direction: the seconds inside the
+    /// stations at its ends, on top of the walk (they don't shrink with the pace); the least seconds it takes (a change
+    /// inside a station); the exit it leaves its first stop by and the one it enters its second stop by (places in
+    /// `exits.refs`, -1: none)
+    private(set) var fpAdd: [Int32] = []
+    private(set) var fpMin: [Int32] = []
+    private(set) var fpFromExit: [Int32] = []
+    private(set) var fpToExit: [Int32] = []
+    /// The exits as the network holds them. A platform's `links` are the exits a journey's end may use: lifts only when it
+    /// has nothing else; `out` / `into` are the other direction's seconds where the file has -1. `platform`: per stop its
+    /// place in `platforms`, -1 when it is not a metro platform with exits
+    struct Exits { var refs: [JourneyExit] = []; var platforms: [(stop: Int, links: [PlannerExits.Link])] = []; var platform: [Int32] }
+    /// The metro exits (nil: none loaded, every stop is a point)
+    private(set) var exits: Exits?
+    private var usable: [Bool] = []
     private var grid: [Int: [Int]] = [:]
     static let detour = 1.3
     private var days: [PlannerTimetable] = []
@@ -188,6 +203,7 @@ final class PlannerNetwork {
             grid[Self.cell(lat[s], lon[s]), default: []].append(s)
         }
         self.lat = lat; self.lon = lon; self.name = name; self.station = station
+        self.usable = usable
         fpOff.reserveCapacity(n + 1)
         for s in 0..<n {
             fpOff.append(Int32(fpTo.count))
@@ -199,11 +215,131 @@ final class PlannerNetwork {
         }
         fpOff.append(Int32(fpTo.count))
         fpWalk = [Float](repeating: 0, count: fpTo.count)
+        fpAdd = [Int32](repeating: 0, count: fpTo.count)
+        fpMin = fpAdd
+        fpFromExit = [Int32](repeating: -1, count: fpTo.count)
+        fpToExit = fpFromExit
+    }
+
+    /// Puts the walks file's walks on the footpaths. With the metro exits (`exits`) first the pairs they list become
+    /// footpaths, with the exits' seconds; either file may be missing (walks.ts `applyWalks`).
+    func applyWalks(_ file: Data?, exits x: PlannerExits? = nil) {
+        let closed = x.map { applyExits($0) } ?? []
+        if let file { setWalks(file) }
+        // (no way inside the station in that direction)
+        for j in closed { fpWalk[j] = -1 }
+    }
+
+    /// Which footpath is a -> b (-1: none)
+    func fpIndex(_ a: Int, _ b: Int) -> Int {
+        for j in Int(fpOff[a])..<Int(fpOff[a + 1]) where Int(fpTo[j]) == b { return j }
+        return -1
+    }
+
+    /// The seconds footpath j takes at `secPerM` per estimate metre: the walk, plus the seconds inside the stations at its
+    /// ends (metro exits), and at least a change's own seconds. Only for a footpath with a walk (`fpMetres` >= 0).
+    func fpSeconds(_ j: Int, detour: Double, secPerM: Double) -> Int {
+        max(Int(fpMin[j]), Int((fpMetres(j, detour: detour) * secPerM).rounded(.up)) + Int(fpAdd[j]))
+    }
+
+    /// Puts the exits on the network (exits.ts `applyExits`): the pairs the walk lists name become footpaths (also when the
+    /// stops are further apart than `footpathMax`), with the seconds at the listed exit of each end that lists them (`out`
+    /// where the walk leaves, `into` where it arrives) and the straight line between the ends walked between as their
+    /// `fpDist`; a change inside a station gets its seconds as the least it takes. Returns the footpaths with no way in
+    /// their direction (closed once the walks are on).
+    private func applyExits(_ x: PlannerExits) -> [Int] {
+        func num(_ id: String) -> Int {
+            guard let s = data.stopNumber[id].map(Int.init), s < n, usable[s] else { return -1 }
+            return s
+        }
+        var net = Exits(platform: [Int32](repeating: -1, count: n))
+        // (from, to, exit, out, in) of each listed end, and (from, to, seconds) of each change
+        var ends: [(a: Int, b: Int, exit: Int, out: Int, back: Int)] = [], mins: [(a: Int, b: Int, sec: Int)] = []
+        for st in x.stations {
+            let first = net.refs.count
+            net.refs += st.exits
+            for p in st.platforms {
+                let s = num(p.stopId)
+                if s < 0 { continue }
+                let links = p.links.map { PlannerExits.Link(exit: first + $0.exit, out: $0.out < 0 ? $0.into : $0.out, into: $0.into < 0 ? $0.out : $0.into) }
+                let stairs = links.filter { !net.refs[$0.exit].lift }
+                let usual = stairs.isEmpty ? links : stairs
+                if !usual.isEmpty, net.platform[s] < 0 {
+                    net.platform[s] = Int32(net.platforms.count)
+                    net.platforms.append((s, usual))
+                }
+                for w in p.walks {
+                    let l = links.first { $0.exit == first + w.exit }
+                    for id in w.stops {
+                        let o = num(id)
+                        if o >= 0, o != s { ends.append((s, o, first + w.exit, l?.out ?? -1, l?.into ?? -1)) }
+                    }
+                }
+            }
+            for c in st.changes {
+                let sa = c.a >= 0 && c.a < st.platforms.count ? num(st.platforms[c.a].stopId) : -1
+                let sb = c.b >= 0 && c.b < st.platforms.count ? num(st.platforms[c.b].stopId) : -1
+                if sa >= 0, sb >= 0, sa != sb { mins.append((sa, sb, c.ab)); mins.append((sb, sa, c.ba)) }
+            }
+        }
+        // The listed pairs that are no footpath yet, both ways, after each stop's own
+        var extra: [Int: [Int]] = [:]
+        func want(_ a: Int, _ b: Int) {
+            if fpIndex(a, b) >= 0 || extra[a]?.contains(b) == true { return }
+            extra[a, default: []].append(b)
+        }
+        for e in ends { want(e.a, e.b); want(e.b, e.a) }
+        if !extra.isEmpty {
+            var off: [Int32] = [], to: [Int32] = [], dist: [Float] = [], walk: [Float] = []
+            off.reserveCapacity(n + 1)
+            for s in 0..<n {
+                off.append(Int32(to.count))
+                let range = Int(fpOff[s])..<Int(fpOff[s + 1])
+                to += fpTo[range]; dist += fpDist[range]; walk += fpWalk[range]
+                for b in extra[s] ?? [] {
+                    to.append(Int32(b))
+                    dist.append(Float(Self.metres(lat[s], lon[s], lat[b], lon[b])))
+                    walk.append(0)
+                }
+            }
+            off.append(Int32(to.count))
+            fpOff = off; fpTo = to; fpDist = dist; fpWalk = walk
+        }
+        fpAdd = [Int32](repeating: 0, count: fpTo.count)
+        fpMin = fpAdd
+        fpFromExit = [Int32](repeating: -1, count: fpTo.count)
+        fpToExit = fpFromExit
+        var closed: [Int] = []
+        for e in ends {
+            let j = fpIndex(e.a, e.b), r = fpIndex(e.b, e.a)
+            if fpFromExit[j] >= 0 { continue }   // (listed twice: the first counts)
+            fpFromExit[j] = Int32(e.exit)
+            fpToExit[r] = Int32(e.exit)
+            if e.out < 0 { closed.append(j) } else { fpAdd[j] += Int32(e.out) }
+            if e.back < 0 { closed.append(r) } else { fpAdd[r] += Int32(e.back) }
+        }
+        // The straight line of such a pair is the one between the ends walked between (an exit, or the other stop's point)
+        for s in 0..<n {
+            for j in Int(fpOff[s])..<Int(fpOff[s + 1]) {
+                let from = Int(fpFromExit[j]), to = Int(fpToExit[j])
+                if from < 0 && to < 0 { continue }
+                let b = Int(fpTo[j])
+                let d = Self.metres(from < 0 ? lat[s] : net.refs[from].lat, from < 0 ? lon[s] : net.refs[from].lon, to < 0 ? lat[b] : net.refs[to].lat, to < 0 ? lon[b] : net.refs[to].lon)
+                fpDist[j] = Float(min(d, Self.footpathMax))
+            }
+        }
+        for m in mins {
+            let j = fpIndex(m.a, m.b)
+            if j < 0 { continue }
+            if m.sec < 0 { closed.append(j) } else { fpMin[j] = Int32(m.sec) }
+        }
+        exits = net
+        return closed
     }
 
     /// Puts the walks file's walks (server/docs/schedule-format.md, "Walks"; shared/src/planner/walks.ts) on the footpaths,
     /// both ways; 0 metres in the file = no walk. An unreadable file changes nothing.
-    func applyWalks(_ file: Data) {
+    private func setWalks(_ file: Data) {
         let b = [UInt8](file)
         var pos = 0
         func u() -> Int? {

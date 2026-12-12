@@ -67,7 +67,9 @@ enum JourneyLive {
                 guard let c = w.connection, i + 1 < legs.count, case .ride(let old) = legs[i + 1] else {
                     // To the destination
                     if w.role == .egress, let p = previous {
-                        legs[i] = .walk(.init(role: w.role, from: w.from, to: w.to, metres: w.metres, seconds: w.seconds, start: p.arrival, connection: nil))
+                        var moved = w
+                        moved.start = p.arrival
+                        legs[i] = .walk(moved)
                         arrival = p.arrival.addingTimeInterval(Double(w.seconds))
                     }
                     continue
@@ -84,13 +86,16 @@ enum JourneyLive {
                 }
                 let available = Int(next.departure.timeIntervalSince(start)), margin = available - w.seconds
                 // Not even hurrying: the first vehicle as well as one after a change
-                let missed = Double(available) < Double(w.seconds) / S.hurryFactor
+                let missed = Double(available) < w.leastS(S.hurryFactor)
                 if missed, let m = c.ifMissed { ifMissed = max(ifMissed ?? m, m) }
-                let needs = previous != nil && w.metres == 0 ? 0 : max(0, w.seconds + S.slackS - available)
-                let pace = needs > 0 && available > S.hurrySlackS ? max(S.walkKmh, Double(w.metres) * 3.6 / Double(available - S.hurrySlackS)) : S.walkKmh
-                legs[i] = .walk(.init(role: w.role, from: w.from, to: w.to, metres: w.metres, seconds: w.seconds, start: start,
-                                      connection: .init(availableS: available, marginS: margin, needS: needs, hurryKmh: (pace * 10).rounded() / 10,
-                                                        fragile: previous != nil && needs == 0 && margin < S.fragileMarginS, missed: missed, ifMissed: c.ifMissed)))
+                let needs = previous != nil && w.metres == 0 && w.stationS == 0 && w.minS == 0 ? 0 : max(0, w.seconds + S.slackS - available)
+                // (the seconds inside a station are not walked any faster)
+                let pace = needs > 0 && available - w.stationS > S.hurrySlackS ? max(S.walkKmh, Double(w.metres) * 3.6 / Double(available - w.stationS - S.hurrySlackS)) : S.walkKmh
+                var moved = w
+                moved.start = start
+                moved.connection = .init(availableS: available, marginS: margin, needS: needs, hurryKmh: (pace * 10).rounded() / 10,
+                                         fragile: previous != nil && needs == 0 && margin < S.fragileMarginS, missed: missed, ifMissed: c.ifMissed)
+                legs[i] = .walk(moved)
             }
         }
         // A vehicle you won't catch: you arrive with what comes after it, where that is known

@@ -1,5 +1,7 @@
 // Writes what the Swift copy of the journey planner needs to be compared with the shared one (app/parity/planner/run.sh):
-// the schedule's packs, the stops, the walks file (with WALK_GRAPH) and N planner queries with the shared code's answers.
+// the schedule's packs, the stops, the walks file (with WALK_GRAPH; a metro platform's walks measured from its exits, as
+// published), the metro exits file and N planner queries with the shared code's answers. NO_EXITS=1: without the exits file
+// (every stop a point, as before it existed).
 // Reads the local timetable.sqlite only; no network.
 // Run from server/:  npx tsx scripts/dump-planner-cases.ts <folder> [sqlite] [--cases=320]
 // PACKS=bkk,rail,volan picks the packs (default: all three, as on a device). WALK_GRAPH=path as in try-planner.ts.
@@ -9,6 +11,7 @@ import { PACKS, buildSchedule } from "../src/common/schedule.ts";
 import { openLocalDb } from "./local-db.ts";
 import { buildStopsSnapshot } from "../src/common/stopsSnapshot.ts";
 import { buildWalkGraph, decodeWalkGraph, encodeWalks, stopWalks } from "../src/common/walks.ts";
+import { encodeExits, exitAccess, mergeOsmEntrances, readExits } from "../src/common/exits.ts";
 // shared/ lives outside this project (loaded at run time, as check-schedule-parity.ts does)
 const shared = new URL("../../shared/src/", import.meta.url).href;
 const { decodePack, newTables, routeTrips, routeTripIds }: Record<string, any> = await import(shared + "schedule/decode.ts");
@@ -17,6 +20,7 @@ const { buildNetwork, stopsFromSnapshot, stopsNear }: Record<string, any> = awai
 const { planJourneys, planArriveBy, planLater, liveDelays }: Record<string, any> = await import(shared + "planner/plan.ts");
 const { updatedJourney, journeyOptions, listed, missesFirst }: Record<string, any> = await import(shared + "planner/live.ts");
 const { applyWalks, decodeWalks }: Record<string, any> = await import(shared + "planner/walks.ts");
+const { decodeExits }: Record<string, any> = await import(shared + "planner/exits.ts");
 
 const args = process.argv.slice(2);
 const [out, file = "./timetable.sqlite"] = args.filter((a) => !a.startsWith("--"));
@@ -25,10 +29,19 @@ if (!out) throw new Error("usage: dump-planner-cases.ts <folder> [sqlite] [--cas
 mkdirSync(out, { recursive: true });
 
 // ---- the data a device has
-const { sqlite, db } = openLocalDb(file);
+// (with the stop tables: the exits need each platform's lines, to tell a change between two lines)
+const { sqlite, db } = openLocalDb(file, { stopTables: true });
 const wanted = (process.env.PACKS ?? "bkk,rail,volan").split(",");
 const built = buildSchedule(db, { packs: PACKS.filter((p) => wanted.includes(p.name)) });
 const snapshot: any = buildStopsSnapshot(db.all).doc;
+// The metro exits, as the publisher reads them (src/jobs/publishSchedule.ts)
+const linesOf = new Map<string, string[]>(), stationOf = new Map<string, string>();
+for (const [stationId, , , , , list] of snapshot.stations as any[])
+  for (const [stopId, , , , , routeNumbers] of list) {
+    stationOf.set(stopId, stationId);
+    linesOf.set(stopId, (routeNumbers ?? []).map((n: number) => String(snapshot.routes[n]?.[0])));
+  }
+const metro = process.env.NO_EXITS ? null : readExits(db.all, (stopId) => linesOf.get(stopId) ?? []);
 sqlite.close();
 const packBytes = built.packs.map((p) => new Uint8Array(p.raw));
 packBytes.forEach((b, i) => writeFileSync(join(out, `pack-${i}.bin`), b));
@@ -39,12 +52,25 @@ const stations = snapshot.stations.map(([stationId, name, lat, lon, , stops]: an
 const stops = stopsFromSnapshot(stations);
 writeFileSync(join(out, "stops.json"), JSON.stringify(stops));
 let walksBytes: Uint8Array | null = null;
+const inPacks = new Set(built.packs.flatMap((p) => p.stopIds));
+const walkStops = stops.filter((s: any) => inPacks.has(s.stopId)).map((s: any) => ({ id: s.stopId, lat: s.lat, lon: s.lon }));
+let walkPairs: any;
 if (process.env.WALK_GRAPH) {
   const g = process.env.WALK_GRAPH.endsWith(".pbf") ? buildWalkGraph(readFileSync(process.env.WALK_GRAPH)) : decodeWalkGraph(readFileSync(process.env.WALK_GRAPH));
-  const inPacks = new Set(built.packs.flatMap((p) => p.stopIds));
-  walksBytes = encodeWalks(stops.filter((s: any) => inPacks.has(s.stopId)).map((s: any) => ({ id: s.stopId, lat: s.lat, lon: s.lon })), stopWalks(g, stops.filter((s: any) => inPacks.has(s.stopId)).map((s: any) => ({ id: s.stopId, lat: s.lat, lon: s.lon }))).pairs);
+  if (metro && g.entrances) mergeOsmEntrances(metro, g.entrances);
+  walkPairs = stopWalks(g, walkStops, metro ? exitAccess(metro, walkStops) : undefined).pairs;
+  walksBytes = encodeWalks(walkStops, walkPairs);
   writeFileSync(join(out, "walks.bin"), walksBytes);
 }
+let exitsText: string | null = null;
+if (metro) {
+  const { doc, counts } = encodeExits(metro, { keep: (stopId) => inPacks.has(stopId), stationOf: (stopId) => stationOf.get(stopId), stops: walkStops, walks: walkPairs });
+  if (counts.platforms) writeFileSync(join(out, "exits.json"), (exitsText = JSON.stringify(doc)));
+}
+const exitsTable = exitsText ? decodeExits(exitsText) : null;
+// The published seconds of a change inside a station, by "from to"
+const changeS = new Map<string, number>();
+for (const st of exitsTable?.stations ?? []) for (const [a, b, ab, ba] of st.changes) (changeS.set(`${st.platforms[a].stopId} ${st.platforms[b].stopId}`, ab), changeS.set(`${st.platforms[b].stopId} ${st.platforms[a].stopId}`, ba));
 
 // The schedule as it is, and with its calendar moved by whole weeks (`shift` days): the night the clocks go back is in no
 // local file, so a few cases put this timetable's Sunday on it
@@ -58,7 +84,7 @@ function world(shift: number) {
     const data = indexSchedule("local", null, tables);
     const book = new RouteBook(tables.meta, tables.routes.map((r: any) => r.routeId));
     const net = buildNetwork(data, stops);
-    if (walksBytes) applyWalks(net, decodeWalks(walksBytes));
+    applyWalks(net, walksBytes ? decodeWalks(walksBytes) : null, exitsText ? decodeExits(exitsText) : null);
     worlds.set(shift, (w = { data, book, net }));
   }
   return w;
@@ -79,7 +105,8 @@ function lines(baseMs: number, j: any): string[] {
       continue;
     }
     const c = l.connection;
-    out.push(["W", l.role, id(l.from), id(l.to), l.distanceM, l.durationS, unix(baseMs, l.start), ...(c ? [c.availableS, c.marginS, c.hurry?.needS ?? 0, c.hurry ? c.hurry.kmh.toFixed(1) : "-", +c.fragile, +c.missed, unix(baseMs, c.ifMissedArrival)] : ["-"])].join("|"));
+    const exit = (e: any) => (e ? `${e.station}.${e.index}.${e.label}${e.lift ? "*" : ""}` : "-");
+    out.push(["W", l.role, id(l.from), id(l.to), l.distanceM, l.durationS, unix(baseMs, l.start), ...(c ? [c.availableS, c.marginS, c.hurry?.needS ?? 0, c.hurry ? c.hurry.kmh.toFixed(1) : "-", +c.fragile, +c.missed, unix(baseMs, c.ifMissedArrival)] : ["-"]), l.stationS, l.minS, exit(l.fromExit), exit(l.toExit)].join("|"));
   }
   return out;
 }
@@ -184,6 +211,30 @@ function madeEarly(w: any, baseMs: number, journeys: any[], atMs: number, how: "
 
 type Case = { id: string; shift: number; from: any; to: any; walkKmh: number; walks: any; arrive: boolean; at: number; now: number; rt: any; routes: string[] | null; later: number; expect: string[] };
 const cases: Case[] = [];
+let exitWalks = 0, exitLetters = 0, changesHeld = 0, farPairs = 0;
+/** Early first vehicles a fresh plan left for a journey as good without them */
+let replaced = 0;
+/** What must hold of every walk once the exits are in: an exit's seconds are in the walk's time, a change inside a station takes its published seconds at least */
+function checkWalks(c: Case, journeys: any[]) {
+  for (const j of journeys)
+    for (const l of j.legs) {
+      if (l.kind !== "walk") continue;
+      const exits = [l.fromExit, l.toExit].filter(Boolean);
+      if (!exitsTable && (exits.length || l.stationS || l.minS)) throw new Error(`${c.id}: an exit without the exits file`);
+      if (exits.length) {
+        exitWalks++;
+        exitLetters += exits.filter((e: any) => e.label).length;
+        if (l.stationS < 15 * exits.length || l.durationS < l.stationS) throw new Error(`${c.id}: a walk through ${exits.length} exit(s) takes ${l.durationS} s, ${l.stationS} s of it inside`);
+        if (l.role === "transfer" && l.durationS < Math.ceil((l.distanceM - 0.5) * 3.6 / c.walkKmh) + l.stationS) throw new Error(`${c.id}: a change through an exit is shorter than its walk and its seconds`);
+        if (l.role === "transfer" && Math.hypot((l.from.lat - l.to.lat) * 111195, (l.from.lon - l.to.lon) * 75000) > 420) farPairs++;
+      } else if (l.stationS) throw new Error(`${c.id}: seconds inside a station without an exit`);
+      if (l.role === "transfer") {
+        const sec = changeS.get(`${l.from.stopId} ${l.to.stopId}`);
+        if (sec != null && sec >= 0 && (l.durationS < sec || l.minS !== sec)) throw new Error(`${c.id}: the change ${l.from.stopId} to ${l.to.stopId} takes ${l.durationS} s, under its ${sec} s`);
+        if (sec != null && sec >= 0) changesHeld++;
+      }
+    }
+}
 let journeysOut = 0, withDelays = 0, laterSteps = 0, loopRides = 0, onward = 0, onwardKnown = 0, gone = 0, early = 0, unlike = 0, own = 0;
 const firstKey = (j: any) => { const r = j.legs.find((l: any) => l.kind === "ride"); return r ? `${r.tripId}@${r.serviceDate}:${r.from.stopId}` : "walk"; };
 
@@ -196,6 +247,7 @@ function run(c: Case) {
     expect.push(`# ${title}`);
     for (const j of journeys) expect.push(...lines(baseMs, j));
     journeysOut += journeys.length;
+    checkWalks(c, journeys);
     for (const j of journeys) for (const l of j.legs) if (l.kind === "ride" && (l.fromSeq || l.toSeq)) loopRides++;
   };
   const base = c.arrive ? planArriveBy(w.net, w.book, { ...q, arriveBy: c.at, now: c.now }) : planJourneys(w.net, w.book, { ...q, departAt: c.at });
@@ -232,7 +284,14 @@ function run(c: Case) {
       }
       if (made === "early" && marked.size) {
         // Early, but there is time for it: it stays, leaving a minute sooner
-        for (const k of marked) for (const [name, l] of [["planned", first.journeys], ["listed", list]] as const) if (!l.some((j: any) => firstKey(j) === k && !j.legs[0].connection.hurry)) throw new Error(`${c.id}: ${k} is early but can be caught, and is not ${name}`);
+        for (const k of marked) for (const [name, l] of [["planned", first.journeys], ["listed", list]] as const) {
+          if (l.some((j: any) => firstKey(j) === k && !j.legs[0].connection.hurry)) continue;
+          // Planned afresh it may give way to a journey that is as good without it (a minute sooner it can start no later
+          // than another way to the same onward ride): as early an arrival, no more rides, no more walking
+          const was = base.journeys.find((j: any) => firstKey(j) === k), rides = (j: any) => j.legs.filter((x: any) => x.kind === "ride").length, walk = (j: any) => j.legs.reduce((n: number, x: any) => n + (x.kind === "walk" ? x.durationS : 0), 0);
+          if (name === "planned" && was && !l.some((j: any) => firstKey(j) === k) && l.some((j: any) => j.arrival <= was.arrival && rides(j) <= rides(was) && walk(j) <= walk(was))) { replaced++; continue; }
+          throw new Error(`${c.id}: ${k} is early but can be caught, and is not ${name}`);
+        }
         early++;
       }
     }
@@ -324,11 +383,45 @@ for (const [k, rt] of ["2026-11-25T22:19:00+01:00", "2026-11-25T22:19:00+01:00",
   for (const l of nine) if (net.name[data.stopNumber.get(l.split("|")[5])] !== "Astoria") throw new Error(`${c.id}: the 9 is boarded at ${net.name[data.stopNumber.get(l.split("|")[5])]}`);
   cases.push(c);
 }
+// ---- through the metro: changes inside Deák Ferenc tér, Kálvin tér and Keleti pályaudvar, journeys that start or end beside
+// an exit, Újpest-központ (its platforms' exits go one way only), a side-platform station of the M1 (Bajza utca)
+const METRO: [string, number, number, string, number, number][] = [
+  ["Kálvin tér", 47.4893, 19.0622, "Nyugati pályaudvar", 47.5103, 19.0571],
+  ["Oktogon", 47.5052, 19.0633, "Széll Kálmán tér", 47.5072, 19.0249],
+  ["Arany János utca", 47.5026, 19.0540, "Blaha Lujza tér", 47.4965, 19.0700],
+  ["Corvin-negyed", 47.4858, 19.0708, "Szent Gellért tér", 47.4836, 19.0530],
+  ["Bikás park", 47.4646, 19.0322, "Puskás Ferenc Stadion", 47.5003, 19.1052],
+  ["Újpest-központ", 47.5603, 19.0899, "Deák Ferenc tér", 47.4974, 19.0548],
+  ["Bajza utca", 47.5108, 19.0703, "Vörösmarty tér", 47.4965, 19.0508],
+  ["Rákóczi tér", 47.4927, 19.0718, "Lehel tér", 47.5175, 19.0627],
+];
+const before = cases.length;
+for (const [k, [a, aLat, aLon, b, bLat, bLon]] of METRO.entries())
+  for (const back of [false, true]) {
+    const from = { name: a, lat: aLat, lon: aLon }, to = { name: b, lat: bLat, lon: bLon };
+    const at = new Date(`2026-11-25T${["08:10", "13:30", "22:40"][k % 3]}:00+01:00`).getTime();
+    const some = (p: any) => {
+      // What a router would say of the walks to the stops and the exits around
+      const o: Record<string, number> = {};
+      const r = stopsNear(net, p.lat, p.lon, 1500);
+      r.stops.forEach((s: number, i: number) => { if (rand() < 0.7) o[data.stops[s]] = Math.round(r.dist[i] * (1 + rand() * 0.9) * 10) / 10; });
+      for (const e of net.exits?.refs ?? []) if (rand() < 0.7) o[e.key] = Math.round(Math.hypot((p.lat - e.lat) * 111195, (p.lon - e.lon) * 75000) * (1 + rand() * 0.9) * 10) / 10;
+      return o;
+    };
+    const walks = k % 2 ? { access: some(back ? to : from), egress: some(back ? from : to), direct: null } : null;
+    const c: Case = { id: `${cases.length} metro ${back ? b : a}`, shift: 0, from: back ? to : from, to: back ? from : to, walkKmh: [5, 4, 6.5][k % 3], walks, arrive: false, at, now: at, rt: k % 4 === 2 ? true : null, routes: null, later: k % 4 === 1 ? 1 : 0, expect: [] };
+    run(c);
+    cases.push(c);
+  }
+const metroWalks = cases.slice(before).reduce((n, c) => n + c.expect.filter((l) => l.startsWith("W|") && !l.endsWith("|-|-")).length, 0);
+if (exitsTable && !metroWalks) throw new Error("no walk through a metro exit in the metro cases");
+if (exitsTable && !changesHeld) throw new Error("no change inside a metro station in any case");
 if (!gone || !early) throw new Error("no case with an early first vehicle");
 if (walksBytes && !onwardKnown) throw new Error("no option with a later ride got an arrival");
-writeFileSync(join(out, "cases.json"), JSON.stringify({ packs: packBytes.length, walks: !!walksBytes, cases }));
+writeFileSync(join(out, "cases.json"), JSON.stringify({ packs: packBytes.length, walks: !!walksBytes, exits: !!exitsText, cases }));
 const empty = cases.filter((c) => c.expect.length <= 1).length;
 // (of the cases kept: some places had nothing to make early and were passed over)
 journeysOut = cases.reduce((n, c) => n + c.expect.filter((l) => l.startsWith("J|")).length, 0);
 console.log(`${cases.length} cases in ${out}: ${journeysOut} journeys, ${withDelays} with made-up realtime, ${laterSteps} "Later" steps, ${cases.filter((c) => c.arrive).length} arrive-by, ${cases.filter((c) => c.shift).length} on the night the clocks go back, ${loopRides} rides on a stop called at twice, ${empty} with no journey`);
-console.log(`first vehicles made early: ${gone} gone (none offered), ${early} still in reach (all kept); options before a later ride: ${onward}, ${onwardKnown} with an arrival at the destination; journeys planned with realtime: ${own} rides whose two stops moved differently, ${unlike} whose page would move them again`);
+console.log(exitsTable ? `metro exits: ${net.exits.refs.length} exits, ${net.exits.platforms.length} platforms; ${exitWalks} walks through an exit (${exitLetters} exit letters, ${farPairs} changes between stops over 420 m apart), ${changesHeld} changes inside a station held to their seconds` : "no exits file: every stop is a point");
+console.log(`first vehicles made early: ${gone} gone (none offered), ${early} still in reach (all kept${replaced ? `, ${replaced} left for a journey as good without it` : ""}); options before a later ride: ${onward}, ${onwardKnown} with an arrival at the destination; journeys planned with realtime: ${own} rides whose two stops moved differently, ${unlike} whose page would move them again`);

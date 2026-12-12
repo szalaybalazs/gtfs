@@ -26,7 +26,7 @@ liveDelays(realtime, routes)                                           // `delay
 ```
 `Journey`: `kind` (`safe` | `hurry`), `labels` (`fastest`, `hurry`, `fewest-transfers`, `least-walking`, `robust`, `walk`),
 `departure`, `arrival` (seconds from `baseMs`), `rides`, `walkM`, `walkS`, `effortS`, `fragile`, `hurry: {gainS, safeArrival, needS}`,
-`legs`: `RideLeg` (line, headsign, trip id, service date, stops, times) and `WalkLeg` (role, metres, seconds) whose `connection`
+`legs`: `RideLeg` (line, headsign, trip id, service date, stops, times) and `WalkLeg` (role, metres, seconds, and the metro exits it uses: below) whose `connection`
 describes the boarding it leads to: `availableS`, `marginS`, `hurry: {needS, kmh} | null`, `fragile`, `missed`, `ifMissedArrival`.
 A ride has its delay at each of its two stops (`delayS`, `arrDelayS`) and, when its trip calls at a stop twice, which call
 it is (`fromSeq`, `toSeq`: the feed's stop sequence; 0 otherwise).
@@ -51,7 +51,23 @@ stations (`stopsFromSnapshot` flattens them; only stop id, station id, name and 
      put the median walk between stops at 1.28 × the straight line (p90 1.94 ×), so 1.3 holds on average, not per pair.
    - Inside the engine a known walk is carried as walk / `detour` "estimate metres" (`fpMetres`), so the estimate arithmetic
      is the same either way.
-   Stairs, lifts and metro depth are only as good as OpenStreetMap's paths (the metro stop is placed on the nearest walkable way).
+   - **Metro exits** (`exits.ts`, the schedule's exits file: server/docs/schedule-format.md, "Exits"; absent or unreadable:
+     every stop is a point, as before). A metro platform is left through an exit, not at its point:
+     - *between stops*: the pairs a platform's walk lists name are footpaths even when the stops are over 400 m apart (their
+       straight line, `fpDist`, is the one between the ends walked between, at most 400). Their time is the walks file's
+       metres at your pace plus the platform's seconds at the listed exit of each end that lists the pair (`fpAdd`: `out`
+       where the walk leaves, `in` where it arrives; the other where the file has -1). Those seconds are BKK's figure for the
+       way inside the station: no pace and no hurrying shortens them;
+     - *a change inside a station* between two lines takes at least its published seconds (`fpMin`), however short the walk
+       between the two points; -1 closes that direction;
+     - *at the ends*: a platform is as near as its nearest exit (that decides which platforms are in reach), and is walked to
+       or from the exit where the walk (a router's metres where known, by the exit's key `exitKey`, else the straight line
+       x `detour`) plus `in` (boarding) or `out` (alighting) is least at your pace. Lifts only when the platform has nothing else;
+     - a `WalkLeg` says what it used: `fromExit` / `toExit` (`station` and `index` in the file, `label`, which may be empty
+       or used twice in a station, `lift`, position), `stationS` (the exits' seconds inside `durationS`) and `minS` (a
+       change's own seconds). `distanceM` stays the street metres. Hurrying shortens only the rest: `leastS(leg)`.
+   The lower bounds (`bounds.ts`) leave the exits' seconds and the changes' own out: they stay true lower bounds, with the
+   added pairs in (they are footpaths like any other) and with walks shorter than the straight line between the stops.
 3. **Search** (`raptor.ts`): RAPTOR rounds, one per ride, giving the earliest arrival for each number of rides. Each stop has
    two labels: when a vehicle gets you there, and when you can board there (arrival + walk + slack). One footpath between
    rides; origin and destination are coordinates reached on foot (`maxAccessM`, 1500 m straight line).
@@ -198,10 +214,13 @@ Tested in two forms (`bounds.ts`, last section of the script; 132 queries):
 - "If missed" assumes you are at the transfer stop just after the vehicle left, and is computed for at most 8 connections.
 - Alternatives come from banning the fastest journey's corridors, not from a full multi-criteria search: a good third route
   can be missed.
-- No fares, accessibility, bikes, or line-specific boarding time (metro platforms are as far as their stop position).
+- No fares, accessibility (a lift is never chosen where there are stairs; step-free exits are in the file, unused), bikes.
+  HÉV and train stations have no exit data: their platforms are as far as their stop position.
+- The router is asked only for the walk to the exit a plan chose (from the estimates): another exit can be nearer by
+  street than it looked, and is found only if a later plan picks it.
 - The server's parity script doesn't cover it. iOS's copy is compared by `app/parity/planner/run.sh` (README there):
-  348 cases, about 3 100 journeys, with made-up realtime, "Later", arrive-by, loops and the night the clocks go back
-  (2026-12-12: identical).
+  364 cases, about 3 100 journeys, with made-up realtime, "Later", arrive-by, loops, the night the clocks go back and the
+  metro's exits (2026-12-12: identical, with and without the exits file).
 - With OSM's walks (`WALK_GRAPH=… npx tsx scripts/try-planner.ts`, 2026-12-11): 50 414 of 50 596 footpaths have a real walk,
   142 none; every invariant holds on 563 journeys; the fastest arrival equals the connection scan's in 160 of 162 queries (the
   other two need more than 5 rides).

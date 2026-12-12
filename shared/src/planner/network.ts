@@ -1,5 +1,6 @@
 import { routeTripIds, routeTrips, runsOn, type ScheduleRoute } from '../schedule/decode'
 import { dayNumber, serviceBase, type ScheduleData } from '../schedule/engine'
+import type { NetExits } from './exits'
 
 /**
  * What the journey planner (./plan.ts) searches: the decoded offline schedule plus stop positions from the stops snapshot.
@@ -80,6 +81,17 @@ export type Network = {
   fpDist: Float32Array
   /** walking metres from OpenStreetMap (./walks.ts): 0 = not known (the straight line x detour is used), -1 = no walk */
   fpWalk: Float32Array
+  /**
+   * With the schedule's metro exits (./exits.ts; all zero without them), per footpath, in its direction: the seconds inside the
+   * stations at its ends, on top of the walk (they don't shrink with the pace); the least seconds it takes (a change inside a
+   * station); the exit it leaves its first stop by and the one it enters its second stop by (places in `exits.refs`, -1: none)
+   */
+  fpAdd: Int32Array
+  fpMin: Int32Array
+  fpFromExit: Int32Array
+  fpToExit: Int32Array
+  /** The metro exits (null: none loaded, every stop is a point) */
+  exits: NetExits | null
   grid: Map<number, number[]>
   days: Map<string, Timetable>
   /** minimum ride seconds between consecutive stops, any day (forward and reversed), for lower bounds: built on first use */
@@ -149,7 +161,7 @@ export function buildNetwork(data: ScheduleData, stops: PlannerStop[]): Network 
     if (list) list.push(s)
     else grid.set(c, [s])
   }
-  const net: Network = { data, n, lat, lon, name, station, usable, fpOff: new Int32Array(n + 1), fpTo: new Int32Array(0), fpDist: new Float32Array(0), fpWalk: new Float32Array(0), grid, days: new Map(), minGraph: null, ws: null, hubs: null }
+  const net: Network = { data, n, lat, lon, name, station, usable, fpOff: new Int32Array(n + 1), fpTo: new Int32Array(0), fpDist: new Float32Array(0), fpWalk: new Float32Array(0), fpAdd: new Int32Array(0), fpMin: new Int32Array(0), fpFromExit: new Int32Array(0), fpToExit: new Int32Array(0), exits: null, grid, days: new Map(), minGraph: null, ws: null, hubs: null }
   const to: number[] = [], dist: number[] = []
   for (let s = 0; s < n; s++) {
     net.fpOff[s] = to.length
@@ -165,6 +177,10 @@ export function buildNetwork(data: ScheduleData, stops: PlannerStop[]): Network 
   net.fpTo = Int32Array.from(to)
   net.fpDist = Float32Array.from(dist)
   net.fpWalk = new Float32Array(to.length)
+  net.fpAdd = new Int32Array(to.length)
+  net.fpMin = new Int32Array(to.length)
+  net.fpFromExit = new Int32Array(to.length).fill(-1)
+  net.fpToExit = new Int32Array(to.length).fill(-1)
   return net
 }
 
@@ -175,6 +191,20 @@ export function buildNetwork(data: ScheduleData, stops: PlannerStop[]): Network 
 export function fpMetres(net: Network, j: number, detour: number): number {
   const w = net.fpWalk[j]
   return w > 0 ? w / detour : w < 0 ? -1 : net.fpDist[j]
+}
+
+/** Which footpath is a -> b (-1: none) */
+export function fpIndex(net: Network, a: number, b: number): number {
+  for (let j = net.fpOff[a]; j < net.fpOff[a + 1]; j++) if (net.fpTo[j] === b) return j
+  return -1
+}
+
+/**
+ * The seconds footpath j takes at `secPerM` per estimate metre: the walk, plus the seconds inside the stations at its ends
+ * (metro exits), and at least a change's own seconds. Only for a footpath with a walk (`fpMetres` >= 0).
+ */
+export function fpSeconds(net: Network, j: number, detour: number, secPerM: number): number {
+  return Math.max(net.fpMin[j], Math.ceil(fpMetres(net, j, detour) * secPerM) + net.fpAdd[j])
 }
 
 /** The footpath a -> b in estimate metres (`fpMetres`; 0 for the same stop, -1 when there is none) */

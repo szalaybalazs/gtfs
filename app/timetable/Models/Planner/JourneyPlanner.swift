@@ -66,9 +66,20 @@ struct Journey: Hashable, Sendable, Identifiable {
         let from: JourneyPoint
         let to: JourneyPoint
         let metres: Int
+        /// At your pace, the seconds inside stations included
         let seconds: Int
-        let start: Date
-        let connection: Connection?
+        var start: Date
+        var connection: Connection?
+        /// Of `seconds`, those between a metro platform and its exit, at each end that has one: hurrying doesn't shorten them
+        var stationS = 0
+        /// A change inside a station: its published seconds, the least it takes at any pace (0: none)
+        var minS = 0
+        /// The exit a metro platform is left by (`from` is the platform) and the one the next is entered by (`to` is)
+        var fromExit: JourneyExit? = nil
+        var toExit: JourneyExit? = nil
+
+        /// The least it takes, hurrying: the seconds inside stations stay, a change inside a station keeps its own
+        func leastS(_ factor: Double) -> Double { JourneyPlanner.hurriedS(seconds, stationS, minS, factor) }
     }
 
     struct Ride: Hashable, Sendable {
@@ -130,7 +141,8 @@ struct JourneyQuery: Sendable {
     var walks = KnownWalks()
 }
 
-/// Walking metres known for a query's ends, by stop id: from `from` to the stop, from the stop to `to`
+/// Walking metres known for a query's ends, by stop id: from `from` to the stop, from the stop to `to`; to and from a metro
+/// platform's exits by the exit's key (`JourneyExit.key`)
 struct KnownWalks: Sendable {
     var access: [String: Double] = [:]
     var egress: [String: Double] = [:]
@@ -138,7 +150,11 @@ struct KnownWalks: Sendable {
 }
 
 enum JourneyPlanner {
-    private typealias Near = [(stop: Int, metres: Double)]
+    /// For a metro platform with exits the walk is to its best exit, `add` the seconds between that exit and the platform,
+    /// `exit` the exit (0 and nil for any other stop)
+    private typealias Near = [(stop: Int, metres: Double, add: Int, exit: JourneyExit?)]
+    /// The least a walk takes, hurrying
+    static func hurriedS(_ walkS: Int, _ fixS: Int, _ minS: Int, _ factor: Double) -> Double { max(Double(minS), Double(fixS) + Double(walkS - fixS) / factor) }
     /// Stops to walk to or from, with the walks in estimate metres; `idx`: a stop's place among them (-1: not one)
     private struct Ends {
         let list: Near
@@ -151,11 +167,14 @@ enum JourneyPlanner {
         }
     }
     private struct Tier { let spm: Double; let walk: Int; let same: Int }
-    private struct Conn { let metres: Double; let walkS: Int; let availableS: Int; let marginS: Int; let needS: Int; var ifMissed: Int? }
+    /// `fixS`, `minS`: the walk's seconds that no pace shortens (a metro exit's), and the least it takes (a change inside a station)
+    private struct Conn { let metres: Double; let walkS: Int; var fixS = 0; var minS = 0; var fromExit: JourneyExit? = nil; var toExit: JourneyExit? = nil; let availableS: Int; let marginS: Int; let needS: Int; var ifMissed: Int? }
     private final class Found {
         let rides: [PlannerRide]
         let accStop, egrStop, leave, arr, walkS, walkM, effort, risk: Int
         let egrM: Double
+        var egrAdd = 0
+        var egrExit: JourneyExit?
         var conns: [Conn]
         let sigLines, sigStops: String
         var labels: [Journey.Label] = []
@@ -170,13 +189,49 @@ enum JourneyPlanner {
     /// Searches spent per query on "what if this connection is missed"
     private static let maxMissRuns = 8
 
-    private static func around(_ net: PlannerNetwork, _ p: JourneyPoint, _ radius: Double) -> Near {
-        let r = net.near(p.lat, p.lon, radius: radius)
-        if !r.isEmpty { return r }
-        // Nothing that close: the nearest stop within 6 km and those within 300 m more
-        let far = net.near(p.lat, p.lon, radius: 6000)
-        let nearest = far.map(\.metres).min() ?? 0
-        return far.filter { $0.metres <= nearest + 300 }
+    /// The stops around a place. A metro platform with exits is as near as its nearest exit, and is walked to through the
+    /// exit where the walk (`w`: a router's metres where known, else the straight line) plus the exit's seconds (`into`
+    /// when `boarding`, else `out`) is least at the pace of `walk`.
+    private static func around(_ net: PlannerNetwork, _ p: JourneyPoint, _ radius: Double, _ w: [String: Double], boarding: Bool, detour: Double, walk: (Double) -> Int) -> Near {
+        let x = net.exits
+        func gather(_ radius: Double) -> [(stop: Int, metres: Double)] {
+            let r = net.near(p.lat, p.lon, radius: radius)
+            guard let x else { return r }
+            var out = r.filter { x.platform[$0.stop] < 0 }
+            for pl in x.platforms {
+                var least = Double.infinity
+                for l in pl.links {
+                    let d = PlannerNetwork.metres(p.lat, p.lon, x.refs[l.exit].lat, x.refs[l.exit].lon)
+                    if d < least { least = d }
+                }
+                if least <= radius { out.append((pl.stop, least)) }
+            }
+            return out
+        }
+        var r = gather(radius)
+        if r.isEmpty {
+            // Nothing that close: the nearest stop within 6 km and those within 300 m more
+            let far = gather(6000)
+            let nearest = far.map(\.metres).min() ?? 0
+            r = far.filter { $0.metres <= nearest + 300 }
+        }
+        // Distances are "estimate metres" (straight line, or a known walk / detour: PlannerNetwork.fpMetres); x detour = the walk
+        return r.map { e -> (stop: Int, metres: Double, add: Int, exit: JourneyExit?) in
+            let pl = x.map { Int($0.platform[e.stop]) } ?? -1
+            guard let x, pl >= 0 else {
+                if let m = w[net.data.stops[e.stop]], m > 0 { return (e.stop, m / detour, 0, nil) }
+                return (e.stop, e.metres, 0, nil)
+            }
+            var best: JourneyExit?, bestS = Int.max, bestD = 0.0, bestAdd = 0
+            for l in x.platforms[pl].links {
+                let exit = x.refs[l.exit]
+                var d = PlannerNetwork.metres(p.lat, p.lon, exit.lat, exit.lon)
+                if !w.isEmpty, let m = w[exit.key], m > 0 { d = m / detour }
+                let add = boarding ? l.into : l.out
+                if walk(d) + add < bestS { best = exit; bestS = walk(d) + add; bestD = d; bestAdd = add }
+            }
+            return (e.stop, bestD, bestAdd, best)
+        }
     }
 
     private static func better(_ a: Found, _ b: Found) -> Bool {
@@ -203,13 +258,8 @@ enum JourneyPlanner {
         func walk(_ d: Double, _ pace: Double) -> Int { Int((d * pace).rounded(.up)) }
         func walk(_ d: Double) -> Int { walk(d, spm) }
 
-        // Distances are "estimate metres" (straight line, or a known walk / detour: PlannerNetwork.fpMetres); x detour = the walk
-        func known(_ r: Near, _ w: [String: Double]) -> Near {
-            w.isEmpty ? r : r.map { e in
-                if let m = w[net.data.stops[e.stop]], m > 0 { (e.stop, m / S.detour) } else { e }
-            }
-        }
-        let acc = Ends(known(around(net, q.from, S.maxAccessM), q.walks.access), net.n), egr = known(around(net, q.to, S.maxAccessM), q.walks.egress)
+        let acc = Ends(around(net, q.from, S.maxAccessM, q.walks.access, boarding: true, detour: S.detour, walk: { walk($0) }), net.n)
+        let egr = around(net, q.to, S.maxAccessM, q.walks.egress, boarding: false, detour: S.detour, walk: { walk($0) })
         let direct = q.walks.direct.flatMap { $0 > 0 ? $0 / S.detour : nil } ?? PlannerNetwork.metres(q.from.lat, q.from.lon, q.to.lat, q.to.lon)
         var pool: [Found] = []
         if walk(direct) <= S.maxDirectWalkS {
@@ -228,11 +278,12 @@ enum JourneyPlanner {
             func connection(_ i: Int) -> Journey.Connection {
                 let c = j.conns[i]
                 // (when giving up some of the slack is enough, the pace stays your own)
-                let pace = c.needS > 0 && c.availableS > S.hurrySlackS
-                    ? max(S.walkKmh, c.metres * S.detour * 3.6 / Double(c.availableS - S.hurrySlackS)) : S.walkKmh
+                // (the seconds inside a station are not walked any faster)
+                let pace = c.needS > 0 && c.availableS - c.fixS > S.hurrySlackS
+                    ? max(S.walkKmh, c.metres * S.detour * 3.6 / Double(c.availableS - c.fixS - S.hurrySlackS)) : S.walkKmh
                 return Journey.Connection(availableS: c.availableS, marginS: c.marginS, needS: c.needS, hurryKmh: (pace * 10).rounded() / 10,
                                           fragile: i > 0 && c.needS == 0 && c.marginS < S.fragileMarginS,
-                                          missed: Double(c.availableS) < Double(c.walkS) / S.hurryFactor, ifMissed: c.ifMissed.map(at))
+                                          missed: Double(c.availableS) < hurriedS(c.walkS, c.fixS, c.minS, S.hurryFactor), ifMissed: c.ifMissed.map(at))
             }
             func metres(_ d: Double) -> Int { Int((d * S.detour).rounded()) }
             var legs: [Journey.Leg] = []
@@ -243,7 +294,8 @@ enum JourneyPlanner {
                 let c = j.conns[i], line = lines[r.line], route = line.route, pattern = route.patterns[line.pattern]
                 legs.append(.walk(.init(role: i == 0 ? .access : .transfer, from: i == 0 ? q.from : point(alightStop(j.rides[i - 1])),
                                         to: point(i == 0 ? j.accStop : boardStop(r)), metres: metres(c.metres), seconds: c.walkS,
-                                        start: at(i == 0 ? j.leave : arrOf(j.rides[i - 1])), connection: connection(i))))
+                                        start: at(i == 0 ? j.leave : arrOf(j.rides[i - 1])), connection: connection(i),
+                                        stationS: c.fixS, minS: c.minS, fromExit: c.fromExit, toExit: c.toExit)))
                 let t = line.trip[r.trip], ids = route.tripIds(), date = ServiceTime.isoDate(day + line.day[r.trip])
                 // Against the timetable's own times: the feed may move the two stops differently
                 let start = Int(route.tripStart[t]) + tt.starts[line.day[r.trip] + 1], f = Int(route.tripProfile[t])
@@ -259,7 +311,7 @@ enum JourneyPlanner {
             }
             if let last = j.rides.last {
                 legs.append(.walk(.init(role: .egress, from: point(j.egrStop), to: q.to, metres: metres(j.egrM), seconds: j.arr - arrOf(last),
-                                        start: at(arrOf(last)), connection: nil)))
+                                        start: at(arrOf(last)), connection: nil, stationS: j.egrAdd, fromExit: j.egrExit)))
             }
             return Journey(hurry: j.hurry, labels: j.labels, departure: at(j.leave), arrival: at(j.arr), walkM: j.walkM, walkS: j.walkS, effortS: j.effort,
                            gainS: j.hurry ? safeBest.map { $0.arr - j.arr } : nil, legs: legs)
@@ -268,13 +320,13 @@ enum JourneyPlanner {
 
         func egressTimes(_ near: Near) -> [Int32] {
             var out = [Int32](repeating: PlannerNetwork.unreachable, count: net.n)
-            for e in near { out[e.stop] = Int32(walk(e.metres)) }
+            for e in near { out[e.stop] = Int32(walk(e.metres) + e.add) }
             return out
         }
         let egress = egressTimes(egr)
         let query = PlannerWorkspace.Query(
-            t0: T, accessStops: acc.list.map(\.stop), accessSec: acc.list.map { walk($0.metres) }, egress: egress, secPerM: spm, detour: S.detour, slackWalk: S.slackS,
-            slackSame: S.slackS, maxTransferM: S.maxTransferM, maxRides: S.maxRides, lb: net.bounds(egress: egr, secPerM: spmH, detour: S.detour, quicker: tt.quicker))
+            t0: T, accessStops: acc.list.map(\.stop), accessSec: acc.list.map { walk($0.metres) + $0.add }, egress: egress, secPerM: spm, detour: S.detour, slackWalk: S.slackS,
+            slackSame: S.slackS, maxTransferM: S.maxTransferM, maxRides: S.maxRides, lb: net.bounds(egress: egr.map { ($0.stop, $0.metres) }, secPerM: spmH, detour: S.detour, quicker: tt.quicker))
         let comfort = Tier(spm: spm, walk: max(S.fragileMarginS, S.slackS), same: max(S.fragileMarginS, S.slackS))
         let plain = Tier(spm: spm, walk: S.slackS, same: S.slackS)
         let rush = Tier(spm: spmH, walk: S.hurrySlackS, same: S.slackS)
@@ -286,7 +338,16 @@ enum JourneyPlanner {
         /// when the walk there is no longer and leaves more time. The same vehicle either way, so the arrival stays.
         func finish(_ raw: PlannerRaw, _ from: Ends, _ tiers: [Tier], _ egressOf: [Int32]) -> Found {
             var rides = raw.rides
-            func gap(_ i: Int) -> Double { max(0, net.footpath(alightStop(rides[i]), boardStop(rides[i + 1]), detour: S.detour)) }
+            /// The change after ride i: its footpath (-1: on the spot), its estimate metres and its seconds at a pace
+            func gapAt(_ i: Int) -> Int {
+                let a = alightStop(rides[i]), b = boardStop(rides[i + 1])
+                let j = a == b ? -1 : net.fpIndex(a, b)
+                return j >= 0 && net.fpWalk[j] < 0 ? -1 : j
+            }
+            func gapM(_ j: Int) -> Double { j < 0 ? 0 : net.fpMetres(j, detour: S.detour) }
+            func gapS(_ j: Int, _ pace: Double) -> Int { j < 0 ? 0 : net.fpSeconds(j, detour: S.detour, secPerM: pace) }
+            /// Nothing to walk and nothing inside a station: slack as at the same stop, and nothing to hurry
+            func onSpot(_ j: Int) -> Bool { gapM(j) == 0 && (j < 0 || (net.fpAdd[j] == 0 && net.fpMin[j] == 0)) }
             /// Where to board; `walkTo`: the walk's seconds to a stop (-1: none)
             func reboard(_ r: PlannerRide, _ walkTo: (Int) -> Int, noLonger: Bool) -> Int {
                 let line = lines[r.line], dep = line.dep[r.trip]
@@ -304,36 +365,45 @@ enum JourneyPlanner {
             for i in stride(from: rides.count - 2, through: 0, by: -1) {
                 let a = alightStop(rides[i])
                 rides[i + 1].board = reboard(rides[i + 1], { s in
-                    let m = net.footpath(a, s, detour: S.detour)
-                    return m < 0 ? -1 : walk(m)
+                    if s == a { return 0 }
+                    let k = net.fpIndex(a, s)
+                    return k < 0 || net.fpWalk[k] < 0 ? -1 : net.fpSeconds(k, detour: S.detour, secPerM: spm)
                 }, noLonger: true)
-                let d = gap(i), nextDep = depOf(rides[i + 1])
+                let g = gapAt(i), nextDep = depOf(rides[i + 1])
                 for tier in tiers {
-                    let t = lines[rides[i].line].latest(rides[i].alight, nextDep - (d == 0 ? tier.same : walk(d, tier.spm) + tier.walk))
+                    let t = lines[rides[i].line].latest(rides[i].alight, nextDep - (onSpot(g) ? tier.same : gapS(g, tier.spm) + tier.walk))
                     if t >= rides[i].trip { rides[i].trip = t; break }
                 }
             }
-            rides[0].board = reboard(rides[0], { s in from.idx[s] < 0 ? -1 : walk(from.list[Int(from.idx[s])].metres) }, noLonger: false)
+            rides[0].board = reboard(rides[0], { s in from.idx[s] < 0 ? -1 : walk(from.list[Int(from.idx[s])].metres) + from.list[Int(from.idx[s])].add }, noLonger: false)
             let access = from.list[Int(from.idx[boardStop(rides[0])])]
-            let dep0 = depOf(rides[0]), accS = walk(access.metres)
+            let dep0 = depOf(rides[0]), accS = walk(access.metres) + access.add
             let leave = max(T, dep0 - accS - S.slackS)
-            var conns = [Conn(metres: access.metres, walkS: accS, availableS: dep0 - leave, marginS: dep0 - leave - accS, needS: max(0, accS + S.slackS - (dep0 - leave)))]
+            var conns = [Conn(metres: access.metres, walkS: accS, fixS: access.add, toExit: access.exit, availableS: dep0 - leave, marginS: dep0 - leave - accS, needS: max(0, accS + S.slackS - (dep0 - leave)))]
             var dist = access.metres, risk = 0
             for i in rides.indices.dropFirst() {
-                let d = gap(i - 1), w = walk(d), available = depOf(rides[i]) - arrOf(rides[i - 1])
-                let need = d == 0 ? 0 : max(0, w + S.slackS - available)
-                conns.append(Conn(metres: d, walkS: w, availableS: available, marginS: available - w, needS: need))
+                let g = gapAt(i - 1), d = gapM(g), w = gapS(g, spm), available = depOf(rides[i]) - arrOf(rides[i - 1])
+                let need = onSpot(g) ? 0 : max(0, w + S.slackS - available)
+                let x = net.exits
+                conns.append(Conn(metres: d, walkS: w, fixS: g < 0 ? 0 : Int(net.fpAdd[g]), minS: g < 0 ? 0 : Int(net.fpMin[g]),
+                                  fromExit: g >= 0 && net.fpFromExit[g] >= 0 ? x?.refs[Int(net.fpFromExit[g])] : nil,
+                                  toExit: g >= 0 && net.fpToExit[g] >= 0 ? x?.refs[Int(net.fpToExit[g])] : nil,
+                                  availableS: available, marginS: available - w, needS: need))
                 if need == 0 && available - w < S.fragileMarginS { risk += 1 }
                 dist += d
             }
             let last = rides[rides.count - 1], egrStop = alightStop(last), egrS = Int(egressOf[egrStop])
-            let egrM = egr.first { $0.stop == egrStop }?.metres ?? 0
+            let end = egr.first { $0.stop == egrStop }
+            let egrM = end?.metres ?? 0
             dist += egrM
-            return Found(
+            let found = Found(
                 rides: rides, accStop: access.stop, egrStop: egrStop, egrM: egrM, leave: leave, arr: arrOf(last) + egrS, conns: conns,
                 walkS: conns.reduce(0) { $0 + $1.walkS } + egrS, walkM: Int((dist * S.detour).rounded()), effort: conns.reduce(0) { $0 + $1.needS }, risk: risk,
                 sigLines: rides.map { book.canonical(lines[$0.line].route.routeId) }.joined(separator: ">"),
                 sigStops: rides.map { "\(net.station[boardStop($0)])-\(net.station[alightStop($0)])" }.joined(separator: ">"))
+            found.egrAdd = end?.add ?? 0
+            found.egrExit = end?.exit
+            return found
         }
         /// Keeps one journey per route: the same lines in the same order, or the same boarding and alighting stations
         func add(_ j: Found) {
@@ -351,7 +421,7 @@ enum JourneyPlanner {
         if S.alternatives {
             // 2. Hurrying: walks at the faster pace with less to spare, arriving enough earlier
             var h = query
-            h.accessSec = acc.list.map { walk($0.metres, spmH) }; h.secPerM = spmH; h.slackWalk = S.hurrySlackS
+            h.accessSec = acc.list.map { walk($0.metres, spmH) + $0.add }; h.secPerM = spmH; h.slackWalk = S.hurrySlackS
             h.bound = first.map { $0.arr - S.hurryMinGainS + 1 }
             for raw in ws.search(net, tt, h) { add(finish(raw, acc, [comfort, plain, rush], egress)) }
             if let first, !first.rides.isEmpty {
@@ -371,7 +441,7 @@ enum JourneyPlanner {
                 }
                 let accNear = Ends(closest(acc.list), net.n), egressNear = egressTimes(closest(egr))
                 var l = query
-                l.accessStops = accNear.list.map(\.stop); l.accessSec = accNear.list.map { walk($0.metres) }; l.egress = egressNear
+                l.accessStops = accNear.list.map(\.stop); l.accessSec = accNear.list.map { walk($0.metres) + $0.add }; l.egress = egressNear
                 l.maxTransferM = min(S.maxTransferM, S.lessWalkTransferM); l.bound = bound
                 for raw in ws.search(net, tt, l) { add(finish(raw, accNear, [comfort, plain], egressNear)) }
                 // 5. Different routes: the fastest journey again, each time without every line that runs one of its rides' corridor
@@ -439,7 +509,7 @@ enum JourneyPlanner {
                 m.accessStops = [stop]; m.accessSec = [0]
                 for k in Int(net.fpOff[stop])..<Int(net.fpOff[stop + 1]) where Double(net.fpDist[k]) <= S.maxTransferM && net.fpMetres(k, detour: S.detour) >= 0 {
                     m.accessStops.append(Int(net.fpTo[k]))
-                    m.accessSec.append(walk(net.fpMetres(k, detour: S.detour)))
+                    m.accessSec.append(net.fpSeconds(k, detour: S.detour, secPerM: spm))
                 }
                 var best = Int(egress[stop]) < inf ? m.t0 + Int(egress[stop]) : inf
                 m.bound = best

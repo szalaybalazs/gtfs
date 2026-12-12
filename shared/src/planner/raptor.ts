@@ -99,7 +99,7 @@ export type RunInput = {
 export function raptor(net: Network, ws: Workspace, q: RunInput): RawJourney[] {
   const { tt, lb, banned, egress, secPerM, slackWalk, slackSame, maxTransferM, detour } = q
   const { lines, slOff, slLine, slPos } = tt
-  const { fpOff, fpTo, fpDist, fpWalk } = net
+  const { fpOff, fpTo, fpDist, fpWalk, fpAdd, fpMin } = net
   const rounds = Math.min(q.maxRides, ws.rounds)
   const { bestArr, marked, qPos } = ws
   bestArr.fill(INF)
@@ -200,7 +200,8 @@ export function raptor(net: Network, ws: Workspace, q: RunInput): RawJourney[] {
         const w = fpWalk[j]
         if (w < 0 || fpDist[j] > maxTransferM) continue
         const p = fpTo[j]
-        const at = a + Math.ceil((w > 0 ? w / detour : fpDist[j]) * secPerM)
+        // (a metro exit's seconds on top, a change inside a station at least its own: network.ts fpSeconds)
+        const at = a + Math.max(fpMin[j], Math.ceil((w > 0 ? w / detour : fpDist[j]) * secPerM) + fpAdd[j])
         if (at + slackWalk < ready[p] && at + (lb ? lb[p] : 0) < targetBest) {
           ready[p] = at + slackWalk
           rFrom[p] = s

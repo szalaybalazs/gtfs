@@ -48,8 +48,9 @@ final class JourneyViewModel {
     func walks() async {
         for (i, leg) in journey.legs.enumerated() {
             // A change on the spot has no line worth asking for
-            guard case .walk(let w) = leg, walkPaths[i] == nil, w.metres >= 30 else { continue }
-            if let line = await WalkRouter.shared.path(from: w.from, to: w.to), !Task.isCancelled { walkPaths[i] = line }
+            // (nor has a change inside a station: it is no street walk)
+            guard case .walk(let w) = leg, walkPaths[i] == nil, w.metres >= 30, w.minS == 0 else { continue }
+            if let line = await WalkRouter.shared.path(w), !Task.isCancelled { walkPaths[i] = line }
         }
     }
 
@@ -90,6 +91,10 @@ final class JourneyViewModel {
         return MKCoordinateRegion(center: .init(latitude: (a + b) / 2, longitude: (c + d) / 2),
                                   span: .init(latitudeDelta: max((b - a) * 1.35, 0.005), longitudeDelta: max((d - c) * 1.35, 0.005)))
     }
+}
+
+extension JourneyExit {
+    var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
 }
 
 extension JourneyPoint {
@@ -195,10 +200,13 @@ private struct JourneyMap: View {
     private func color(_ r: Journey.Ride) -> Color { Color(hex: r.line.color ?? "#6b7280") }
 
     private var lines: [MapLine] {
-        model.journey.legs.enumerated().map { i, leg in
+        model.journey.legs.enumerated().map { i, leg -> MapLine in
             switch leg {
-            case .walk(let w): MapLine(id: "\(i)", coordinates: model.walkPaths[i] ?? [w.from.coordinate, w.to.coordinate], color: .secondary, width: 4, dotted: true)
-            case .ride(let r): MapLine(id: "\(i)", coordinates: model.paths[i] ?? ([r.from] + r.via + [r.to]).map(\.coordinate), color: color(r), width: 5)
+            // Along the streets between the ends walked between: a metro platform's exit, not its point (a straight link joins them)
+            case .walk(let w):
+                let way = model.walkPaths[i] ?? [w.fromExit?.coordinate ?? w.from.coordinate, w.toExit?.coordinate ?? w.to.coordinate]
+                return MapLine(id: "\(i)", coordinates: (w.fromExit == nil ? [] : [w.from.coordinate]) + way + (w.toExit == nil ? [] : [w.to.coordinate]), color: .secondary, width: 4, dotted: true)
+            case .ride(let r): return MapLine(id: "\(i)", coordinates: model.paths[i] ?? ([r.from] + r.via + [r.to]).map(\.coordinate), color: color(r), width: 5)
             }
         }
     }
@@ -313,7 +321,7 @@ private struct WalkRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Image(systemName: walk.seconds < 30 ? "arrow.triangle.2.circlepath" : "figure.walk").frame(width: 18)
-                        Text(walk.seconds < 30 ? tr("Change here") : tr("\(minutes(walk.seconds)) min walk") + " · \(walk.metres) m")
+                        Text(walk.seconds < 30 ? tr("Change here") : ([tr("\(minutes(walk.seconds)) min walk"), "\(walk.metres) m"] + exits).joined(separator: " · "))
                     }
                     .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
                     if let c = walk.connection, walk.role == .transfer { spare(c) }
@@ -326,8 +334,15 @@ private struct WalkRow: View {
 
     private func minutes(_ s: Int) -> Int { max(1, Int((Double(s) / 60).rounded())) }
 
+    /// The metro exits the walk uses: "Exit C" where it leaves a platform, "Entrance A" where it goes down to one (the same
+    /// letters name both), "by lift" for a lift; nothing for an exit without a letter
+    private var exits: [String] {
+        [walk.fromExit.flatMap { $0.lift ? tr("Exit by lift") : $0.label.isEmpty ? nil : tr("Exit \($0.label)") },
+         walk.toExit.flatMap { $0.lift ? tr("Entrance by lift") : $0.label.isEmpty ? nil : tr("Entrance \($0.label)") }].compactMap { $0 }
+    }
+
     @ViewBuilder private func spare(_ c: Journey.Connection) -> some View {
-        if c.availableS < Int(Double(walk.seconds) / 1.3) {
+        if Double(c.availableS) < walk.leastS(1.3) {
             Label("You won’t make this change", systemImage: "exclamationmark.triangle.fill")
                 .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.late)
         } else if c.isRisky {

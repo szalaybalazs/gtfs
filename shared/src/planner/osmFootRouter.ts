@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Journey } from './plan'
+import type { Journey, WalkLeg } from './plan'
 import type { LngLat } from './ridePath'
 import { setWalkRouter, type WalkRouter } from './walks'
 
@@ -80,6 +80,8 @@ let failedAt = 0
 const MIN_M = 30
 
 export const walkKey = (a: Point, b: Point) => `${coord(a)}>${coord(b)}`
+/** The two ends a walk is along the streets between: a metro platform's exit where it uses one, not the platform's point */
+export const walkEnds = (l: WalkLeg): [Point, Point] => [l.fromExit ?? (l.from as Point), l.toExit ?? (l.to as Point)]
 
 async function walkLine(a: Point, b: Point): Promise<LngLat[] | null | undefined> {
   const key = walkKey(a, b)
@@ -107,7 +109,8 @@ async function walkLine(a: Point, b: Point): Promise<LngLat[] | null | undefined
  * the journey every few seconds, don't ask again.
  */
 export function useWalkPaths(journey: Journey): Map<string, LngLat[]> {
-  const walks = journey.legs.flatMap((l) => (l.kind === 'walk' && l.distanceM >= MIN_M ? [[l.from as Point, l.to as Point] as const] : []))
+  // (a change inside a station is no street walk: drawn straight)
+  const walks = journey.legs.flatMap((l) => (l.kind === 'walk' && l.distanceM >= MIN_M && !l.minS ? [walkEnds(l)] : []))
   const ways = walks.map(([a, b]) => walkKey(a, b)).join('|')
   const [found, setFound] = useState<{ ways: string; map: Map<string, LngLat[]> }>({ ways: '', map: new Map() })
   useEffect(() => {

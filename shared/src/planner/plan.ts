@@ -1,7 +1,8 @@
 import { routeString, routeTripIds, routeTrips } from '../schedule/decode'
 import { cleanHeadsign, localDate, serviceBase, type RouteBook } from '../schedule/engine'
 import { exactBounds, hubBounds, INF, type HubTable } from './bounds'
-import { callAt, dateOfDay, DETOUR, footpath, fpMetres, metres, stopsNear, timetableFor, type Network, type PlanDelays, type Timetable, type TripReport } from './network'
+import type { ExitRef } from './exits'
+import { callAt, dateOfDay, DETOUR, fpIndex, fpMetres, fpSeconds, metres, stopsNear, timetableFor, type Network, type PlanDelays, type Timetable, type TripReport } from './network'
 import { latestTrip, raptor, workspace, type RawJourney, type RawRide, type RunInput } from './raptor'
 
 /**
@@ -91,7 +92,10 @@ export type PlanQuery = {
   walks?: KnownWalks | null
 }
 
-/** Walking metres known for this query's ends: by stop id, from `from` to the stop and from the stop to `to` */
+/**
+ * Walking metres known for this query's ends: by stop id, from `from` to the stop and from the stop to `to`; to and from a
+ * metro platform's exits by the exit's key (exits.ts `exitKey`)
+ */
 export type KnownWalks = {
   access?: { get(stopId: string): number | null | undefined }
   egress?: { get(stopId: string): number | null | undefined }
@@ -129,8 +133,15 @@ export type WalkLeg = {
   to: StopRef | Place
   /** walking metres: OpenStreetMap's or a router's when known, else straight line x detour */
   distanceM: number
-  /** at your pace */
+  /** at your pace, the seconds inside stations included */
   durationS: number
+  /** of those, the seconds between a metro platform and its exit, at each end that has one: hurrying doesn't shorten them */
+  stationS: number
+  /** a change inside a station: its published seconds, the least it takes at any pace (0: none) */
+  minS: number
+  /** the exit a metro platform is left by (`from` is the platform) and the one the next is entered by (`to` is); null: none */
+  fromExit: ExitRef | null
+  toExit: ExitRef | null
   start: number
   /** the boarding this walk leads to (null for egress and direct walks) */
   connection: Connection | null
@@ -203,13 +214,18 @@ export type PlanResult = {
 const MAX_MISS_RUNS = 8
 
 type Tier = { spm: number; walk: number; same: number }
-type Conn = { distM: number; walkS: number; availableS: number; marginS: number; needS: number; ifMissed: number | null }
+/** `fixS`, `minS`: the walk's seconds that no pace shortens (a metro exit's), and the least it takes (a change inside a station) */
+type Conn = { distM: number; walkS: number; fixS: number; minS: number; fromExit: ExitRef | null; toExit: ExitRef | null; availableS: number; marginS: number; needS: number; ifMissed: number | null }
+/** The least a walk takes, hurrying */
+const hurriedS = (walkS: number, fixS: number, minS: number, factor: number) => Math.max(minS, fixS + (walkS - fixS) / factor)
 type J = {
   rides: RawRide[]
   accDist: number
   accStop: number
   egrDist: number
   egrStop: number
+  egrAdd: number
+  egrExit: ExitRef | null
   leave: number
   arr: number
   conns: Conn[]
@@ -223,19 +239,80 @@ type J = {
   labels: Label[]
 }
 
-/** Stops to walk to or from, with the walks in estimate metres; `idx`: a stop's place among them (-1: not one) */
-type Ends = { stops: number[]; dist: number[]; idx: Int32Array }
+/**
+ * Stops to walk to or from, with the walks in estimate metres; for a metro platform with exits the walk is to its best exit,
+ * `add` the seconds between that exit and the platform, `exit` the exit (0 and null for any other stop)
+ */
+type Near = { stops: number[]; dist: number[]; add: number[]; exit: (ExitRef | null)[] }
+/** `idx`: a stop's place among them (-1: not one) */
+type Ends = Near & { idx: Int32Array }
 
-function around(net: Network, p: Place, radius: number) {
-  let r = stopsNear(net, p.lat, p.lon, radius)
+/**
+ * The stops around a place. A metro platform with exits is as near as its nearest exit, and is walked to through the exit
+ * where the walk (`w`: a router's metres where known, else the straight line) plus the exit's seconds (`in` when `boarding`,
+ * else `out`) is least at the pace of `walk`.
+ */
+function around(net: Network, p: Place, radius: number, w: KnownWalks['access'], boarding: boolean, detour: number, walk: (d: number) => number): Near {
+  const x = net.exits
+  const gather = (radius: number) => {
+    const r = stopsNear(net, p.lat, p.lon, radius)
+    if (!x) return r
+    const stops: number[] = [], dist: number[] = []
+    r.stops.forEach((s, i) => {
+      if (x.platform[s] >= 0) return
+      stops.push(s)
+      dist.push(r.dist[i])
+    })
+    for (const pl of x.platforms) {
+      let min = Infinity
+      for (const l of pl.links) {
+        const d = metres(p.lat, p.lon, x.refs[l.exit].lat, x.refs[l.exit].lon)
+        if (d < min) min = d
+      }
+      if (min <= radius) {
+        stops.push(pl.stop)
+        dist.push(min)
+      }
+    }
+    return { stops, dist }
+  }
+  let r = gather(radius)
   if (!r.stops.length) {
     // Nothing that close: the nearest stop within 6 km and those within 300 m more
-    r = stopsNear(net, p.lat, p.lon, 6000)
+    r = gather(6000)
     const min = Math.min(...r.dist)
     const keep = r.stops.map((_, i) => i).filter((i) => r.dist[i] <= min + 300)
     r = { stops: keep.map((i) => r.stops[i]), dist: keep.map((i) => r.dist[i]) }
   }
-  return r
+  // Distances are "estimate metres" (straight line, or a known walk / detour: network.ts fpMetres); x detour = the walk
+  const out: Near = { stops: r.stops, dist: [], add: [], exit: [] }
+  r.stops.forEach((s, i) => {
+    const pl = x ? x.platform[s] : -1
+    if (pl < 0) {
+      const m = w ? w.get(net.data.stops[s]) : null
+      out.dist.push(m != null && m > 0 ? m / detour : r.dist[i])
+      out.add.push(0)
+      out.exit.push(null)
+      return
+    }
+    let best: ExitRef | null = null, bestS = Infinity, bestD = 0, bestAdd = 0
+    for (const l of x!.platforms[pl].links) {
+      const e = x!.refs[l.exit]
+      const m = w ? w.get(e.key) : null
+      const d = m != null && m > 0 ? m / detour : metres(p.lat, p.lon, e.lat, e.lon)
+      const add = boarding ? l.in : l.out
+      if (walk(d) + add < bestS) {
+        best = e
+        bestS = walk(d) + add
+        bestD = d
+        bestAdd = add
+      }
+    }
+    out.dist.push(bestD)
+    out.add.push(bestAdd)
+    out.exit.push(best)
+  })
+  return out
 }
 
 const better = (a: J, b: J) => a.arr - b.arr || a.effort - b.effort || a.risk - b.risk || b.leave - a.leave || a.walkS - b.walkS
@@ -257,26 +334,21 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
   const spmH = spm / S.hurryFactor
   const walk = (d: number, pace = spm) => Math.ceil(d * pace)
 
-  // Distances are "estimate metres" (straight line, or a known walk / detour: network.ts fpMetres); x detour = the walk
-  const known = (r: { stops: number[]; dist: number[] }, w: KnownWalks['access']) => {
-    if (!w) return r
-    return { stops: r.stops, dist: r.dist.map((d, i) => { const m = w.get(net.data.stops[r.stops[i]]); return m != null && m > 0 ? m / S.detour : d }) }
-  }
-  const ends = (r: { stops: number[]; dist: number[] }): Ends => {
+  const ends = (r: Near): Ends => {
     const idx = new Int32Array(net.n).fill(-1)
     r.stops.forEach((s, i) => (idx[s] = i))
     return { ...r, idx }
   }
-  const acc = ends(known(around(net, q.from, S.maxAccessM), q.walks?.access)), egr = known(around(net, q.to, S.maxAccessM), q.walks?.egress)
+  const acc = ends(around(net, q.from, S.maxAccessM, q.walks?.access, true, S.detour, walk)), egr = around(net, q.to, S.maxAccessM, q.walks?.egress, false, S.detour, walk)
   const result = (journeys: Journey[]): PlanResult => ({ baseMs, date, journeys, runs: ws.runs - runs0 })
   const direct = q.walks?.direct != null && q.walks.direct > 0 ? q.walks.direct / S.detour : metres(q.from.lat, q.from.lon, q.to.lat, q.to.lon)
   const pool: J[] = []
   if (walk(direct) <= S.maxDirectWalkS)
-    pool.push({ rides: [], accDist: direct, accStop: -1, egrDist: 0, egrStop: -1, leave: T, arr: T + walk(direct), conns: [], walkS: walk(direct), walkM: Math.round(direct * S.detour), effort: 0, risk: 0, kind: 'safe', sigLines: '', sigStops: '', labels: [] })
+    pool.push({ rides: [], accDist: direct, accStop: -1, egrDist: 0, egrStop: -1, egrAdd: 0, egrExit: null, leave: T, arr: T + walk(direct), conns: [], walkS: walk(direct), walkM: Math.round(direct * S.detour), effort: 0, risk: 0, kind: 'safe', sigLines: '', sigStops: '', labels: [] })
 
   const egress = new Int32Array(net.n).fill(INF)
-  egr.stops.forEach((s, i) => (egress[s] = walk(egr.dist[i])))
-  const accSec = acc.dist.map((d) => walk(d))
+  egr.stops.forEach((s, i) => (egress[s] = walk(egr.dist[i]) + egr.add[i]))
+  const accSec = acc.dist.map((d, i) => walk(d) + acc.add[i])
   let lb: Int32Array | null = null
   if (S.bounds === 'exact') lb = exactBounds(net, egr.stops, egr.dist.map((d) => d * spmH), spmH, S.detour, tt.quicker)
   else if (S.bounds === 'hubs' && net.hubs && !tt.quicker) {
@@ -305,7 +377,16 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
    */
   const finish = (raw: RawJourney, from: Ends, tiers: Tier[], egressOf: Int32Array): J => {
     const rides = raw.rides.map((r) => ({ ...r }))
-    const gap = (i: number) => Math.max(0, footpath(net, alightStop(rides[i]), boardStop(rides[i + 1]), S.detour))
+    /** The change after ride i: its footpath (-1: on the spot), its estimate metres and its seconds at a pace */
+    const gapAt = (i: number) => {
+      const a = alightStop(rides[i]), b = boardStop(rides[i + 1])
+      const j = a === b ? -1 : fpIndex(net, a, b)
+      return j >= 0 && net.fpWalk[j] < 0 ? -1 : j
+    }
+    const gapM = (j: number) => (j < 0 ? 0 : fpMetres(net, j, S.detour))
+    const gapS = (j: number, pace = spm) => (j < 0 ? 0 : fpSeconds(net, j, S.detour, pace))
+    /** Nothing to walk and nothing inside a station: slack as at the same stop, and nothing to hurry */
+    const onSpot = (j: number) => gapM(j) === 0 && (j < 0 || (net.fpAdd[j] === 0 && net.fpMin[j] === 0))
     /** `walkTo`: the walk's seconds to a stop (-1: none) */
     const reboard = (r: RawRide, walkTo: (stop: number) => number, noLonger: boolean) => {
       const { stops, flags } = lines[r.line], dep = lines[r.line].dep[r.trip]
@@ -325,40 +406,46 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
     }
     for (let i = rides.length - 2; i >= 0; i--) {
       const a = alightStop(rides[i])
-      reboard(rides[i + 1], (s) => { const m = footpath(net, a, s, S.detour); return m < 0 ? -1 : walk(m) }, true)
-      const d = gap(i), nextDep = depOf(rides[i + 1])
+      reboard(rides[i + 1], (s) => { if (s === a) return 0; const k = fpIndex(net, a, s); return k < 0 || net.fpWalk[k] < 0 ? -1 : fpSeconds(net, k, S.detour, spm) }, true)
+      const g = gapAt(i), nextDep = depOf(rides[i + 1])
       for (const tier of tiers) {
-        const t = latestTrip(lines[rides[i].line], rides[i].alight, nextDep - (d === 0 ? tier.same : walk(d, tier.spm) + tier.walk))
+        const t = latestTrip(lines[rides[i].line], rides[i].alight, nextDep - (onSpot(g) ? tier.same : gapS(g, tier.spm) + tier.walk))
         if (t >= rides[i].trip) {
           rides[i].trip = t
           break
         }
       }
     }
-    reboard(rides[0], (s) => (from.idx[s] < 0 ? -1 : walk(from.dist[from.idx[s]])), false)
-    const accStop = boardStop(rides[0]), accDist = from.dist[from.idx[accStop]]
+    reboard(rides[0], (s) => (from.idx[s] < 0 ? -1 : walk(from.dist[from.idx[s]]) + from.add[from.idx[s]]), false)
+    const accStop = boardStop(rides[0]), accAt = from.idx[accStop], accDist = from.dist[accAt]
     const conns: Conn[] = []
     const dep0 = depOf(rides[0])
-    const accS = walk(accDist)
+    const accS = walk(accDist) + from.add[accAt]
     const leave = Math.max(T, dep0 - accS - S.slackS)
-    conns.push({ distM: accDist, walkS: accS, availableS: dep0 - leave, marginS: dep0 - leave - accS, needS: Math.max(0, accS + S.slackS - (dep0 - leave)), ifMissed: null })
+    conns.push({ distM: accDist, walkS: accS, fixS: from.add[accAt], minS: 0, fromExit: null, toExit: from.exit[accAt], availableS: dep0 - leave, marginS: dep0 - leave - accS, needS: Math.max(0, accS + S.slackS - (dep0 - leave)), ifMissed: null })
     let walkDist = accDist, risk = 0
     for (let i = 1; i < rides.length; i++) {
-      const d = gap(i - 1)
-      const w = walk(d), available = depOf(rides[i]) - arrOf(rides[i - 1])
-      const needS = d === 0 ? 0 : Math.max(0, w + S.slackS - available)
-      conns.push({ distM: d, walkS: w, availableS: available, marginS: available - w, needS, ifMissed: null })
+      const g = gapAt(i - 1), d = gapM(g)
+      const w = gapS(g), available = depOf(rides[i]) - arrOf(rides[i - 1])
+      const needS = onSpot(g) ? 0 : Math.max(0, w + S.slackS - available)
+      const x = net.exits
+      conns.push({
+        distM: d, walkS: w, fixS: g < 0 ? 0 : net.fpAdd[g], minS: g < 0 ? 0 : net.fpMin[g],
+        fromExit: x && g >= 0 && net.fpFromExit[g] >= 0 ? x.refs[net.fpFromExit[g]] : null, toExit: x && g >= 0 && net.fpToExit[g] >= 0 ? x.refs[net.fpToExit[g]] : null,
+        availableS: available, marginS: available - w, needS, ifMissed: null,
+      })
       if (!needS && available - w < S.fragileMarginS) risk++
       walkDist += d
     }
     const lastRide = rides[rides.length - 1]
     const egrStop = alightStop(lastRide)
     const egrS = egressOf[egrStop]
-    const egrDist = egr.dist[egr.stops.indexOf(egrStop)]
+    const egrAt = egr.stops.indexOf(egrStop)
+    const egrDist = egr.dist[egrAt]
     walkDist += egrDist
     const effort = conns.reduce((n, c) => n + c.needS, 0)
     return {
-      rides, accDist, accStop, egrDist, egrStop, leave, arr: arrOf(lastRide) + egrS, conns,
+      rides, accDist, accStop, egrDist, egrStop, egrAdd: egr.add[egrAt], egrExit: egr.exit[egrAt], leave, arr: arrOf(lastRide) + egrS, conns,
       walkS: conns.reduce((n, c) => n + c.walkS, 0) + egrS, walkM: Math.round(walkDist * S.detour), effort, risk,
       kind: effort > 0 ? 'hurry' : 'safe',
       sigLines: rides.map((r) => canonical(lines[r.line].route.routeId)).join('>'),
@@ -387,7 +474,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
 
   if (S.alternatives) {
     // 2. Hurrying: walks at the faster pace with less to spare. Only journeys gaining enough are wanted, which bounds the search
-    const hurried = raptor(net, ws, { ...base, accessSec: acc.dist.map((d) => walk(d, spmH)), secPerM: spmH, slackWalk: S.hurrySlackS, bound: first ? first.arr - S.hurryMinGainS + 1 : undefined })
+    const hurried = raptor(net, ws, { ...base, accessSec: acc.dist.map((d, i) => walk(d, spmH) + acc.add[i]), secPerM: spmH, slackWalk: S.hurrySlackS, bound: first ? first.arr - S.hurryMinGainS + 1 : undefined })
     for (const raw of hurried) add(finish(raw, acc, [comfort, plain, rush], egress))
     if (first && first.rides.length) {
       const bound = window + 1
@@ -395,15 +482,15 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
       const robust: Tier = { spm, walk: S.robustMarginS, same: S.robustMarginS }
       if (first.risk) for (const raw of raptor(net, ws, { ...base, slackWalk: S.robustMarginS, slackSame: S.robustMarginS, bound })) add(finish(raw, acc, [robust], egress))
       // 4. Less walking: the closest stops at both ends, short changes
-      const near = <T extends { stops: number[]; dist: number[] }>(r: T) => {
+      const near = (r: Near): Near => {
         const limit = Math.max(300, Math.min(...r.dist) + 150)
         const keep = r.stops.map((_, i) => i).filter((i) => r.dist[i] <= limit)
-        return { stops: keep.map((i) => r.stops[i]), dist: keep.map((i) => r.dist[i]) }
+        return { stops: keep.map((i) => r.stops[i]), dist: keep.map((i) => r.dist[i]), add: keep.map((i) => r.add[i]), exit: keep.map((i) => r.exit[i]) }
       }
       const accNear = ends(near(acc)), egrNear = near(egr)
       const egressNear = new Int32Array(net.n).fill(INF)
-      egrNear.stops.forEach((s, i) => (egressNear[s] = walk(egrNear.dist[i])))
-      for (const raw of raptor(net, ws, { ...base, accessStops: accNear.stops, accessSec: accNear.dist.map((d) => walk(d)), egress: egressNear, maxTransferM: Math.min(S.maxTransferM, S.lessWalkTransferM), bound }))
+      egrNear.stops.forEach((s, i) => (egressNear[s] = walk(egrNear.dist[i]) + egrNear.add[i]))
+      for (const raw of raptor(net, ws, { ...base, accessStops: accNear.stops, accessSec: accNear.dist.map((d, i) => walk(d) + accNear.add[i]), egress: egressNear, maxTransferM: Math.min(S.maxTransferM, S.lessWalkTransferM), bound }))
         add(finish(raw, accNear, [comfort, plain], egressNear))
       // 5. Different routes: the fastest journey again, each time without every line that runs one of its rides' corridor
       for (const ride of first.rides.slice(0, 3)) {
@@ -479,7 +566,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
       for (let k = net.fpOff[stop]; k < net.fpOff[stop + 1]; k++)
         if (net.fpDist[k] <= S.maxTransferM && fpMetres(net, k, S.detour) >= 0) {
           stops.push(net.fpTo[k])
-          sec.push(walk(fpMetres(net, k, S.detour)))
+          sec.push(fpSeconds(net, k, S.detour, spm))
         }
       let best = egress[stop] < INF ? t0 + egress[stop] : INF
       for (const raw of raptor(net, ws, { ...base, t0, accessStops: stops, accessSec: sec, bound: best })) best = Math.min(best, raw.arr)
@@ -495,22 +582,23 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
     const connection = (i: number): Connection => {
       const c = j.conns[i]
       // (when giving up some of the slack is enough, the pace stays your own)
-      const pace = c.needS && c.availableS > S.hurrySlackS ? Math.max(S.walkKmh, (c.distM * S.detour * 3.6) / (c.availableS - S.hurrySlackS)) : S.walkKmh
+      // (the seconds inside a station are not walked any faster)
+      const pace = c.needS && c.availableS - c.fixS > S.hurrySlackS ? Math.max(S.walkKmh, (c.distM * S.detour * 3.6) / (c.availableS - c.fixS - S.hurrySlackS)) : S.walkKmh
       return {
         availableS: c.availableS,
         marginS: c.marginS,
         hurry: c.needS ? { needS: c.needS, kmh: Math.round(pace * 10) / 10 } : null,
         fragile: i > 0 && !c.needS && c.marginS < S.fragileMarginS,
-        missed: c.availableS < c.walkS / S.hurryFactor,
+        missed: c.availableS < hurriedS(c.walkS, c.fixS, c.minS, S.hurryFactor),
         ifMissedArrival: c.ifMissed,
       }
     }
-    if (!j.rides.length) legs.push({ kind: 'walk', role: 'direct', from: q.from, to: q.to, distanceM: j.walkM, durationS: j.walkS, start: j.leave, connection: null })
+    if (!j.rides.length) legs.push({ kind: 'walk', role: 'direct', from: q.from, to: q.to, distanceM: j.walkM, durationS: j.walkS, stationS: 0, minS: 0, fromExit: null, toExit: null, start: j.leave, connection: null })
     j.rides.forEach((r, i) => {
       const c = j.conns[i]
       const line = lines[r.line]
-      if (i === 0) legs.push({ kind: 'walk', role: 'access', from: q.from, to: stopRef(j.accStop), distanceM: Math.round(c.distM * S.detour), durationS: c.walkS, start: j.leave, connection: connection(0) })
-      else legs.push({ kind: 'walk', role: 'transfer', from: stopRef(alightStop(j.rides[i - 1])), to: stopRef(boardStop(r)), distanceM: Math.round(c.distM * S.detour), durationS: c.walkS, start: arrOf(j.rides[i - 1]), connection: connection(i) })
+      if (i === 0) legs.push({ kind: 'walk', role: 'access', from: q.from, to: stopRef(j.accStop), distanceM: Math.round(c.distM * S.detour), durationS: c.walkS, stationS: c.fixS, minS: 0, fromExit: null, toExit: c.toExit, start: j.leave, connection: connection(0) })
+      else legs.push({ kind: 'walk', role: 'transfer', from: stopRef(alightStop(j.rides[i - 1])), to: stopRef(boardStop(r)), distanceM: Math.round(c.distM * S.detour), durationS: c.walkS, stationS: c.fixS, minS: c.minS, fromExit: c.fromExit, toExit: c.toExit, start: arrOf(j.rides[i - 1]), connection: connection(i) })
       const route = line.route, pattern = route.patterns[line.pattern]
       const meta = book?.meta.get(route.routeId)
       const tripId = routeTripIds(route)[line.trip[r.trip]], serviceDate = dateOfDay(tt.day + line.day[r.trip])
@@ -543,7 +631,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
     })
     if (j.rides.length) {
       const last = j.rides[j.rides.length - 1]
-      legs.push({ kind: 'walk', role: 'egress', from: stopRef(j.egrStop), to: q.to, distanceM: Math.round(j.egrDist * S.detour), durationS: j.arr - arrOf(last), start: arrOf(last), connection: null })
+      legs.push({ kind: 'walk', role: 'egress', from: stopRef(j.egrStop), to: q.to, distanceM: Math.round(j.egrDist * S.detour), durationS: j.arr - arrOf(last), stationS: j.egrAdd, minS: 0, fromExit: j.egrExit, toExit: null, start: arrOf(last), connection: null })
     }
     return {
       kind: j.kind,
@@ -621,6 +709,9 @@ export function planArriveBy(net: Network, book: RouteBook | null, q: Omit<PlanQ
   }
   return { baseMs: base.baseMs, date: base.date, journeys: relabelled(journeys.sort(order)), runs }
 }
+
+/** The least a walk leg takes, hurrying: the seconds inside stations stay, a change inside a station keeps its own */
+export const leastS = (l: Pick<WalkLeg, 'durationS' | 'stationS' | 'minS'>, factor = DEFAULT_SETTINGS.hurryFactor) => hurriedS(l.durationS, l.stationS, l.minS, factor)
 
 /** The vehicles a journey takes: the same while their times change */
 export const journeyKey = (j: Journey) => j.legs.flatMap((l) => (l.kind === 'ride' ? [`${l.tripId}@${l.serviceDate}:${l.from.stopId}`] : [])).join('>') || 'walk'

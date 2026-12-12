@@ -4,7 +4,7 @@ import { missesChange } from '@gone/shared/planner/live'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
 import { clock, durationText } from '@gone/shared/planner/text'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
-import { isRisky, minutes, optionArrival, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
+import { exitText, isRisky, minutes, optionArrival, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
 import { hex } from '@gone/shared/geo'
 import { formatDelay } from '@gone/shared/time'
 import { useNow } from '@gone/shared/useTimetable'
@@ -92,6 +92,8 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
   // Changing at the same stop: no walk to show, only the time there is
   const still = leg.distanceM < 10 && leg.role === 'transfer'
   if (leg.durationS < 30 && leg.role !== 'transfer') return null
+  // (the metro exit it uses, when that has a letter)
+  const exit = exitText(t, leg)
   const note = (text: string, color: string, size = 15) => <Text style={{ color, fontSize: size, fontWeight: size === 15 ? '500' : '400' }}>{text}</Text>
   return (
     <Row
@@ -106,7 +108,7 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
       <View style={{ paddingVertical: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {!still && <WalkIcon size={20} color={c.secondary} />}
-          <Text style={{ flex: 1, color: c.secondary, fontSize: 15 }}>{still ? t('plan.change') : `${t('plan.walkMin', { n: Math.max(1, minutes(leg.durationS)) })} · ${formatDistance(leg.distanceM)}`}</Text>
+          <Text style={{ flex: 1, color: c.secondary, fontSize: 15 }}>{still ? t('plan.change') : `${t('plan.walkMin', { n: Math.max(1, minutes(leg.durationS)) })} · ${formatDistance(leg.distanceM)}${exit ? ` · ${exit}` : ''}`}</Text>
         </View>
         {leg.role === 'transfer' &&
           change &&

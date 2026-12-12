@@ -297,8 +297,10 @@ actor ScheduleStore {
         if network == nil || network!.data !== data {
             guard !positions.isEmpty else { return nil }
             let net = PlannerNetwork(data: data, stops: positions)
-            // Walks between stops from OpenStreetMap, when the schedule has them
-            if let key = ScheduleFiles.manifest()?.walks?.key, let walks = ScheduleFiles.data(key) { net.applyWalks(walks) }
+            // Walks between stops from OpenStreetMap and the metro's exits, when the schedule has them (an unreadable
+            // exits file: every stop is a point, as without it)
+            let m = ScheduleFiles.manifest()
+            net.applyWalks((m?.walks?.key).flatMap(ScheduleFiles.data), exits: (m?.exits?.key).flatMap(ScheduleFiles.data).flatMap { PlannerExits($0) })
             network = net
         }
         return network

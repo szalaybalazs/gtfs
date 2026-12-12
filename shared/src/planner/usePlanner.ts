@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { localDate } from '../schedule/engine'
 import { realtimeNow } from '../schedule/realtime'
-import { scheduleEngine, scheduleWalks, storedScheduleLoaded, useSchedule } from '../schedule/store'
+import { scheduleEngine, scheduleExits, scheduleWalks, storedScheduleLoaded, useSchedule } from '../schedule/store'
 import { useStopsSnapshot, type SnapshotStation } from '../stopsSnapshot'
 import type { TFunction } from '../i18n'
 import { realtimeStatus } from '../realtimeStatus'
 import { buildNetwork, stopsFromSnapshot, timetableFor, type Network, type PlanDelays } from './network'
 import { journeyKey, liveDelays, planArriveBy, planJourneys, planLater, type Connection, type Journey, type LaterFrom, type PlanResult, type RideLeg, type WalkLeg } from './plan'
 import { listed } from './live'
-import { applyWalks, decodeWalks, fetchWalks, knownWalks, missingWalks } from './walks'
+import { decodeExits, type ExitsTable } from './exits'
+import { applyWalks, decodeWalks, fetchWalks, knownWalks, missingWalks, type WalkTable } from './walks'
 import type { PlanMode } from './places'
 
 /**
@@ -38,14 +39,28 @@ export function network(stations: SnapshotStation[]) {
   const engine = scheduleEngine()
   if (!engine || !stations.length) return null
   if (cache?.data !== engine.data || cache.stations !== stations) {
-    const net = buildNetwork(engine.data, stopsFromSnapshot(stations as Parameters<typeof stopsFromSnapshot>[0]))
-    const walks = scheduleWalks()
-    if (walks) {
-      try {
-        applyWalks(net, decodeWalks(new Uint8Array(walks)))
-      } catch {
-        // an unreadable walks file: every walk stays estimated
-      }
+    const stops = stopsFromSnapshot(stations as Parameters<typeof stopsFromSnapshot>[0])
+    let net = buildNetwork(engine.data, stops)
+    // An unreadable walks file: every walk stays estimated; unreadable exits: every stop is a point, as without them
+    let walks: WalkTable | null = null, exits: ExitsTable | null = null
+    try {
+      const file = scheduleWalks()
+      if (file) walks = decodeWalks(new Uint8Array(file))
+    } catch {
+      walks = null
+    }
+    try {
+      const file = scheduleExits()
+      if (file) exits = decodeExits(new TextDecoder().decode(file))
+    } catch {
+      exits = null
+    }
+    try {
+      applyWalks(net, walks, exits)
+    } catch {
+      // (exits that don't fit the schedule: without them)
+      net = buildNetwork(engine.data, stops)
+      if (walks) applyWalks(net, walks)
     }
     // Today's timetable now, not on the first query
     timetableFor(net, localDate(Date.now()))
@@ -307,6 +322,16 @@ export function stopPhrase(locale: string, name: string) {
   // Read aloud: egy, öt, ötven, ezer… start with a vowel too
   const vowel = digits ? digits[0] === '5' || (digits[0] === '1' && (digits.length - 1) % 3 === 0) : /^[aáeéiíoóöőuúüű]/i.test(plain)
   return `${vowel ? 'az' : 'a'} ${plain}`
+}
+
+/**
+ * What a walk says of the metro exits it uses: "Exit C" where it leaves a platform, "Entrance A" where it goes down to one
+ * (the same letters name both), "by lift" for a lift; nothing for an exit without a letter. null: nothing to say.
+ */
+export function exitText(t: TFunction, l: WalkLeg): string | null {
+  const out = !l.fromExit ? null : l.fromExit.lift ? t('plan.exitLift') : l.fromExit.label ? t('plan.exit', { letter: l.fromExit.label }) : null
+  const into = !l.toExit ? null : l.toExit.lift ? t('plan.entranceLift') : l.toExit.label ? t('plan.entrance', { letter: l.toExit.label }) : null
+  return [out, into].filter(Boolean).join(' · ') || null
 }
 
 export const isRisky = (c: Connection | null) => !!c && (!!c.hurry || c.fragile)

@@ -28,7 +28,7 @@ func world(_ shift: Int) -> World {
     for i in tables.masks.indices { tables.masks[i].base += shift }
     let data = ScheduleData(version: "local", builtAt: nil, tables: tables)
     let net = PlannerNetwork(data: data, stops: stops)
-    if doc["walks"] as! Bool { net.applyWalks(file("walks.bin")) }
+    net.applyWalks(doc["walks"] as! Bool ? file("walks.bin") : nil, exits: doc["exits"] as? Bool == true ? PlannerExits(file("exits.json")) : nil)
     let w = World(book: RouteBook(meta: tables.meta, scheduleRouteIds: tables.routes.map(\.routeId)), net: net)
     worlds[shift] = w
     return w
@@ -52,6 +52,8 @@ func lines(_ j: Journey) -> [String] {
             if let c = w.connection {
                 f += [String(c.availableS), String(c.marginS), String(c.needS), c.needS > 0 ? String(format: "%.1f", c.hurryKmh) : "-", c.fragile ? "1" : "0", c.missed ? "1" : "0", unix(c.ifMissed)]
             } else { f.append("-") }
+            func exit(_ e: JourneyExit?) -> String { e.map { "\($0.station).\($0.index).\($0.label)\($0.lift ? "*" : "")" } ?? "-" }
+            f += [String(w.stationS), String(w.minS), exit(w.fromExit), exit(w.toExit)]
             out.append(f.joined(separator: "|"))
         }
     }

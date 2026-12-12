@@ -1,3 +1,4 @@
+import { applyExits, type ExitsTable } from './exits'
 import type { Network } from './network'
 import type { Journey, KnownWalks, Place, StopRef } from './plan'
 
@@ -50,8 +51,18 @@ export function decodeWalks(bytes: Uint8Array): WalkTable {
   return { ids, a: Int32Array.from(a), b: Int32Array.from(b), m: Int32Array.from(m) }
 }
 
-/** Puts the file's walks on the network's footpaths (both ways; 0 metres in the file = no walk) */
-export function applyWalks(net: Network, t: WalkTable) {
+/**
+ * Puts the file's walks on the network's footpaths (both ways; 0 metres in the file = no walk). With the metro exits (`exits`,
+ * ./exits.ts) first the pairs they list become footpaths, with the exits' seconds; either file may be missing (null).
+ */
+export function applyWalks(net: Network, t: WalkTable | null, exits: ExitsTable | null = null) {
+  const closed = exits ? applyExits(net, exits) : []
+  if (t) setWalks(net, t)
+  // (no way inside the station in that direction)
+  for (const j of closed) net.fpWalk[j] = -1
+}
+
+function setWalks(net: Network, t: WalkTable) {
   const num = t.ids.map((id) => net.data.stopNumber.get(id) ?? -1)
   const set = (from: number, to: number, m: number) => {
     for (let j = net.fpOff[from]; j < net.fpOff[from + 1]; j++) if (net.fpTo[j] === to) net.fpWalk[j] = m > 0 ? m : -1
@@ -91,11 +102,23 @@ export function knownWalks(net: Network, from: Place, to: Place): KnownWalks | n
     const s = net.data.stopNumber.get(id)
     return s === undefined || Number.isNaN(net.lat[s]) ? null : { lat: net.lat[s], lon: net.lon[s] }
   }
+  // A stop by its id, a metro exit by its key (exits.ts `exitKey`: its position)
+  const end = (key: string): Point | null => {
+    if (!key.startsWith('exit:')) return stop(key)
+    const [lat, lon] = key.slice(5).split(',').map((n) => Number(n) / 1e6)
+    return { lat, lon }
+  }
   return {
-    access: { get: (id) => { const p = stop(id); return p ? cached(from, p) : undefined } },
-    egress: { get: (id) => { const p = stop(id); return p ? cached(p, to) : undefined } },
+    access: { get: (id) => { const p = end(id); return p ? cached(from, p) : undefined } },
+    egress: { get: (id) => { const p = end(id); return p ? cached(p, to) : undefined } },
     direct: cached(from, to),
   }
+}
+
+/** An exit where `knownWalks` will look for it: its position to the precision of its key */
+const exitPoint = (e: { key: string }): Point => {
+  const [lat, lon] = e.key.slice(5).split(',').map((n) => Number(n) / 1e6)
+  return { lat, lon }
 }
 
 /** The walks at the ends of these journeys that the router hasn't answered yet (none without a router) */
@@ -105,7 +128,8 @@ export function missingWalks(journeys: Journey[]): [Point, Point][] {
   for (const j of journeys)
     for (const l of j.legs) {
       if (l.kind !== 'walk' || l.role === 'transfer') continue
-      const a: Point = l.from as Place | StopRef, b: Point = l.to as Place | StopRef
+      // (to and from a metro platform's exit, where the walk uses one)
+      const a: Point = l.fromExit ? exitPoint(l.fromExit) : (l.from as Place | StopRef), b: Point = l.toExit ? exitPoint(l.toExit) : (l.to as Place | StopRef)
       const k = keyOf(a, b)
       if (!cache.has(k)) out.set(k, [a, b])
     }

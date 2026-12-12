@@ -144,7 +144,8 @@ final class PlannerWorkspace {
                     let d = Double(net.fpDist[j]), w = net.fpWalk[j]
                     if w < 0 || d > q.maxTransferM { continue }
                     let p = Int(net.fpTo[j])
-                    let at = a + Int(((w > 0 ? Double(w) / q.detour : d) * q.secPerM).rounded(.up))
+                    // (a metro exit's seconds on top, a change inside a station at least its own: PlannerNetwork.fpSeconds)
+                    let at = a + max(Int(net.fpMin[j]), Int(((w > 0 ? Double(w) / q.detour : d) * q.secPerM).rounded(.up)) + Int(net.fpAdd[j]))
                     if at + q.slackWalk < Int(cur.ready[p]) && at + Int(q.lb[p]) < target {
                         cur.ready[p] = Int32(at + q.slackWalk)
                         cur.rFrom[p] = Int32(s)
