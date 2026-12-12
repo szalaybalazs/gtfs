@@ -235,7 +235,7 @@ function checkWalks(c: Case, journeys: any[]) {
       }
     }
 }
-let journeysOut = 0, withDelays = 0, laterSteps = 0, loopRides = 0, onward = 0, onwardKnown = 0, gone = 0, early = 0, unlike = 0, own = 0;
+let journeysOut = 0, withDelays = 0, laterSteps = 0, loopRides = 0, onward = 0, onwardKnown = 0, missedUnknown = 0, missedMoved = 0, gone = 0, early = 0, unlike = 0, own = 0;
 const firstKey = (j: any) => { const r = j.legs.find((l: any) => l.kind === "ride"); return r ? `${r.tripId}@${r.serviceDate}:${r.from.stopId}` : "walk"; };
 
 function run(c: Case) {
@@ -296,8 +296,14 @@ function run(c: Case) {
       }
     }
     // The journeys found from the timetable, as their page would show them now
-    const live = base.journeys.map((j: any) => updatedJourney(j, base.baseMs, c.walkKmh, rt, c.now));
+    const live = base.journeys.map((j: any) => updatedJourney(j, base.baseMs, c.walkKmh, rt, c.now, { net: w.net, book: w.book }));
     say("live", base.baseMs, live);
+    // A change that is missed where the plan had no way on: does the arrival move?
+    base.journeys.forEach((j: any, k: number) => {
+      const bare = updatedJourney(j, base.baseMs, c.walkKmh, rt, c.now);
+      const n = bare.legs.filter((l: any) => l.kind === "walk" && l.role !== "access" && l.connection?.missed && l.connection.ifMissedArrival == null).length;
+      if (n) (missedUnknown += n, live[k].arrival !== bare.arrival && missedMoved++);
+    });
     live.slice(0, 2).forEach((j: any, k: number) => {
       const o = journeyOptions(w.net, w.book, j, base.baseMs, c.now, rt);
       expect.push(`# options ${k} ${o.stops.join(",")}`);
@@ -424,4 +430,5 @@ const empty = cases.filter((c) => c.expect.length <= 1).length;
 journeysOut = cases.reduce((n, c) => n + c.expect.filter((l) => l.startsWith("J|")).length, 0);
 console.log(`${cases.length} cases in ${out}: ${journeysOut} journeys, ${withDelays} with made-up realtime, ${laterSteps} "Later" steps, ${cases.filter((c) => c.arrive).length} arrive-by, ${cases.filter((c) => c.shift).length} on the night the clocks go back, ${loopRides} rides on a stop called at twice, ${empty} with no journey`);
 console.log(exitsTable ? `metro exits: ${net.exits.refs.length} exits, ${net.exits.platforms.length} platforms; ${exitWalks} walks through an exit (${exitLetters} exit letters, ${farPairs} changes between stops over 420 m apart), ${changesHeld} changes inside a station held to their seconds` : "no exits file: every stop is a point");
+console.log(`missed changes the plan had no way on for: ${missedUnknown}, journeys of theirs whose arrival moved with the next vehicle: ${missedMoved}`);
 console.log(`first vehicles made early: ${gone} gone (none offered), ${early} still in reach (all kept${replaced ? `, ${replaced} left for a journey as good without it` : ""}); options before a later ride: ${onward}, ${onwardKnown} with an arrival at the destination; journeys planned with realtime: ${own} rides whose two stops moved differently, ${unlike} whose page would move them again`);

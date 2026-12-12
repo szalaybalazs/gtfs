@@ -102,7 +102,7 @@ for c in doc["cases"] as! [[String: Any]] {
             say("listed", JourneyLive.listed(base, settings: q.settings, at: max(now, at), (look, cancelled)))
         }
         // The journeys found from the timetable, as their page would show them now
-        let live = base.map { JourneyLive.updated($0, settings: q.settings, now: now, look, cancelled: cancelled) }
+        let live = base.map { JourneyLive.updated($0, settings: q.settings, now: now, look, cancelled: cancelled, world: (w.net, w.book)) }
         say("live", live)
         for (k, j) in live.prefix(2).enumerated() {
             let o = JourneyLive.options(w.net, book: w.book, j, now: now, look, cancelled: cancelled)

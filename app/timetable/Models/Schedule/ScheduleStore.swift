@@ -380,7 +380,9 @@ actor ScheduleStore {
         loadFromDisk()
         let now = Foundation.Date()
         let (look, cancelled) = lookup()
-        let j = JourneyLive.updated(journey, settings: settings(walkKmh), look, cancelled: cancelled)
+        // (with the network: a missed change whose way on the plan didn't know takes the next vehicle's arrival)
+        let world = network.flatMap { n in book.flatMap { b in n.data === data ? (net: n, book: b) : nil } }
+        let j = JourneyLive.updated(journey, settings: settings(walkKmh), look, cancelled: cancelled, world: world)
         var stops = Set(j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 }), options: [Int: [Journey.Ride]] = [:]
         if let network, let book, network.data === data { (options, stops) = JourneyLive.options(network, book: book, j, now: now, look, cancelled: cancelled) }
         let at = j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0.flatMap { rtByStop[$0] } }.filter { now.timeIntervalSince($0.received) <= Self.staleSeconds }.map(\.at).max()

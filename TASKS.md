@@ -554,7 +554,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-43: A missed change keeps the old arrival time when the next way on isn't known
 
-- **Status:** todo
+- **Status:** done on the journey's page (2026-12-12, TypeScript and Swift, parity 364/364): the arrival moves to that of the next vehicle between the same two stops, carried onward as the other vehicles' arrivals are (`updatedJourney(…, world)`); 50 of 65 such cases in the harness got a new arrival. Open: list rows keep the old arrival; the row's text still only says the change is missed; not seen in an app.
 - **Added:** 2026-12-11 (found in review)
 - **Area:** `shared/src/planner/live.ts`, `app/timetable/Models/Planner/JourneyLive.swift` (keep them in step)
 - **Problem:** when a delay makes you miss a change, the journey shows the arrival with the next vehicle, but only if the planner worked it
@@ -700,7 +700,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 ## T-53: Metro exits in the journey planner
 
 - **Status:** server side and apps done in code (2026-12-12, nothing deployed, no app built): planner in TypeScript and Swift
-  (parity 364/364 with and without the exits file), the three journey pages and maps. Not yet seen on a device or in a browser
+  (parity 364/364 with and without the exits file), the three journey pages and maps. Seen on the web against the local
+  schedule server ("3 min walk · 20 m · Entrance H", "Exit E"); iOS builds; not seen on a phone
 - **Added:** 2026-12-12 (owner: walk to the right exit, show its letter, use both BKK's data and OpenStreetMap)
 - **Area:** `server/src/common/exits.ts`, `server/docs/schedule-format.md` (Exits); then `shared/src/planner/`,
   `app/timetable/Models/Planner/` and the three journey pages

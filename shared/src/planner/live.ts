@@ -32,11 +32,18 @@ export function updatedRide(ride: RideLeg, baseMs: number, rt: Realtime): RideLe
   return { ...ride, cancelled, live: true, delayS, dep: newDep, arr: newArr, arrDelayS: newArr - schedArr }
 }
 
-/** The whole journey around its rides' new times: when to leave, what each change leaves, when you arrive. */
-export function updatedJourney(j: Journey, baseMs: number, walkKmh: number, rt: Realtime, nowMs = Date.now()): Journey {
+/**
+ * The whole journey around its rides' new times: when to leave, what each change leaves, when you arrive. `world`: with the
+ * network at hand, a change you won't make whose next way on the plan didn't work out (`ifMissedArrival` unknown) moves the
+ * arrival to that of the next vehicle between the same two stops, carried on as `arriveWith` does. Only the arrival: the
+ * connection keeps what the plan knew, so a journey passed in again is worked out afresh.
+ */
+export function updatedJourney(j: Journey, baseMs: number, walkKmh: number, rt: Realtime, nowMs = Date.now(), world?: { net: Network; book: RouteBook }): Journey {
   const S = DEFAULT_SETTINGS
   const rides = j.legs.map((l) => (l.kind === 'ride' ? updatedRide(l, baseMs, rt) : null))
-  if (rides.every((r, i) => !r || r === j.legs[i])) return j
+  // (a missed change stays worth another look while the feed is silent about the journey's own rides: the next vehicle moves)
+  const open = !!world && j.legs.some((l) => l.kind === 'walk' && l.role !== 'access' && !!l.connection?.missed && l.connection.ifMissedArrival == null)
+  if (!open && rides.every((r, i) => !r || r === j.legs[i])) return j
   let departure = j.departure, arrival = j.arrival
   let previous: RideLeg | null = null
   let ifMissed: number | null = null
@@ -67,7 +74,10 @@ export function updatedJourney(j: Journey, baseMs: number, walkKmh: number, rt: 
     const pace = needS && availableS - leg.stationS > S.hurrySlackS ? Math.max(walkKmh, (leg.distanceM * 3.6) / (availableS - leg.stationS - S.hurrySlackS)) : walkKmh
     // Not even hurrying: the first vehicle as well as one after a change
     const missed = availableS < leastS(leg, S.hurryFactor)
-    if (missed) ifMissed = Math.max(ifMissed ?? 0, c.ifMissedArrival ?? 0) || null
+    if (missed) {
+      const known = c.ifMissedArrival ?? (previous && world ? onwardFrom(world.net, world.book, j.legs.map((l, k) => rides[k] ?? l), baseMs, i, [previous.arr], rt, i + 1)[0] : null)
+      ifMissed = Math.max(ifMissed ?? 0, known ?? 0) || null
+    }
     return {
       ...leg,
       start,
@@ -189,11 +199,20 @@ export function journeyOptions(net: Network, book: RouteBook, j: Journey, baseMs
  * these vehicles could have you there until ONWARD_MS after the last; with nothing to catch in that time it stays unknown.
  */
 function arriveWith(net: Network, book: RouteBook, j: Journey, baseMs: number, i: number, options: RideLeg[], rt: Realtime) {
+  const at = onwardFrom(net, book, j.legs, baseMs, i + 1, options.map((o) => o.arr), rt)
+  options.forEach((o, x) => (o.destinationArrival = at[x]))
+}
+
+/**
+ * Where being at the start of leg `k0` at each of these times gets you to the destination, as `arriveWith` tells it (null:
+ * unknown). `skip`: a ride that can't be taken itself (the vehicle of a change you won't make).
+ */
+function onwardFrom(net: Network, book: RouteBook, legs: Leg[], baseMs: number, k0: number, start: (number | null)[], rt: Realtime, skip = -1): (number | null)[] {
   const S = DEFAULT_SETTINGS
-  const at: (number | null)[] = options.map((o) => o.arr)
+  const at = [...start]
   let walkS = 0
-  for (let k = i + 1; k < j.legs.length; k++) {
-    const leg = j.legs[k]
+  for (let k = k0; k < legs.length; k++) {
+    const leg = legs[k]
     if (leg.kind === 'walk') {
       walkS = leg.durationS
       continue
@@ -202,7 +221,7 @@ function arriveWith(net: Network, book: RouteBook, j: Journey, baseMs: number, i
     const known = ready.filter((t): t is number => t != null)
     if (!known.length) break
     const onward = otherRides(net, book, leg, baseMs, baseMs + Math.min(...known) * 1000, baseMs + Math.max(...known) * 1000 + ONWARD_MS, rt, true)
-    if (!leg.cancelled) onward.push(leg)
+    if (!leg.cancelled && k !== skip) onward.push(leg)
     for (let x = 0; x < at.length; x++) {
       const t = ready[x]
       let best: number | null = null
@@ -212,7 +231,7 @@ function arriveWith(net: Network, book: RouteBook, j: Journey, baseMs: number, i
     walkS = 0
   }
   // (after the last ride `walkS` is the walk to the destination)
-  options.forEach((o, x) => (o.destinationArrival = at[x] == null ? null : at[x]! + walkS))
+  return at.map((t) => (t == null ? null : t + walkS))
 }
 
 /** The first vehicle has left, or leaves before you can be at its stop even hurrying */

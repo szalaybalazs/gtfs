@@ -50,7 +50,8 @@ export function useLiveJourney(planned: PlannedJourney | null, walkKmh: number):
       const net = network(stations)
       const own = ridesOf(last.current!).flatMap((r) => [r.from.stopId, r.to.stopId])
       const { rt, at } = realtimeNow([...own, ...stops.current], false)
-      const journey = updatedJourney(last.current!, baseMs, walkKmh, rt)
+      // (with the network: a missed change whose way on the plan didn't know takes the next vehicle's arrival)
+      const journey = updatedJourney(last.current!, baseMs, walkKmh, rt, Date.now(), net ?? undefined)
       const { found, stops: wanted } = net ? journeyOptions(net.net, net.book, journey, baseMs, Date.now(), rt) : { found: new Map<number, RideLeg[]>(), stops: [...new Set(own)].sort() }
       last.current = journey
       stops.current = wanted
