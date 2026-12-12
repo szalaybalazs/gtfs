@@ -20,9 +20,11 @@ import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, ty
 import { prefetchStation, prefetchTripPath, tripKey } from '@gone/shared/prefetch'
 import { BADGES_ZOOM, groupIcon, GROUPS_ZOOM, STOPS_ZOOM, vehicleIcon } from '../lib/mapIcons'
 import {
+  chosenKinds,
   chosenLines,
   cullBounds,
   inBounds,
+  kindGroups,
   lineTypesOf,
   mapGroups,
   newestFixes,
@@ -111,6 +113,8 @@ export default function TransitMap({
   // With a trip: just that trip until "show everything"
   const [showAll, setShowAll] = useState(!trip && !only)
   const [layers] = useMapLayers()
+  // The kinds of line ticked in the layers menu narrow the stops and vehicles too (none or all ticked: every kind)
+  const kinds = useMemo(() => chosenKinds(layers.lines), [layers.lines])
   const [layersOpen, setLayersOpen] = useState(false)
   const navigate = useNavigate()
   const [view, setView] = useState<View | null>(null)
@@ -268,11 +272,14 @@ export default function TransitMap({
         layerOn: layers.vehicles,
         tripId: trip?.tripId,
         selected,
+        kinds,
       }),
-    [vehicleQuery.data, view, showAll, trip?.tripId, layers.vehicles, selected],
+    [vehicleQuery.data, view, showAll, trip?.tripId, layers.vehicles, selected, kinds],
   )
 
   const groups = useMemo(() => local ?? mapGroups(stations.data), [local, stations.data])
+  // The ones drawn: those a line of a chosen kind serves, with only those lines (the dot's colour and badges follow)
+  const shownGroups = useMemo(() => kindGroups(groups, kinds), [groups, kinds])
 
   // Only the zoom thresholds matter for the icons, not the raw zoom (that would rebuild every icon on each zoom gesture)
   const stopsZoom = band >= 2
@@ -290,7 +297,7 @@ export default function TransitMap({
       markers.push({ key: `stop:${s.stopId}`, at: [s.lon, s.lat], ...groupIcon({ name: s.name ?? s.stopId, routes }, true, sel), selected: sel, z: sel ? 1000 : 0 })
     }
     if (!enabled) return markers
-    for (const station of groups) {
+    for (const station of shownGroups) {
       const stops = placedStops(station)
       if (stopsZoom && stops.length > 0) {
         for (const s of stops) {
@@ -322,7 +329,7 @@ export default function TransitMap({
       }
     }
     return markers
-  }, [enabled, groups, stopsZoom, badgesZoom, cull, selectedStop, navigate, only])
+  }, [enabled, shownGroups, stopsZoom, badgesZoom, cull, selectedStop, navigate, only])
 
 
   const me = useMemo<HtmlMarker[]>(

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { routeTypeName } from "../constants.ts";
 import { lineIndex, trainLabel } from "./routeVariants.ts";
+import { tripHeadsign } from "./headsign.ts";
 
 // Offline schedule, format 2: a few self-contained "packs" (BKK + HÉV, trains, Volán around Budapest).
 //
@@ -190,6 +191,10 @@ export const buildSchedule = (db: Db, opts: { packs?: PackRule[] } = {}): Built 
     if (n === undefined) (stopIndex.set(id, (n = stopIds.length)), stopIds.push(id));
     return n;
   };
+  /** Stop names, read once a trip without a headsign needs its last stop's */
+  let stopNames: Map<string, string | null> | undefined;
+  const stopName = (id: string) =>
+    (stopNames ??= new Map(db.all("SELECT stop_id, stop_name FROM stops").map((s) => [String(s.stop_id), s.stop_name]))).get(String(id));
   /** Stops that some trip not in any pack calls at: the schedule can't answer for them alone */
   const uncovered = new Set<number>();
 
@@ -223,7 +228,8 @@ export const buildSchedule = (db: Db, opts: { packs?: PackRule[] } = {}): Built 
     const stops = tripRows.map((x) => stopNo(x.stop_id));
     const flags = tripRows.map((x) => (x.p ?? 0) * 4 + (x.o ?? 0));
     const hs = tripRows.map((x) => x.h ?? "");
-    const head = t.trip_headsign ?? "";
+    // Without a headsign in the feed, the last stop's name (the same rule as the resolver's: common/headsign.ts)
+    const head = tripHeadsign(t.trip_headsign, () => stopName(tripRows[tripRows.length - 1].stop_id)) ?? "";
     const dir = t.direction_id ?? null;
     const key = JSON.stringify([dir, head, t.wheelchair_accessible ?? 0, t.bikes_allowed ?? 0, stops, flags, hs]);
     let pat = m.patterns.get(key);

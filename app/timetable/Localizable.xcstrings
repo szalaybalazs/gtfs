@@ -2935,7 +2935,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Próximas partidas dos teus favoritos."
+            "value" : "Próximas partidas dos seus favoritos."
           }
         }
       }
@@ -3539,7 +3539,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escolhe um favorito ou deixa vazio para mostrar todos."
+            "value" : "Escolha um favorito ou deixe vazio para mostrar todos."
           }
         }
       }

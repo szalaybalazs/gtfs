@@ -16,6 +16,7 @@ import { distanceM, stationIndex, type Station } from "./stations";
 import { buildRouteLines } from "./common/routeLines";
 import { runDirections, type RunStop } from "./common/directions";
 import { regionalVariantIndex, routeVariantIndex, trainLabel, type VariantIndex } from "./common/routeVariants";
+import { tripHeadsign } from "./common/headsign";
 import { score } from "./search";
 import { getAlerts } from "./alerts";
 
@@ -133,7 +134,7 @@ const formatTrip = (t: any) => {
     ...t,
     serviceId: t.service_id,
     tripId: t.trip_id,
-    headsign: cleanHeadsign(t.trip_headsign),
+    headsign: cleanHeadsign(headsignOf(t)),
     directionId: t.direction_id,
     blockId: t.block_id,
     shapeId: t.shape_id,
@@ -387,12 +388,16 @@ function regionalDirections(variants: string[]) {
        WHERE t.route_id IN (${placeholders(variants)}) ORDER BY st.trip_id, st.stop_sequence`
     )
     .all(...variants) as any[];
+  const lastName = new Map<string, string | null>();
   const byTrip = new Map<string, { tripId: string; headsign: string | null; stops: RunStop[] }>();
   for (const r of rows) {
     let run = byTrip.get(r.trip_id);
-    if (!run) byTrip.set(r.trip_id, (run = { tripId: r.trip_id, headsign: cleanHeadsign(r.trip_headsign) ?? null, stops: [] }));
+    if (!run) byTrip.set(r.trip_id, (run = { tripId: r.trip_id, headsign: r.trip_headsign ?? null, stops: [] }));
     run.stops.push({ id: String(r.stop_id), name: r.stop_name ?? String(r.stop_id), lat: r.stop_lat, lon: r.stop_lon });
+    // The rows come in running order: at the end this is the trip's last stop (the headsign where the feed has none)
+    lastName.set(r.trip_id, r.stop_name ?? null);
   }
+  for (const run of byTrip.values()) run.headsign = cleanHeadsign(tripHeadsign(run.headsign, () => lastName.get(run.tripId))) ?? null;
   const runs = [...byTrip.values()].filter((r) => r.stops.length > 1);
   const { reference, directions } = runDirections(runs);
   if (!reference) return [];
@@ -440,6 +445,16 @@ const routeFlagsIndex = (): Map<string, any> =>
 /** "Hűvösvölgy [Elsőajtós]" -> "Hűvösvölgy": the marker becomes a flag, not part of the name */
 const FRONT_DOOR = /\s*\[Elsőajtós\]/i;
 const cleanHeadsign = (h: string | null | undefined) => (h ? h.replace(FRONT_DOOR, "").trim() : h);
+/** The name of the last stop of a trip of the timetable */
+const lastStopName = (tripId: string) =>
+  memo(`lastStopName:${tripId}`, () => {
+    const row: any = db
+      .query("SELECT s.stop_name FROM stop_times st JOIN stops s ON s.stop_id = st.stop_id WHERE st.trip_id = ? ORDER BY st.stop_sequence DESC LIMIT 1")
+      .get(tripId);
+    return (row?.stop_name as string | null | undefined) ?? null;
+  });
+/** A trip row's headsign, the last stop's name where the feed has none (the rule the offline packs use: common/headsign.ts); not cleaned */
+const headsignOf = (t: { trip_id: string; trip_headsign?: string | null }) => tripHeadsign(t.trip_headsign, () => lastStopName(t.trip_id));
 
 
 /**
@@ -609,6 +624,8 @@ function departuresWithin(
     .map((r: any) => {
       const arrival = realtime(r.date, r.arrival_time, r.arrival_delay, r.arrival_timestamp);
       const departure = realtime(r.date, r.departure_time, r.departure_delay, r.departure_timestamp);
+      // From here on the headsign is the one shown (the per-line filter below keys on it, as the clients' engines do)
+      r.trip_headsign = headsignOf(r);
       return { r, arrival, departure };
     })
     .filter(({ departure }) => {
@@ -795,9 +812,10 @@ export const resolvers = {
       return picked.map((r: any) => {
         // The stops of one real trip (the one with the most stops of that headsign), in running order.
         // (Merging every trip's stops and ordering by an arbitrary stop_sequence scrambled the order, so "the last stop" was wrong.)
-        const trip = db
-          .query(
-            `
+        const tripOf = (d: any) =>
+          db
+            .query(
+              `
             SELECT t.trip_id
             FROM trips t JOIN stop_times st ON st.trip_id = t.trip_id
             WHERE t.route_id IN (${marks}) AND t.direction_id IS ? AND t.trip_headsign IS ?
@@ -805,12 +823,21 @@ export const resolvers = {
             ORDER BY COUNT(*) DESC
             LIMIT 1;
           `
-          )
-          .get(...variants, r.direction_id, r.trip_headsign) as any;
+            )
+            .get(...variants, d.direction_id, d.trip_headsign) as any;
+        const trip = tripOf(r);
+        // Where the feed has no headsign (a train that goes on abroad): that trip's last stop, as its departures say
+        const shown = (d: any) =>
+          cleanHeadsign(
+            tripHeadsign(d.trip_headsign, () => {
+              const t = d === r ? trip : tripOf(d);
+              return t ? lastStopName(t.trip_id) : null;
+            })
+          );
         return {
           directionId: r.direction_id ?? picked.indexOf(r),
-          headsign: cleanHeadsign(r.trip_headsign) ?? "",
-          headsigns: [...new Set(dirs.filter((d) => keyOf(d) === keyOf(r)).map((d) => cleanHeadsign(d.trip_headsign)).filter(Boolean))],
+          headsign: shown(r) ?? "",
+          headsigns: [...new Set(dirs.filter((d) => keyOf(d) === keyOf(r)).map(shown).filter(Boolean))],
           stops: trip
             ? db
                 .query(
@@ -1145,7 +1172,7 @@ export const resolvers = {
       return {
         tripId: trip.trip_id,
         serviceDate: date,
-        headsign: cleanHeadsign(trip.trip_headsign),
+        headsign: cleanHeadsign(headsignOf(trip)),
         directionId: trip.direction_id,
         shapeId: trip.shape_id,
         route: formatRoute(db.query("SELECT * FROM routes WHERE route_id = ?").get(trip.route_id)),
@@ -1299,7 +1326,7 @@ export const resolvers = {
         return {
           ...snakeToCamel(s),
           serviceDate: s.date,
-          headsign: cleanHeadsign(s.stop_headsign || s.trip_headsign),
+          headsign: cleanHeadsign(s.stop_headsign || headsignOf(s)),
           isNext: index === nextIndex,
           isPast: index < nextIndex,
           wheelchairAccessible:

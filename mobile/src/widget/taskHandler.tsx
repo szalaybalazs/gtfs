@@ -66,7 +66,7 @@ async function rows(info: WidgetInfo): Promise<WidgetRow[]> {
 
 /** Both themes: the headless task can't tell the home screen's theme reliably, so Android picks the variant */
 export async function renderWidget(info: WidgetInfo) {
-  const data = { rows: await rows(info), updated: new Date(), empty: translate(getLocale(), 'home.empty') }
+  const data = { rows: await rows(info), updated: new Date(), empty: translate(getLocale(), 'home.empty'), none: translate(getLocale(), 'timetable.noneDay') }
   return { light: <DeparturesWidget {...data} dark={false} />, dark: <DeparturesWidget {...data} dark /> }
 }
 

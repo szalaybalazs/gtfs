@@ -34,10 +34,26 @@ const ensure = (d: Directory) => {
 const toArrayBuffer = (u: Uint8Array) =>
   (u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength)) as ArrayBuffer
 
+/** What a file is called while it is being written (no content key ends like this) */
+const TMP = '.tmp'
+/**
+ * A file is written aside in its own folder, then moved to its name (a rename), so its name never holds half a file:
+ * dying on the way leaves what was there, or the one written aside. Expo's move with `overwrite` removes the old file
+ * first and renames after (expo-file-system 58, CopyMoveStrategy.kt; its docs promise nothing), so for an instant the name
+ * can be missing: a missing file is downloaded again, a broken one would have stayed until its next version.
+ * `write` is asynchronous: it has to be awaited before the move.
+ */
+const writeWhole = async (f: File, content: string | Uint8Array) => {
+  const tmp = new File(f.parentDirectory, f.name + TMP)
+  tmp.create({ overwrite: true })
+  await tmp.write(content)
+  await tmp.move(f, { overwrite: true })
+}
+
 const scheduleFiles: ScheduleFiles = {
   keys: async () => {
     ensure(dir)
-    return dir.list().flatMap((f) => (f instanceof File ? [keyOf(f.name)] : []))
+    return dir.list().flatMap((f) => (f instanceof File && !f.name.endsWith(TMP) ? [keyOf(f.name)] : []))
   },
   get: async (key) => {
     const f = fileOf(key)
@@ -45,24 +61,26 @@ const scheduleFiles: ScheduleFiles = {
   },
   kvGet: async <T,>(key: string) => {
     const f = new File(kvDir, `${key}.json`)
-    return f.exists ? (JSON.parse(await f.text()) as T) : undefined
+    if (f.exists) return JSON.parse(await f.text()) as T
+    // Died between the two steps of the move (see writeWhole): the one written aside is the value. One cut short in
+    // writing doesn't parse (the values are objects), and counts as none.
+    const tmp = new File(kvDir, `${key}.json${TMP}`)
+    try {
+      return tmp.exists ? (JSON.parse(await tmp.text()) as T) : undefined
+    } catch {
+      return undefined
+    }
   },
   kvPut: async (key, value) => {
     ensure(kvDir)
-    // Written aside, then moved over: dying half way leaves the old one whole
-    const tmp = new File(kvDir, `${key}.json.tmp`)
-    if (!tmp.exists) tmp.create()
-    tmp.write(JSON.stringify(value))
-    await tmp.move(new File(kvDir, `${key}.json`), { overwrite: true })
+    await writeWhole(new File(kvDir, `${key}.json`), JSON.stringify(value))
   },
   // No transactions on the file system: the files first, the manifest last (it is what makes a version count)
   commit: async (put, drop, manifest) => {
     ensure(dir)
-    for (const [key, b] of put) {
-      const f = fileOf(key)
-      if (!f.exists) f.create()
-      f.write(new Uint8Array(b))
-    }
+    // What an earlier write left behind when the app died in it
+    for (const f of dir.list()) if (f instanceof File && f.name.endsWith(TMP)) f.delete()
+    for (const [key, b] of put) await writeWhole(fileOf(key), new Uint8Array(b))
     await scheduleFiles.kvPut('manifest', manifest)
     for (const key of drop) {
       const f = fileOf(key)

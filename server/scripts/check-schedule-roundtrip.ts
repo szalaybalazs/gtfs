@@ -36,6 +36,9 @@ const box = new Set<string>(
   db.all("SELECT stop_id FROM stops WHERE stop_lon BETWEEN ? AND ? AND stop_lat BETWEEN ? AND ?", ...BUDAPEST_BOX.lon, ...BUDAPEST_BOX.lat).map((s) => s.stop_id)
 );
 const partly = new Set<string>();
+// The rule of common/headsign.ts written out again, to keep this check independent: the feed's headsign, else the last stop's name
+const names = new Map<string, string>(db.all("SELECT stop_id, stop_name FROM stops").map((s) => [s.stop_id, s.stop_name ?? ""]));
+const headsign = (t: any, rows: any[]) => (String(t.trip_headsign ?? "").trim() ? String(t.trip_headsign) : names.get(rows[rows.length - 1].stop_id) ?? "");
 let seen = 0, dead = 0, outside = 0, calls = 0;
 
 const check = (id: string, rows: any[]) => {
@@ -63,7 +66,7 @@ const check = (id: string, rows: any[]) => {
   if (route.routeId !== String(t.route_id)) fail(`trip ${id} route ${route.routeId}`);
   if (p.stops.length !== rows.length || arr.length !== rows.length) return fail(`trip ${id}: ${p.stops.length} stops, ${rows.length} in the database`);
   if (p.direction !== (t.direction_id ?? -1) || p.wheelchair !== (t.wheelchair_accessible ?? 0) || p.bikes !== (t.bikes_allowed ?? 0)) fail(`trip ${id} direction/wheelchair/bikes`);
-  if ((routeString(route, p.headsign) ?? "") !== (t.trip_headsign ?? "")) fail(`trip ${id} headsign`);
+  if ((routeString(route, p.headsign) ?? "") !== headsign(t, rows)) fail(`trip ${id} headsign`);
   rows.forEach((x, k) => {
     calls++;
     if (data.stops[p.stops[k]] !== x.stop_id) fail(`trip ${id} stop ${k}`);

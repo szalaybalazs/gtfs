@@ -1,5 +1,5 @@
 import type { NearbyStations, RouteRef, RouteType, Station, VehiclePosition } from './api'
-import { CATEGORIES, categoryOf, type Category } from './categories'
+import { CATEGORIES, categoryOf, replacesCategory, type Category } from './categories'
 import { distance, hex } from './geo'
 import type { MapLayers } from './mapLayers'
 import type { RealtimeStatus } from './realtimeStatus'
@@ -105,8 +105,10 @@ export type PlacedVehicle = VehiclePosition & { latitude: number; longitude: num
  */
 export function shownVehicles(
   list: (VehiclePosition | null)[],
-  o: { bounds: Bounds | null; showAll: boolean; layerOn: boolean; tripId?: string | null; selected?: string | null },
+  o: { bounds: Bounds | null; showAll: boolean; layerOn: boolean; tripId?: string | null; selected?: string | null; kinds?: Set<Category['key']> | null },
 ): PlacedVehicle[] {
+  // Of the kinds chosen in the layers menu; a vehicle without a line belongs to no kind and stays (as on iOS)
+  const ofKind = (v: VehiclePosition) => !o.kinds || !v.trip?.route || o.kinds.has(layerKind(v.trip.route))
   return list.filter(
     (v): v is PlacedVehicle =>
       !!v &&
@@ -114,7 +116,7 @@ export function shownVehicles(
       v.longitude != null &&
       !!o.bounds &&
       // Guard on tripId: without one, undefined === undefined would keep trip-less vehicles
-      ((!!o.tripId && v.trip?.tripId === o.tripId) || v.id === o.selected || (o.showAll && o.layerOn && inBounds(o.bounds, v.latitude, v.longitude))),
+      ((!!o.tripId && v.trip?.tripId === o.tripId) || v.id === o.selected || (o.showAll && o.layerOn && inBounds(o.bounds, v.latitude, v.longitude) && ofKind(v))),
   )
 }
 
@@ -192,6 +194,34 @@ export function chosenLines(texts: (string | null | undefined)[], lines: MapLaye
 
 /** Stop groups worth drawing: those some line serves */
 export const mapGroups = (data: NearbyStations | undefined) => (data?.stationsByRadius ?? []).filter((s) => s.routes.length > 0)
+
+/** A line's kind for the layers menu: a replacement bus counts as what it replaces (as on the Routes page, and on iOS) */
+export const layerKind = (r: RouteRef): Category['key'] => replacesCategory(r) ?? categoryOf(r).key
+
+/**
+ * The kinds the layers menu narrows the map to, or null when it shows every kind: with none ticked (the default: no line
+ * shapes, every stop and vehicle) and with all of them ticked.
+ */
+export function chosenKinds(lines: MapLayers['lines']): Set<Category['key']> | null {
+  const want = new Set(lines)
+  return want.size === 0 || CATEGORIES.every((c) => want.has(c.key)) ? null : want
+}
+
+/**
+ * The stop groups to draw under the chosen kinds: a group (and each platform in it) stays while one of its lines is of a
+ * kind that is on, with only those lines left, so its dot's colour and its badges follow what is shown. A stop without
+ * lines shows only when nothing is narrowed.
+ */
+export function kindGroups(groups: Station[], kinds: Set<Category['key']> | null): Station[] {
+  if (!kinds) return groups
+  const on = (r: RouteRef | null): r is RouteRef => !!r && kinds.has(layerKind(r))
+  return groups.flatMap((g) => {
+    const routes = g.routes.filter(on)
+    if (routes.length === 0) return []
+    const stops = g.stops?.map((s) => ({ ...s, routes: (s.routes ?? []).filter(on) })).filter((s) => s.routes.length > 0)
+    return [{ ...g, routes, ...(g.stops ? { stops } : {}) }]
+  })
+}
 
 /** A group's platforms with a position and a line */
 export const placedStops = (station: Station) => (station.stops ?? []).filter((s) => s.lat != null && s.lon != null && (s.routes ?? []).some(Boolean))

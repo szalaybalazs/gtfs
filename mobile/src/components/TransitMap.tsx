@@ -5,7 +5,9 @@ import { latestDelay } from '@gone/shared/delay'
 import { useT } from '@gone/shared/i18n'
 import {
   BADGES_ZOOM,
+  chosenKinds,
   chosenLines,
+  kindGroups,
   lineTypesOf,
   mapGroups,
   newestFixes,
@@ -143,6 +145,8 @@ export default function TransitMap({
   const [cull, setCull] = useState<MapView | null>(null)
   const [showAll, setShowAll] = useState(!trip)
   const [layers] = useMapLayers()
+  // The kinds of line ticked in the layers menu narrow the stops and vehicles too (none or all ticked: every kind)
+  const kinds = useMemo(() => chosenKinds(layers.lines), [layers.lines])
   const [layersOpen, setLayersOpen] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [selectedStop, setSelectedStop] = useState<string | null>(null)
@@ -203,6 +207,8 @@ export default function TransitMap({
   })
   // Kept when zooming out past the stops, so the dots can shrink away
   const groups = useMemo(() => (wanted ? (local ?? mapGroups(stations.data)) : []), [wanted, local, stations.data])
+  // The ones drawn: those a line of a chosen kind serves, with only those lines (the dot's colour and badges follow)
+  const shownGroups = useMemo(() => kindGroups(groups, kinds), [groups, kinds])
 
   // ---- Vehicles in the visible area (padded), every 10 s; a trip shown alone: around its stops
   const tripBox = trip && !showAll && trip.stops.length ? vehiclesBox(null, trip.stops) : null
@@ -235,13 +241,14 @@ export default function TransitMap({
       layerOn: layers.vehicles,
       tripId: trip?.tripId,
       selected,
+      kinds,
     })
     // The selected one stays even when the area query no longer has it
     const sv = selectedVehicle
     if (sv && sv.latitude != null && sv.longitude != null && !list.some((v) => v.id === sv.id)) list.push(sv as PlacedVehicle)
     // Further out than the minimum zoom only the selected one (and the trip's) is drawn
     return zoomedOut ? list.filter((v) => v.id === selected || (!!trip && v.trip?.tripId === trip.tripId)) : list
-  }, [vehicleQuery.data, cull, fitted, showAll, layers.vehicles, trip, selected, selectedVehicle, zoomedOut])
+  }, [vehicleQuery.data, cull, fitted, showAll, layers.vehicles, trip, selected, selectedVehicle, zoomedOut, kinds])
 
   // ---- Lines layer: every line of the chosen types, under everything else, from the offline schedule (the API while there is none)
   const lineTypes = lineTypesOf(layers.lines)
@@ -269,7 +276,11 @@ export default function TransitMap({
     [trip],
   )
 
-  const stopInfo = useMemo(() => stopSelection(selectedStop, groups, trip), [selectedStop, groups, trip])
+  // The card lists every line of the stop, but only while the stop is drawn (not once its kinds are all off)
+  const stopInfo = useMemo(
+    () => stopSelection(selectedStop, shownGroups, trip) && stopSelection(selectedStop, groups, trip),
+    [selectedStop, shownGroups, groups, trip],
+  )
 
   // Open only while a card is really drawn (a selected stop can leave the loaded area, or its layer be turned off)
   const cardOpen = !!(selectedVehicle || stopInfo)
@@ -411,7 +422,7 @@ export default function TransitMap({
             <Layer key="trip-path" id="trip-path" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': trip?.color ?? '#2563eb', 'line-width': 5 }} />
           </GeoJSONSource>
 
-          <StopLayers groups={groups} bounds={cull?.bounds ?? null} band={band} badgesOn={badgesOn} selected={selectedStop} onPress={compact ? undefined : stableTapStop} />
+          <StopLayers groups={shownGroups} bounds={cull?.bounds ?? null} band={band} badgesOn={badgesOn} selected={selectedStop} onPress={compact ? undefined : stableTapStop} />
 
           {tripStops && (
             <GeoJSONSource id="trip-stops" data={tripStops} onPress={compact ? undefined : tapTripStop}>

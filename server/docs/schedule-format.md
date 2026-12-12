@@ -81,7 +81,8 @@ scheduled departure of any trip, in seconds from its service day's start), then 
    `u(style)`, `u(patternCount)`, `u(profileBytes)`, `u(tripBytes)`, `u(idBytes)`. A row with `patternCount` 0 has no trips
    (the three lengths are 0): it only names a route (one the realtime feed can assign).
 8. **PATTERNS**: the patterns of every route back to back, in route order; a route's pattern number = position among its own.
-   Per pattern: `u(stop list number)`, `u(bits)`, `u(headsign string)`, then if `bits & 64` one `u(pickup * 4 + dropoff)` per
+   Per pattern: `u(stop list number)`, `u(bits)`, `u(headsign string)` (the feed's, or the last stop's name where the feed
+   has none), then if `bits & 64` one `u(pickup * 4 + dropoff)` per
    stop, then if `bits & 128` one `u(stop headsign string)` per stop. `bits`: `bits & 3` = direction + 1 (0: the feed gives
    none, as for trains), `(bits >> 2) & 3` = wheelchair, `(bits >> 4) & 3` = bikes (GTFS values 0–2). Without the 64 or 128
    bit every flag is 0 / every stop headsign is none.

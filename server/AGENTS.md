@@ -49,7 +49,9 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   `apk/budapestgone.apk` in the bucket (never public). With `json=1` in the form it answers `{url}` instead (the app's
   own updater, which has the password built in). Upload a build: see mobile/AGENTS.md (Release).
 - Shared logic, one copy each (keep it that way): line variants (BKK's and the regional grouping, `lineIndex`) + train labels
-  `common/routeVariants.ts` (resolver + the packs' route rows), stop groups `common/stations.ts` (API + snapshot), stops snapshot `common/stopsSnapshot.ts` (publisher).
+  `common/routeVariants.ts` (resolver + the packs' route rows), stop groups `common/stations.ts` (API + snapshot), stops snapshot `common/stopsSnapshot.ts` (publisher),
+  a trip's headsign `common/headsign.ts` (packs + resolver: the feed's, or the last stop's name where it has none, as on
+  trains cut at the border; the stops snapshot's direction lists still skip those trips).
 
 ## Commands (run from server/)
 - Type-check: `npx tsc --noEmit -p .` and filter out `.sst/` lines (the SST platform sources fail `noUnusedLocals`). Nothing
@@ -62,8 +64,8 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   `WALK_GRAPH=path` (an `.osm.pbf` extract, or a stored graph) adds the walks file (~67 KB); `serve-schedule.ts` and
   `try-planner.ts` take it too. Ask the owner before downloading an extract (BBBike's Budapest one is ~60 MB). The exits
   file is built either way (BKK's alone without a graph that has OpenStreetMap's entrances); `OSM_ENTRANCES=path` feeds
-  them from an Overpass answer instead (development only, `scripts/walk-graph.ts`). `try-planner.ts` and
-  `dump-planner-cases.ts` still measure every walk from the stop's point.
+  them from an Overpass answer instead (development only, `scripts/walk-graph.ts`). `dump-planner-cases.ts` builds the
+  walks and the exits as the publisher does; `try-planner.ts` still measures every walk from the stop's point, without exits.
 - `node scripts/check-exits.ts` (same variables): the exits file and the walks from exits as published, decoded as the
   spec says: every metro platform has an exit, Kálvin tér A–G and the 90 s change, no change inside one line, BKK's
   letter kept at Corvin-negyed, OpenStreetMap's exits at Lehel tér, each listed walk in the walks file (~1 min). Run after

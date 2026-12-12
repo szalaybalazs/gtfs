@@ -57,6 +57,8 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   again every 10 min while its `.task` lives (pages, and Home's "Disruption" tags, which share one request for every alert).
 - `Network.fetch` stops its HTTP request when its task is cancelled and throws `CancellationError`: callers must not show
   that as a failure.
+- Map layers: `MapLayers.kinds` filters line shapes, vehicles and stops (`MapView.lines(_:of:)`, applied in `stopMarkers`
+  before the 150 cap and again in `mapStops`); with every kind on nothing is narrowed.
 - The trip page's stats line and map box are worked out in `TripViewModel` when the trip or path arrives, and a station's
   rows are grouped in `StationRows` when they change: not in the views, which redraw every second.
 

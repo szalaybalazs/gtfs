@@ -34,6 +34,9 @@ the `.ts` sources). pnpm workspace at the repo root.
 - The engines rely on the TRIPS order of the format (runs sorted by pattern; within a run trips sorted by start) and on
   travel and dwell times being non-negative: an encoder change that breaks either breaks departures.
 - `gql` throws when an answer has errors and only null fields (Retry, not "not found").
+- Map layers (`mapData.ts`): `chosenKinds(layers.lines)` is null with no kind or every kind ticked, otherwise the ticked kinds;
+  `kindGroups` narrows stop groups, platforms and their lines to them, `shownVehicles({ kinds })` the vehicles. A replacement
+  bus counts as what it replaces (`layerKind`); a vehicle without a line always shows. Cases in `web/scripts/check-shared-models.ts`.
 
 ## Commands
 - Type-check: `pnpm --filter @gone/shared typecheck` (or `npx tsc -p .` here). Web's `npx tsc -b` also checks what it imports.

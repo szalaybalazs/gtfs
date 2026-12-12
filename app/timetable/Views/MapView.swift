@@ -94,7 +94,20 @@ struct MapView: View {
         return "\(lat)|\(lon)|\(span < MapView.platformSpan)"
     }
 
-    private var stopsKey: String { "\(region.center.latitude)|\(region.center.longitude)|\(span)|\(model.stations.count)" }
+    private var stopsKey: String {
+        "\(region.center.latitude)|\(region.center.longitude)|\(span)|\(model.stations.count)|\(layers.kinds.map(\.rawValue).sorted())"
+    }
+
+    /// The kinds the stops are narrowed to, or nil with every kind on (then every stop shows, one without lines too).
+    private var narrowedKinds: Set<LineCategory>? {
+        layers.kinds.count == LineCategory.allCases.count ? nil : layers.kinds
+    }
+    /// A stop's lines of the kinds that are on: it shows while there is one, in the colour and with the badges of those.
+    /// A replacement bus counts as what it replaces, like the vehicles.
+    private nonisolated static func lines(_ routes: [LineRef], of kinds: Set<LineCategory>?) -> [LineRef] {
+        guard let kinds else { return routes }
+        return routes.filter { kinds.contains(replacesCategory($0) ?? LineCategory.of($0)) }
+    }
 
     private var visibleVehicles: [Vehicle] {
         model.vehicles.filter { v in
@@ -219,9 +232,9 @@ struct MapView: View {
             guard !Task.isCancelled else { return }
             // Further out they are hidden (by the live zoom), and kept for zooming back in
             guard span < Self.stopsSpan else { return }
-            let stations = model.stations, region = region
-            async let groups = Task.detached { MapView.stopMarkers(stations, region: region, platforms: false) }.value
-            async let platforms = Task.detached { MapView.stopMarkers(stations, region: region, platforms: true) }.value
+            let stations = model.stations, region = region, kinds = narrowedKinds
+            async let groups = Task.detached { MapView.stopMarkers(stations, region: region, platforms: false, kinds: kinds) }.value
+            async let platforms = Task.detached { MapView.stopMarkers(stations, region: region, platforms: true, kinds: kinds) }.value
             let (g, p) = await (groups, platforms)
             if !Task.isCancelled { groupStops = g; platformStops = p }
         }
@@ -250,13 +263,17 @@ struct MapView: View {
 
     private var mapStops: [MapStop] {
         guard layers.stops, liveSpan < Self.stopsSpan else { return [] }
-        return (platformMode ? platformStops : groupStops).map { m in
+        // The markers are remade for the kinds a moment after they change (stopsKey); until then they are narrowed here
+        let kinds = narrowedKinds
+        return (platformMode ? platformStops : groupStops).compactMap { m in
+            let routes = Self.lines(m.routes, of: kinds)
+            if kinds != nil && routes.isEmpty { return nil }
             let sel = selection == .station(m.stationId, stopId: m.stopId)
             // Zoomed in (and for every single platform): the first few line badges under the dot; further out, a plain dot
             let badges = m.stopId != nil || badgesZoom || sel
             return MapStop(id: m.id, coordinate: m.coordinate, selection: .station(m.stationId, stopId: m.stopId),
-                           tint: stopPinTint(routes: m.routes, fallback: m.category.tint), dot: 13,
-                           routes: m.routes, badges: badges, selected: sel)
+                           tint: stopPinTint(routes: routes, fallback: m.category.tint), dot: 13,
+                           routes: routes, badges: badges, selected: sel)
         }
     }
 
@@ -287,8 +304,9 @@ struct MapView: View {
         return out
     }
 
-    /// The stops to draw for this view: inside the region with a margin, nearest the centre first, capped.
-    private nonisolated static func stopMarkers(_ stations: [Station], region: MKCoordinateRegion, platforms: Bool) -> [StopMarker] {
+    /// The stops to draw for this view: inside the region with a margin, nearest the centre first, capped. With `kinds`
+    /// (the layers menu, not every kind on): only stops a line of those kinds serves, with those lines only.
+    private nonisolated static func stopMarkers(_ stations: [Station], region: MKCoordinateRegion, platforms: Bool, kinds: Set<LineCategory>?) -> [StopMarker] {
         let margin = 1.2
         let latHalf = region.span.latitudeDelta / 2 * margin, lonHalf = region.span.longitudeDelta / 2 * margin
         let c = region.center
@@ -298,12 +316,16 @@ struct MapView: View {
             if platforms {
                 for p in s.sortedPlatforms {
                     guard let lat = p.lat, let lon = p.lon, inside(lat, lon) else { continue }
-                    out.append((StopMarker(id: p.stopId, stationId: s.stationId, stopId: p.stopId, latitude: lat, longitude: lon, category: .other, name: p.name ?? s.name, routes: p.routes.sorted(by: lineOrder), towards: p.headsigns, homeLat: s.lat, homeLon: s.lon),
+                    let routes = lines(p.routes, of: kinds)
+                    if routes.isEmpty { continue }
+                    out.append((StopMarker(id: p.stopId, stationId: s.stationId, stopId: p.stopId, latitude: lat, longitude: lon, category: .other, name: p.name ?? s.name, routes: routes.sorted(by: lineOrder), towards: p.headsigns, homeLat: s.lat, homeLon: s.lon),
                                 (lat - c.latitude) * (lat - c.latitude) + (lon - c.longitude) * (lon - c.longitude)))
                 }
             } else if inside(s.lat, s.lon) {
-                let cat = LineCategory.allCases.first { k in s.routes.contains { LineCategory.of($0) == k } } ?? .other
-                out.append((StopMarker(id: s.stationId, stationId: s.stationId, stopId: nil, latitude: s.lat, longitude: s.lon, category: cat, name: s.name, routes: s.routes.sorted(by: lineOrder)),
+                let routes = lines(s.routes, of: kinds)
+                if kinds != nil && routes.isEmpty { continue }
+                let cat = LineCategory.allCases.first { k in routes.contains { LineCategory.of($0) == k } } ?? .other
+                out.append((StopMarker(id: s.stationId, stationId: s.stationId, stopId: nil, latitude: s.lat, longitude: s.lon, category: cat, name: s.name, routes: routes.sorted(by: lineOrder)),
                             (s.lat - c.latitude) * (s.lat - c.latitude) + (s.lon - c.longitude) * (s.lon - c.longitude)))
             }
         }

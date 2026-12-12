@@ -6,6 +6,8 @@ import { favoriteActions } from '@gone/shared/favorites'
 import { favoritePath, favoriteRequest, type DepartureFavorite } from '@gone/shared/favoriteCard'
 import { departureKey, departureReading, sameReading } from '@gone/shared/departureRows'
 import { categoryChips, linesUrl, onColor, stationLinesUrl } from '@gone/shared/routesList'
+import { CATEGORIES } from '@gone/shared/categories'
+import { chosenKinds, kindGroups, shownVehicles, stopColor } from '@gone/shared/mapData'
 
 const held = new Map<string, string>()
 installPlatform({ storage: { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v), removeItem: (k: string) => void held.delete(k) }, track: () => {} } as any)
@@ -87,6 +89,39 @@ const chips = categoryChips(lines, 'boat')
 eq(chips.map((c) => [c.category.key, c.color, c.stripes]), [['metro', '#000000', ['#FFD800', '#E41F18']], ['tram', '#FFD800', null], ['bus', '#009EE3', null], ['boat', '#2b5ba8', null]], 'chips: metro striped, tram its lines\' yellow, mixed buses the pictogram colour, the kept type offered')
 eq([onColor('#FFD800'), onColor('#1C4281')], ['#000000', '#ffffff'], 'text on a chip')
 eq([linesUrl(['A 1', 'B']), stationLinesUrl('/stations', 'G 1', ['A', 'B'])], ['/lines?ids=A%201,B', '/stations/G%201?lines=A,B'], 'lines links')
+
+// ---- Map layers: the kinds of line ticked narrow the stops and vehicles (T-45)
+{
+  const bus = route('0070', '7'), tram = route('3040', '4', 'TRAM', 'FFD800'), m2 = route('5200', 'M2', 'SUBWAY', 'E41F18')
+  const night = route('9070', '907', 'BUS', '000000'), vp = route('VP61', '61', 'BUS')
+  const stop = (stopId: string, routes: unknown[]) => ({ stopId, name: stopId, lat: 47.5, lon: 19.05, routes, headsigns: ['x'] })
+  const group = (stationId: string, routes: unknown[], stops?: unknown[]) => ({ stationId, name: stationId, lat: 47.5, lon: 19.05, routes, ...(stops ? { stops } : {}) }) as any
+  const groups = [
+    group('mixed', [bus, tram], [stop('p-bus', [bus]), stop('p-tram', [tram]), stop('p-both', [bus, null, tram])]),
+    group('bus', [bus, night], [stop('b1', [bus, night])]),
+    group('metro', [m2, vp], [stop('m1', [m2]), stop('m2', [vp])]),
+    group('none', []),
+    group('bare-tram', [tram]),
+  ]
+  const all = CATEGORIES.map((c) => c.key)
+  const drawn = (kinds: any[]) => kindGroups(groups, chosenKinds(kinds)).map((g) => [g.stationId, g.routes.map((r) => r.shortName).join(' '), (g.stops ?? []).map((s) => `${s.stopId}:${(s.routes ?? []).map((r) => r?.shortName).join(' ')}`).join(', ')])
+  eq([chosenKinds([]), chosenKinds(all), [...(chosenKinds(['tram', 'bus']) ?? [])]], [null, null, ['tram', 'bus']], 'kinds: none ticked and all ticked narrow nothing')
+  eq([kindGroups(groups, chosenKinds([])) === groups, kindGroups(groups, chosenKinds(all)) === groups], [true, true], 'stops: none or all ticked leaves the list as it is (the stop without lines too)')
+  eq(drawn(['tram']), [['mixed', '4', 'p-tram:4, p-both:4'], ['metro', '61', 'm2:61'], ['bare-tram', '4', '']], 'stops: only Tram: the groups a tram (or a tram replacement bus) serves, their tram platforms, tram lines only')
+  eq(drawn(['bus', 'tram']).map((g) => g[0]), ['mixed', 'bus', 'metro', 'bare-tram'], 'stops: Bus and Tram: a group stays while either serves it')
+  eq(drawn(['bus']), [['mixed', '7', 'p-bus:7, p-both:7'], ['bus', '7', 'b1:7']], 'stops: only Bus: no night lines, no replacement bus')
+  eq(drawn(['night']), [['bus', '907', 'b1:907']], 'stops: only Night')
+  eq(drawn(['boat']), [], 'stops: a kind nothing here is of')
+  eq([stopColor(groups[0].routes), stopColor(kindGroups(groups, chosenKinds(['tram']))[0].routes), stopColor(kindGroups(groups, chosenKinds(['tram', 'boat']))[1].routes)], ['#009EE3', '#FFD800', '#009EE3'], 'stops: the dot takes the colour of a line still shown')
+  eq(groups[0].stops.map((s: any) => s.routes.length), [1, 1, 3], 'stops: the list given is not changed')
+  const veh = (id: string, r: unknown, tripId = `t-${id}`) => ({ id, latitude: 47.5, longitude: 19.05, trip: r === undefined ? null : { tripId, headsign: null, route: r } }) as any
+  const list = [veh('bus', bus), veh('tram', tram), veh('vp', vp), veh('lineless', null), veh('tripless', undefined), veh('m2', m2)]
+  const bounds = { north: 48, south: 47, east: 20, west: 19 }
+  const ids = (o: object) => shownVehicles(list, { bounds, showAll: true, layerOn: true, ...o }).map((v) => v.id)
+  eq([ids({}), ids({ kinds: chosenKinds([]) }), ids({ kinds: chosenKinds(all) })].map((x) => x.length), [6, 6, 6], 'vehicles: none or all ticked: every vehicle')
+  eq(ids({ kinds: chosenKinds(['tram']) }), ['tram', 'vp', 'lineless', 'tripless'], 'vehicles: only Tram: trams, tram replacement buses, and those without a line')
+  eq(ids({ kinds: chosenKinds(['tram']), selected: 'bus', tripId: 't-m2' }), ['bus', 'tram', 'vp', 'lineless', 'tripless', 'm2'], 'vehicles: the tapped one and the trip\'s own stay whatever their kind')
+}
 
 // ---- moveTab
 held.set('favorite-tabs-v1', JSON.stringify([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }, { id: 'd', name: 'D' }]))

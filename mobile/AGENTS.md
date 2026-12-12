@@ -13,7 +13,8 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   Planner: `plan.tsx` (form and results), `journey.tsx` (the planned journey, followed live), over `shared/src/planner/`.
 - `src/platform.ts`: imported first by `src/app/_layout.tsx`. Settings in `expo-sqlite/kv-store` (sync, same keys as web's
   localStorage), the offline schedule as files in `Documents/schedule` (+ `schedule-kv/manifest.json`, written last),
-  brotli-encoded files are decoded natively by Expo's `fetch`, `markFresh()` for
+  each file is written as `<name>.tmp` and then moved (`File.write` is asynchronous: await it; Expo's overwriting move is
+  delete then rename, so `kvGet` also reads a parsable `.tmp`), brotli-encoded files are decoded natively by Expo's `fetch`, `markFresh()` for
   pull to refresh (`fresh=1` for 5 s).
 - `src/polyfills.ts`: a UTF-8 `TextDecoder` if Hermes lacks one.
 - `_layout.tsx` installs the OpenStreetMap foot router (`shared/src/planner/osmFootRouter.ts`): real walks at a journey's

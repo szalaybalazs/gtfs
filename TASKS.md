@@ -546,7 +546,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-42: Trains without a destination show a dash
 
-- **Status:** todo
+- **Status:** done in code (2026-12-12, needs a deploy and an import): 2,052 trips (MÁV, GYSEV) get their last stop's name, in the packs and the API (`common/headsign.ts`). The feed cuts these trains at the border, so 473 from Keleti reads "Lőkösháza", not its real destination. Left: the stops snapshot's direction lists still skip these trips.
 - **Added:** 2026-12-11
 - **Area:** `server/` (publisher and resolver)
 - **Problem:** some international trains (473 from Keleti) have no headsign in the feed, so their rows show "—".
@@ -563,7 +563,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-44: Smaller findings of the December review
 
-- **Status:** todo
+- **Status:** partly done (2026-12-12): Android writes each schedule file to a temporary name and moves it (and now waits for the write: it didn't), not run on a phone; Portuguese texts all use the formal form (six changed, plus two widget texts on iOS). Open: the three iOS items below.
 - **Added:** 2026-12-11
 - **Do:**
   - iOS: the Live Activity can stay on the lock screen after arrival while the app doesn't run (iOS decides when it may wake).
@@ -574,7 +574,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-45: Map layers: turning off a kind of line leaves its stops
 
-- **Status:** todo
+- **Status:** done in code (2026-12-12) on all three, not seen on a screen. Web and Android have no "all on" default (the list of ticked kinds starts empty), so there none ticked means all: unticking the last kind brings every stop back; vehicles are narrowed there too now. The menu's heading there still says "Lines".
 - **Added:** 2026-12-11
 - **Area:** map layers menu: iOS `app/timetable/Views/MapView.swift` (`MapLayers`), web `web/src/components/TransitMap.tsx`,
   Android `mobile/src/components/TransitMap.tsx` and `map/StopLayers.tsx`
@@ -712,3 +712,34 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Weak spots:** letters live in BKK's stop names and were not checked against the signs (Corvin-negyed differs from
   OpenStreetMap); Örs vezér tere A–E have no times.
 
+
+## T-54: Widgets: Android catch-up and new kinds (iOS too)
+
+- **Status:** todo (ideas to pick from; the Android widget has not run on a phone yet, T-39)
+- **Added:** 2026-12-12 (owner: Android's widget needs to catch up, and both platforms could have more kinds)
+- **Area:** `mobile/src/widget/`, `mobile/app.json` (widget list); `app/BudapestGONEWidgets/`
+- **Today:** one widget each. iOS "Departures": medium only, two favourites picked in the widget's settings, countdowns that
+  tick by the minute ("Now", `5'`, a clock time from an hour on), live mark, each row opens its stop. Android "Departures":
+  the favourites picked per widget, 2 to 4 rows by height, clock times (Android redraws a widget every 30 min at best), live
+  times in green, ↻ with the time of the last redraw. A followed trip is a Live Activity on iOS and a notification on Android.
+- **Android behind iOS:**
+  - No countdowns. Try: redraw when the phone is unlocked (`USER_PRESENT`) and when the app's schedule or realtime changes,
+    then minutes for departures within ~15 min of the redraw and clock times beyond; measure battery before any minute alarm.
+  - A favourite with nothing coming shows only its badges (iOS says "No departures").
+  - The live mark is a colour only (iOS draws the live icon); a late or cancelled departure isn't told apart.
+  - One layout: no small size.
+- **New kinds, most useful first:**
+  1. **One favourite, small** (iOS small, Android 2×1): the next departure large, the two after it small.
+  2. **iOS lock screen and StandBy** (accessory rectangular / inline / circular): the next departure of one favourite.
+  3. **The right favourite by itself**: the widget follows Home's "tab for where you are" (T-40) or the time of day (morning:
+     towards work), instead of a fixed pick; iOS Smart Stack relevance for the same.
+  4. **A journey** (home → work and back): "leave in 6 min · 9 → M3 · arrive 08:42" from the offline planner. Check iOS's
+     ~30 MB widget memory limit first (the planner needs all three packs); Android's headless task has no such limit.
+  5. **Stop board, large**: six rows of one stop, as its page shows them.
+  6. **Nearby**: the nearest stop's departures. Needs location for widgets (iOS asks separately; Android needs background
+     location, probably not worth it).
+  7. Small additions to the existing widget: a mark when a favourite's line has a disruption; "last: 23:50" late in the
+     evening (`lastDeparture` exists); an iOS button to flip direction (interactive widgets), a Control Center control that
+     opens Plan or Nearby.
+- **Watch for:** widgets read the stored schedule themselves (iOS `StoredDepartures`, Android `taskHandler.tsx`): every new
+  kind must work with no network, and must not ask `/realtime` more often than the app does.
