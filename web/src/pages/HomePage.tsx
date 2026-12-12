@@ -6,6 +6,7 @@ import { CloseIcon, GearIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import NearbyList from '../components/NearbyList'
 import ReorderList from '../components/ReorderList'
+import ReorderRow from '../components/ReorderRow'
 import RouteBadge from '../components/RouteBadge'
 import { TAB_SWITCH, useTabLink } from '../lib/tabNav'
 import { useFavorites, type Favorite, type FavoriteTab } from '@gone/shared/favorites'
@@ -23,8 +24,9 @@ const MoreIcon = () => (
 
 /**
  * Home: the favourites of the chosen tab as one list of cards, in the order they were put in, then the nearby stops.
- * "Edit" turns the cards into ones that can be dragged into a new order, removed or moved to another tab, and shows the
- * tab controls (new, rename, move, delete). The tab chips show only with two or more tabs (always while editing).
+ * "Edit" turns the cards into ones that can be dragged into a new order, removed (after asking) or moved to another tab, and
+ * shows the tab controls (new, rename, move, delete; the chips can also be dragged into a new order). The tab chips show
+ * only with two or more tabs (always while editing).
  */
 export default function HomePage() {
   const t = useT()
@@ -57,9 +59,11 @@ export default function HomePage() {
       },
     ]
   }
+  const cardTitle = (f: Favorite) => (f.kind === 'badges' ? t('home.lines') : f.kind === 'lineStop' ? f.stopName : f.name)
   const cardActions = (f: Favorite): Action[] => [
     ...(f.kind === 'badges' ? [{ title: t('home.editLines'), onSelect: () => setLinesOf(f.id) }] : []),
-    { title: t('fav.remove'), destructive: true, onSelect: () => fav.remove(f.id) },
+    // Asked first (as iOS): a card can't be brought back
+    { title: t('fav.remove'), destructive: true, onSelect: () => window.confirm(`${t('fav.removeConfirm')}: ${cardTitle(f)}`) && fav.remove(f.id) },
     ...(tabs.length > 1 ? [{ heading: t('home.tab.moveTo') }, ...tabs.filter((x) => x.id !== tab).map((x) => ({ title: tabName(x), onSelect: () => fav.moveToTab(f.id, x.id) }))] : []),
   ]
 
@@ -82,31 +86,49 @@ export default function HomePage() {
         }
       />
       <main className="mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        {(tabs.length > 1 || editing) && (
-          // Not a scroller while editing: the chip's menu must be able to hang out of the row
-          <div role="tablist" className={`-mx-gutter flex gap-2 px-gutter ${editing ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]'}`}>
-            {tabs.map((x) => {
-              const on = x.id === tab
-              const colours = on ? 'bg-accent text-white' : 'bg-surface text-label'
-              return editing && on ? (
-                <ActionMenu key={x.id} label={`${tabName(x)}: ${t('home.tab.options')}`} actions={tabActions(x)} align="left" className={`${chip} ${colours} flex items-center gap-1.5`}>
+        {editing ? (
+          // Not a scroller while editing: the chip's menu must be able to hang out of the row, and the chips can be dragged
+          // into a new order (the menu's "Move left / right" does the same from the keyboard)
+          <ReorderRow
+            role="tablist"
+            ids={tabs.map((x) => x.id)}
+            onMove={(id, before) => fav.moveTab(id, { before })}
+            className="-mx-gutter flex flex-wrap gap-2 px-gutter"
+            after={
+              <button type="button" aria-label={t('home.tab.new')} title={t('home.tab.new')} onClick={() => ((name) => name && fav.addTab(name))(askName())} className={`${chip} bg-surface text-accent active:opacity-60`}>
+                +
+              </button>
+            }
+          >
+            {(id) => {
+              const x = tabs.find((o) => o.id === id)!
+              return x.id === tab ? (
+                <ActionMenu label={`${tabName(x)}: ${t('home.tab.options')}`} actions={tabActions(x)} align="left" className={`${chip} flex items-center gap-1.5 bg-accent text-white`}>
                   {tabName(x)}
                   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                     <path d="m6 9 6 6 6-6" />
                   </svg>
                 </ActionMenu>
               ) : (
-                <button key={x.id} type="button" role="tab" aria-selected={on} onClick={() => fav.selectTab(x.id)} className={`${chip} ${colours} active:opacity-60`}>
+                <button type="button" role="tab" aria-selected={false} onClick={() => fav.selectTab(x.id)} className={`${chip} bg-surface text-label active:opacity-60`}>
                   {tabName(x)}
                 </button>
               )
-            })}
-            {editing && (
-              <button type="button" aria-label={t('home.tab.new')} title={t('home.tab.new')} onClick={() => ((name) => name && fav.addTab(name))(askName())} className={`${chip} bg-surface text-accent active:opacity-60`}>
-                +
-              </button>
-            )}
-          </div>
+            }}
+          </ReorderRow>
+        ) : (
+          tabs.length > 1 && (
+            <div role="tablist" className="-mx-gutter flex gap-2 overflow-x-auto px-gutter [scrollbar-width:none]">
+              {tabs.map((x) => {
+                const on = x.id === tab
+                return (
+                  <button key={x.id} type="button" role="tab" aria-selected={on} onClick={() => fav.selectTab(x.id)} className={`${chip} ${on ? 'bg-accent text-white' : 'bg-surface text-label'} active:opacity-60`}>
+                    {tabName(x)}
+                  </button>
+                )
+              })}
+            </div>
+          )
         )}
 
         {favorites.length === 0 ? (

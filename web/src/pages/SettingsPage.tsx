@@ -4,29 +4,25 @@ import { formatDistance } from '@gone/shared/geo'
 import { CircleHalf, Moon, Sun } from '@mynaui/icons-react'
 import type { ReactNode } from 'react'
 import Menu from '../components/Menu'
-import { UpDownIcon } from '../components/Icons'
+import { ChevronIcon, UpDownIcon } from '../components/Icons'
 import { Legend } from '../components/LineMarks'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import NavBar from '../components/NavBar'
+import { useDeparturesView, type DeparturesView } from '@gone/shared/departuresView'
 import { useFavorites } from '@gone/shared/favorites'
 import { useHomeNearby } from '@gone/shared/homeNearby'
 import { useTabByPlace } from '@gone/shared/tabByPlace'
-import { intlLocale, useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '@gone/shared/i18n'
+import { formatBytes, intlLocale, LANGUAGE_OPTIONS, useLocaleSetting, useT } from '@gone/shared/i18n'
+import { THEME_OPTIONS } from '@gone/shared/themeSetting'
 import { getTheme, setTheme, type Theme } from '../lib/theme'
 import { resetSchedule, useSchedule } from '@gone/shared/schedule/store'
 
-const THEMES: { value: Theme; label: MessageKey; icon: ReactNode }[] = [
-  { value: 'system', label: 'settings.theme.system', icon: <CircleHalf className="h-5 w-5" /> },
-  { value: 'light', label: 'settings.theme.light', icon: <Sun className="h-5 w-5" /> },
-  { value: 'dark', label: 'settings.theme.dark', icon: <Moon className="h-5 w-5" /> },
-]
-
-const LANGUAGES: { value: LocaleSetting; label: MessageKey }[] = [
-  { value: 'auto', label: 'settings.language.auto' },
-  { value: 'en', label: 'settings.language.en' },
-  { value: 'hu', label: 'settings.language.hu' },
-  { value: 'pt', label: 'settings.language.pt' },
-]
+const THEME_ICONS: Record<Theme, ReactNode> = {
+  system: <CircleHalf className="h-5 w-5" />,
+  light: <Sun className="h-5 w-5" />,
+  dark: <Moon className="h-5 w-5" />,
+}
 
 /** Row of choices in a rounded card, the selected one tinted. */
 function Choice<T extends string>({
@@ -69,6 +65,7 @@ export default function SettingsPage() {
   const { favorites, tabs, clear, exportJson, importJson } = useFavorites()
   const [homeNearby, setHomeNearby] = useHomeNearby()
   const [tabByPlace, setTabByPlace] = useTabByPlace()
+  const [view, setView] = useDeparturesView()
   const schedule = useSchedule()
   // Short status under the favourites card ("Copied", "Added 3", …)
   const [favNote, setFavNote] = useState<string | null>(null)
@@ -103,7 +100,7 @@ export default function SettingsPage() {
           <Choice
             label={t('settings.theme')}
             value={theme}
-            options={THEMES.map((o) => ({ value: o.value, label: t(o.label), icon: o.icon }))}
+            options={THEME_OPTIONS.map((o) => ({ value: o.value, label: t(o.label), icon: THEME_ICONS[o.value] }))}
             onChange={(value) => {
               setTheme(value)
               setThemeState(value)
@@ -119,11 +116,11 @@ export default function SettingsPage() {
             <Menu
               label={t('settings.language')}
               value={language}
-              options={LANGUAGES.map((o) => ({ value: o.value, title: t(o.label) }))}
+              options={LANGUAGE_OPTIONS.map((o) => ({ value: o.value, title: t(o.label) }))}
               onChange={setLanguage}
               icon={
                 <span className="flex items-center gap-1 text-[17px] text-secondary">
-                  {t(LANGUAGES.find((o) => o.value === language)!.label)}
+                  {t(LANGUAGE_OPTIONS.find((o) => o.value === language)!.label)}
                   <UpDownIcon className="h-4 w-4" />
                 </span>
               }
@@ -167,6 +164,34 @@ export default function SettingsPage() {
               }
             />
           </div>
+        </section>
+
+        <section>
+          <h2 className="px-1 pb-heading text-xl font-bold">{t('card.departures')}</h2>
+          {/* What a stop group opens with (as iOS and Android); the switch on its page changes the same setting */}
+          <div className="flex items-center justify-between rounded-2xl bg-surface py-1 pr-1 pl-4">
+            <span className="text-[17px]">{t('settings.stopGroupView')}</span>
+            <Menu<DeparturesView>
+              label={t('settings.stopGroupView')}
+              value={view}
+              options={[
+                { value: 'lines', title: t('departures.viewLines') },
+                { value: 'timeline', title: t('departures.viewTime') },
+              ]}
+              onChange={setView}
+              icon={
+                <span className="flex items-center gap-1 text-[17px] text-secondary">
+                  {t(view === 'timeline' ? 'departures.viewTime' : 'departures.viewLines')}
+                  <UpDownIcon className="h-4 w-4" />
+                </span>
+              }
+            />
+          </div>
+          {/* Every service change, not only those of the line or stop on screen */}
+          <Link to="/alerts" className="mt-2 flex items-center justify-between rounded-2xl bg-surface py-3 pr-3 pl-4 active:bg-fill">
+            <span className="text-[17px]">{t('settings.alerts')}</span>
+            <ChevronIcon className="h-4 w-4 shrink-0 text-secondary/60" />
+          </Link>
         </section>
 
         <section>
@@ -229,10 +254,4 @@ export default function SettingsPage() {
       </main>
     </div>
   )
-}
-
-/** 4.1 MB, 850 KB (decimal units, as the system shows storage) */
-function formatBytes(n: number) {
-  const f = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 1 })
-  return n >= 1e6 ? `${f.format(n / 1e6)} MB` : `${f.format(Math.max(1, Math.round(n / 1e3)))} KB`
 }

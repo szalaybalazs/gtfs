@@ -41,7 +41,12 @@ export default function Stops() {
   const empty = list.locating ? (
     <Message>{t('nearby.finding')}</Message>
   ) : list.isError ? (
-    <Message>{t('nearby.loadError')}</Message>
+    <Message>
+      {t('nearby.loadError')}{' '}
+      <Text onPress={() => list.refetch()} accessibilityRole="button" style={{ color: c.accent, fontWeight: '500' }}>
+        {t('common.retry')}
+      </Text>
+    </Message>
   ) : list.isPending ? (
     <ActivityIndicator style={{ padding: 24 }} color={c.secondary} />
   ) : (

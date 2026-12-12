@@ -135,7 +135,7 @@ extension View {
         // Pages opened inside the map's sheet are ordinary pages, not the card's own
         navigationDestination(for: StationTarget.self) { StationDetailView(target: $0).notACard() }
             .navigationDestination(for: TripTarget.self) { TripView(target: $0).notACard() }
-            .navigationDestination(for: RouteTarget.self) { RouteDetailsView(id: $0.line.routeId, shortName: $0.line.shortName, line: $0.line).notACard() }
+            .navigationDestination(for: RouteTarget.self) { RouteDetailsView(id: $0.line.routeId, shortName: $0.line.shortName, line: $0.line, stop: $0.stopId).notACard() }
     }
 }
 

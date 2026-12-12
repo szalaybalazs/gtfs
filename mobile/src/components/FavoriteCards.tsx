@@ -4,13 +4,11 @@ import { useRunKeys } from '@gone/shared/useRunKeys'
 import Animated, { FadeInLeft, FadeOutLeft, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
 import { DangerIcon } from './Icons'
 import LiveIcon from './LiveIcon'
-import { departureKey, favoriteRuns, shortTime } from '@gone/shared/favoriteRuns'
-import type { Favorite } from '@gone/shared/favorites'
+import { departureKey } from '@gone/shared/departureRows'
+import { favoritePath, useFavoriteCard, type DepartureFavorite } from '@gone/shared/favoriteCard'
+import { favoriteRuns, shortTime } from '@gone/shared/favoriteRuns'
 import { useT } from '@gone/shared/i18n'
 import { realtimeStatus } from '@gone/shared/realtimeStatus'
-import { snapshotStation, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
-import { useDepartures } from '@gone/shared/useDepartures'
-import { useLastDeparture } from '@gone/shared/useLastDeparture'
 import { formatTime } from '@gone/shared/time'
 import { useNow } from '@gone/shared/useTimetable'
 import { router } from 'expo-router'
@@ -84,18 +82,10 @@ function DisruptionTag({ routeIds, stopIds }: { routeIds: string[]; stopIds: str
   )
 }
 
-/** A favourite with departures: every kind but the Lines card */
-export type DepartureFavorite = Exclude<Favorite, { kind: 'badges' }>
+export type { DepartureFavorite }
 
-/** Where a favourite's card leads (web's FavoriteCards) */
-function pathOf(fav: DepartureFavorite) {
-  const id = encodeURIComponent
-  if (fav.kind === 'lineStop') return `/route/${id(fav.route.routeId)}?stop=${id(fav.stopId)}`
-  const station = `/station/${id(fav.stationId)}`
-  if (fav.kind === 'stop') return `${station}?from=${id(fav.stopId)}`
-  if (fav.kind === 'lines') return `${station}?lines=${id(fav.routes.map((r) => r.routeId).join(','))}${fav.from ? `&from=${id(fav.from)}` : ''}`
-  return station
-}
+/** This app's page names for a card's link (see favoritePath) */
+const PAGES = { route: '/route', station: '/station' }
 
 function Card({ title, subtitle, to, children, alertsFor }: { title: string; subtitle?: string | null; to: string; children: ReactNode; alertsFor: { routeIds: string[]; stopIds: string[] } }) {
   const c = useColors()
@@ -140,37 +130,15 @@ export function LinesCard({ routes }: { routes: RouteRef[] }) {
   )
 }
 
-/** One favourite with its next departures (all kinds but the Lines card) */
+/** One favourite with its next departures (all kinds but the Lines card; what it asks for and says: shared favoriteCard.ts) */
 export function FavoriteCard({ fav }: { fav: DepartureFavorite }) {
   const t = useT()
   const c = useColors()
-  useStopsSnapshot()
-  const station = fav.kind === 'station' ? snapshotStation(fav.stationId) : null
-  const stopIds =
-    fav.kind === 'lineStop' || fav.kind === 'stop'
-      ? [fav.stopId]
-      : fav.kind === 'lines'
-        ? fav.stopIds
-        : (station?.stops?.filter((s) => (s.routes ?? []).some(Boolean)).map((s) => s.stopId) ?? fav.stopIds)
-  const routes: RouteRef[] =
-    fav.kind === 'lineStop' ? [fav.route] : fav.kind === 'station' && station ? station.routes.filter((r): r is RouteRef => !!r) : fav.routes
-  const routeIds = fav.kind === 'lineStop' || fav.kind === 'lines' ? routes.map((r) => r.routeId) : null
-  // Sparse lines (trains): the next ones even when they are hours away
-  const query = useDepartures(stopIds, { limit: fav.kind === 'lineStop' ? 8 : fav.kind === 'lines' ? 30 : 40, routeIds, atLeast: 3 })
-  const lastOne = useLastDeparture(stopIds, routeIds)
-  const departures = query.data?.departures ?? []
-  const title = fav.kind === 'lineStop' ? fav.stopName : fav.kind === 'station' ? (station?.name ?? fav.name) : fav.name
-  const towards =
-    fav.kind === 'lineStop'
-      ? (fav.headsign ?? [...new Set(departures.map((d) => d.headsign).filter(Boolean))].join(' / '))
-      : fav.kind === 'station'
-        ? ''
-        : fav.headsigns.join(' / ')
-  const subtitle = towards ? t('common.towards', { to: towards }) : fav.kind === 'lines' ? t('fav.lineCount', { n: fav.routes.length }) : null
+  const card = useFavoriteCard(fav)
   return (
-    <Card title={title} subtitle={subtitle} to={pathOf(fav)} alertsFor={{ routeIds: routes.map((r) => r.routeId), stopIds }}>
-      <LineTimesRow departures={departures} pending={query.isPending} fallback={routes} />
-      {lastOne && <Text style={{ marginTop: 6, color: c.secondary, fontSize: 13 }}>{t('dep.last', { time: formatTime(lastOne) })}</Text>}
+    <Card title={card.title} subtitle={card.subtitle} to={favoritePath(card.link, PAGES)} alertsFor={card.alertsFor}>
+      <LineTimesRow departures={card.departures} pending={card.pending} fallback={card.routes} />
+      {card.last && <Text style={{ marginTop: 6, color: c.secondary, fontSize: 13 }}>{t('dep.last', { time: formatTime(card.last) })}</Text>}
     </Card>
   )
 }

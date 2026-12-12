@@ -1,19 +1,25 @@
 import { useSearchParams } from 'react-router'
 import { AlertCard, useAlertSheet } from '../components/Alerts'
 import { splitAlerts, useAlerts } from '@gone/shared/alerts'
+import { useAllAlerts } from '@gone/shared/useAllAlerts'
 import NavBar from '../components/NavBar'
 import { useT } from '@gone/shared/i18n'
 
 /**
  * Every service change for a line / stop: what's happening now under
  * "Ongoing", then what's coming under "Planned". Opened from the
- * "N more ongoing · M planned" banner.
+ * "N more ongoing · M planned" banner; from Settings, with no line or stop, it lists them all.
  */
 export default function AlertsPage() {
   const t = useT()
   const [params] = useSearchParams()
   const list = (k: string) => (params.get(k) ?? '').split(',').filter(Boolean).slice(0, 60)
-  const query = useAlerts(list('routes'), list('stops'))
+  const routes = list('routes')
+  const stops = list('stops')
+  const everything = routes.length + stops.length === 0
+  const some = useAlerts(routes, stops)
+  const all = useAllAlerts(everything)
+  const query = everything ? all : some
   const { open, sheet } = useAlertSheet()
   const { ongoing, planned } = splitAlerts(query.data?.alerts ?? [])
 
@@ -27,6 +33,14 @@ export default function AlertsPage() {
               <div key={i} className="h-20 animate-pulse rounded-2xl bg-surface" />
             ))}
           </div>
+        )}
+        {query.isError && ongoing.length + planned.length === 0 && (
+          <p className="p-6 text-center text-secondary">
+            {t('alerts.loadError')}{' '}
+            <button type="button" className="font-medium text-accent" onClick={() => query.refetch()}>
+              {t('common.retry')}
+            </button>
+          </p>
         )}
         {query.isSuccess && ongoing.length + planned.length === 0 && <p className="p-6 text-center text-secondary">{t('alerts.none')}</p>}
         {ongoing.length > 0 && (

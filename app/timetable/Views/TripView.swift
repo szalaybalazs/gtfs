@@ -8,8 +8,8 @@
 import SwiftUI
 import CoreLocation
 
-// The marker and the line's fade cut come from the vehicle's reported position (snapped onto the nearest stop-to-stop leg); no extrapolation.
-// TODO(match web): ignore a step back of a stop or less, and snap onto the real path rather than the straight leg.
+// The marker and the line's fade cut come from the vehicle's reported position (snapped onto the nearest stop-to-stop leg); no
+// extrapolation. A step back of a stop or less is ignored (`TripViewModel.steady`), as on the web.
 struct TripView: View {
     let target: TripTarget
     @State private var model = TripViewModel()
@@ -74,17 +74,15 @@ struct TripView: View {
         return next > 10 ? next - 3 : nil
     }
 
-    /// "34 min · 12.4 km · 23 stops": the distance follows the route shape when there is one, else straight lines between stops (marked ~).
-    static func stats(_ stops: [TripStop], path: [CLLocationCoordinate2D]) -> String? {
+    /// "34 min · 12.4 km · 23 stops": the distance follows the route shape when there is one (`pathMetres`, measured once by
+    /// the model), else straight lines between stops (marked ~).
+    static func stats(_ stops: [TripStop], pathMetres: Double?) -> String? {
         guard stops.count >= 2, let a = stops.first, let b = stops.last else { return nil }
         let minutes = Int((b.arrival.timeIntervalSince(a.departure) / 60).rounded())
-        func length(_ pts: [CLLocationCoordinate2D]) -> Double {
-            zip(pts, pts.dropFirst()).reduce(0) { $0 + CLLocation(latitude: $1.0.latitude, longitude: $1.0.longitude).distance(from: CLLocation(latitude: $1.1.latitude, longitude: $1.1.longitude)) }
-        }
         let stopPoints = stops.compactMap { s in s.lat.flatMap { la in s.lon.map { CLLocationCoordinate2D(latitude: la, longitude: $0) } } }
-        let metres = path.count > 1 ? length(path) : length(stopPoints)
+        let metres = pathMetres ?? zip(stopPoints, stopPoints.dropFirst()).reduce(0) { $0 + Geo.distance($1.0, $1.1) }
         guard metres > 0 else { return tr("\(minutes) min · \(stops.count) stops") }
-        let km = (path.count > 1 ? "" : "~") + String(format: "%.1f km", metres / 1000)
+        let km = (pathMetres != nil ? "" : "~") + String(format: "%.1f km", metres / 1000)
         return tr("\(minutes) min · \(km) · \(stops.count) stops")
     }
 }
@@ -166,7 +164,7 @@ struct TripBody: View {
 
     private func content(_ trip: Trip, now: Date) -> some View {
         let stops = trip.stops
-        let phase = TripPhase(stops, vehicle: model.vehicle, now: now)
+        let phase = TripPhase(stops, vehicle: model.vehicle, now: now, steady: model)
         let started = phase.started, finished = phase.finished, fix = phase.fix
         let nextIndex = phase.nextIndex
         let reference = stops.first { $0.stopId == target.from }
@@ -215,7 +213,7 @@ struct TripBody: View {
                     .padding(.vertical, 8)
                 }
             }
-            if let stats = TripView.stats(stops, path: model.path) {
+            if let stats = model.stats {
                 VStack(spacing: 0) {
                     SectionTitle("Trip details")
                     Card {
@@ -227,7 +225,7 @@ struct TripBody: View {
             if !model.path.isEmpty || stops.contains(where: { $0.lat != nil }) {
                 VStack(spacing: 0) {
                     SectionTitle("Map")
-                    TripMiniMap(trip: trip, vehicle: model.vehicle, path: model.path, color: color)
+                    TripMiniMap(trip: trip, vehicle: model.vehicle, path: model.path, box: model.box, color: color)
                 }
             }
         }

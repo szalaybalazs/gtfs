@@ -2,7 +2,7 @@ import { gql, ROUTE_QUERY, type RouteDetails, type RouteFlags } from '@gone/shar
 import { favoriteId, useFavorites, type FavoriteDraft } from '@gone/shared/favorites'
 import { formatDistance, hex } from '@gone/shared/geo'
 import { useT, type MessageKey } from '@gone/shared/i18n'
-import { AT_LEAST, chooseStop, lineDepartures } from '@gone/shared/routePage'
+import { chooseStop, lineDepartures, lineRequest } from '@gone/shared/routePage'
 import { useShownMarks, type Mark } from '@gone/shared/shownMarks'
 import { fetchStation, stationKey } from '@gone/shared/prefetch'
 import { recordVisit } from '@gone/shared/usage'
@@ -15,7 +15,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import AfterFilter, { useAfter } from '../../../../components/AfterFilter'
 import { AlertsBanner } from '../../../../components/Alerts'
-import DeparturesCard from '../../../../components/DeparturesCard'
+import DeparturesCard, { MoreButton } from '../../../../components/DeparturesCard'
 import FavoriteSheet from '../../../../components/FavoriteSheet'
 import Header from '../../../../components/Header'
 import { LocationIcon, MarkIcon, StarIcon, SwapIcon } from '../../../../components/Icons'
@@ -86,10 +86,18 @@ export default function RoutePage() {
   const stop = choice?.stop
 
   const { after, picked } = useAfter()
-  // Everything on this line in the next 90 minutes (filtered by line on the server); a sparse line's next AT_LEAST instead,
-  // tomorrow's too
-  const departuresQuery = useDepartures(stop ? [stop.stopId] : [], { limit: 60, after, routeIds: [routeId], atLeast: AT_LEAST })
-  const departures = lineDepartures(departuresQuery.data?.departures ?? [], route?.routeId ?? routeId, directions, direction, after?.getTime() ?? Date.now())
+  // Everything on this line in the next 90 minutes (filtered by line on the server); a sparse line's next 5 instead,
+  // tomorrow's too. Each "Show more" adds 90 minutes and 5 rows (as iOS)
+  const [more, setMore] = useState(0)
+  // Another stop or chosen time on the same page starts from the first rows again ("Earlier" doesn't)
+  const listKey = `${stop?.stopId ?? ''}|${picked?.getTime() ?? ''}`
+  const [moreFor, setMoreFor] = useState(listKey)
+  if (moreFor !== listKey) {
+    setMoreFor(listKey)
+    setMore(0)
+  }
+  const departuresQuery = useDepartures(stop ? [stop.stopId] : [], { ...lineRequest(more), after, routeIds: [routeId] })
+  const { departures, hasMore } = lineDepartures(departuresQuery.data?.departures ?? [], route?.routeId ?? routeId, directions, direction, picked?.getTime() ?? Date.now(), more)
   const lastOne = useLastDeparture(stop ? [stop.stopId] : [], [routeId], !after && !!stop)
 
   // The stop's group, for "Stops here" (any stop id resolves to its group)
@@ -239,6 +247,7 @@ export default function RoutePage() {
                 includePast={!!after}
                 highlightTrip={params.trip ?? null}
                 departures={departures}
+                footer={hasMore ? <MoreButton onPress={() => setMore((m) => m + 1)} /> : null}
                 last={lastOne}
                 empty={t('route.empty')}
                 isPending={departuresQuery.isPending}

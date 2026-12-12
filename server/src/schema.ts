@@ -76,7 +76,6 @@ export const typeDefs = `#graphql
 
     # Custom fields
     routes: [Route]
-    stops: [Stop]
   }
 
   type TimetableEntry {
@@ -193,7 +192,6 @@ export const typeDefs = `#graphql
     textColor: String
 
     # Custom fields
-    trips: [Trip]
     stops: [Stop]!
     closestStop(lat: Float, lon: Float): Stop
     directions: [Direction!]
@@ -247,7 +245,6 @@ export const typeDefs = `#graphql
 
     # Custom fields
     routes: [Route]
-    trips: [Trip]
     station: Station
     "Where vehicles leaving this stop go, most frequent first"
     headsigns: [String!]!

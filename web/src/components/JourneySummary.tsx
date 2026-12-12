@@ -69,7 +69,7 @@ export default function JourneySummary({ planned, now, bare }: { planned: Pick<P
           ))}
         </div>
       )}
-      {warning?.kind === 'hurry' && (
+      {(warning?.kind === 'hurry' || warning?.kind === 'missed') && (
         <div className="mt-2">
           <HurryNow planned={planned} />
         </div>

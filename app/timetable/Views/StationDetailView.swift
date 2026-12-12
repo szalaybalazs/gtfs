@@ -21,6 +21,7 @@ struct StationDetailView: View {
     @State private var stationModel = StationViewModel()
     @State private var departuresModel = DeparturesViewModel()
     @State private var tracker = DepartureTracker()
+    @State private var rows = StationRows()
     @State private var retry = 0
     @State private var chooseTime: Bool
     @State private var picked: Foundation.Date
@@ -28,9 +29,7 @@ struct StationDetailView: View {
     @State private var more = 0
     /// "⋯ Earlier": the list starts at this (earlier) departure.
     @State private var earlier: Foundation.Date?
-    @State private var earlierBusy = false
     @State private var earlierNone = false
-    @State private var earlierFlash = false
     @State private var timeSheet = false
     @State private var showTimetable = false
 
@@ -109,6 +108,10 @@ struct StationDetailView: View {
             guard station != nil || target.from != nil else { return }
             await departuresModel.run(request)
         }
+        // Stops you open come first in search (web: recordVisit); a page still hidden under a map card isn't opened yet
+        .onChange(of: pageHidden ? nil : station?.stationId, initial: true) { _, id in
+            if let id { Usage.recordVisit("station:\(id)") }
+        }
     }
 
     private var reminderOptions: [ReminderOption] {
@@ -131,16 +134,7 @@ struct StationDetailView: View {
                     departuresSection
                 }
                 platformsSection
-                if let p = fromPlatform {
-                    VStack(spacing: 0) {
-                        SectionTitle("Stop details")
-                        Card {
-                            Text("#" + (p.code.flatMap { $0.isEmpty ? nil : $0 } ?? p.stopId))
-                                .font(.system(size: 15, weight: .medium, design: .monospaced))
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                        }
-                    }
-                }
+                if let p = fromPlatform { StopDetailsSection(platform: p) }
                 PlatformMiniMap(stationId: station.stationId, platforms: platforms, current: target.from)
             } else {
                 if !embedded {
@@ -273,25 +267,7 @@ struct StationDetailView: View {
                 }
                 .buttonStyle(.plain)
             }
-            if !board && !earlierNone {
-                // A one-shot: lights up while loading, then fades back (Arrivals is the toggle beside it)
-                Button {
-                    earlierFlash = true
-                    Task {
-                        await loadEarlier()
-                        withAnimation(.easeOut(duration: 0.6)) { earlierFlash = false }
-                    }
-                } label: {
-                    // Not a toggle, so no pill at rest: it only flashes one while loading
-                    Text("Earlier")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(earlierFlash ? Color.white : Theme.accent)
-                        .padding(.horizontal, 10).padding(.vertical, 2)
-                        .background(Theme.accent.opacity(earlierFlash ? 1 : 0), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                // No .disabled here: it dims the label while loading, which flickered against the flash (loadEarlier ignores taps while busy)
-            }
+            if !board && !earlierNone { EarlierButton { await loadEarlier() } }
         }
         .padding(.horizontal, 16)
         .frame(height: stopCardHeaderHeight)
@@ -315,20 +291,13 @@ struct StationDetailView: View {
     /// Finds the last departure before what is on screen and starts the list there: one more row per tap.
     private func loadEarlier() async {
         let ids = request.stopIds
-        guard !earlierBusy, !ids.isEmpty else { return }
-        earlierBusy = true
-        defer { earlierBusy = false }
+        guard !ids.isEmpty else { return }
         let start = earlier ?? reference ?? Self.minute(Foundation.Date())
-        let edge = start.addingTimeInterval(-60)
-        for minutes in [15, 60, 180] {
-            let from = edge.addingTimeInterval(-Double(minutes) * 60)
-            guard let list = try? await DeparturesViewModel.fetch(DeparturesRequest(
-                stopIds: ids, routeIds: request.routeIds, limit: 200, after: from, arrivals: true,
-                hours: (minutes + 59) / 60), client: Network.shared) else { return }
-            let before = list.map(\.departure).filter { $0 < edge }
-            if let last = before.max() { earlier = last; return }
+        switch await EarlierDeparture.find(stopIds: ids, routeIds: request.routeIds, before: start, arrivals: true) {
+        case .at(let time): earlier = time
+        case .none: earlierNone = true
+        case .failed: break
         }
-        earlierNone = true
     }
 
     @ViewBuilder
@@ -340,8 +309,8 @@ struct StationDetailView: View {
             Text("No departures").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
         } else if board {
             // Lines that only go again the next day are at the bottom, under its banner
-            let rows = LineBoardGrouping.rows(visible).map { row in (row: row, day: dayBreak(before: now, at: row.list[0].time, now: clock)) }
-            let sorted = rows.filter { $0.day == nil } + rows.filter { $0.day != nil }
+            let lines = rows.board(visible).map { row in (row: row, day: dayBreak(before: now, at: row.list[0].time, now: clock)) }
+            let sorted = lines.filter { $0.day == nil } + lines.filter { $0.day != nil }
             let firstLater = sorted.first { $0.day != nil }?.row.key
             // In the map's sheet only rows near the screen are built: hundreds of them stalled pulling it up
             RowList(data: sorted, id: \.row.key, lazy: embedded) { item in
@@ -360,11 +329,11 @@ struct StationDetailView: View {
             let leaving = fixed ? 0 : visible.filter { $0.time < now }.count
             let breaks = dayBreaks(visible, from: earlier ?? now, now: clock)
             // Not lazy, even in the map's sheet: the list is capped (20 a page), and lazy rows don't animate in
-            let rows = Array(visible.prefix(shown + leaving))
+            let list = Array(visible.prefix(shown + leaving))
             // Rare departures (trains) and the next day's in hours, the rest in minutes
-            let sparse = Countdown.sparse(rows.map(\.time), now: now)
-            let nextDay = rows.first { breaks[$0.id] != nil }?.time
-            RowList(data: rows, id: \.id) { d in
+            let sparse = Countdown.sparse(list.map(\.time), now: now)
+            let nextDay = list.first { breaks[$0.id] != nil }?.time
+            RowList(data: list, id: \.id) { d in
                 if let b = breaks[d.id] { DayBanner(title: b) }
                 TransitLink(value: TripTarget(tripId: d.tripId, serviceDate: d.serviceDate, from: d.stopId, route: d.route, headsign: d.headsign)) {
                     DepartureRow(departure: d, now: now, fixed: fixed, mine: d.tripId == target.trip,
@@ -389,7 +358,7 @@ struct StationDetailView: View {
 
     /// Arrivals only when wanted; a trip calling at two platforms of the group shows once (its first stop here).
     private func distinctDepartures() -> [Departure] {
-        departuresModel.departures.filter { arrivals || !$0.terminates }.oncePerTrip()
+        rows.distinct(departuresModel.departures, arrivals: arrivals)
     }
 
     @ViewBuilder
@@ -412,8 +381,24 @@ struct StationDetailView: View {
     }
 }
 
+/// A stop's number, as on its sign.
+struct StopDetailsSection: View {
+    let platform: Platform
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SectionTitle("Stop details")
+            Card {
+                Text("#" + (platform.code.flatMap { $0.isEmpty ? nil : $0 } ?? platform.stopId))
+                    .font(.system(size: 15, weight: .medium, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            }
+        }
+    }
+}
+
 /// The group's platforms drawn like on the main map, the selected one highlighted
-private struct PlatformMiniMap: View {
+struct PlatformMiniMap: View {
     let stationId: String
     let platforms: [Platform]
     let current: String?
@@ -509,7 +494,7 @@ struct TimeChoiceButton: View {
     }
 }
 
-/// Day presets (today + 6 days) and a calendar for any other day, then hour and minute wheels.
+/// Hour and minute wheels, then the day: today and the next two as pills, a calendar for any other.
 /// Toolbar as in a native sheet: "Now" clears the chosen time, "Done" applies it.
 struct TimePickerSheet: View {
     let initial: Foundation.Date

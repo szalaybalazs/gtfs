@@ -1,8 +1,16 @@
+import type { MessageKey } from './i18n'
 import { storage } from './platform'
 import { useCallback, useSyncExternalStore } from 'react'
 
 /** Light, dark or the device's choice (a setting; same `theme` key on every platform, absent = system) */
 export type Theme = 'system' | 'light' | 'dark'
+
+/** The choices in Settings, in order (each app has its own icons for them) */
+export const THEME_OPTIONS: { value: Theme; label: MessageKey }[] = [
+  { value: 'system', label: 'settings.theme.system' },
+  { value: 'light', label: 'settings.theme.light' },
+  { value: 'dark', label: 'settings.theme.dark' },
+]
 
 const KEY = 'theme'
 const listeners = new Set<() => void>()

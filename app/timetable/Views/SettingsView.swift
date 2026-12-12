@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var offline: (bytes: Int, builtAt: Foundation.Date?)?
     @State private var offlineBusy = false
+    @State private var clearing = false
 
     var body: some View {
         @Bindable var settings = settings
@@ -63,6 +64,21 @@ struct SettingsView: View {
                 }
             }
             Section {
+                NavigationLink("Service alerts") { AlertsListView() }
+            }
+            Section {
+                // How many there are, and a way to drop them all (asked first)
+                LabeledContent {
+                    // Borderless: only the word is the button, not the whole row
+                    Button("Clear", role: .destructive) { clearing = true }
+                        .buttonStyle(.borderless)
+                        .disabled(favorites.favorites.isEmpty)
+                } label: {
+                    Text(tr("\(favorites.favorites.count) favourites"))
+                }
+                .confirmationDialog(Text(verbatim: "\(tr("Clear")): \(tr("\(favorites.favorites.count) favourites"))"), isPresented: $clearing, titleVisibility: .visible) {
+                    Button("Clear", role: .destructive) { favorites.clear() }
+                }
                 Button("Copy as JSON") {
                     UIPasteboard.general.string = favorites.exportJSON()
                     message = tr("Copied \(favorites.favorites.count) favourites.")

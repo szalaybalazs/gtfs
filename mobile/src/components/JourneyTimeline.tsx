@@ -4,7 +4,7 @@ import { missesChange } from '@gone/shared/planner/live'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
 import { clock, durationText } from '@gone/shared/planner/text'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
-import { isRisky, minutes, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
+import { isRisky, minutes, optionArrival, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
 import { hex } from '@gone/shared/geo'
 import { formatDelay } from '@gone/shared/time'
 import { useNow } from '@gone/shared/useTimetable'
@@ -202,6 +202,9 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
                     {o.live && <LiveIcon size={12} color={ot} />}
                   </View>
                   <Text style={{ color: c.secondary, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>→ {clock(baseMs, o.arr)}</Text>
+                  {optionArrival(o, baseMs) != null && (
+                    <Text style={{ flex: 1, textAlign: 'right', color: c.label, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{t('plan.optionArrives', { time: clock(baseMs, optionArrival(o, baseMs)!) })}</Text>
+                  )}
                 </Pressable>
               )
             })}

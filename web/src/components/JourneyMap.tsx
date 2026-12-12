@@ -3,6 +3,7 @@ import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { stationQuery } from '@gone/shared/mapData'
 import { boxWith, journeyShape, journeyStops, journeyStopSelection, usesRegional } from '@gone/shared/planner/journeyMap'
+import { useWalkPaths } from '@gone/shared/planner/osmFootRouter'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { pathLines } from '@gone/shared/planner/ridePath'
 import { useRegionalLines, useScheduleLines } from '@gone/shared/schedule/store'
@@ -44,8 +45,9 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
   const paths = useMemo(() => pathLines([stored, regional]), [stored, regional])
   // Live times change the journey every few seconds, its way seldom: the lines are only worked out again for the latter
   const rides = journey.legs.map((l) => (l.kind === 'ride' ? `${l.tripId}|${l.serviceDate}|${l.from.stopId}` : '')).join('>')
+  const walks = useWalkPaths(journey)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { data, bounds } = useMemo(() => journeyShape(journey, paths), [rides, paths])
+  const { data, bounds } = useMemo(() => journeyShape(journey, paths, walks), [rides, paths, walks])
   // With the vehicles coming to where you board (those known as the map opens)
   const [wide] = useState(() => boxWith(bounds, vehicles.map((v): LngLat => [v.longitude, v.latitude])))
   const map = useGlMap(container, { bounds: wide, padding: onClose ? { top: 70, right: 70, bottom: 250, left: 40 } : 36, interactive: !!onClose })

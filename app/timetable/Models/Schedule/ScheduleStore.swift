@@ -283,15 +283,15 @@ actor ScheduleStore {
     // MARK: Journey planner
 
     private var network: PlannerNetwork?
+    /// The realtime the last plan was made with, kept while no answer has come since: plans made with the same object share
+    /// its timetable (the list, its "Later" searches, the plan after the walks were measured)
+    private var planned: (stamp: Int, made: Foundation.Date, net: PlannerNetwork, stops: Set<String>, routes: Set<String>, delays: PlannerDelays)?
+    /// Counts the /realtime answers stored
+    private var rtStamp = 0
 
-    /// Journeys from the stored schedule, with the delays known for the stops `seen` journeys use (asked for first);
-    /// nil while there is no schedule on the device. `time`: leave at, or be there by.
-    /// `ask` false: with the delays at hand, without a new `/realtime` request ("Later" searches several times in a row).
-    func journeys(_ q: JourneyQuery, _ time: PlanTime, seen: [Journey] = [], ask: Bool = true) async -> [Journey]? {
+    private func plannerNetwork() async -> PlannerNetwork? {
         loadFromDisk()
-        guard let book, data != nil else { return nil }
-        let stops = Set(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 })
-        if !stops.isEmpty, ask { await fetchFresh(Array(stops), fresh: FreshRequest.on) }
+        guard data != nil else { return nil }
         let positions = network == nil || network!.data !== data ? await StopsSnapshotStore.shared.plannerStops() : []
         guard let data else { return nil }
         if network == nil || network!.data !== data {
@@ -301,13 +301,57 @@ actor ScheduleStore {
             if let key = ScheduleFiles.manifest()?.walks?.key, let walks = ScheduleFiles.data(key) { net.applyWalks(walks) }
             network = net
         }
-        guard let network, !Task.isCancelled else { return nil }
-        let delays = stops.isEmpty ? nil : PlannerDelays(currentRealtime(stops.sorted()), routes: Set(seen.flatMap(\.rides).flatMap { book.routeVariants($0.line.routeId) }))
+        return network
+    }
+
+    /// The real times known for the stops these journeys use, as plans take them (nil: none of them has a stop)
+    private func delays(_ net: PlannerNetwork, _ book: RouteBook, for seen: [Journey]) -> PlannerDelays? {
+        let stops = Set(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 })
+        guard !stops.isEmpty else { return nil }
+        let routes = Set(seen.flatMap(\.rides).flatMap { book.routeVariants($0.line.routeId) })
+        // (answers age out of use without a new one coming: not kept longer than a refresh)
+        if let p = planned, p.stamp == rtStamp, p.net === net, p.stops == stops, routes.isSubset(of: p.routes), p.made.timeIntervalSinceNow > -30 { return p.delays }
+        let delays = PlannerDelays(currentRealtime(stops.sorted()), routes: routes)
+        planned = (rtStamp, Foundation.Date(), net, stops, routes, delays)
+        return delays
+    }
+
+    private func settings(_ walkKmh: Double) -> PlannerSettings {
+        var S = PlannerSettings()
+        S.walkKmh = walkKmh
+        return S
+    }
+
+    /// Journeys from the stored schedule, with the real times known for the stops `seen` journeys use (asked for first);
+    /// nil while there is no schedule on the device. `time`: leave at, or be there by.
+    /// `ask` false: with the times at hand, without a new `/realtime` request.
+    /// What comes back has the feed's times laid over it, and no journey whose first vehicle can't be caught any more
+    /// (`JourneyLive.listed`): a plan made before the times of its stops were known may hold one.
+    func journeys(_ q: JourneyQuery, _ time: PlanTime, seen: [Journey] = [], ask: Bool = true) async -> [Journey]? {
+        loadFromDisk()
+        guard book != nil, data != nil else { return nil }
+        let stops = Set(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 })
+        if !stops.isEmpty, ask { await fetchFresh(Array(stops), fresh: FreshRequest.on) }
+        guard let network = await plannerNetwork(), let book, !Task.isCancelled else { return nil }
+        let now = Foundation.Date()
         switch time {
-        case .now: return JourneyPlanner.plan(network, book: book, q, departAt: Foundation.Date(), delays: delays)
-        case .leave(let t): return JourneyPlanner.plan(network, book: book, q, departAt: t, delays: delays)
-        case .arrive(let t): return JourneyPlanner.plan(network, book: book, q, arriveBy: t, now: Foundation.Date())
+        case .now, .leave:
+            var at = now
+            if case .leave(let t) = time { at = t }
+            let found = JourneyPlanner.plan(network, book: book, q, departAt: at, delays: delays(network, book, for: seen))
+            return JourneyLive.listed(found, settings: q.settings, at: max(now, at), lookup())
+        // (planned from the timetable alone)
+        case .arrive(let t): return JourneyPlanner.plan(network, book: book, q, arriveBy: t, now: now)
         }
+    }
+
+    /// The next journeys of a list ("Later", `JourneyPlanner.later`): every search of it with the times at hand for the stops
+    /// the `listed` journeys use (`live` false: from the timetable alone), and no new `/realtime` request.
+    func later(_ q: JourneyQuery, last: JourneyPlanner.LaterFrom, listed: [Journey], live: Bool) async -> (journeys: [Journey], last: JourneyPlanner.LaterFrom, ended: Bool)? {
+        guard let network = await plannerNetwork(), let book, !Task.isCancelled else { return nil }
+        let more = JourneyPlanner.later(network, book: book, q, last: last, seen: Set(listed.map(\.id)), delays: live ? delays(network, book, for: listed) : nil)
+        guard live else { return more }
+        return (JourneyLive.listed(more.journeys, settings: q.settings, at: max(Foundation.Date(), last.at), lookup()), more.last, more.ended)
     }
 
     struct JourneyNow: Sendable {
@@ -318,19 +362,14 @@ actor ScheduleStore {
         let stops: Set<String>
     }
 
-    /// These journeys' real times as they are at hand, not searched for again
-    func live(_ journeys: [Journey], walkKmh: Double) -> [Journey] {
-        let (look, cancelled) = lookup()
-        var S = PlannerSettings()
-        S.walkKmh = walkKmh
-        return journeys.map { JourneyLive.updated($0, settings: S, look, cancelled: cancelled) }
+    /// These journeys with the real times at hand, not searched for again, and without those whose first vehicle can't be
+    /// caught any more (`JourneyLive.listed`). `at`: the earliest you leave.
+    func listed(_ journeys: [Journey], walkKmh: Double, at: Foundation.Date) -> [Journey] {
+        JourneyLive.listed(journeys, settings: settings(walkKmh), at: max(Foundation.Date(), at), lookup())
     }
 
-    private func lookup() -> (look: JourneyLive.Lookup, cancelled: (String, String) -> Bool) {
-        let now = Foundation.Date(), all = cancelledNow
-        let fresh = rtByStop.filter { now.timeIntervalSince($0.value.received) <= Self.staleSeconds }
-        return ({ trip, date, stop in fresh[stop]?.updates.first { $0.trip.tripId == trip && ($0.trip.startDate == nil || $0.trip.startDate == date) && !$0.skipped } },
-                { trip, date in all[trip]?.contains { $0 == nil || $0 == date } ?? false })
+    private func lookup() -> (look: JourneyLive.Lookup, cancelled: JourneyLive.Cancelled) {
+        JourneyLive.lookup(currentRealtime(Array(rtByStop.keys)))
     }
 
     /// A journey as things stand, from the deltas at hand (watch `stops` to be told of newer ones). Pass the last answer's
@@ -339,9 +378,7 @@ actor ScheduleStore {
         loadFromDisk()
         let now = Foundation.Date()
         let (look, cancelled) = lookup()
-        var S = PlannerSettings()
-        S.walkKmh = walkKmh
-        let j = JourneyLive.updated(journey, settings: S, look, cancelled: cancelled)
+        let j = JourneyLive.updated(journey, settings: settings(walkKmh), look, cancelled: cancelled)
         var stops = Set(j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 }), options: [Int: [Journey.Ride]] = [:]
         if let network, let book, network.data === data { (options, stops) = JourneyLive.options(network, book: book, j, now: now, look, cancelled: cancelled) }
         let at = j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0.flatMap { rtByStop[$0] } }.filter { now.timeIntervalSince($0.received) <= Self.staleSeconds }.map(\.at).max()
@@ -508,6 +545,7 @@ actor ScheduleStore {
             }
             return
         }
+        rtStamp += 1
         var per: [String: [ScheduleRealtime.Update]] = Dictionary(uniqueKeysWithValues: stops.map { ($0, []) })
         for u in rt.updates { per[u.stopId]?.append(u) }
         for (s, list) in per {

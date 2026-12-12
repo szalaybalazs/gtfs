@@ -7,6 +7,7 @@ import StationPage from '../pages/StationPage'
 import StopPage from '../pages/StopPage'
 import TripPage from '../pages/TripPage'
 import { useFavorites } from '@gone/shared/favorites'
+import { FAVORITE_HOURS } from '@gone/shared/lookAhead'
 import { fresh, STATION_ID, STOP_ID } from './fixtures'
 import { alertRouteIds, Page, seeds } from './harness'
 
@@ -38,8 +39,8 @@ export const Home: Story = {
         seed={(qc, f) => {
           seeds.nearby(qc, f)
           seeds.stop(qc, f)
-          // Favourite cards ask for their own departures (limit 8 per line, 40 per stop)
-          qc.setQueryData(['departures', [STOP_ID], null, 40, null, false, null, 3], f.stopDepartures)
+          // Favourite cards ask for their own departures (limit 8 per line, 40 per stop, 6 hours ahead)
+          qc.setQueryData(['departures', [STOP_ID], null, 40, null, false, null, 3, FAVORITE_HOURS], f.stopDepartures)
         }}
       />
     </>

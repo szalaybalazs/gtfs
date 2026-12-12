@@ -109,7 +109,8 @@ final class PlannerWorkspace {
                 var t = -1, board = -1
                 for i in p0...last {
                     let s = Int(line.stops[i]), flag = line.flags[i]
-                    if t >= 0 && flag & 3 != 1 {
+                    // (not back at the stop it was boarded at: a loop's second call there is no ride)
+                    if t >= 0 && flag & 3 != 1 && s != Int(line.stops[board]) {
                         let a = line.start[t] + Int(line.arr[t][i])
                         if a < Int(best[s]) && a + Int(q.lb[s]) < target {
                             if cur.arr[s] == inf { improved.append(s) }

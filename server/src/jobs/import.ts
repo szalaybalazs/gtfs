@@ -5,13 +5,14 @@ import { Upload } from "@aws-sdk/lib-storage";
 import { importGtfs, openDb } from "gtfs";
 import { Resource } from "sst";
 import { buildRouteLines } from "../common/routeLines.ts";
-import { SOURCES, currentSignature } from "../common/sources.ts";
+import { PUBLISH_TRIES, SOURCES, currentSignature, storedOf, upToDate, type Stored } from "../common/sources.ts";
 import { logEvent } from "../common/log.ts";
-import { publishSchedule } from "./publishSchedule.ts";
+import { ScheduleRefused, publishSchedule } from "./publishSchedule.ts";
 import { walkGraph } from "./walkGraph.ts";
 import { PACKS } from "../common/schedule.ts";
 import { stopTablesSql } from "../common/stopsSnapshot.ts";
 import { EXPAND_CALENDAR_SQL } from "../common/calendar.ts";
+import { packShapes } from "../common/shapePath.ts";
 
 // Builds the static timetable SQLite from the agency GTFS zips and uploads it
 // to S3, where the API picks it up. Runs as a Fargate task.
@@ -20,25 +21,26 @@ const sqlitePath = process.env.SQLITE_PATH ?? "/tmp/timetable.sqlite";
 const KEY = "timetable.sqlite.zst";
 
 // Version check: each feed's zip gets a new ETag (or Last-Modified) whenever it republishes. We store their signatures
-// with the uploaded database; if none changed, there is nothing new to import.
+// with the uploaded database; if none changed, there is nothing new to import (unless its schedule was not published:
+// common/sources.ts).
 // Also runs on a backup schedule (see sst.config.ts); this check is what keeps those runs cheap.
 // Set FORCE_IMPORT=1 to import anyway.
 const s3 = new S3Client({});
 const sourceSig = await currentSignature();
-let storedSig: string | undefined;
+let stored: Stored = { failed: 0 };
 try {
-  const meta = await s3.send(new HeadObjectCommand({ Bucket: Resource.Gtfs.name, Key: KEY }));
-  storedSig = meta.Metadata?.["source-sig"];
+  stored = storedOf((await s3.send(new HeadObjectCommand({ Bucket: Resource.Gtfs.name, Key: KEY }))).Metadata);
 } catch {
   // No database uploaded yet: import
 }
-console.log(`Source signature: ${sourceSig ?? "none"}, stored: ${storedSig ?? "none"}`);
+const storedSig = stored.sig;
+console.log(`Source signature: ${sourceSig ?? "none"}, stored: ${storedSig ?? "none"}${stored.failed ? ` (schedule not published, ${stored.failed} tries)` : ""}`);
 // IMPORT_PAUSED: scheduled runs do nothing (only an explicit FORCE_IMPORT, e.g. pnpm import:now, imports)
 if (process.env.IMPORT_PAUSED && !process.env.FORCE_IMPORT) {
   console.log("Imports are paused (IMPORT_PAUSED); nothing to do.");
   process.exit(0);
 }
-if (sourceSig && storedSig === sourceSig && !process.env.FORCE_IMPORT) {
+if (sourceSig && upToDate(stored, sourceSig) && !process.env.FORCE_IMPORT) {
   console.log("Timetable is already up to date; nothing to do.");
   process.exit(0);
 }
@@ -135,6 +137,7 @@ console.log(`route_lines: ${lines.length} paths`);
 // Offline schedule packs (see publishSchedule.ts). A failure here must not stop the API database from updating: it is
 // reported by exiting non-zero once the upload below is done.
 let scheduleFailed = false;
+let scheduleRefused = false;
 if (!process.env.SKIP_UPLOAD) {
   try {
     const feed = (db.prepare("SELECT feed_version FROM feed_info").all() as any[]).map((r) => r.feed_version).join(",");
@@ -149,12 +152,33 @@ if (!process.env.SKIP_UPLOAD) {
       packs: process.env.SCHEDULE_PACKS ? PACKS.filter((p) => process.env.SCHEDULE_PACKS!.split(",").includes(p.name)) : undefined,
       feed,
       // Real walking distances between nearby stops (OpenStreetMap; see walkGraph.ts)
-      walkGraph: await walkGraph(s3, Resource.Gtfs.name),
+      walkGraph: await walkGraph(s3, Resource.Gtfs.name, { rebuild: !!process.env.REBUILD_WALK_GRAPH }),
+      // A pack that lost a third of its trips is not published, unless the owner has looked and says it is right
+      allowTripFall: !!process.env.ALLOW_TRIP_FALL,
     });
   } catch (err) {
     scheduleFailed = true;
-    logEvent("ScheduleFailed", { error: String(err) });
+    scheduleRefused = err instanceof ScheduleRefused;
+    logEvent("ScheduleFailed", { error: String(err), refused: scheduleRefused });
   }
+}
+
+// The paths of trips, a third of the file as the feeds have them, packed (common/shapePath.ts). Last: the line shapes above
+// (route_lines, the schedule's files) read the feeds' table. If it fails the API reads that table as before.
+try {
+  const insert = new Map<string, ReturnType<typeof db.prepare>>();
+  const packed = packShapes({
+    exec: (sql) => void db.exec(sql),
+    iterate: (sql) => db.prepare(sql).iterate() as Iterable<any>,
+    run: (sql, ...p) => {
+      if (!insert.has(sql)) insert.set(sql, db.prepare(sql));
+      insert.get(sql)!.run(...p);
+    },
+  });
+  console.log(`shape_paths: ${packed.shapes} shapes, ${packed.points} points in ${(packed.bytes / 1e6).toFixed(1)} MB`);
+} catch (err) {
+  console.error("Packing the shapes failed; they stay as they are", err);
+  logEvent("ShapesNotPacked", { error: String(err) });
 }
 
 db.pragma("journal_mode = DELETE");
@@ -167,13 +191,17 @@ if (process.env.SKIP_UPLOAD) process.exit(0);
 
 // A HEAD that failed at the start may work now; if not, keep the stored signature rather than clearing it (clearing makes CheckImport re-import hourly)
 const uploadSig = sourceSig ?? (await currentSignature()) ?? storedSig;
+// A schedule that was not published is marked on the database, so the next check runs the import again for the same sources
+// (up to PUBLISH_TRIES in all). Not after a refusal: the same feeds would be refused again; that one waits for the owner.
+const failed = !scheduleFailed ? 0 : scheduleRefused ? PUBLISH_TRIES : (uploadSig === storedSig ? stored.failed : 0) + 1;
+const metadata = { ...(uploadSig ? { "source-sig": uploadSig } : {}), ...(failed ? { "publish-failed": String(failed) } : {}) };
 
 await new Upload({
   client: s3,
   params: {
     Bucket: Resource.Gtfs.name,
     Key: KEY,
-    Metadata: uploadSig ? { "source-sig": uploadSig } : undefined,
+    Metadata: metadata,
     Body: createReadStream(sqlitePath).pipe(
       zlib.createZstdCompress({
         params: { [zlib.constants.ZSTD_c_compressionLevel]: 6 },
@@ -185,5 +213,5 @@ await new Upload({
 }).done();
 
 console.log("Upload complete");
-logEvent("ImportSucceeded", { seconds: Math.round((Date.now() - startedAt) / 1000), scheduleFailed });
+logEvent("ImportSucceeded", { seconds: Math.round((Date.now() - startedAt) / 1000), scheduleFailed, scheduleRefused, publishFailed: failed });
 if (scheduleFailed) process.exit(1);

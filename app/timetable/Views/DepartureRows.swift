@@ -190,6 +190,32 @@ struct LineBoardRow: View {
     }
 }
 
+/// What a station's list derives from its departures, kept between the clock's ticks (outside SwiftUI state, like
+/// `DepartureTracker`): the page redraws every second, and grouping and sorting a busy stop's rows each time was most
+/// of that work (T-4). Worked out again only when the rows themselves change: a refresh, or one coming or going.
+final class StationRows {
+    private var source: [Departure] = [], withArrivals = false, distinct: [Departure] = []
+    private var grouped: [Departure] = [], board: [(key: String, list: [Departure])] = []
+
+    /// Arrivals only when wanted; a trip calling at two platforms of the group shows once (its first stop here).
+    func distinct(_ all: [Departure], arrivals: Bool) -> [Departure] {
+        if all != source || arrivals != withArrivals {
+            source = all; withArrivals = arrivals
+            distinct = all.filter { arrivals || !$0.terminates }.oncePerTrip()
+        }
+        return distinct
+    }
+
+    /// `LineBoardGrouping.rows` of the rows on screen.
+    func board(_ visible: [Departure]) -> [(key: String, list: [Departure])] {
+        if visible != grouped {
+            grouped = visible
+            board = LineBoardGrouping.rows(visible)
+        }
+        return board
+    }
+}
+
 enum LineBoardGrouping {
     /// One row per line + direction; arrivals get their own row. Metro first, then tram, ...; by line number, then destination.
     static func rows(_ departures: [Departure]) -> [(key: String, list: [Departure])] {

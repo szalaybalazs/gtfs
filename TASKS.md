@@ -586,7 +586,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-46: Android: real walks at a journey's ends
 
-- **Status:** todo
+- **Status:** done online (2026-12-12): Android installs the same OpenStreetMap foot router as the web (`shared/src/planner/osmFootRouter.ts`); not yet seen on a phone. Offline it still estimates: shipping the walking graph stays open.
 - **Added:** 2026-12-11 (owner: iOS measures them with Apple Maps, web with an OpenStreetMap router; Android later)
 - **Area:** `mobile/` (install a router with `setWalkRouter`, `shared/src/planner/walks.ts`)
 - **Now:** walks between stops are real on Android too (the schedule's walks file, from OpenStreetMap). The walk from the origin to the
@@ -598,7 +598,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-47: Server: hardening left from the December code review
 
-- **Status:** todo (each needs a deploy; the infra ones a decision)
+- **Status:** done in code (2026-12-12), **not deployed**. After the deploy: move the old manifest archive (`aws s3 mv s3://<bucket>/schedule/manifests/ s3://<bucket>/history/manifests/ --recursive`); the database shrinks at the first import (shapes 672 → 35 MB, lossless); `sst diff` was not run. Left: the stops snapshot may list a raw route id where the regional line id is meant (273 stations, seen, not changed); iOS's `schema.graphqls` still lists the removed fields.
 - **Added:** 2026-12-11 (code review; the code-only fixes of the same review are in: paging and radius limits, the unused `shapes`
   query removed, no stack traces in errors, stale realtime rows dropped, a pause after a failed BKK fetch, `/apk` slows wrong passwords)
 - **Area:** `server/sst.config.ts`, `server/src/resolvers.ts`, `server/src/lambda.ts`, `server/src/jobs/`
@@ -627,7 +627,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-49: Planner: findings of the December code review
 
-- **Status:** todo
+- **Status:** done (2026-12-12), all eight, in TypeScript and Swift; compared by `app/parity/planner/run.sh` (348/348 cases). Also: a journey whose first vehicle can't be reached is never listed (the plan now reads the feed's real times) and says so on its page; the first ride is boarded where you leave latest; a ride's other vehicles show when they get you to the destination. Open: the very first list is from the timetable until `/realtime` answers (under a second); arrive-by plans from the timetable alone; skipped stops and extra trips aren't modelled.
 - **Added:** 2026-12-11 (code review; read from the code, none reproduced)
 - **Area:** `shared/src/planner/`, `app/timetable/Models/Planner/` (the same on both: change them together and compare, see app/AGENTS.md)
 - **Do:**
@@ -647,7 +647,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-50: What the three apps still do differently
 
-- **Status:** todo (a list to pick from; found in the December code review)
+- **Status:** done (2026-12-12) except: iOS's API-fallback stop search and the Routes tab keep their own ranking; the new Android and web pieces were type-checked and partly seen in a browser, not on a phone.
 - **Added:** 2026-12-11
 - **Missing on iOS (web has it):** stop search that ignores accents and learns from use (iOS: prefix, then contains); "Earlier"
   and "Stops here" on a line's page; a saved line-from-stop opens the stop group, not the line's page; the trip marker doesn't
@@ -668,7 +668,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-51: Speed: what the December code review measured or suspects
 
-- **Status:** todo (measure on the phones first; times below are from the Mac)
+- **Status:** done (2026-12-12; busiest stop 0.178 → 0.071 ms, last departure of 8 stops 3.1 → 0.1 ms on the Mac; `app/parity/engine/run.sh`). Left: `scheduleTimetable` could skip runs the same way; nothing measured on the phones.
 - **Added:** 2026-12-11
 - **Do:**
   - Start: the stops snapshot (5.9 MB of JSON, 46 ms on the Mac) is parsed before the schedule (22 ms) becomes usable, so the
@@ -685,7 +685,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-52: Smaller findings of the December code review
 
-- **Status:** todo
+- **Status:** done (2026-12-12). Left: both `LineBoard.tsx` still key rows by trip id alone.
 - **Added:** 2026-12-11
 - **Do:**
   - Favourites: when reading them fails once (storage busy, damaged JSON) the list is empty in memory and the next change
@@ -696,3 +696,19 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
     apply to its own page instead.
   - 33 texts in `shared/src/i18n.ts` are used nowhere (`trip.*`, `map.*`, `after.*`, `route.terminus`); English `map.refreshed`
     is the Hungarian word.
+
+## T-53: Metro exits in the journey planner
+
+- **Status:** server side done (2026-12-12, not deployed); the apps don't read the file yet
+- **Added:** 2026-12-12 (owner: walk to the right exit, show its letter, use both BKK's data and OpenStreetMap)
+- **Area:** `server/src/common/exits.ts`, `server/docs/schedule-format.md` (Exits); then `shared/src/planner/`,
+  `app/timetable/Models/Planner/` and the three journey pages
+- **Have:** `schedule/exits/<hash>.br` (5.5 KB): 273 exits at the 48 metro stations (262 from BKK, 11 only in OpenStreetMap),
+  173 with a letter, seconds between each exit and platform (BKK's 15/30 s grid: a floor, not a measurement), 20 line-change
+  times; the walks file measures a metro platform from its best exit. HÉV and rail have no exit data.
+- **Do (apps):** decode it; add the walks that exist only because of an exit; add the exit's seconds to a walk and the change
+  seconds inside a station; walk to and from exits at a journey's ends; show "Exit C" and draw the walk to the exit.
+- **After deploy:** the next import rebuilds the walking graph with the entrances (`REBUILD_WALK_GRAPH=1` forces it).
+- **Weak spots:** letters live in BKK's stop names and were not checked against the signs (Corvin-negyed differs from
+  OpenStreetMap); Örs vezér tere A–E have no times.
+

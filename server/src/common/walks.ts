@@ -6,6 +6,8 @@ import { readOsmPbf } from "./osmPbf.ts";
 // - At every import, `stopWalks` snaps each stop to the nearest walkable segment and walks the graph from it to every stop
 //   within FOOTPATH_MAX_M in a straight line (the pairs the planner may change between), `encodeWalks` writes the table
 //   clients download (server/docs/schedule-format.md, "Walks").
+// - A metro platform is left through its exits (common/exits.ts): its walks start at the exit that makes the whole way
+//   shortest, and the graph keeps OpenStreetMap's `railway=subway_entrance` nodes to start them from.
 
 /** The planner's footpaths reach this far in a straight line (shared/src/planner/network.ts FOOTPATH_MAX_M), plus a margin */
 export const WALK_PAIR_M = 405;
@@ -32,6 +34,23 @@ export type WalkGraph = {
   /** ways as node sequences: way w is nodes[wayOff[w] .. wayOff[w + 1]) */
   wayOff: Int32Array;
   nodes: Int32Array;
+  /** OpenStreetMap's metro entrances. Absent in a graph stored before they were kept (version 1): BKK's exits alone then */
+  entrances?: OsmEntrance[];
+};
+
+/** A `railway=subway_entrance` node of the extract, tags as written there ("" when absent) */
+export type OsmEntrance = {
+  lat7: number;
+  lon7: number;
+  /** its node in the graph, -1 when no walkable way passes through it */
+  node: number;
+  ref: string;
+  /** `ref:bkk`: the entrance's stop id in BKK's feed */
+  refBkk: string;
+  wheelchair: string;
+  name: string;
+  /** `highway=elevator` or `elevator=yes` on the node */
+  lift: boolean;
 };
 
 const WALKABLE = new Set([
@@ -58,7 +77,12 @@ export function buildWalkGraph(pbf: Uint8Array): WalkGraph {
   let ids = new Float64Array(1 << 20), lat = new Int32Array(1 << 20), lon = new Int32Array(1 << 20);
   let count = 0, sorted = true;
   const wayRefs: number[][] = [];
+  const doors: { id: number; e: OsmEntrance }[] = [];
   readOsmPbf(pbf, {
+    taggedNode(id, la, lo, tag) {
+      if (tag("railway") !== "subway_entrance") return;
+      doors.push({ id, e: { lat7: la, lon7: lo, node: -1, ref: tag("ref") ?? "", refBkk: tag("ref:bkk") ?? "", wheelchair: tag("wheelchair") ?? "", name: tag("name") ?? "", lift: tag("highway") === "elevator" || tag("elevator") === "yes" } });
+    },
     node(id, la, lo) {
       if (count === ids.length) {
         const grow = <T extends Float64Array | Int32Array>(a: T): T => {
@@ -115,7 +139,10 @@ export function buildWalkGraph(pbf: Uint8Array): WalkGraph {
     if (nodes.length - start < 2) nodes.length = start;
     else wayOff.push(nodes.length);
   }
-  return { lat7: Int32Array.from(gLat), lon7: Int32Array.from(gLon), wayOff: Int32Array.from(wayOff), nodes: Int32Array.from(nodes) };
+  // In a stable order, whatever the extract's
+  doors.sort((a, b) => a.id - b.id);
+  const entrances = doors.map(({ id, e }) => ({ ...e, node: number.get(id) ?? -1 }));
+  return { lat7: Int32Array.from(gLat), lon7: Int32Array.from(gLon), wayOff: Int32Array.from(wayOff), nodes: Int32Array.from(nodes), entrances };
 }
 
 // ---- Varints (the schedule files' encoding: server/docs/schedule-format.md)
@@ -169,12 +196,20 @@ class In {
     const v = this.u();
     return v % 2 ? -(v + 1) / 2 : v / 2;
   }
+  str() {
+    const n = this.u();
+    return new TextDecoder().decode(this.buf.subarray(this.pos, (this.pos += n)));
+  }
 }
 
-/** The graph as stored in S3: u(1), u(nodes), per node z(Δlat7) z(Δlon7), u(ways), per way u(length) and z(Δnode) per node */
+/**
+ * The graph as stored in S3: u(2), u(nodes), per node z(Δlat7) z(Δlon7), u(ways), per way u(length) and z(Δnode) per node,
+ * then u(entrances), per entrance z(Δlat7) z(Δlon7) u(node + 1) u(flags: 1 = a lift) str(ref) str(ref:bkk) str(wheelchair) str(name).
+ * Version 1 ended after the ways.
+ */
 export function encodeWalkGraph(g: WalkGraph): Uint8Array {
   const o = new Out();
-  o.u(1);
+  o.u(2);
   o.u(g.lat7.length);
   let la = 0, lo = 0;
   for (let i = 0; i < g.lat7.length; i++) {
@@ -192,11 +227,27 @@ export function encodeWalkGraph(g: WalkGraph): Uint8Array {
       prev = g.nodes[k];
     }
   }
+  const doors = g.entrances ?? [];
+  o.u(doors.length);
+  la = lo = 0;
+  for (const e of doors) {
+    o.z(e.lat7 - la);
+    o.z(e.lon7 - lo);
+    la = e.lat7;
+    lo = e.lon7;
+    o.u(e.node + 1);
+    o.u(e.lift ? 1 : 0);
+    o.str(e.ref);
+    o.str(e.refBkk);
+    o.str(e.wheelchair);
+    o.str(e.name);
+  }
   return o.bytes();
 }
 export function decodeWalkGraph(b: Uint8Array): WalkGraph {
   const r = new In(b);
-  if (r.u() !== 1) throw new Error("walk graph: unknown version");
+  const version = r.u();
+  if (version !== 1 && version !== 2) throw new Error("walk graph: unknown version");
   const n = r.u();
   const lat7 = new Int32Array(n), lon7 = new Int32Array(n);
   let la = 0, lo = 0;
@@ -213,16 +264,47 @@ export function decodeWalkGraph(b: Uint8Array): WalkGraph {
     for (let k = 0; k < len; k++) nodes.push((prev += r.z()));
     wayOff[w + 1] = nodes.length;
   }
-  return { lat7, lon7, wayOff, nodes: Int32Array.from(nodes) };
+  const g: WalkGraph = { lat7, lon7, wayOff, nodes: Int32Array.from(nodes) };
+  if (version >= 2) {
+    g.entrances = [];
+    la = lo = 0;
+    for (let k = r.u(); k > 0; k--) {
+      la += r.z();
+      lo += r.z();
+      const node = r.u() - 1, flags = r.u();
+      g.entrances.push({ lat7: la, lon7: lo, node, ref: r.str(), refBkk: r.str(), wheelchair: r.str(), name: r.str(), lift: (flags & 1) === 1 });
+    }
+  }
+  return g;
 }
 
 // ---- Walks between stops
 
 export type WalkStop = { id: string; lat: number; lon: number };
-/** Pairs i < j of `stops` within WALK_PAIR_M: walking metres, 0 = no walk under WALK_LIMIT_M. Stops that could not be placed on the graph have none. */
-export type StopWalks = { i: number; j: number; m: number }[];
+/**
+ * Pairs i < j of `stops`: walking metres, 0 = no walk under WALK_LIMIT_M. Stops that could not be placed on the graph have
+ * none. `di` / `dj`: the door the walk was measured from at that end (absent: the stop's own point).
+ */
+export type StopWalks = { i: number; j: number; m: number; di?: number; dj?: number }[];
 
-export function stopWalks(g: WalkGraph, stops: WalkStop[]): { pairs: StopWalks; placed: number } {
+/** A way out of a stop that is not at its point (a metro exit). `node`: the graph node to start from; without it the position is snapped as a stop's is */
+export type WalkDoor = { lat: number; lon: number; node?: number };
+/** Stops that are left through doors (metro platforms, common/exits.ts) */
+export type WalkAccess = {
+  doors: WalkDoor[];
+  /** stop number -> its doors, each with the seconds between the stop and the door */
+  of: Map<number, { door: number; s: number }[]>;
+  /** Two stops joined without going out (platforms of one station): measured between their own points, as before */
+  inside: (i: number, j: number) => boolean;
+};
+/** The door of a stop that has several is the one with the least walk at this speed plus the door's seconds */
+export const DOOR_CHOICE_KMH = 4.5;
+
+/**
+ * A pair exists when the two stops are within WALK_PAIR_M in a straight line, or a door of one is that near the other's
+ * door or point. Between stops with doors the walk is the one of the best pair of doors.
+ */
+export function stopWalks(g: WalkGraph, stops: WalkStop[], access?: WalkAccess): { pairs: StopWalks; placed: number; doors: { placed: number; onNode: number } } {
   const n = g.lat7.length;
   // Local metres (one projection for the whole city)
   const lat0 = 47.5 * RAD;
@@ -270,10 +352,11 @@ export function stopWalks(g: WalkGraph, stops: WalkStop[]): { pairs: StopWalks; 
         else grid.set(k, [s]);
       }
   }
-  // Each stop's place on the graph: the nearest point of a segment, its distance and where along the segment it is
-  type Snap = { s: number; px: number; py: number; off: number; toU: number; toV: number };
-  const snaps: (Snap | null)[] = stops.map((st) => {
-    const sx = X(st.lon * 1e7), sy = Y(st.lat * 1e7);
+  // A point's place on the graph: the nearest point of a segment, its distance and where along the segment it is; or a
+  // node itself (s = -1), for a door OpenStreetMap has on a way
+  type Snap = { s: number; node: number; px: number; py: number; off: number; toU: number; toV: number };
+  const snapAt = (lat: number, lon: number): Snap | null => {
+    const sx = X(lon * 1e7), sy = Y(lat * 1e7);
     let best: Snap | null = null;
     const r = Math.ceil(SNAP_M / CELL);
     const seen = new Set<number>();
@@ -289,23 +372,96 @@ export function stopWalks(g: WalkGraph, stops: WalkStop[]): { pairs: StopWalks; 
           const off = Math.hypot(sx - px, sy - py);
           if (off <= SNAP_M && (!best || off < best.off)) {
             const l = Math.sqrt(l2);
-            best = { s, px, py, off, toU: t * l, toV: (1 - t) * l };
+            best = { s, node: -1, px, py, off, toU: t * l, toV: (1 - t) * l };
           }
         }
     return best;
+  };
+  // Points: the stops, then the doors. A door on a node of the main part starts there, at the node's position.
+  const S = stops.length, doors = access?.doors ?? [], P = S + doors.length;
+  const pLat = new Float64Array(P), pLon = new Float64Array(P);
+  const snaps: (Snap | null)[] = new Array(P);
+  const mainRoot = root(main);
+  for (let p = 0; p < P; p++) {
+    const at = p < S ? stops[p] : doors[p - S];
+    const node = p < S ? undefined : doors[p - S].node;
+    if (node !== undefined && node >= 0 && node < n && root(node) === mainRoot) {
+      pLat[p] = g.lat7[node] * 1e-7;
+      pLon[p] = g.lon7[node] * 1e-7;
+      snaps[p] = { s: -1, node, px: x[node], py: y[node], off: 0, toU: 0, toV: 0 };
+    } else {
+      pLat[p] = at.lat;
+      pLon[p] = at.lon;
+      snaps[p] = Number.isFinite(at.lat) && Number.isFinite(at.lon) ? snapAt(at.lat, at.lon) : null;
+    }
+  }
+  const straightOf = (p: number, q: number) => metres(pLat[p], pLon[p], pLat[q], pLon[q]);
+  // Where a stop's walks may start: its doors that could be placed, else its own point
+  type End = { p: number; s: number };
+  const ownEnd: End[][] = stops.map((_, i) => (snaps[i] ? [{ p: i, s: 0 }] : []));
+  const ends: End[][] = stops.map((_, i) => {
+    const list = (access?.of.get(i) ?? []).filter((d) => snaps[S + d.door]).map((d) => ({ p: S + d.door, s: d.s }));
+    return list.length ? list : ownEnd[i];
   });
-  // Stops on a grid for "which stops are within WALK_PAIR_M"
-  const sgrid = new Map<number, number[]>();
+  // The pairs: stops whose points are within WALK_PAIR_M of each other (OWN), or whose ends are (END)
+  const OWN = 1, END = 2;
+  const eP: number[] = [], eStop: number[] = [], eKind: number[] = [];
   const SC = WALK_PAIR_M;
-  stops.forEach((st, i) => {
-    if (!snaps[i]) return;
-    const k = cellKey(Math.floor(X(st.lon * 1e7) / SC), Math.floor(Y(st.lat * 1e7) / SC));
-    const list = sgrid.get(k);
-    if (list) list.push(i);
-    else sgrid.set(k, [i]);
+  const sgrid = new Map<number, number[]>();
+  const entriesOf: number[][] = stops.map(() => []);
+  stops.forEach((_, i) => {
+    if (!ends[i].length) return;
+    const entry = (p: number, kind: number) => {
+      const e = eP.length;
+      eP.push(p);
+      eStop.push(i);
+      eKind.push(kind);
+      entriesOf[i].push(e);
+      const k = cellKey(Math.floor(X(pLon[p] * 1e7) / SC), Math.floor(Y(pLat[p] * 1e7) / SC));
+      const list = sgrid.get(k);
+      if (list) list.push(e);
+      else sgrid.set(k, [e]);
+    };
+    if (ends[i] === ownEnd[i]) entry(i, OWN | END);
+    else {
+      if (snaps[i]) entry(i, OWN);
+      for (const e of ends[i]) entry(e.p, END);
+    }
   });
+  type Pair = { i: number; j: number; a: End[]; b: End[] };
+  const wanted: Pair[] = [];
+  /** point -> the later points its walks are needed to */
+  const need = new Map<number, Set<number>>();
+  for (let i = 0; i < S; i++) {
+    const near = new Map<number, number>();
+    for (const e of entriesOf[i]) {
+      const p = eP[e];
+      const cx = Math.floor(X(pLon[p] * 1e7) / SC), cy = Math.floor(Y(pLat[p] * 1e7) / SC);
+      for (let gx = cx - 1; gx <= cx + 1; gx++)
+        for (let gy = cy - 1; gy <= cy + 1; gy++)
+          for (const f of sgrid.get(cellKey(gx, gy)) ?? []) {
+            const j = eStop[f], both = eKind[e] & eKind[f];
+            if (j <= i || !both || (near.get(j) ?? 0) === (OWN | END) || straightOf(p, eP[f]) > WALK_PAIR_M) continue;
+            near.set(j, (near.get(j) ?? 0) | both);
+          }
+    }
+    for (const [j, kinds] of near) {
+      const inside = !!access?.inside(i, j);
+      if (inside && !(kinds & OWN)) continue;
+      const pair: Pair = { i, j, a: inside ? ownEnd[i] : ends[i], b: inside ? ownEnd[j] : ends[j] };
+      wanted.push(pair);
+      for (const a of pair.a)
+        for (const b of pair.b) {
+          if (a.p === b.p) continue;
+          const lo = Math.min(a.p, b.p), hi = Math.max(a.p, b.p);
+          const set = need.get(lo);
+          if (set) set.add(hi);
+          else need.set(lo, new Set([hi]));
+        }
+    }
+  }
 
-  // Dijkstra from each stop, until every stop it may change to is settled or WALK_LIMIT_M is passed
+  // Dijkstra from each point, until every point its walk is needed to is settled or WALK_LIMIT_M is passed
   const dist = new Float64Array(n).fill(Infinity);
   const touched: number[] = [];
   const heapK: number[] = [], heapV: number[] = [];
@@ -350,38 +506,30 @@ export function stopWalks(g: WalkGraph, stops: WalkStop[]): { pairs: StopWalks; 
       push(d, node);
     }
   };
-  const pairs: StopWalks = [];
-  for (let i = 0; i < stops.length; i++) {
-    const a = snaps[i];
-    if (!a) continue;
-    const ax = X(stops[i].lon * 1e7), ay = Y(stops[i].lat * 1e7);
-    // Targets: later stops within WALK_PAIR_M in a straight line
-    const targets: { j: number; straight: number; best: number }[] = [];
-    const cx = Math.floor(ax / SC), cy = Math.floor(ay / SC);
-    for (let gx = cx - 1; gx <= cx + 1; gx++)
-      for (let gy = cy - 1; gy <= cy + 1; gy++)
-        for (const j of sgrid.get(cellKey(gx, gy)) ?? []) {
-          if (j <= i) continue;
-          const straight = metres(stops[i].lat, stops[i].lon, stops[j].lat, stops[j].lon);
-          if (straight > WALK_PAIR_M) continue;
-          const b = snaps[j]!;
-          // On the same segment: along it
-          const best = b.s === a.s ? a.off + Math.hypot(a.px - b.px, a.py - b.py) + b.off : Infinity;
-          targets.push({ j, straight, best });
-        }
-    if (!targets.length) continue;
-    // A target is reached through either end of its segment
+  /** lo * P + hi -> metres over the graph, of the pairs with a walk under WALK_LIMIT_M */
+  const walked = new Map<number, number>();
+  for (const [from, set] of [...need].sort((p, q) => p[0] - q[0])) {
+    const a = snaps[from]!;
+    const targets = [...set].map((to) => {
+      const b = snaps[to]!;
+      // On the same segment: along it
+      return { to, best: b.s >= 0 && b.s === a.s ? a.off + Math.hypot(a.px - b.px, a.py - b.py) + b.off : Infinity };
+    });
+    // A target is reached through either end of its segment (or at its node)
     const at = new Map<number, { t: number; extra: number }[]>();
     targets.forEach((t, k) => {
-      const b = snaps[t.j]!;
-      for (const [node, extra] of [[segU[b.s], b.toU + b.off], [segV[b.s], b.toV + b.off]]) {
+      const b = snaps[t.to]!;
+      for (const [node, extra] of b.s < 0 ? [[b.node, 0]] : [[segU[b.s], b.toU + b.off], [segV[b.s], b.toV + b.off]]) {
         const list = at.get(node);
         if (list) list.push({ t: k, extra });
         else at.set(node, [{ t: k, extra }]);
       }
     });
-    relax(segU[a.s], a.off + a.toU);
-    relax(segV[a.s], a.off + a.toV);
+    if (a.s < 0) relax(a.node, 0);
+    else {
+      relax(segU[a.s], a.off + a.toU);
+      relax(segV[a.s], a.off + a.toV);
+    }
     let open = targets.length;
     const settledT = new Uint8Array(targets.length);
     while (heapK.length && open) {
@@ -394,13 +542,29 @@ export function stopWalks(g: WalkGraph, stops: WalkStop[]): { pairs: StopWalks; 
       for (const hit of at.get(u) ?? []) if (d + hit.extra < targets[hit.t].best) targets[hit.t].best = d + hit.extra;
       for (let e = deg[u]; e < deg[u + 1]; e++) relax(adjTo[e], d + adjLen[e]);
     }
-    for (const t of targets) pairs.push({ i, j: t.j, m: t.best <= WALK_LIMIT_M ? Math.max(1, Math.round(t.straight), Math.round(t.best)) : 0 });
+    for (const t of targets) if (t.best <= WALK_LIMIT_M) walked.set(from * P + t.to, t.best);
     for (const node of touched) dist[node] = Infinity;
     touched.length = 0;
     heapK.length = 0;
     heapV.length = 0;
   }
-  return { pairs, placed: snaps.filter(Boolean).length };
+  // Each pair's walk: of its ends' pairs, the one with the least time (the walk at least the straight line)
+  const mps = DOOR_CHOICE_KMH / 3.6;
+  const pairs: StopWalks = wanted.map(({ i, j, a, b }) => {
+    let best: { m: number; cost: number; p: number; q: number } | null = null;
+    for (const ea of a)
+      for (const eb of b) {
+        const over = ea.p === eb.p ? 0 : walked.get(Math.min(ea.p, eb.p) * P + Math.max(ea.p, eb.p));
+        if (over === undefined) continue;
+        const m = Math.max(1, Math.round(straightOf(ea.p, eb.p)), Math.round(over));
+        const cost = m / mps + ea.s + eb.s;
+        if (!best || cost < best.cost) best = { m, cost, p: ea.p, q: eb.p };
+      }
+    if (!best) return { i, j, m: 0 };
+    return { i, j, m: best.m, ...(best.p >= S ? { di: best.p - S } : {}), ...(best.q >= S ? { dj: best.q - S } : {}) };
+  });
+  const doorSnaps = snaps.slice(S);
+  return { pairs, placed: ends.filter((e) => e.length).length, doors: { placed: doorSnaps.filter(Boolean).length, onNode: doorSnaps.filter((d) => d && d.s < 0).length } };
 }
 
 // ---- The file clients download (schedule/walks/<hash>.br)

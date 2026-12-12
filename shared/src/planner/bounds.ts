@@ -1,10 +1,11 @@
 import { routeTrips } from '../schedule/decode'
-import { FOOTPATH_MAX_M, type Csr, type Network } from './network'
+import { DETOUR, FOOTPATH_MAX_M, type Csr, type Network } from './network'
 
 /**
  * Lower bounds on "seconds from a stop to the destination", used to prune the search (./raptor.ts).
  * The graph is time-independent: an edge between consecutive stops of a pattern costs the fastest scheduled ride between them
- * on any day (no waiting), a footpath costs its walk at the fastest pace the query allows. Two ways to get the bounds:
+ * on any day (no waiting), a footpath costs its walk at the fastest pace the query allows: the walk the search itself would
+ * take (OpenStreetMap's where known, which is often shorter than the estimate), never more. Two ways to get the bounds:
  * - `exactBounds`: one backward Dijkstra from the destination per query (the default);
  * - `buildHubTable` + `hubBounds`: the "interchange to interchange" idea: distances to and from K hub stops are
  *   precomputed once, and a query combines them by the triangle inequality (ALT). Kept to measure it (shared/docs/planner.md).
@@ -57,11 +58,17 @@ export function minGraph(net: Network) {
 }
 
 let heapKey = new Int32Array(0), heapStop = new Int32Array(0)
-/** Dijkstra over ride edges of `g` plus footpaths (symmetric) at `secPerM`; `out` gets seconds from the sources (INF = unreachable) */
-export function dijkstra(net: Network, g: Csr, sources: ArrayLike<number>, sourceSec: ArrayLike<number>, secPerM: number, out: Int32Array, maxWalkM = FOOTPATH_MAX_M) {
+/**
+ * Dijkstra over ride edges of `g` plus footpaths (symmetric) at `secPerM`; `out` gets seconds from the sources (INF = unreachable).
+ * `secPerM` is per estimate metre, as in the search: a known walk costs walk / `detour` x secPerM, an unknown one its straight
+ * line x secPerM; a pair with no walk is no edge. `quicker`: rides into a stop that today beat the graph's (`Timetable.quicker`).
+ */
+export function dijkstra(net: Network, g: Csr, sources: ArrayLike<number>, sourceSec: ArrayLike<number>, secPerM: number, out: Int32Array, maxWalkM = FOOTPATH_MAX_M, detour = DETOUR, quicker: Map<number, number[]> | null = null) {
   out.fill(INF)
   // binary heap of (key, stop) with lazy deletion, in reused typed arrays
-  const g2 = g.to.length + net.fpTo.length + sources.length + 1
+  let extra = 0
+  if (quicker) for (const q of quicker.values()) extra += q.length >> 1
+  const g2 = g.to.length + net.fpTo.length + sources.length + extra + 1
   if (heapKey.length < g2) {
     heapKey = new Int32Array(g2)
     heapStop = new Int32Array(g2)
@@ -87,7 +94,7 @@ export function dijkstra(net: Network, g: Csr, sources: ArrayLike<number>, sourc
       push(d, s)
     }
   }
-  const { fpOff, fpTo, fpDist } = net
+  const { fpOff, fpTo, fpDist, fpWalk } = net
   while (size) {
     const key = hk[0], s = hs[0]
     size--
@@ -114,9 +121,19 @@ export function dijkstra(net: Network, g: Csr, sources: ArrayLike<number>, sourc
         push(d, v)
       }
     }
+    const q = quicker?.get(s)
+    if (q)
+      for (let j = 0; j < q.length; j += 2) {
+        const d = key + q[j + 1], v = q[j]
+        if (d < out[v]) {
+          out[v] = d
+          push(d, v)
+        }
+      }
     for (let j = fpOff[s]; j < fpOff[s + 1]; j++) {
-      if (fpDist[j] > maxWalkM) continue
-      const d = key + Math.floor(fpDist[j] * secPerM), v = fpTo[j]
+      const w = fpWalk[j]
+      if (w < 0 || fpDist[j] > maxWalkM) continue
+      const d = key + Math.floor((w > 0 ? w / detour : fpDist[j]) * secPerM), v = fpTo[j]
       if (d < out[v]) {
         out[v] = d
         push(d, v)
@@ -125,9 +142,12 @@ export function dijkstra(net: Network, g: Csr, sources: ArrayLike<number>, sourc
   }
 }
 
-/** Exact lower bounds to the destination: `egress` stops with their walking seconds to it */
-export function exactBounds(net: Network, egress: ArrayLike<number>, egressSec: ArrayLike<number>, secPerM: number, out = new Int32Array(net.n)): Int32Array {
-  dijkstra(net, minGraph(net).rev, egress, egressSec, secPerM, out)
+/**
+ * Exact lower bounds to the destination: `egress` stops with their walking seconds to it; `detour`: the factor in `secPerM`;
+ * `quicker`: the day's rides that beat the timetable (`Timetable.quicker`), so the bounds hold with live times too
+ */
+export function exactBounds(net: Network, egress: ArrayLike<number>, egressSec: ArrayLike<number>, secPerM: number, detour = DETOUR, quicker: Map<number, number[]> | null = null, out = new Int32Array(net.n)): Int32Array {
+  dijkstra(net, minGraph(net).rev, egress, egressSec, secPerM, out, FOOTPATH_MAX_M, detour, quicker)
   return out
 }
 
@@ -135,7 +155,7 @@ export function exactBounds(net: Network, egress: ArrayLike<number>, egressSec: 
 
 export type HubTable = {
   hubs: Int32Array
-  /** the pace the table's footpaths assume: valid as a bound for any walker no faster */
+  /** the pace the table's footpaths assume, per metre walked: valid as a bound for any walker no faster */
   secPerM: number
   /** per hub: seconds from every stop to the hub, and from the hub to every stop (65535 = unreachable) */
   to: Uint16Array[]
@@ -158,14 +178,14 @@ export function pickHubs(net: Network, k: number): Int32Array {
 export function buildHubTable(net: Network, k: number, maxKmh = 8): HubTable {
   const g = minGraph(net)
   const hubs = pickHubs(net, k)
-  const secPerM = 3.6 / maxKmh // (no detour factor: a bound for every setting)
+  const secPerM = 3.6 / maxKmh // (per metre walked, no detour factor: a bound for every setting)
   const tmp = new Int32Array(net.n)
   const pack = () => Uint16Array.from(tmp, (x) => Math.min(x, 65_535))
   const to: Uint16Array[] = [], from: Uint16Array[] = []
   for (const h of hubs) {
-    dijkstra(net, g.rev, [h], [0], secPerM, tmp)
+    dijkstra(net, g.rev, [h], [0], secPerM, tmp, FOOTPATH_MAX_M, 1)
     to.push(pack())
-    dijkstra(net, g.fwd, [h], [0], secPerM, tmp)
+    dijkstra(net, g.fwd, [h], [0], secPerM, tmp, FOOTPATH_MAX_M, 1)
     from.push(pack())
   }
   return { hubs, secPerM, to, from }

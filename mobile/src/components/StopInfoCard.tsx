@@ -3,7 +3,9 @@ import { CATEGORIES, categoryOf, type Category } from '@gone/shared/categories'
 import { useT } from '@gone/shared/i18n'
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import { useTimetablePaint } from '../lib/timetableColours'
+import { textOn } from '@gone/shared/lineVariants'
+import { useTimetableColours } from '@gone/shared/timetableView'
+import { useDark } from '../lib/basemap'
 import { SPACE, useColors } from '../theme'
 import CategoryIcon from './CategoryIcon'
 import RouteBadge from './RouteBadge'
@@ -20,7 +22,7 @@ export const categoriesOf = (routes: RouteRef[]) => CATEGORIES.filter((cat) => r
 /**
  * Header card for a stop or stop group: name, direction, lines (web's StopInfoCard).
  * `compact`: a whole group, its kinds of transport as pictograms instead of every badge.
- * While a timetable of its lines is on screen, each badge takes the colour its minutes have there (lib/timetableColours).
+ * While a timetable of its lines is on screen, each badge takes the colour its minutes have there (shared timetableView.ts).
  */
 export default function StopInfoCard({
   name,
@@ -39,7 +41,14 @@ export default function StopInfoCard({
 }) {
   const t = useT()
   const c = useColors()
-  const painted = useTimetablePaint(routes)
+  const variant = useTimetableColours(routes)
+  const dark = useDark()
+  const painted = (r: RouteRef): RouteRef => {
+    const v = variant(r)
+    if (!v) return r
+    const bg = dark ? v.dark : v.light
+    return { ...r, color: bg, textColor: textOn(bg) }
+  }
   return (
     <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: SPACE.gutter }}>
       <Text style={{ color: c.label, fontSize: 24, fontWeight: '700', lineHeight: 29 }}>{name}</Text>

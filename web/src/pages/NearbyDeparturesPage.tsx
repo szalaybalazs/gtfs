@@ -1,16 +1,15 @@
 import { Snow } from '@mynaui/icons-react'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense } from 'react'
 import Departures from '../components/Departures'
 import { CompassIcon, LocationIcon, RangeIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
-import { inCone } from '@gone/shared/aim'
-import { ANGLES, NEAR, RANGES, WIDTHS, useAimRange, useAimWidth, type Range, type Width } from '@gone/shared/aimRange'
+import { RANGES, WIDTHS, type Range, type Width } from '@gone/shared/aimRange'
 import Menu from '../components/Menu'
-import { distance, formatDistance } from '@gone/shared/geo'
+import { formatDistance } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { hasCompass, useCompass } from '../lib/useCompass'
-import { useDepartures } from '@gone/shared/useDepartures'
-import { useNearbyStations } from '@gone/shared/useNearbyStops'
+import { NEARBY_LINGER_S, NEARBY_ROWS } from '@gone/shared/lookAhead'
+import { useNearbyDepartures } from '@gone/shared/nearbyDepartures'
 
 const AimMap = lazy(() => import('../components/AimMap'))
 
@@ -21,54 +20,15 @@ const AimMap = lazy(() => import('../components/AimMap'))
  */
 export default function NearbyDeparturesPage() {
   const t = useT()
-  const [range, setRange] = useAimRange()
-  const [width, setWidth] = useAimWidth()
-  const angle = ANGLES[width]
-  // Stops from the stored stops snapshot (no request, works offline); the API only until there is one
-  const { location, query: stationsQuery, stations } = useNearbyStations(Math.max(range, NEAR) + 100)
-  const here = location.coords
   const compass = useCompass()
-  const [aiming, setAiming] = useState(false)
-  // Frozen: the cone stays where it is, so you can lower the phone and read the list
-  const [frozen, setFrozen] = useState<number | null>(null)
-  const heading = frozen ?? compass.heading ?? 0
-  const pointing = aiming && !compass.failure
-  const spots = useMemo(
-    () =>
-      stations
-        .flatMap(({ station }) => station.stops ?? [])
-        .flatMap((p) => (p.lat != null && p.lon != null && (p.routes ?? []).some(Boolean) ? [{ stopId: p.stopId, lat: p.lat, lon: p.lon }] : [])),
-    [stations],
-  )
-  const stopIds = useMemo(
-    () => (here ? spots.filter((p) => (pointing ? inCone(here, p, heading, range, angle) : distance(here, p) <= NEAR)).map((p) => p.stopId) : []),
-    [spots, here, pointing, heading, range, angle],
-  )
-  const toggleAim = () => {
-    setFrozen(null)
-    setAiming(!aiming)
-    if (aiming) compass.stop()
-    else void compass.start()
-  }
-  const departures = useDepartures(stopIds, { limit: 40 })
-
-  // While pointing, the nearest platform first
-  const listed = useMemo(() => {
-    // Rows kept from the last answer while the next is out may be from stops no longer in range or in the cone
-    const wanted = new Set(stopIds)
-    const rows = (departures.data?.departures ?? []).filter((d) => wanted.has(d.stopId))
-    if (!pointing || !here) return rows
-    const far = new Map(spots.map((p) => [p.stopId, distance(here, p)]))
-    return [...rows].sort((a, b) => (far.get(a.stopId) ?? Infinity) - (far.get(b.stopId) ?? Infinity) || a.departure.localeCompare(b.departure))
-  }, [departures.data, pointing, here, spots, stopIds])
+  // Which platforms, their departures and the cone: shared nearbyDepartures.ts
+  const { range, setRange, width, setWidth, angle, location, here, spots, aiming, toggleAim, pointing, heading, frozen, toggleFreeze, departures, listed, pending, message } = useNearbyDepartures(compass)
 
   const pin = (
     <button type="button" onClick={location.request} aria-label={t('nearby.update')} className="-m-1.5 rounded-full p-1.5 text-accent active:bg-fill">
       <LocationIcon filled={!!here} className={`h-5 w-5 ${location.loading ? 'animate-pulse' : ''}`} />
     </button>
   )
-  const message = location.error ? location.error : !here ? t('nearby.finding') : !stationsQuery.isPending && !stationsQuery.isError && stopIds.length === 0 ? pointing ? t('nearbyDep.noneAim') : t('nearbyDep.none', { n: NEAR }) : null
-
   return (
     <div className="min-h-dvh">
       <NavBar
@@ -115,12 +75,12 @@ export default function NearbyDeparturesPage() {
             </Suspense>
             <button
               type="button"
-              onClick={() => setFrozen(frozen == null ? heading : null)}
-              aria-pressed={frozen != null}
-              className={`flex w-full items-center justify-center gap-2 rounded-full py-3 text-[15px] font-semibold transition-[background-color,color,opacity] duration-300 active:opacity-60 motion-reduce:transition-none ${frozen != null ? 'bg-accent text-white' : 'bg-fill'}`}
+              onClick={toggleFreeze}
+              aria-pressed={frozen}
+              className={`flex w-full items-center justify-center gap-2 rounded-full py-3 text-[15px] font-semibold transition-[background-color,color,opacity] duration-300 active:opacity-60 motion-reduce:transition-none ${frozen ? 'bg-accent text-white' : 'bg-fill'}`}
             >
-              <Snow aria-hidden className={`h-5 w-5 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] motion-reduce:transition-none ${frozen != null ? 'rotate-90 scale-110' : ''}`} />
-              {t(frozen != null ? 'nearbyDep.unfreeze' : 'nearbyDep.freeze')}
+              <Snow aria-hidden className={`h-5 w-5 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] motion-reduce:transition-none ${frozen ? 'rotate-90 scale-110' : ''}`} />
+              {t(frozen ? 'nearbyDep.unfreeze' : 'nearbyDep.freeze')}
             </button>
           </div>
         )}
@@ -131,7 +91,7 @@ export default function NearbyDeparturesPage() {
         {message ? (
           <p className="rounded-2xl bg-surface p-gutter text-secondary">{message}</p>
         ) : (
-          <Departures departures={listed} isPending={departures.isPending || stationsQuery.isPending} error={departures.isError} onRetry={() => departures.refetch()} show={20} />
+          <Departures departures={listed} isPending={pending} error={departures.isError} onRetry={() => departures.refetch()} show={NEARBY_ROWS} linger={NEARBY_LINGER_S} />
         )}
       </main>
     </div>

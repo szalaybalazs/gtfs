@@ -6,7 +6,6 @@ import { useT } from '@gone/shared/i18n'
 import {
   BADGES_ZOOM,
   chosenLines,
-  GROUPS_ZOOM,
   lineTypesOf,
   mapGroups,
   newestFixes,
@@ -197,7 +196,8 @@ export default function TransitMap({
   const stations = useQuery({
     queryKey: ['mapStations', area.center, area.radius],
     queryFn: () => gql<NearbyStations>(MAP_STOPS_QUERY, { ...area.center, radius: area.radius }),
-    enabled: stationsOn && !snapshot.ready,
+    // Not while the stored stops are still being read at start: they answer in a moment
+    enabled: stationsOn && !snapshot.ready && !snapshot.pending,
     staleTime: 60 * 60_000,
     placeholderData: (prev) => prev,
   })

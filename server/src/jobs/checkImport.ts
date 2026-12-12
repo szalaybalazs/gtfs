@@ -1,7 +1,7 @@
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Resource } from "sst";
 import { task } from "sst/aws/task";
-import { DB_KEY, currentSignature } from "../common/sources.ts";
+import { DB_KEY, currentSignature, storedOf, upToDate, type Stored } from "../common/sources.ts";
 import { logEvent } from "../common/log.ts";
 
 // Lambda, every few minutes: has BKK (or Volán, MÁV) republished? If so, start the Fargate import.
@@ -35,18 +35,19 @@ export const handler = async () => {
     console.warn("Could not read every source's version header");
     return;
   }
-  let stored: string | undefined;
+  let stored: Stored = { failed: 0 };
   try {
-    stored = (await s3.send(new HeadObjectCommand({ Bucket: Resource.Gtfs.name, Key: DB_KEY }))).Metadata?.["source-sig"];
+    stored = storedOf((await s3.send(new HeadObjectCommand({ Bucket: Resource.Gtfs.name, Key: DB_KEY }))).Metadata);
   } catch {
     // No database yet: counts as changed
   }
-  if (stored === sig) {
-    logEvent("UpdateAvailable", { available: false });
+  if (upToDate(stored, sig)) {
+    logEvent("UpdateAvailable", { available: false, publishFailed: stored.failed });
     return;
   }
-  logEvent("UpdateAvailable", { available: true, sig, stored });
-  console.log(`New version: ${sig} (database has ${stored ?? "none"})`);
+  // Also the same version again, when its offline schedule was not published (the wait below spaces the tries an hour apart)
+  logEvent("UpdateAvailable", { available: true, sig, stored: stored.sig, publishFailed: stored.failed });
+  console.log(stored.sig === sig ? `The schedule of ${sig} was not published (${stored.failed} tries)` : `New version: ${sig} (database has ${stored.sig ?? "none"})`);
 
   if (process.env.IMPORT_PAUSED) {
     logEvent("ImportSkippedPaused");

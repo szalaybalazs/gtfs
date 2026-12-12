@@ -5,7 +5,7 @@ import { useT } from '@gone/shared/i18n'
 import { missesChange } from '@gone/shared/planner/live'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
-import { isRisky, minutes, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
+import { isRisky, minutes, optionArrival, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
 import { statusColor } from '@gone/shared/realtimeStatus'
 import { formatDelay } from '@gone/shared/time'
 import { clock, durationText } from '@gone/shared/planner/text'
@@ -181,6 +181,7 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
                   {o.live && <LiveIcon className="h-3 w-3" aria-hidden />}
                 </span>
                 <span className="text-secondary">→ {clock(baseMs, o.arr)}</span>
+                {optionArrival(o, baseMs) != null && <span className="ml-auto pl-2 text-right">{t('plan.optionArrives', { time: clock(baseMs, optionArrival(o, baseMs)!) })}</span>}
               </Link>
             ))}
           </div>

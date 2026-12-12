@@ -4,13 +4,13 @@ import { useAnimateNumbers } from '@gone/shared/animateNumbers'
 import { useDeparturesView, type DeparturesView } from '@gone/shared/departuresView'
 import { useFavorites } from '@gone/shared/favorites'
 import { formatDistance } from '@gone/shared/geo'
-import { intlLocale, useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '@gone/shared/i18n'
+import { formatBytes, intlLocale, LANGUAGE_OPTIONS, useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '@gone/shared/i18n'
 import { RADII, useNearbyRadius, type Radius } from '@gone/shared/nearbyRadius'
 import { useHomeNearby } from '@gone/shared/homeNearby'
 import { useTabByPlace } from '@gone/shared/tabByPlace'
 import { resetSchedule, useSchedule } from '@gone/shared/schedule/store'
 import { useShownMarks, type ShownMark } from '@gone/shared/shownMarks'
-import { useThemeSetting, type Theme } from '@gone/shared/themeSetting'
+import { THEME_OPTIONS, useThemeSetting, type Theme } from '@gone/shared/themeSetting'
 import * as Clipboard from 'expo-clipboard'
 import { router } from 'expo-router'
 import { useState, type ComponentType, type ReactNode } from 'react'
@@ -24,19 +24,8 @@ import { SPACE, useColors } from '../../../theme'
 import Chevron from '../../../components/Chevron'
 import { MarkIcon, MoonIcon, SunIcon, SystemThemeIcon, UpDownIcon, type IconProps } from '../../../components/Icons'
 
-// web SettingsPage THEMES: Mynaui CircleHalf / Sun / Moon, h-5 w-5
-const THEMES: { value: Theme; label: MessageKey; icon: ComponentType<IconProps> }[] = [
-  { value: 'system', label: 'settings.theme.system', icon: SystemThemeIcon },
-  { value: 'light', label: 'settings.theme.light', icon: SunIcon },
-  { value: 'dark', label: 'settings.theme.dark', icon: MoonIcon },
-]
-
-const LANGUAGES: { value: LocaleSetting; label: MessageKey }[] = [
-  { value: 'auto', label: 'settings.language.auto' },
-  { value: 'en', label: 'settings.language.en' },
-  { value: 'hu', label: 'settings.language.hu' },
-  { value: 'pt', label: 'settings.language.pt' },
-]
+// web SettingsPage's theme icons: Mynaui CircleHalf / Sun / Moon, h-5 w-5
+const THEME_ICONS: Record<Theme, ComponentType<IconProps>> = { system: SystemThemeIcon, light: SunIcon, dark: MoonIcon }
 
 // BKK's legend markers; Material icons stand in for web's circled glyphs
 // web LineMarks Legend: MarkIcon at 1.1em of 20 px (22 px), secondary (secondary/40 when hidden)
@@ -123,8 +112,9 @@ export default function Settings() {
       <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 32, gap: SPACE.section }}>
         <Group title={t('settings.appearance')}>
           <View style={{ flexDirection: 'row', gap: 4, padding: 4 }} accessibilityRole="radiogroup" accessibilityLabel={t('settings.theme')}>
-            {THEMES.map((o) => {
+            {THEME_OPTIONS.map((o) => {
               const on = theme === o.value
+              const Icon = THEME_ICONS[o.value]
               return (
                 <Pressable
                   key={o.value}
@@ -133,7 +123,7 @@ export default function Settings() {
                   accessibilityState={{ checked: on }}
                   style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 12, backgroundColor: on ? c.fill : undefined, opacity: pressed ? 0.6 : 1 })}
                 >
-                  <o.icon size={20} color={on ? c.accent : c.label} />
+                  <Icon size={20} color={on ? c.accent : c.label} />
                   <Text style={{ color: on ? c.accent : c.label, fontSize: 15, fontWeight: '500' }}>{t(o.label)}</Text>
                 </Pressable>
               )
@@ -142,9 +132,9 @@ export default function Settings() {
         </Group>
 
         <Group title={t('settings.language')}>
-          {selectRow(t('settings.language'), t(LANGUAGES.find((o) => o.value === language)!.label), {
+          {selectRow(t('settings.language'), t(LANGUAGE_OPTIONS.find((o) => o.value === language)!.label), {
             value: language,
-            options: LANGUAGES.map((o) => ({ value: o.value, title: t(o.label) })),
+            options: LANGUAGE_OPTIONS.map((o) => ({ value: o.value, title: t(o.label) })),
             onChange: (v) => setLanguage(v as LocaleSetting),
           })}
         </Group>
@@ -172,7 +162,7 @@ export default function Settings() {
 
         {/* iOS's "Stop group view": what a stop group opens with */}
         <Group title={t('card.departures')}>
-          {selectRow(t('departures.view'), t(view === 'timeline' ? 'departures.viewTime' : 'departures.viewLines'), {
+          {selectRow(t('settings.stopGroupView'), t(view === 'timeline' ? 'departures.viewTime' : 'departures.viewLines'), {
             value: view,
             options: [
               { value: 'lines', title: t('departures.viewLines') },
@@ -180,6 +170,10 @@ export default function Settings() {
             ],
             onChange: (v) => setView(v as DeparturesView),
           })}
+          {/* Every service change, not only those of the line or stop on screen */}
+          <Row label={t('settings.alerts')} onPress={() => router.push('/alerts')}>
+            <Chevron />
+          </Row>
         </Group>
 
         <View>
@@ -316,10 +310,4 @@ function Button({ label, onPress, disabled }: { label: string; onPress: () => vo
       <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500' }}>{label}</Text>
     </Pressable>
   )
-}
-
-/** 4.1 MB, 850 KB (decimal units, as the system shows storage) */
-function formatBytes(n: number) {
-  const f = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 1 })
-  return n >= 1e6 ? `${f.format(n / 1e6)} MB` : `${f.format(Math.max(1, Math.round(n / 1e3)))} KB`
 }

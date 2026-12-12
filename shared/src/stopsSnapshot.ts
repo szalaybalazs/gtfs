@@ -18,16 +18,16 @@ type Raw = {
 }
 
 export type SnapshotStation = Station
-type State = { stations: SnapshotStation[]; ready: boolean; hasRoutes: boolean; version: string | null }
+type State = { stations: SnapshotStation[]; ready: boolean; hasRoutes: boolean; version: string | null; pending: boolean }
 
-let state: State = { stations: [], ready: false, hasRoutes: false, version: null }
+let state: State = { stations: [], ready: false, hasRoutes: false, version: null, pending: false }
 const listeners = new Set<() => void>()
 const set = (s: State) => {
   state = s
   listeners.forEach((l) => l())
 }
 
-function parse(raw: Raw, version: string): State {
+function parse(raw: Raw, version: string): Omit<State, 'pending'> {
   if (raw.v !== 3) throw new Error('unsupported snapshot version')
   const routes: RouteRef[] = raw.routes.map(([routeId, shortName, color, textColor, type]) => ({
     routeId,
@@ -60,7 +60,15 @@ function parse(raw: Raw, version: string): State {
 /** Installs a stored or downloaded snapshot (`key`: its content key; the same key is not parsed twice). Throws if unreadable. */
 export function installStopsSnapshot(text: () => string, key: string) {
   if (state.ready && state.version === key) return
-  set(parse(JSON.parse(text()) as Raw, key))
+  set({ ...parse(JSON.parse(text()) as Raw, key), pending: false })
+}
+
+/**
+ * The schedule store says a stored snapshot is on its way (app start), or that none is coming after all: lists wait for it
+ * instead of asking the API for what the device is about to hand them.
+ */
+export function expectStopsSnapshot(coming: boolean) {
+  if (state.pending !== coming && !(coming && state.ready)) set({ ...state, pending: coming })
 }
 
 const subscribe = (l: () => void) => {
@@ -93,10 +101,10 @@ export function snapshotStation(id: string): SnapshotStation | null {
   return groups.map.get(id) ?? null
 }
 
-/** `ready` = loaded and carrying lines (usable for lists); otherwise keep using the API. */
+/** `ready` = loaded and carrying lines (usable for lists); otherwise keep using the API, unless one is `pending` (see above). */
 export function useStopsSnapshot() {
   const s = useSyncExternalStore(subscribe, () => state)
-  return { stations: s.stations, ready: s.ready && s.hasRoutes }
+  return { stations: s.stations, ready: s.ready && s.hasRoutes, pending: s.pending && !s.ready }
 }
 
 let usedTracked = false

@@ -188,13 +188,16 @@ struct StopTimetable: View {
         pickedDay = new <= today ? nil : new
     }
 
-    /// Like the departures' time controls: the day on the left (today, the next two, or any other in the time sheet), "Earlier" on the right.
+    /// The days the menu lists, today first (the web's 7); any other day is in the calendar behind "Other day"
+    private static let menuDays = 7
+
+    /// Like the departures' time controls: the day on the left (a week from today, or any other in the calendar), "Earlier" on the right.
     private var header: some View {
         HStack(spacing: 6) {
             Menu {
                 Picker("Day", selection: Binding(get: { shownDay }, set: { pick($0) })) {
-                    ForEach(today..<(today + 3), id: \.self) { Text(dayLabel($0)).tag($0) }
-                    if shownDay >= today + 3 { Text(dayLabel(shownDay)).tag(shownDay) }
+                    ForEach(today..<(today + Self.menuDays), id: \.self) { Text(dayLabel($0)).tag($0) }
+                    if shownDay >= today + Self.menuDays { Text(dayLabel(shownDay)).tag(shownDay) }
                 }
                 Divider()
                 Button { daySheet = true } label: { Label("Other day", systemImage: "calendar") }

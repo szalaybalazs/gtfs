@@ -22,12 +22,13 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   Volán around Budapest) into one `ScheduleData` and its `RouteBook`, installs the stops snapshot into `StopsSnapshotStore` (which reads the stored file itself at launch), batches
   `/realtime` (same rules as web), returns the offline part of a request plus the stops it doesn't cover.
 - `ScheduleDecode` and `ScheduleEngine` mirror `shared/src/schedule/{decode,engine}.ts`, `Models/Planner/` mirrors
-  `shared/src/planner/`; keep them in step. There is no test target: parity was checked by compiling those files on macOS with
-  small stubs (`LineRef`, `Departure`, `DeparturesRequest`, `TimeFormat`, `RealtimeStatus`) against cases dumped from the shared
-  code on the local sqlite (2026-12-11, format 2: every trip of all 9104 routes, 960 departure and last-departure cases, 4552 timetables, 400
-  planned journeys, all identical; again for the planner with the walks file and router walks at the ends: 300 queries,
-  all identical). The harness lived in a scratch folder; recreate it if either side changes. `WalkRouter.swift` (Apple Maps
-  walks at a journey's ends) has no TS twin: the web asks an OpenStreetMap router instead (`shared/src/planner/walks.ts`).
+  `shared/src/planner/`; keep them in step. There is no test target: parity is checked by compiling those files on macOS
+  with small stubs against cases dumped from the shared code on the local sqlite. `app/parity/engine/run.sh` does it for
+  decode + engine (README there; ~30 s, no Xcode build; must end `… lines identical`; 2026-12-11: 9,104 routes, 3,470
+  departure, 2,640 last-departure and 416 timetable cases). Its `Stubs.swift` copies `LineRef`, `Departure`,
+  `DeparturesRequest`, `TimeFormat`: add a field when the engine starts using one. `WalkRouter.swift` (Apple Maps walks at a
+  journey's ends, and every walk's line for the journey's map, `path(from:to:)`) has no TS twin: web and Android ask an
+  OpenStreetMap router instead (`shared/src/planner/osmFootRouter.ts`).
 - A stop is answered offline only if `ScheduleData.covers` it (every departure from it is in the packs and the calendar reaches
   far enough); `/realtime` is asked only for `realtimeStops` (BKK's and the HÉV's).
 - Realtime is a live subscription: lists call `ScheduleStore.watch(stops)` (through the `DeparturesViewModel.updates`
@@ -38,13 +39,26 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   Cancellations age like the deltas (90 s). The web and Android follow the same rules since 2026-12-11 (`shared/src/schedule/realtime.ts`).
 - The stop timetable shows scheduled times only (`ScheduleEngine.timetable`, shared: `schedule/timetable.ts`), refreshed
   daily. Trips that end at the stop are left out unless nothing else comes.
-  A day menu (7 days) and an "Earlier" toggle (today) sit above it; the "i" by the heading says the times are scheduled.
+  A day menu (today and the next 6 days, any other day in a calendar behind "Other day") and an "Earlier" toggle (today) sit
+  above it; the "i" by the heading says the times are scheduled. The departures' time sheet has pills for today and the
+  next two days, and the same calendar.
 - `DeparturesViewModel.load`: offline part shown at once; other operators' stops fetched from GraphQL and merged in
   (dedupe by id, sort by time then trip, re-cut by limit/perLine); on failure the offline part (and last good API rows) stay.
 - `scheduleURL` user default overrides the origin of `/schedule` and `/realtime` (development only; the widgets read their own
   domain, `….app.widgets`).
 - URLSession decodes `Content-Encoding: br` (checked on macOS over HTTPS/HTTP and the iOS 26.5 simulator; not run on iOS 18.2).
   `ScheduleStore.plain` decompresses with the Compression framework if a body ever arrives still compressed.
+
+## Shared with the web by rule, not by code
+- Stop search (`Models/Search.swift`): `Search.score` and `Usage` mirror `shared/src/search.ts` and `usage.ts` (same numbers,
+  same `usage-v1` JSON in the standard defaults). A stop's page records the visit; `StopsSnapshotStore.search` ranks. The
+  Routes tab still has its own simpler ranking.
+- Alerts (`Views/Alerts.swift`): `AlertsCache` keeps an answer 5 min per set of lines and stops; `ServiceAlert.follow` asks
+  again every 10 min while its `.task` lives (pages, and Home's "Disruption" tags, which share one request for every alert).
+- `Network.fetch` stops its HTTP request when its task is cancelled and throws `CancellationError`: callers must not show
+  that as a failure.
+- The trip page's stats line and map box are worked out in `TripViewModel` when the trip or path arrives, and a station's
+  rows are grouped in `StationRows` when they change: not in the views, which redraw every second.
 
 ## Traps
 - Routes page (`RoutesView`): no lazy stacks. On iOS 18 (the owner's phone) they make the page scroll down by itself; iOS 26

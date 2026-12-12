@@ -100,12 +100,53 @@ struct ServiceAlert: Identifiable, Hashable {
         return ongoing.count == 2 && planned.isEmpty ? ongoing : Array(ongoing.prefix(1))
     }
 
-    static func fetch(routeIds: [String], stopIds: [String]) async -> [ServiceAlert] {
-        guard !routeIds.isEmpty || !stopIds.isEmpty else { return [] }
-        let lang: GraphQLNullable<String> = .some(L10n.locale.language.languageCode?.identifier == "hu" ? "hu" : "en")
-        guard let data = try? await Network.shared.fetch(AlertsQuery(
-            routeIds: routeIds.isEmpty ? .null : .some(routeIds), stopIds: stopIds.isEmpty ? .null : .some(stopIds), lang: lang)) else { return [] }
-        return data.alerts.map(ServiceAlert.init)
+    /// Started and not yet over; a missing start or end counts as open (web: `anyInEffect`).
+    func inEffect(_ now: Foundation.Date = Foundation.Date()) -> Bool {
+        if let start, start > now { return false }
+        if let end, end <= now { return false }
+        return true
+    }
+
+    /// Keeps a page's alerts current for as long as the calling task lives (a `.task`: while the page is on screen): now,
+    /// from a copy up to 5 minutes old, then every 10 minutes (web: `useAlerts`). No lines and no stops: every alert.
+    /// `show` gets nil when a request failed (what is on screen stays); that one is tried again after a minute.
+    static func follow(routeIds: [String], stopIds: [String], _ show: @MainActor ([ServiceAlert]?) -> Void) async {
+        while !Task.isCancelled {
+            let list = await AlertsCache.shared.alerts(routeIds: routeIds, stopIds: stopIds)
+            guard !Task.isCancelled else { return }
+            await show(list)
+            try? await Task.sleep(for: list == nil ? .seconds(60) : AlertsCache.refetch)
+        }
+    }
+}
+
+/// Alerts as last asked for, by lines and stops: every page and favourite card with the same ones shares one request, made
+/// at most every 5 minutes (the web's `staleTime`).
+actor AlertsCache {
+    static let shared = AlertsCache()
+    static let fresh: TimeInterval = 5 * 60
+    static let refetch: Duration = .seconds(10 * 60)
+
+    private var held: [String: (at: Foundation.Date, task: Task<[ServiceAlert]?, Never>)] = [:]
+
+    /// Nil when the request failed (asked again the next time).
+    func alerts(routeIds: [String], stopIds: [String]) async -> [ServiceAlert]? {
+        let lang = L10n.locale.language.languageCode?.identifier == "hu" ? "hu" : "en"
+        let routes = routeIds.sorted(), stops = stopIds.sorted()
+        let key = "\(lang)|\(routes.joined(separator: ","))|\(stops.joined(separator: ","))"
+        let now = Foundation.Date()
+        if let h = held[key], now.timeIntervalSince(h.at) < Self.fresh { return await h.task.value }
+        held = held.filter { now.timeIntervalSince($0.value.at) < Self.fresh }
+        // Not the caller's child: a page that goes away must not cancel the request others wait for
+        let task = Task<[ServiceAlert]?, Never> {
+            guard let data = try? await Network.shared.fetch(AlertsQuery(
+                routeIds: routes.isEmpty ? .null : .some(routes), stopIds: stops.isEmpty ? .null : .some(stops), lang: .some(lang))) else { return nil }
+            return data.alerts.map(ServiceAlert.init)
+        }
+        held[key] = (now, task)
+        let list = await task.value
+        if list == nil, held[key]?.task == task { held[key] = nil }
+        return list
     }
 }
 
@@ -236,14 +277,18 @@ struct AlertsSection: View {
         // Empty, the stack is zero height but the parent's spacing still applies: take it back
         .padding(.vertical, gapBelow == nil && alerts.isEmpty ? -12 : 0)
         .padding(.bottom, gapBelow != nil && !alerts.isEmpty ? gapBelow! : 0)
-        .task(id: routeIds + ["|"] + stopIds) { alerts = await ServiceAlert.fetch(routeIds: routeIds, stopIds: stopIds) }
+        .task(id: routeIds + ["|"] + stopIds) {
+            // A page with no lines and no stops has no alerts of its own (not "every alert")
+            guard !routeIds.isEmpty || !stopIds.isEmpty else { alerts = []; return }
+            await ServiceAlert.follow(routeIds: routeIds, stopIds: stopIds) { if let list = $0 { alerts = list } }
+        }
         .sheet(item: $open) { AlertSheet(alert: $0) }
     }
 }
 
-/// Every service change for lines / stops: ongoing, then planned.
+/// Every service change for lines / stops (none given: all of them, the page Settings opens): ongoing, then planned.
 struct AlertsListView: View {
-    let routeIds: [String]
+    var routeIds: [String] = []
     var stopIds: [String] = []
     @State private var alerts: [ServiceAlert] = []
     @State private var loaded = false
@@ -266,7 +311,12 @@ struct AlertsListView: View {
         .background(Theme.canvas)
         .navigationTitle("Service changes")
         .navigationBarTitleDisplayMode(.inline)
-        .task { alerts = await ServiceAlert.fetch(routeIds: routeIds, stopIds: stopIds); loaded = true }
+        .task {
+            await ServiceAlert.follow(routeIds: routeIds, stopIds: stopIds) {
+                if let list = $0 { alerts = list }
+                loaded = true
+            }
+        }
         .sheet(item: $open) { AlertSheet(alert: $0) }
     }
 

@@ -1,7 +1,7 @@
 import { Camera, GeoJSONSource, Layer, Map, type LngLatBounds } from '@maplibre/maplibre-react-native'
 import { useT } from '@gone/shared/i18n'
 import { useMemo } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { useBasemapStyle, useDark } from '../lib/basemap'
 import { useColors } from '../theme'
 
@@ -11,7 +11,8 @@ type Stop = { stopId: string; lat: number; lon: number; name?: string | null }
 
 /**
  * A small, non-interactive map of these stops (and optionally a trip's path) on the recoloured basemap; `onPress` opens it full
- * screen. `current` marks one stop (dark, larger); `vehicle` draws a vehicle's disc.
+ * screen (`hint`: a small label in the corner that says so). `current` marks one stop (dark, larger); `vehicle` draws a
+ * vehicle's disc.
  */
 export default function MiniMap({
   stops,
@@ -19,6 +20,7 @@ export default function MiniMap({
   color,
   height = 200,
   onPress,
+  hint,
   current,
   vehicle,
 }: {
@@ -27,6 +29,7 @@ export default function MiniMap({
   color?: string | null
   height?: number
   onPress?: () => void
+  hint?: string
   current?: string | null
   vehicle?: { lat: number; lon: number; color?: string | null } | null
 }) {
@@ -107,7 +110,15 @@ export default function MiniMap({
         </Map>
       )}
       {/* Above the map: the whole card is one button (the map itself takes no gestures) */}
-      {onPress && <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />}
+      {onPress && (
+        <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
+          {hint && (
+            <View style={{ position: 'absolute', right: 8, bottom: 8, borderRadius: 999, backgroundColor: c.surface, opacity: 0.92, paddingHorizontal: 12, paddingVertical: 4, elevation: 2 }}>
+              <Text style={{ color: c.label, fontSize: 13, fontWeight: '600' }}>{hint}</Text>
+            </View>
+          )}
+        </Pressable>
+      )}
     </View>
   )
 }

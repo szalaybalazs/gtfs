@@ -3,6 +3,7 @@ import { favoriteId, useFavorites } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
 import { stopFavoriteOptions } from '@gone/shared/stationPage'
 import { recordVisit } from '@gone/shared/usage'
+import { stationHasMore, stationHours, stationRows } from '@gone/shared/lookAhead'
 import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
 import { useLastDeparture } from '@gone/shared/useLastDeparture'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -57,11 +58,11 @@ export default function StopPage() {
   const pickedAt = picked?.getTime()
   useEffect(() => setMore(0), [stopId, pickedAt])
   // One stop: show 10, fetch just enough spare (see useSteadyLimit)
-  const limit = 10 + more * 20
+  const limit = stationRows(true, more)
   const [fetched, setFetched] = useState<Departure[] | undefined>()
   const fetchLimit = useSteadyLimit(limit, fetched, !!after)
   // Sparse lines (trains): the next ones even when they are tomorrow's
-  const departures = useDepartures([stopId], { limit: fetchLimit, after, atLeast: 10 })
+  const departures = useDepartures([stopId], { limit: fetchLimit, after, atLeast: 10, hours: stationHours(more) })
   const lastOne = useLastDeparture([stopId], null, !after)
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
 
@@ -130,7 +131,7 @@ export default function StopPage() {
                 reference={picked}
                 toolbar={<AfterFilter stopIds={[stopId]} />}
                 show={limit}
-                footer={(departures.data?.departures.length ?? 0) >= fetchLimit ? <MoreButton onPress={() => setMore((m) => m + 1)} /> : null}
+                footer={stationHasMore(departures.data?.departures.length ?? 0, fetchLimit, more) ? <MoreButton onPress={() => setMore((m) => m + 1)} /> : null}
                 includePast={!!after}
                 highlightTrip={arrivedOn}
                 last={lastOne}

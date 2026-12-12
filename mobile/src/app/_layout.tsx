@@ -8,6 +8,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { installOsmFootRouter } from '@gone/shared/planner/osmFootRouter'
 import { sendCrashReports } from '../lib/crashReports'
 import { restoreFollowed } from '../lib/tripFollow'
 import { locateAtStart } from '../lib/useGeolocation'
@@ -15,6 +16,8 @@ import { refreshWidgets } from '../widget/taskHandler'
 
 initLocale()
 startSchedule()
+// Walks at a journey's ends and their lines on its map, from the OpenStreetMap foot router (as the web)
+installOsmFootRouter()
 restoreFollowed()
 // Offline or not deployed yet: tried again at the next start
 sendCrashReports().catch(() => {})

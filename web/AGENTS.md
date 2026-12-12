@@ -31,13 +31,20 @@ React 19 + Vite 8 + TanStack Query + Tailwind 4 PWA, pnpm. No test runner; Story
   (slow, failing and recovering `/realtime`; how to run it is in its first line).
 - `shared/src/schedule/departures.ts` + `shared/src/useDepartures.ts`: offline part first; stops of other operators (Volán away from Budapest) from
   GraphQL in a second query, merged in when it arrives (kept on failure); whole request from GraphQL only while the schedule isn't
-  loaded (a failing `/realtime` keeps the schedule's times, never the API). Query key `['departures', ids, routeIds, limit, after, arrivals, perLine]` is relied on by
-  Storybook stories.
+  loaded (a failing `/realtime` keeps the schedule's times, never the API). Query key `['departures', ids, routeIds, limit, after, arrivals, perLine, atLeast, hours]` is relied on by
+  Storybook stories (`hours`: null by default, 6 for favourite cards).
 
 ## Traps
 - Probing modules from the browser console with `import('/src/lib/…')` (or `/@fs/…/shared/src/…`) can give a different module instance than the app's after
   an HMR update (Vite adds `?t=`), so state looks empty. Check behaviour through network requests or the UI instead.
 - The old dev proxy dropped query strings on `/graphql` (`rewrite: () => '/'`); now kept.
-- `REFRESH_MS` (15 s) drives departures refetches; `useSteadyLimit` keeps the query key from changing often.
+- `REFRESH_MS` (10 s, as iOS) drives departures refetches; trip pages ask the API every `TRIP_REFRESH_MS` (15 s); `useSteadyLimit` keeps the query key from changing often.
 - Settings shows the offline storage size and a "Delete and re-download" action (`resetSchedule`).
+- Departure rows are memoised (`memo(DepartureRow, sameRow)` in `components/Departures.tsx`): a new row prop must be added
+  to `sameRow`, or the row won't redraw for it.
+- `components/ReorderRow.tsx`: wrapping drag-to-reorder row (Home's tab chips, pointer events); `ReorderList` is the vertical one.
+- The planner's picker asks photon.komoot.io for addresses, and the journey map asks routing.openstreetmap.de for the walks'
+  lines, both straight from the browser (shared modules, see shared/AGENTS.md).
+- Data-level tests in `scripts/` (how to run each is in its first line): `check-realtime-now.ts`, `check-favorites-read.ts`,
+  `check-shared-models.ts` (favourite requests and links, row keys and readings, chips, `moveTab`).
 - i18n: `shared/src/i18n.ts` (en + hu in one file) and `i18n.pt.ts`; every key needs all three.

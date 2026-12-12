@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import AfterFilter, { useAfter } from '../components/AfterFilter'
 import Alerts from '../components/Alerts'
-import Departures from '../components/Departures'
+import Departures, { MoreButton } from '../components/Departures'
 import { LocationIcon, StarIcon, SwapIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import RouteBadge from '../components/RouteBadge'
@@ -19,7 +19,7 @@ import { formatDistance, hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { recordVisit } from '@gone/shared/usage'
 import { useDepartures } from '@gone/shared/useDepartures'
-import { AT_LEAST, chooseStop, lineDepartures } from '@gone/shared/routePage'
+import { chooseStop, lineDepartures, lineRequest } from '@gone/shared/routePage'
 import { useLastDeparture } from '@gone/shared/useLastDeparture'
 import { useGeolocation } from '../lib/useGeolocation'
 
@@ -48,11 +48,19 @@ export default function RouteDetailsPage() {
 
   const { after, picked } = useAfter()
   const arrivedOn = useSearchParams()[0].get('trip')
-  // Everything on this line in the next 90 minutes (filtered by line on the server); a sparse line's next AT_LEAST instead
-  // (the rest of the day, or tomorrow morning's)
-  const departuresQuery = useDepartures(stop ? [stop.stopId] : [], { limit: 60, after, routeIds: [routeId], atLeast: AT_LEAST })
+  // Everything on this line in the next 90 minutes (filtered by line on the server); a sparse line's next 5 instead (the
+  // rest of the day, or tomorrow morning's). Each "Show more" adds 90 minutes and 5 rows (as iOS)
+  const [more, setMore] = useState(0)
+  // Another stop or chosen time on the same page starts from the first rows again ("Earlier" doesn't)
+  const listKey = `${stop?.stopId ?? ''}|${picked?.getTime() ?? ''}`
+  const [moreFor, setMoreFor] = useState(listKey)
+  if (moreFor !== listKey) {
+    setMoreFor(listKey)
+    setMore(0)
+  }
+  const departuresQuery = useDepartures(stop ? [stop.stopId] : [], { ...lineRequest(more), after, routeIds: [routeId] })
   const last = useLastDeparture(stop ? [stop.stopId] : [], [routeId], !after && !!stop)
-  const departures = lineDepartures(departuresQuery.data?.departures ?? [], route?.routeId ?? routeId, directions, direction, after?.getTime() ?? Date.now())
+  const { departures, hasMore } = lineDepartures(departuresQuery.data?.departures ?? [], route?.routeId ?? routeId, directions, direction, picked?.getTime() ?? Date.now(), more)
 
   const setParam = (changes: Record<string, string | null>) =>
     setParams(
@@ -184,6 +192,7 @@ export default function RouteDetailsPage() {
                 title={null}
                 last={last}
                 departures={departures}
+                footer={hasMore ? <MoreButton onClick={() => setMore((m) => m + 1)} /> : null}
                 empty={t('route.empty')}
                 isPending={departuresQuery.isPending}
                 error={departuresQuery.isError}

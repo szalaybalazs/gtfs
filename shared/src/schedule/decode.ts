@@ -88,12 +88,18 @@ export type Trips = {
   start: Int32Array
   /** per pattern, the trip indexes using it */
   byPattern: Int32Array[]
+  /** runs: the trips of one pattern and service, sorted by start. Run r is the trips runFirst[r] ..< runFirst[r + 1] */
+  runFirst: Int32Array
+  /** per pattern p, its runs: patternRuns[2 * p] ..< patternRuns[2 * p + 1] */
+  patternRuns: Int32Array
 }
 
 export type Profiles = {
   /** per profile: arrival / departure offset (seconds from the trip start) at each stop position */
   arr: Int32Array[]
   dep: Int32Array[]
+  /** per stop position: the latest any profile leaves it (a trip is there between its start and this long after) */
+  maxDep: Int32Array
 }
 
 export type ScheduleRoute = {
@@ -312,6 +318,8 @@ export function routeTrips(route: ScheduleRoute): { profiles: Profiles; trips: T
     }
     arr[p] = a
   }
+  const maxDep = new Int32Array(dep.reduce((n, d) => Math.max(n, d.length), 0))
+  for (const d of dep) for (let k = 0; k < d.length; k++) if (d[k] > maxDep[k]) maxDep[k] = d[k]
 
   const T = new Reader(raw.b, raw.trips, raw.ids)
   const runs = T.u()
@@ -324,12 +332,17 @@ export function routeTrips(route: ScheduleRoute): { profiles: Profiles; trips: T
   }
   const pattern = new Int32Array(count), profile = new Int32Array(count), service = new Int32Array(count), start = new Int32Array(count)
   const order = new Int32Array(count)
-  // Runs come sorted by pattern: a pattern's trips are one stretch
+  // Runs come sorted by pattern: a pattern's trips are one stretch, and so are its runs
   const first = new Int32Array(route.patterns.length).fill(-1), last = new Int32Array(route.patterns.length)
+  const runFirst = new Int32Array(runs + 1), patternRuns = new Int32Array(route.patterns.length * 2)
   let i = 0, runStart = 0
   for (let k = 0; k < runs; k++) {
     const p = runPattern[k]
-    if (p < first.length && first[p] < 0) first[p] = i
+    runFirst[k] = i
+    if (p < first.length && first[p] < 0) {
+      first[p] = i
+      patternRuns[2 * p] = k
+    }
     for (let j = 0; j < runCount[k]; j++, i++) {
       pattern[i] = p
       service[i] = runService[k]
@@ -337,12 +350,16 @@ export function routeTrips(route: ScheduleRoute): { profiles: Profiles; trips: T
       if (j === 0) start[i] = runStart += T.z()
       else start[i] = start[i - 1] + T.u()
     }
-    if (p < last.length) last[p] = i
+    if (p < last.length) {
+      last[p] = i
+      patternRuns[2 * p + 1] = k + 1
+    }
   }
+  runFirst[runs] = count
   const byPattern: Int32Array[] = route.patterns.map((_, p) => (first[p] < 0 ? order.subarray(0, 0) : order.subarray(first[p], last[p])))
   for (let k = 0; k < count; k++) profile[k] = T.u()
-  route.profiles = { arr, dep }
-  route.trips = { count, pattern, profile, service, start, byPattern }
+  route.profiles = { arr, dep, maxDep }
+  route.trips = { count, pattern, profile, service, start, byPattern, runFirst, patternRuns }
   return { profiles: route.profiles, trips: route.trips }
 }
 

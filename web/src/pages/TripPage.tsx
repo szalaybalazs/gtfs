@@ -20,7 +20,7 @@ import { hex } from '@gone/shared/geo'
 import { statusColor, statusLabel } from '@gone/shared/realtimeStatus'
 import { useT } from '@gone/shared/i18n'
 import { formatTime, formatTimeParts } from '@gone/shared/time'
-import { REFRESH_MS, useNow } from '@gone/shared/useTimetable'
+import { TRIP_REFRESH_MS, useNow } from '@gone/shared/useTimetable'
 import { useScheduleVia } from '@gone/shared/schedule/store'
 
 /** One vehicle's run: where it is, when it reaches each stop. */
@@ -46,7 +46,7 @@ export default function TripPage({ sheet }: {
   const query = useQuery({
     queryKey: tripKey(tripId, date),
     queryFn: () => gql<TripDetails>(TRIP_QUERY, { id: tripId, serviceDate: date }),
-    refetchInterval: REFRESH_MS,
+    refetchInterval: TRIP_REFRESH_MS,
   })
   // The shape doesn't change while you watch, so it's fetched once, outside the refresh
   const pathQuery = useQuery({

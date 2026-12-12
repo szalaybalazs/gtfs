@@ -9,25 +9,35 @@
 import Foundation
 
 enum JourneyLive {
-    /// What the feed says of a trip at a stop (trip id, service date without dashes, stop id)
-    typealias Lookup = (String, String, String) -> ScheduleRealtime.Update?
+    /// What the feed says of a trip at a stop (trip id, service date without dashes, stop id, and which call there when the
+    /// trip calls at the stop twice: 0 = any)
+    typealias Lookup = (String, String, String, Int) -> ScheduleRealtime.Update?
+    typealias Cancelled = (String, String) -> Bool
 
     private static func compact(_ date: String) -> String { date.replacingOccurrences(of: "-", with: "") }
 
-    private static func delay(_ u: ScheduleRealtime.Update?, _ scheduled: Date, departing: Bool) -> Int? {
-        guard let u else { return nil }
-        if let t = departing ? u.departureTime : u.arrivalTime { return Int((Double(t) - scheduled.timeIntervalSince1970).rounded()) }
-        return departing ? u.departureDelay ?? u.arrivalDelay : u.arrivalDelay ?? u.departureDelay
+    /// The two questions the feed is asked, over one answer of it (the update's stop sequence says which call it is for, as in
+    /// the departures engine)
+    static func lookup(_ rt: ScheduleRealtime) -> (look: Lookup, cancelled: Cancelled) {
+        ({ trip, date, stop, seq in
+            rt.byTripStop["\(trip)|\(stop)"]?.first { u in
+                !u.skipped && (u.trip.startDate == nil || compact(u.trip.startDate!) == date) && (seq == 0 || u.seq == nil || u.seq == seq)
+            }
+        }, { trip, date in rt.cancelled[trip]?.contains { $0 == nil || compact($0!) == date } ?? false })
     }
 
-    /// The ride with the feed's times. Where it says nothing any more (the vehicle has passed the stop), the last known ones stay.
-    static func updated(_ ride: Journey.Ride, _ look: Lookup, cancelled: (String, String) -> Bool) -> Journey.Ride {
+    private static func delay(_ u: ScheduleRealtime.Update?, _ scheduled: Date, departing: Bool) -> Int? {
+        u.flatMap { PlannerNetwork.reportedDelay($0, scheduled.timeIntervalSince1970, departing: departing) }
+    }
+
+    /// The ride with the feed's times; nil when the feed says nothing new of it
+    private static func refreshed(_ ride: Journey.Ride, _ look: Lookup, cancelled: Cancelled) -> Journey.Ride? {
         var r = ride
         let date = compact(r.serviceDate)
         r.cancelled = cancelled(r.tripId, date)
-        let dep = delay(look(r.tripId, date, r.from.stopId ?? ""), ride.scheduledDeparture, departing: true)
-        let arr = delay(look(r.tripId, date, r.to.stopId ?? ""), ride.scheduledArrival, departing: false)
-        guard dep != nil || arr != nil else { return r }
+        let dep = delay(look(r.tripId, date, r.from.stopId ?? "", r.fromSeq), ride.scheduledDeparture, departing: true)
+        let arr = delay(look(r.tripId, date, r.to.stopId ?? "", r.toSeq), ride.scheduledArrival, departing: false)
+        guard dep != nil || arr != nil else { return r.cancelled == ride.cancelled ? nil : r }
         r.live = true
         r.delay = dep ?? ride.delay
         r.arrivalDelay = arr ?? dep ?? ride.arrivalDelay
@@ -37,13 +47,20 @@ enum JourneyLive {
         return r
     }
 
+    /// The ride with the feed's times. Where it says nothing any more (the vehicle has passed the stop), the last known ones stay.
+    static func updated(_ ride: Journey.Ride, _ look: Lookup, cancelled: Cancelled) -> Journey.Ride {
+        refreshed(ride, look, cancelled: cancelled) ?? ride
+    }
+
     /// The whole journey around its rides' new times: when to leave, what each change leaves, when you arrive.
-    static func updated(_ j: Journey, settings S: PlannerSettings, now: Date = Date(), _ look: Lookup, cancelled: (String, String) -> Bool) -> Journey {
+    static func updated(_ j: Journey, settings S: PlannerSettings, now: Date = Date(), _ look: Lookup, cancelled: Cancelled) -> Journey {
+        let rides: [Journey.Ride?] = j.legs.map { if case .ride(let r) = $0 { refreshed(r, look, cancelled: cancelled) } else { nil } }
+        if rides.allSatisfy({ $0 == nil }) { return j }
         var legs = j.legs, leave = j.departure, previous: Journey.Ride?, arrival = j.arrival, ifMissed: Date?
         for i in legs.indices {
             switch legs[i] {
             case .ride(let r):
-                let new = updated(r, look, cancelled: cancelled)
+                let new = rides[i] ?? r
                 legs[i] = .ride(new)
                 previous = new
             case .walk(let w):
@@ -55,7 +72,7 @@ enum JourneyLive {
                     }
                     continue
                 }
-                let next = updated(old, look, cancelled: cancelled)
+                let next = rides[i + 1] ?? old
                 var start = w.start
                 if let p = previous { start = p.arrival } else {
                     // A later vehicle: first the hurry goes, then you can leave later
@@ -66,29 +83,36 @@ enum JourneyLive {
                     leave = start
                 }
                 let available = Int(next.departure.timeIntervalSince(start)), margin = available - w.seconds
-                if previous != nil, Double(available) < Double(w.seconds) / S.hurryFactor, let m = c.ifMissed { ifMissed = max(ifMissed ?? m, m) }
+                // Not even hurrying: the first vehicle as well as one after a change
+                let missed = Double(available) < Double(w.seconds) / S.hurryFactor
+                if missed, let m = c.ifMissed { ifMissed = max(ifMissed ?? m, m) }
                 let needs = previous != nil && w.metres == 0 ? 0 : max(0, w.seconds + S.slackS - available)
                 let pace = needs > 0 && available > S.hurrySlackS ? max(S.walkKmh, Double(w.metres) * 3.6 / Double(available - S.hurrySlackS)) : S.walkKmh
                 legs[i] = .walk(.init(role: w.role, from: w.from, to: w.to, metres: w.metres, seconds: w.seconds, start: start,
                                       connection: .init(availableS: available, marginS: margin, needS: needs, hurryKmh: (pace * 10).rounded() / 10,
-                                                        fragile: previous != nil && needs == 0 && margin < S.fragileMarginS, ifMissed: c.ifMissed)))
+                                                        fragile: previous != nil && needs == 0 && margin < S.fragileMarginS, missed: missed, ifMissed: c.ifMissed)))
             }
         }
-        // A change that won't work out: you arrive with what comes after it, where that is known
+        // A vehicle you won't catch: you arrive with what comes after it, where that is known
         return Journey(hurry: j.hurry, labels: j.labels, departure: leave, arrival: max(arrival, ifMissed ?? arrival), walkM: j.walkM, walkS: j.walkS, effortS: j.effortS, gainS: j.gainS, legs: legs)
     }
 
     /// The other vehicles from a ride's stop group to the one it ends at, leaving in this time: soonest first.
-    static func options(_ net: PlannerNetwork, book: RouteBook, _ ride: Journey.Ride, from: Date, until: Date, _ look: Lookup, cancelled: (String, String) -> Bool) -> [Journey.Ride] {
+    /// `same`: only those between the ride's own two stops (the same platforms), so the walks around it stay true.
+    static func options(_ net: PlannerNetwork, book: RouteBook, _ ride: Journey.Ride, from: Date, until: Date, _ look: Lookup, cancelled: Cancelled, same: Bool = false) -> [Journey.Ride] {
         guard let a = ride.from.stopId.flatMap({ net.data.stopNumber[$0] }).map(Int.init), let b = ride.to.stopId.flatMap({ net.data.stopNumber[$0] }).map(Int.init),
               a < net.n, b < net.n, net.station[a] != net.station[b], until > from else { return [] }
+        func at(_ s: Int32, _ end: Int) -> Bool { same ? Int(s) == end : net.station[Int(s)] == net.station[end] }
         let day = ServiceTime.localDay(from), base = ServiceTime.base(day)
         let lo = Int(from.timeIntervalSince1970 - base), hi = Int(until.timeIntervalSince1970 - base)
         func point(_ s: Int) -> JourneyPoint { JourneyPoint(stopId: net.data.stops[s], name: net.name[s], lat: net.lat[s], lon: net.lon[s]) }
         var out: [String: Journey.Ride] = [:]
-        for line in net.timetable(day: day).lines {
-            guard let j = line.stops.lastIndex(where: { net.station[Int($0)] == net.station[b] }), line.flags[j] & 3 != 1,
-                  let i = line.stops[..<j].lastIndex(where: { net.station[Int($0)] == net.station[a] }), line.flags[i] >> 2 != 1 else { continue }
+        let tt = net.timetable(day: day)
+        // (between two platforms: only the lines through the first can do)
+        let lines = same ? Set(tt.slLine[Int(tt.slOff[a])..<Int(tt.slOff[a + 1])]).map { tt.lines[Int($0)] } : tt.lines
+        for line in lines {
+            guard let j = line.stops.lastIndex(where: { at($0, b) }), line.flags[j] & 3 != 1,
+                  let i = line.stops[..<j].lastIndex(where: { at($0, a) }), line.flags[i] >> 2 != 1 else { continue }
             // Half an hour back: a late one may still be coming
             var t = line.earliest(i, lo - 1800)
             guard t >= 0 else { continue }
@@ -103,7 +127,8 @@ enum JourneyLive {
                     headsign: ScheduleEngine.cleanHeadsign(route.string(Int(pattern.stopHeadsigns[i])) ?? route.string(pattern.headsign)), tripId: id, serviceDate: date,
                     from: point(Int(line.stops[i])), to: point(Int(line.stops[j])), via: line.stops[(i + 1)..<j].map { point(Int($0)) },
                     departure: Date(timeIntervalSince1970: base + Double(line.start[t] + Int(line.dep[t][i]))),
-                    arrival: Date(timeIntervalSince1970: base + Double(line.start[t] + Int(line.arr[t][j]))), delay: 0, arrivalDelay: 0, live: false), look, cancelled: cancelled)
+                    arrival: Date(timeIntervalSince1970: base + Double(line.start[t] + Int(line.arr[t][j]))), delay: 0, arrivalDelay: 0, live: false,
+                    fromSeq: line.call(i), toSeq: line.call(j)), look, cancelled: cancelled)
                 if !r.cancelled, r.departure >= from, r.departure <= until { out["\(id)|\(date)"] = r }
             }
         }
@@ -112,10 +137,12 @@ enum JourneyLive {
 
     /// How long after the planned vehicle others are still worth naming, and how many of them
     private static let after: TimeInterval = 25 * 60, earlierCount = 3, laterCount = 2
+    /// How long after you could be at a later ride's stop its vehicles are looked for, to say when another choice gets you there
+    private static let onward: TimeInterval = 30 * 60
 
-    /// For each ride still ahead (by its place in the legs): what else you could take there, sooner or later than planned.
-    /// `stops`: every stop whose real times matter to this answer.
-    static func options(_ net: PlannerNetwork, book: RouteBook, _ j: Journey, now: Date, _ look: Lookup, cancelled: (String, String) -> Bool) -> (found: [Int: [Journey.Ride]], stops: Set<String>) {
+    /// For each ride still ahead (by its place in the legs): what else you could take there, sooner or later than planned, each
+    /// with when it gets you to the destination (`destinationArrival`). `stops`: every stop whose real times matter to this answer.
+    static func options(_ net: PlannerNetwork, book: RouteBook, _ j: Journey, now: Date, _ look: Lookup, cancelled: Cancelled) -> (found: [Int: [Journey.Ride]], stops: Set<String>) {
         var found: [Int: [Journey.Ride]] = [:], stops = Set<String>(), previous: Journey.Ride?
         for (i, leg) in j.legs.enumerated() {
             guard case .ride(let r) = leg else { continue }
@@ -130,6 +157,55 @@ enum JourneyLive {
             let list = Array(useful.filter { $0.departure < r.departure }.suffix(earlierCount) + useful.filter { $0.departure >= r.departure }.prefix(laterCount))
             if !list.isEmpty { found[i] = list }
         }
+        for (i, list) in found { found[i] = arriveWith(net, book: book, j, i, list, look, cancelled: cancelled) }
         return (found, stops)
+    }
+
+    /// When each of a ride's other vehicles gets you to the destination: no new plan, the journey's walks as they are, and at
+    /// every later ride the vehicle that gets you on soonest between that ride's own two stops (on any line; the planned one
+    /// counts), caught as a change is in a plan: the walk and the slack after you arrive. Later rides are looked up from when
+    /// the first of these vehicles could have you there until `onward` after the last; with nothing to catch in that time it
+    /// stays unknown.
+    private static func arriveWith(_ net: PlannerNetwork, book: RouteBook, _ j: Journey, _ i: Int, _ options: [Journey.Ride], _ look: Lookup, cancelled: Cancelled) -> [Journey.Ride] {
+        let S = PlannerSettings()
+        var at: [Date?] = options.map(\.arrival)
+        var walkS = 0
+        legs: for k in stride(from: i + 1, to: j.legs.count, by: 1) {
+            switch j.legs[k] {
+            case .walk(let w): walkS = w.seconds
+            case .ride(let leg):
+                let ready = at.map { $0?.addingTimeInterval(Double(walkS + S.slackS)) }
+                let known = ready.compactMap { $0 }
+                guard let first = known.min(), let last = known.max() else { break legs }
+                var rides = Self.options(net, book: book, leg, from: first, until: last.addingTimeInterval(onward), look, cancelled: cancelled, same: true)
+                if !leg.cancelled { rides.append(leg) }
+                at = ready.map { t in t.flatMap { t in rides.filter { $0.departure >= t }.map(\.arrival).min() } }
+                walkS = 0
+            }
+        }
+        // (after the last ride `walkS` is the walk to the destination)
+        return zip(options, at).map { o, t in
+            var o = o
+            o.destinationArrival = t?.addingTimeInterval(Double(walkS))
+            return o
+        }
+    }
+
+    /// The first vehicle has left, or leaves before you can be at its stop even hurrying
+    static func missesFirst(_ j: Journey) -> Bool {
+        j.legs.contains { if case .walk(let w) = $0 { w.role == .access && w.connection?.missed == true } else { false } }
+    }
+    private static func hurriesFirst(_ j: Journey) -> Bool {
+        j.legs.contains { if case .walk(let w) = $0 { w.role == .access && (w.connection?.needS ?? 0) > 0 } else { false } }
+    }
+
+    /// A list's journeys with the feed's times (`live`; nil: as they are), without those not worth offering any more: the
+    /// first vehicle can't be caught (it left early), or it now takes hurrying while another one listed gets there as soon
+    /// without. `at`: the earliest you leave (now, or the "leave at" time).
+    static func listed(_ list: [Journey], settings S: PlannerSettings, at: Date, _ live: (look: Lookup, cancelled: Cancelled)?) -> [Journey] {
+        let now = live.map { l in list.map { updated($0, settings: S, now: at, l.look, cancelled: l.cancelled) } } ?? list
+        let open = now.filter { !missesFirst($0) }
+        let calm = open.filter { !hurriesFirst($0) }
+        return open.filter { j in !hurriesFirst(j) || !calm.contains { $0.arrival <= j.arrival } }
     }
 }

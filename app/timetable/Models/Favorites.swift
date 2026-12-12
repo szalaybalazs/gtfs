@@ -227,6 +227,9 @@ final class FavoritesStore {
 
     func remove(_ id: String) { write { favorites.removeAll { $0.id == id } } }
 
+    /// Every favourite goes; the tabs stay (web: `clear`).
+    func clear() { write { favorites = [] } }
+
     /// Puts a favourite before another one of its tab (nil: last).
     func move(id: String, before targetId: String?) {
         guard id != targetId, let from = favorites.firstIndex(where: { $0.id == id }) else { return }

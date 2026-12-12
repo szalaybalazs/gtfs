@@ -16,6 +16,15 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   brotli-encoded files are decoded natively by Expo's `fetch`, `markFresh()` for
   pull to refresh (`fresh=1` for 5 s).
 - `src/polyfills.ts`: a UTF-8 `TextDecoder` if Hermes lacks one.
+- `_layout.tsx` installs the OpenStreetMap foot router (`shared/src/planner/osmFootRouter.ts`): real walks at a journey's
+  ends and the walks' lines on its map, online only. The planner's place picker asks Photon for addresses from 3 characters.
+- `src/lib/tripPreview.ts`: the tapped row's line and destination for the trip page while it loads (web uses router state).
+- `src/lib/useCompass.ts` `useHasCompass`: no sensor list without a sensor library, so it listens for a heading for 5 s and
+  remembers the answer (`has-compass`); expo-location keeps one heading watch per app, so the probe ends before the button
+  starts its own.
+- `AfterFilter` holds an "Earlier" answer for its own page while another is in front (`router.setParams` always writes to
+  the focused route). Switching tabs from code: `router.navigate('/(stops)/stops')` (not yet seen on a device).
+- A full-screen map over a page is a `Modal` with its own `GestureHandlerRootView` (trip page, "Stops here").
 - `metro.config.js`: forces one copy of react / @tanstack/react-query (shared/ has its own dev copies for type-checking).
 - `android/` is generated (`npx expo prebuild -p android`), not committed: change `app.json` or a config plugin instead.
 
@@ -58,7 +67,8 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   components by react-native-svg-transformer (`metro.config.js`).
 
 ## Widget
-- `src/widget/`: drawn headless by `taskHandler.tsx`; `ConfigScreen.tsx` is its configuration activity (`widgetFeatures` in
+- `src/widget/`: drawn headless by `taskHandler.tsx` (its request and link come from `shared/src/favoriteCard.ts`; it asks for
+  3 hours and 16 rows itself, and waits for `storedStopsLoaded()`); `ConfigScreen.tsx` is its configuration activity (`widgetFeatures` in
   app.json): the chosen favourite ids are kept per widget id (`widget-favorites:<id>`), none means the first ones. Rows by
   the widget's height (2 to 4).
 

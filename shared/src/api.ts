@@ -9,7 +9,8 @@ export async function gql<T>(query: string, variables?: Record<string, unknown>)
   })
   if (!res.ok) throw new Error(`Request failed: ${res.status}`)
   const body = (await res.json()) as { data?: T; errors?: { message: string }[] }
-  if (body.errors?.length && !body.data) throw new Error(body.errors[0].message)
+  // A failed resolver leaves its field null: with nothing else in the answer that is an error (Retry), not "not found"
+  if (body.errors?.length && (!body.data || Object.values(body.data).every((v) => v == null))) throw new Error(body.errors[0].message)
   return body.data as T
 }
 

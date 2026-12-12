@@ -27,3 +27,16 @@ export const currentSignature = async (): Promise<string | null> => {
 };
 
 export const DB_KEY = "timetable.sqlite.zst";
+
+// The uploaded database carries what it was built from as object metadata: `source-sig`, and `publish-failed` when its
+// offline schedule did not go out: how many imports of these sources in a row ended so. The API has the new timetable then,
+// the apps don't, so the import is run again for the same sources, a few times.
+/** After this many failed publishes of the same sources nothing is retried (a refused publish counts as all of them at once) */
+export const PUBLISH_TRIES = 3;
+export type Stored = { sig?: string; failed: number };
+export const storedOf = (metadata: Record<string, string> | undefined): Stored => ({
+  sig: metadata?.["source-sig"],
+  failed: Number(metadata?.["publish-failed"]) || 0,
+});
+/** Nothing to import: the same sources, and their schedule was published (or failed too often to try again unasked) */
+export const upToDate = (stored: Stored, sig: string) => stored.sig === sig && (stored.failed === 0 || stored.failed >= PUBLISH_TRIES);

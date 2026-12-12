@@ -4,11 +4,12 @@ import CategoryIcon from './CategoryIcon'
 import type { RouteRef } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import RouteBadge from './RouteBadge'
-import { useTimetablePaint } from '../lib/timetableColours'
+import { variantPaint } from '@gone/shared/lineVariants'
+import { useTimetableColours } from '@gone/shared/timetableView'
 
 /**
  * Header card for a stop or stop group: name, direction, lines. The map's bottom card shows the same content (`bare`).
- * The line badges follow the timetable view's colours by themselves (lib/timetableColours).
+ * The line badges follow the timetable view's colours by themselves (shared timetableView.ts).
  * Direction matters most for telling platforms apart, so it gets its own line.
  */
 export default function StopInfoCard({
@@ -33,7 +34,8 @@ export default function StopInfoCard({
   const t = useT()
   // While the timetable of these lines is on screen (wherever: this page, or under the map's card), each badge takes the
   // colour its minutes have there
-  const paint = useTimetablePaint(routes)
+  const variant = useTimetableColours(routes)
+  const paint = (r: RouteRef) => ((v) => v && variantPaint(v))(variant(r))
   return (
     <section className={bare ? '' : 'rounded-2xl bg-surface p-gutter'}>
       <div className={bare ? 'pr-10' : ''}>

@@ -6,7 +6,8 @@ import { storage } from '../platform'
  * the places picked lately. No DOM.
  */
 
-export type PlanPlace = { name: string; lat: number; lon: number; stationId?: string }
+/** `detail`: the street or town under an address or a place found by name (see placeSearch.ts) */
+export type PlanPlace = { name: string; detail?: string; lat: number; lon: number; stationId?: string }
 /** 'here' = the device's position, resolved by the app when planning */
 export type PlanEnd = PlanPlace | 'here' | null
 export type PlanMode = 'now' | 'depart' | 'arrive'

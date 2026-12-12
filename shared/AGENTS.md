@@ -13,7 +13,27 @@ the `.ts` sources). pnpm workspace at the repo root.
 - `src/planner/`: offline journey planner ([docs/planner.md](docs/planner.md)). `usePlanner.ts` wires it to the schedule store,
   the stops snapshot and `/realtime`; `places.ts` holds the form, recent places and the `walk-kmh` setting. Web: `/plan`.
 - Storage keys (`favorites-v2`, `locale`, …) are the same on every platform: favourites export/import moves between them.
-- `src/routePage.ts`: which stop a line's page shows and its departures there (web and Android; iOS: `RouteDetailsViewModel`).
+- `src/routePage.ts`: which stop a line's page shows and its departures there (web and Android; iOS: `RouteDetailsViewModel`);
+  `lineRequest(more)` / `lineDepartures(..., more)` drive its "Show more".
+- `src/lookAhead.ts`: the hours, row counts and linger times the three apps must agree on (iOS is the reference; each
+  number names its Swift source).
+- Page models shared by web and Android (markup stays in each app): `departureRows.ts` (`departureKey`, the one key for a
+  departure row everywhere: it ends with the scheduled time, so a loop line's two calls differ; kept, leaving and new rows;
+  the reading rows are compared by before they redraw), `favoriteCard.ts` (a favourite's request, title and link; page
+  names differ per app, so links are built with roots: `favoritePath(link, roots)`), `timetableView.ts`, `routesList.ts`
+  (`stationLinesUrl(root, …)`), `nearbyDepartures.ts`, `useAllAlerts.ts` (the alerts page without a line or stop).
+- `favoriteActions.moveTab(id, to)` takes a step (-1 / 1) or `{ before }`. Favourites that couldn't be read (storage failed,
+  text that isn't JSON) are not replaced by an empty list: the next change joins what the device holds, damaged text is kept
+  under `<key>-damaged` (`web/scripts/check-favorites-read.ts`).
+- Start: the stored packs become usable first, the stops snapshot ~60 ms later (`schedule/store.ts`, `STOPS_AFTER_MS`);
+  `useStopsSnapshot().pending` tells lists to wait for it instead of asking the API; code outside React that needs the
+  stops awaits `storedStopsLoaded()` (the Android widget).
+- `src/planner/placeSearch.ts`: addresses for the planner's ends from Photon (photon.komoot.io; only the typed text and, for
+  English, `lang=en` leave the device; `lang` accepts en/de/fr only). `src/planner/osmFootRouter.ts`: walking metres at a
+  journey's ends and the walks' lines for its map from the OpenStreetMap foot router (web and Android; iOS: Apple Maps).
+- The engines rely on the TRIPS order of the format (runs sorted by pattern; within a run trips sorted by start) and on
+  travel and dwell times being non-negative: an encoder change that breaks either breaks departures.
+- `gql` throws when an answer has errors and only null fields (Retry, not "not found").
 
 ## Commands
 - Type-check: `pnpm --filter @gone/shared typecheck` (or `npx tsc -p .` here). Web's `npx tsc -b` also checks what it imports.

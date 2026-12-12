@@ -156,7 +156,8 @@ export function raptor(net: Network, ws: Workspace, q: RunInput): RawJourney[] {
       ws.scans++
       for (let i = p0; i <= last; i++) {
         const s = stops[i]
-        if (t >= 0 && (flags[i] & 3) !== 1) {
+        // (not back at the stop it was boarded at: a loop's second call there is no ride)
+        if (t >= 0 && (flags[i] & 3) !== 1 && s !== stops[board]) {
           const a = start[t] + tArr[t][i]
           if (a < bestArr[s] && a + (lb ? lb[s] : 0) < targetBest) {
             if (arr[s] === INF) improved.push(s)

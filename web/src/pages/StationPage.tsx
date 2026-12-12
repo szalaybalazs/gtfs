@@ -19,6 +19,7 @@ import { recordVisit } from '@gone/shared/usage'
 import { fetchStation, findCachedStation, stationKey } from '@gone/shared/prefetch'
 import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
 import { useDeparturesView } from '@gone/shared/departuresView'
+import { stationHasMore, stationHours, stationRows } from '@gone/shared/lookAhead'
 import { useLastDeparture } from '@gone/shared/useLastDeparture'
 import type { Departure } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
@@ -81,10 +82,10 @@ export default function StationPage({ sheet: embed }: {
   const { after, picked } = useAfter()
   const arrivedOn = params.get('trip')
   // With ?from= the stop is already known, so departures load in parallel with the stop group (no waterfall)
-  // A whole stop group shows more than one platform; each "Show more" adds 20
+  // A whole stop group shows more than one platform; each "Show more" adds 20 rows and looks an hour further ahead (as iOS)
   const [more, setMore] = useState(0)
   // Show 20 for a whole stop group, 10 for one platform; fetch just enough spare (see useSteadyLimit)
-  const limit = (from ? 10 : 20) + more * 20
+  const limit = stationRows(!!from, more)
   const [fetched, setFetched] = useState<Departure[] | undefined>()
   const fetchLimit = useSteadyLimit(limit, fetched, !!after)
   // Arrivals too: always on a terminus platform (nothing departs there), otherwise via the switch
@@ -99,7 +100,7 @@ export default function StationPage({ sheet: embed }: {
   const board = canBoard && view === 'lines'
   // A single platform always asks for arrivals (we don't know yet if it's a terminus when the request
   // starts, in parallel with the stop group); rows that end here are dropped below unless wanted
-  const departures = useDepartures(ids, { perLine: board ? 4 : null, limit: board ? 300 : fetchLimit, enabled: !!station || !!from, after, routeIds: multi ? lineIds : null, arrivals: arrivals || !!from, atLeast: 10 })
+  const departures = useDepartures(ids, { perLine: board ? 4 : null, limit: board ? 300 : fetchLimit, enabled: !!station || !!from, after, routeIds: multi ? lineIds : null, arrivals: arrivals || !!from, atLeast: 10, hours: stationHours(more) })
   // Said only for "now": with a chosen time the list isn't about today's end
   const last = useLastDeparture(ids, multi ? lineIds : null, !after && (!!station || !!from))
   const shownDepartures = useMemo(() => shownStationDepartures(departures.data?.departures ?? [], arrivals), [departures.data, arrivals])
@@ -240,7 +241,7 @@ export default function StationPage({ sheet: embed }: {
                 board={board && shownDepartures.length > 0 ? <LineBoard reference={picked} departures={shownDepartures} stationPath={`/stations/${encodeURIComponent(station.stationId)}`} /> : undefined}
                 show={limit}
                 last={last}
-                footer={!board && (departures.data?.departures.length ?? 0) >= fetchLimit ? <MoreButton onClick={() => setMore((m) => m + 1)} /> : null}
+                footer={!board && stationHasMore(departures.data?.departures.length ?? 0, fetchLimit, more) ? <MoreButton onClick={() => setMore((m) => m + 1)} /> : null}
                 includePast={!!after}
                 highlightTrip={arrivedOn}
                 // The view switch (board / time order) sits by the heading, so the toolbar only holds time controls

@@ -6,7 +6,7 @@ import { score } from './search'
 import { searchStations, stationsNear, useStopsSnapshot } from './stopsSnapshot'
 import { rank } from './usage'
 
-const PAGE_SIZE = 20
+const PAGE_SIZE = 30
 
 /**
  * Every stop group for the Stops tab: nearest first (as stored when there's no position), searchable by name, a page at a
@@ -39,7 +39,7 @@ export function useStationList(search: string) {
     getNextPageParam: ({ stations }) => (stations.page + 1 < stations.pages ? stations.page + 1 : undefined),
     staleTime: 60 * 60_000,
     placeholderData: (prev) => prev,
-    enabled: !local,
+    enabled: !local && !snapshot.pending,
   })
   const apiStations = useMemo(() => {
     const list = (query.data?.pages.flatMap((p) => p.stations.data) ?? []).filter((s) => s.routes.length > 0)

@@ -5,7 +5,7 @@ import {
   ensureFeeds,
   fresh,
   onFeedUpdate,
-  type Row,
+  type Kind,
 } from "./realtimeFeed";
 
 export { vehicleModel } from "./realtimeFeed";
@@ -14,50 +14,54 @@ export { vehicleModel } from "./realtimeFeed";
 // and mirrored into TEMP tables, which shadow the (empty) tables of the same name in the read-only static database, so the
 // existing SQL joins keep working.
 
-let loadedGeneration = -1;
-/** Whether the TEMP tables hold rows of each feed: once a feed is too old to serve, they are emptied too */
-const holds = { trips: false, vehicles: false };
-// The TEMP tables need rebuilding from the new rows
-onFeedUpdate(() => (loadedGeneration = -1));
-
-const fill = (table: string, columns: string[], rows: Row[]) => {
-  const db = connection();
-  db.exec(`DELETE FROM temp.${table}`);
-  const insert = db.prepare(
-    `INSERT INTO temp.${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`
-  );
-  for (const row of rows) insert.run(...row);
+const TABLES = {
+  trips: { name: "stop_time_updates", columns: STOP_TIME_UPDATE_COLUMNS },
+  vehicles: { name: "vehicle_positions", columns: VEHICLE_POSITION_COLUMNS },
+} as const;
+/** Per feed: the database its TEMP table was last filled in (-1: its rows changed since), and whether it holds rows */
+const loaded: Record<Kind, { generation: number; rows: boolean }> = {
+  trips: { generation: -1, rows: false },
+  vehicles: { generation: -1, rows: false },
 };
+// Only the table of the feed that changed needs rebuilding
+onFeedUpdate((kind) => (loaded[kind].generation = -1));
+let tablesIn = -1;
 
-const load = () => {
+const load = (kind: Kind) => {
   const db = connection();
-  db.exec(`
-    CREATE TEMP TABLE IF NOT EXISTS stop_time_updates (${STOP_TIME_UPDATE_COLUMNS.join(", ")});
-    CREATE INDEX IF NOT EXISTS temp.idx_stop_time_updates ON stop_time_updates (trip_id, stop_id);
-    CREATE TEMP TABLE IF NOT EXISTS vehicle_positions (${VEHICLE_POSITION_COLUMNS.join(", ")});
-  `);
-  const now = Date.now();
+  if (tablesIn !== generation) {
+    db.exec(`
+      CREATE TEMP TABLE IF NOT EXISTS stop_time_updates (${STOP_TIME_UPDATE_COLUMNS.join(", ")});
+      CREATE INDEX IF NOT EXISTS temp.idx_stop_time_updates ON stop_time_updates (trip_id, stop_id);
+      CREATE TEMP TABLE IF NOT EXISTS vehicle_positions (${VEHICLE_POSITION_COLUMNS.join(", ")});
+    `);
+    tablesIn = generation;
+  }
+  const { name, columns } = TABLES[kind];
+  const rows = fresh(kind, Date.now());
   db.exec("BEGIN");
   try {
-    const trips = fresh("trips", now);
-    const vehicles = fresh("vehicles", now);
-    fill("stop_time_updates", STOP_TIME_UPDATE_COLUMNS, trips);
-    fill("vehicle_positions", VEHICLE_POSITION_COLUMNS, vehicles);
+    db.exec(`DELETE FROM temp.${name}`);
+    const insert = db.prepare(`INSERT INTO temp.${name} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`);
+    for (const row of rows) insert.run(...row);
     db.exec("COMMIT");
-    holds.trips = trips.length > 0;
-    holds.vehicles = vehicles.length > 0;
   } catch (err) {
     db.exec("ROLLBACK");
     throw err;
   }
-  loadedGeneration = generation;
+  loaded[kind] = { generation, rows: rows.length > 0 };
 };
 
-/** Make sure the realtime TEMP tables are ready (see ensureFeeds for when this waits on BKK). */
-export const ensureRealtime = async () => {
-  await ensureFeeds(["trips", "vehicles"]);
-  // Also when a feed went stale since (BKK down on a warm instance): its rows must not be served as realtime for hours
+/**
+ * Make sure the realtime TEMP tables of these feeds are ready (see ensureFeeds for when this waits on BKK). A query names
+ * only the feeds it reads: departures don't wait for the vehicles feed, and a feed that isn't asked for isn't fetched.
+ */
+export const ensureRealtime = async (kinds: Kind[]) => {
+  await ensureFeeds(kinds);
   const now = Date.now();
-  const stale = (holds.trips && !fresh("trips", now).length) || (holds.vehicles && !fresh("vehicles", now).length);
-  if (loadedGeneration !== generation || stale) load();
+  for (const kind of kinds) {
+    // Also when the feed went stale since (BKK down on a warm instance): its rows must not be served as realtime for hours
+    const stale = loaded[kind].rows && !fresh(kind, now).length;
+    if (loaded[kind].generation !== generation || stale) load(kind);
+  }
 };

@@ -23,11 +23,14 @@ final class PlannerLine {
     let start: [Int]
     let trip: [Int]
     let day: [Int]
-    /// Per trip: arrival / departure offsets per position (the route's profile arrays)
+    /// Per trip: arrival / departure offsets per position (the route's profile arrays; a trip's own where the feed moves its
+    /// stops differently)
     let arr: [[Int32]]
     let dep: [[Int32]]
 
-    init(route: ScheduleRoute, pattern: Int, start: [Int], trip: [Int], day: [Int]) {
+    typealias Profile = (arr: [Int32], dep: [Int32])
+
+    init(route: ScheduleRoute, pattern: Int, start: [Int], trip: [Int], day: [Int], own: [Profile?]) {
         self.route = route
         self.pattern = pattern
         stops = route.patterns[pattern].stops
@@ -36,9 +39,12 @@ final class PlannerLine {
         self.start = start
         self.trip = trip
         self.day = day
-        arr = trip.map { route.arr[Int(route.tripProfile[$0])] }
-        dep = trip.map { route.dep[Int(route.tripProfile[$0])] }
+        arr = trip.indices.map { own[$0]?.arr ?? route.arr[Int(route.tripProfile[trip[$0]])] }
+        dep = trip.indices.map { own[$0]?.dep ?? route.dep[Int(route.tripProfile[trip[$0]])] }
     }
+
+    /// Which call position `pos` is when the trip calls at that stop twice (1-based: the feed's stop sequence), else 0
+    func call(_ pos: Int) -> Int { stops.firstIndex(of: stops[pos]) != stops.lastIndex(of: stops[pos]) ? pos + 1 : 0 }
 
     /// First trip leaving position `i` at or after `t` (-1: none)
     func earliest(_ i: Int, _ t: Int) -> Int {
@@ -70,11 +76,18 @@ final class PlannerTimetable {
     let slOff: [Int32]
     let slLine: [Int32]
     let slPos: [Int32]
+    /// The lines of a route (by its place in the schedule's routes): lines[routeOff[r] ..< routeOff[r + 1]]
+    let routeOff: [Int]
+    /// Hops a vehicle is making faster than its timetable says (it is catching up), by the stop they end at. The lower
+    /// bounds are built from the timetable, so they need these too.
+    let quicker: [Int: [(from: Int, sec: Int32)]]
 
-    init(day: Int, starts: [Int], lines: [PlannerLine], stopCount n: Int) {
+    init(day: Int, starts: [Int], lines: [PlannerLine], routeOff: [Int], quicker: [Int: [(from: Int, sec: Int32)]], stopCount n: Int) {
         self.day = day
         self.starts = starts
         self.lines = lines
+        self.routeOff = routeOff
+        self.quicker = quicker
         var off = [Int32](repeating: 0, count: n + 1)
         for l in lines { for s in l.stops where s < n { off[Int(s) + 1] += 1 } }
         for s in 0..<n { off[s + 1] += off[s] }
@@ -92,30 +105,37 @@ final class PlannerTimetable {
     }
 }
 
-/// Realtime for the planner: whole trips shifted by their latest delay, or cancelled (planner.md, "Realtime").
-struct PlannerDelays {
-    enum Shift { case cancelled, by(Int) }
-    private var delays: [String: (seq: Int, delay: Int)] = [:]
-    private var cancelled: [String: [String?]] = [:]
-    /// The only routes looked up (others keep their trip ids undecoded)
+/// Realtime for plans (plan.ts `liveDelays`): every trip gets the feed's times at the stops it reports, the same reading as
+/// the journey's page (`JourneyLive`), and its other stops move along (`PlannerNetwork.liveProfile`); cancelled trips are
+/// dropped. A class: the day timetables built around it are kept in it, and the plans of one refresh share them.
+final class PlannerDelays {
+    enum Report { case cancelled, none, updates([ScheduleRealtime.Update]) }
+    private var reports: [String: [ScheduleRealtime.Update]] = [:]
+    private let cancelled: [String: [String?]]
+    /// The only routes the feed says anything of (the others keep their trip ids undecoded, and their lines as they are)
     let routes: Set<String>
+    var days: [Int: PlannerTimetable] = [:]
 
     init(_ rt: ScheduleRealtime, routes: Set<String>) {
         cancelled = rt.cancelled
-        self.routes = routes.union(rt.updates.compactMap(\.trip.routeId))
+        var live = routes
         for u in rt.updates {
-            guard let delay = u.departureDelay ?? u.arrivalDelay else { continue }
-            let key = "\(u.trip.tripId)|\((u.trip.startDate ?? "").replacingOccurrences(of: "-", with: ""))"
-            if let old = delays[key], (u.seq ?? 0) < old.seq { continue }
-            delays[key] = (u.seq ?? 0, delay)
+            if u.skipped || (u.departureDelay == nil && u.arrivalDelay == nil && u.departureTime == nil && u.arrivalTime == nil) { continue }
+            reports["\(u.trip.tripId)|\((u.trip.startDate ?? "").replacingOccurrences(of: "-", with: ""))", default: []].append(u)
+            if let r = u.trip.routeId, !r.isEmpty { live.insert(r) }
         }
+        self.routes = live
     }
 
-    func knows(_ tripId: String, _ ymd: String) -> Bool { delays["\(tripId)|\(ymd)"] != nil || delays["\(tripId)|"] != nil }
+    func knows(_ tripId: String, _ ymd: String) -> Bool {
+        if case .none = of(tripId, ymd) { return false }
+        return true
+    }
 
-    func shift(_ tripId: String, _ ymd: String) -> Shift {
+    /// `ymd`: the trip's service date without dashes
+    func of(_ tripId: String, _ ymd: String) -> Report {
         if let dates = cancelled[tripId], dates.contains(where: { $0 == nil || $0!.replacingOccurrences(of: "-", with: "") == ymd }) { return .cancelled }
-        return .by((delays["\(tripId)|\(ymd)"] ?? delays["\(tripId)|"])?.delay ?? 0)
+        return (reports["\(tripId)|\(ymd)"] ?? reports["\(tripId)|"]).map { .updates($0) } ?? .none
     }
 }
 
@@ -141,6 +161,7 @@ final class PlannerNetwork {
     /// Walking metres from OpenStreetMap (the schedule's walks file, `applyWalks`): 0 = not known (straight line x detour), -1 = no walk
     private(set) var fpWalk: [Float] = []
     private var grid: [Int: [Int]] = [:]
+    static let detour = 1.3
     private var days: [PlannerTimetable] = []
     private var graph: Graph?
     var workspace: PlannerWorkspace?
@@ -269,24 +290,104 @@ final class PlannerNetwork {
     /// How far into the next morning the following service day's trips are included
     private static let nextDayUntil = 8 * 3600
 
-    func timetable(day: Int) -> PlannerTimetable {
-        if let t = days.first(where: { $0.day == day }) { return t }
-        let t = buildTimetable(day: day, delays: nil)
-        if days.count >= 2 { days.removeFirst() }
-        days.append(t)
-        return t
+    /// The (cached) timetable of a service day; at most three days are kept. With `delays`: that day around them, built once
+    /// for all the plans that share them, and only the delayed routes anew.
+    func timetable(day: Int, delays: PlannerDelays? = nil) -> PlannerTimetable {
+        let plain: PlannerTimetable
+        if let t = days.first(where: { $0.day == day }) { plain = t } else {
+            plain = buildTimetable(day: day)
+            if days.count >= 3 { days.removeFirst() }
+            days.append(plain)
+        }
+        guard let delays else { return plain }
+        if let live = delays.days[day] { return live }
+        let live = buildTimetable(day: day, delays: delays, base: plain)
+        delays.days[day] = live
+        return live
     }
 
-    func buildTimetable(day: Int, delays: PlannerDelays?) -> PlannerTimetable {
+    /// Seconds late at a stop by a report: its real time against the timetable's (`scheduled`, unix s) where it gives one,
+    /// else its delay. The one reading of the feed for plans and for the journey's page, so the two can't disagree.
+    static func reportedDelay(_ u: ScheduleRealtime.Update, _ scheduled: Double, departing: Bool) -> Int? {
+        if let t = departing ? u.departureTime : u.arrivalTime, t != 0 { return Int((Double(t) - scheduled).rounded()) }
+        return departing ? u.departureDelay ?? u.arrivalDelay : u.arrivalDelay ?? u.departureDelay
+    }
+
+    /// A trip's times with the feed's reports: `shift` on its start and its profile (nil: the timetable's own, every stop
+    /// moves alike, which is almost always). A stop with a report gets exactly that time (what the journey's page will show);
+    /// one without runs as late as the last reported stop before it (before the first: as that one), but never after the next
+    /// reported stop. `start`: the scheduled start (unix s). nil: no report is of a stop of this pattern.
+    func liveProfile(_ us: [ScheduleRealtime.Update], _ stops: [Int32], start: Double, _ arr: [Int32], _ dep: [Int32]) -> (shift: Int, own: PlannerLine.Profile?)? {
+        let len = stops.count, unknown = Int.min
+        var a = [Int](repeating: unknown, count: len), d = a
+        var first = -1
+        for u in us {
+            guard let stop = data.stopNumber[u.stopId] else { continue }
+            // Which call: the report's stop sequence (1-based, consecutive in BKK's feed) when that is this stop, else the first one
+            var pos = -1
+            if let q = u.seq, q >= 1, q <= len, stops[q - 1] == stop { pos = q - 1 } else if let k = stops.firstIndex(of: Int32(stop)) { pos = k }
+            guard pos >= 0 else { continue }
+            let da = Self.reportedDelay(u, start + Double(arr[pos]), departing: false), dd = Self.reportedDelay(u, start + Double(dep[pos]), departing: true)
+            guard let x = da ?? dd, let y = dd ?? da else { continue }
+            a[pos] = x
+            d[pos] = y
+            if first < 0 || pos < first { first = pos }
+        }
+        guard first >= 0 else { return nil }
+        var known = [Bool](repeating: false, count: len)
+        var last = a[first]
+        for k in 0..<len {
+            if d[k] != unknown {
+                known[k] = true
+                last = d[k]
+                a[k] += Int(arr[k])
+                d[k] += Int(dep[k])
+            } else {
+                a[k] = Int(arr[k]) + last
+                d[k] = Int(dep[k]) + last
+            }
+        }
+        for k in stride(from: len - 2, through: 0, by: -1) where !known[k] {
+            if d[k] > a[k + 1] { d[k] = a[k + 1] }
+            if a[k] > d[k] { a[k] = d[k] }
+        }
+        // (a feed that contradicts itself: time still doesn't run backwards)
+        for k in 0..<len {
+            if k > 0 && a[k] < d[k - 1] { a[k] = d[k - 1] }
+            if d[k] < a[k] { d[k] = a[k] }
+        }
+        let shift = d[0] - Int(dep[0])
+        var same = true
+        for k in 0..<len {
+            a[k] -= shift
+            d[k] -= shift
+            if a[k] != Int(arr[k]) || d[k] != Int(dep[k]) { same = false }
+        }
+        return (shift, same ? nil : (a.map(Int32.init), d.map(Int32.init)))
+    }
+
+    /// A day's timetable. With `delays`, the routes they name are built around them; with `base` too (the same day's timetable
+    /// without delays), every other route's lines are taken from it as they are.
+    func buildTimetable(day: Int, delays: PlannerDelays? = nil, base: PlannerTimetable? = nil) -> PlannerTimetable {
         let cal = data.calendar
         let runs = (0..<cal.masks.count).map { svc in (0..<3).reduce(0) { $0 | (cal.runs(svc, on: day + $1 - 1) ? 1 << $1 : 0) } }
         let dates = (0..<3).map { ServiceTime.isoDate(day + $0 - 1).replacingOccurrences(of: "-", with: "") }
-        let starts = (0..<3).map { Int(ServiceTime.base(day + $0 - 1) - ServiceTime.base(day)) }
+        let bases = (0..<3).map { ServiceTime.base(day + $0 - 1) }
+        let starts = bases.map { Int($0 - bases[1]) }
+        // The day before's trips count while they end after this day's midnight: an hour before time 0 on the night the clocks go back
+        let early = min(0, starts[0] + 86_400)
         var lines: [PlannerLine] = []
-        struct Run { let start: Int; let trip: Int; let day: Int }
-        for route in data.routes {
-            route.ensureTrips()
+        var routeOff: [Int] = []
+        var quicker: [Int: [(from: Int, sec: Int32)]] = [:]
+        struct Run { let start: Int; let trip: Int; let day: Int; let own: PlannerLine.Profile? }
+        for (ri, route) in data.routes.enumerated() {
+            routeOff.append(lines.count)
             let delays = delays.flatMap { $0.routes.contains(route.routeId) ? $0 : nil }
+            if let base, delays == nil {
+                lines.append(contentsOf: base.lines[base.routeOff[ri]..<base.routeOff[ri + 1]])
+                continue
+            }
+            route.ensureTrips()
             let ids = delays == nil ? [] : route.tripIds()
             for (p, pat) in route.patterns.enumerated() where pat.stops.count >= 2 && p < route.byPattern.count {
                 let len = pat.stops.count
@@ -296,34 +397,46 @@ final class PlannerNetwork {
                     guard svc < runs.count, runs[svc] != 0, f < route.arr.count, route.arr[f].count >= len else { continue }
                     for o in 0..<3 where runs[svc] & (1 << o) != 0 {
                         var s = Int(route.tripStart[t]) + starts[o]
+                        var own: PlannerLine.Profile?
                         if let delays, t < ids.count {
-                            switch delays.shift(ids[t], dates[o]) {
+                            switch delays.of(ids[t], dates[o]) {
                             case .cancelled: continue
-                            case .by(let d): s += d
+                            case .none: break
+                            case .updates(let us):
+                                guard let live = liveProfile(us, pat.stops, start: bases[o] + Double(route.tripStart[t]), route.arr[f], route.dep[f]) else { break }
+                                s += live.shift
+                                own = live.own
+                                guard let own else { break }
+                                for k in 0..<(len - 1) {
+                                    let sec = own.arr[k + 1] - own.dep[k]
+                                    if sec >= route.arr[f][k + 1] - route.dep[f][k] || pat.stops[k] == pat.stops[k + 1] { continue }
+                                    quicker[Int(pat.stops[k + 1]), default: []].append((Int(pat.stops[k]), sec))
+                                }
                             }
                         }
-                        if o == 0 && s + Int(route.arr[f][len - 1]) < 0 { continue }
+                        if o == 0 && s + Int((own?.arr ?? route.arr[f])[len - 1]) < early { continue }
                         if o == 2 && s > starts[2] + Self.nextDayUntil { continue }
-                        found.append(Run(start: s, trip: t, day: o - 1))
+                        found.append(Run(start: s, trip: t, day: o - 1, own: own))
                     }
                 }
                 guard !found.isEmpty else { continue }
-                found.sort { $0.start != $1.start ? $0.start < $1.start : $0.trip < $1.trip }
+                found = found.enumerated().sorted { ($0.element.start, $0.element.trip, $0.offset) < ($1.element.start, $1.element.trip, $1.offset) }.map(\.element)
                 // Split so that no trip overtakes the one before it (almost always one group)
                 var groups: [[Run]] = []
                 for r in found {
                     let f = Int(route.tripProfile[r.trip])
                     if let g = groups.firstIndex(where: { g in
                         let q = g[g.count - 1], f0 = Int(route.tripProfile[q.trip])
-                        return f0 == f || !(0..<len).contains { k in
-                            r.start + Int(route.arr[f][k]) < q.start + Int(route.arr[f0][k]) || r.start + Int(route.dep[f][k]) < q.start + Int(route.dep[f0][k])
-                        }
+                        if f0 == f && r.own == nil && q.own == nil { return true }
+                        let arr = r.own?.arr ?? route.arr[f], dep = r.own?.dep ?? route.dep[f], arr0 = q.own?.arr ?? route.arr[f0], dep0 = q.own?.dep ?? route.dep[f0]
+                        return !(0..<len).contains { k in r.start + Int(arr[k]) < q.start + Int(arr0[k]) || r.start + Int(dep[k]) < q.start + Int(dep0[k]) }
                     }) { groups[g].append(r) } else { groups.append([r]) }
                 }
-                for g in groups { lines.append(PlannerLine(route: route, pattern: p, start: g.map(\.start), trip: g.map(\.trip), day: g.map(\.day))) }
+                for g in groups { lines.append(PlannerLine(route: route, pattern: p, start: g.map(\.start), trip: g.map(\.trip), day: g.map(\.day), own: g.map(\.own))) }
             }
         }
-        return PlannerTimetable(day: day, starts: starts, lines: lines, stopCount: n)
+        routeOff.append(lines.count)
+        return PlannerTimetable(day: day, starts: starts, lines: lines, routeOff: routeOff, quicker: quicker, stopCount: n)
     }
 
     // MARK: Lower bounds (bounds.ts)
@@ -365,8 +478,10 @@ final class PlannerNetwork {
         return g
     }
 
-    /// Seconds no journey can beat from every stop to the destination: one backward Dijkstra from the stops near it
-    func bounds(egress: [(stop: Int, metres: Double)], secPerM: Double) -> [Int32] {
+    /// Seconds no journey can beat from every stop to the destination: one backward Dijkstra from the stops near it. A footpath
+    /// costs the walk the search itself would take (OpenStreetMap's where known, which is often shorter than the estimate),
+    /// never more; `quicker`: the day's rides that beat the timetable (`PlannerTimetable.quicker`).
+    func bounds(egress: [(stop: Int, metres: Double)], secPerM: Double, detour: Double = PlannerNetwork.detour, quicker: [Int: [(from: Int, sec: Int32)]] = [:]) -> [Int32] {
         let g = minGraph()
         var out = [Int32](repeating: Self.unreachable, count: n)
         // A binary heap of key << 32 | stop, with lazy deletion
@@ -412,8 +527,16 @@ final class PlannerNetwork {
                 let d = key + g.w[j], b = Int(g.to[j])
                 if d < out[b] { out[b] = d; push(d, b) }
             }
+            if let q = quicker[s] {
+                for e in q {
+                    let d = key + e.sec
+                    if d < out[e.from] { out[e.from] = d; push(d, e.from) }
+                }
+            }
             for j in Int(fpOff[s])..<Int(fpOff[s + 1]) {
-                let d = key + Int32((Double(fpDist[j]) * secPerM).rounded(.down)), b = Int(fpTo[j])
+                let w = fpWalk[j]
+                if w < 0 { continue }
+                let d = key + Int32(((w > 0 ? Double(w) / detour : Double(fpDist[j])) * secPerM).rounded(.down)), b = Int(fpTo[j])
                 if d < out[b] { out[b] = d; push(d, b) }
             }
         }

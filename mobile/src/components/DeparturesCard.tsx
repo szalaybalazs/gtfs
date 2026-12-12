@@ -1,14 +1,18 @@
 import { useT } from '@gone/shared/i18n'
+import type { TripPreview } from '@gone/shared/prefetch'
 import { router } from 'expo-router'
 import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text } from 'react-native'
+import { rememberTrip } from '../lib/tripPreview'
 import { useColors } from '../theme'
 import Departures, { LastDeparture } from './Departures'
 import { Section } from './Screen'
 
-/** Opens a trip as seen from this stop (as a departure row does) */
-export const openTrip = (d: { tripId: string; serviceDate?: string | null; stopId: string }) =>
+/** Opens a trip as seen from this stop; its line and destination, when the row knows them, show while the trip loads */
+export const openTrip = (d: { tripId: string; serviceDate?: string | null; stopId: string } & TripPreview) => {
+  rememberTrip(d.tripId, { route: d.route, headsign: d.headsign })
   router.push(`/trip/${encodeURIComponent(d.tripId)}?date=${d.serviceDate ?? ''}&from=${encodeURIComponent(d.stopId)}`)
+}
 
 /**
  * A departures card as on web's station and stop pages: heading (with a view switch), then the rows with their toolbar

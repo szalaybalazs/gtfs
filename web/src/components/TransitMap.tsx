@@ -231,7 +231,8 @@ export default function TransitMap({
   const stations = useQuery({
     queryKey: ['mapStations', center, radius],
     queryFn: () => gql<NearbyStations>(MAP_STOPS_QUERY, { ...center, radius }),
-    enabled: enabled && !snapshot.ready,
+    // Not while the stored stops are still being read at start: they answer in a moment
+    enabled: enabled && !snapshot.ready && !snapshot.pending,
     staleTime: 60 * 60_000,
     placeholderData: (prev) => prev,
   })

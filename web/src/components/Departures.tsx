@@ -1,8 +1,10 @@
+import { Calendar } from '@mynaui/icons-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Departure } from '@gone/shared/api'
-import { countdown, hoursAndMinutes, isSparse, justLeftValue } from '@gone/shared/countdown'
+import { hoursAndMinutes, isSparse } from '@gone/shared/countdown'
+import { departureReading, departureTime, sameReading, useDepartureRows, type RowSide } from '@gone/shared/departureRows'
 import { intlLocale, useT } from '@gone/shared/i18n'
 import { dayBreaks, dayBreakTitle, type DayBreak } from '@gone/shared/dayBreaks'
 import { formatTime } from '@gone/shared/time'
@@ -12,8 +14,7 @@ import { useNow } from '@gone/shared/useTimetable'
 import { ChevronIcon, LiveIcon } from './Icons'
 import RouteBadge from './RouteBadge'
 
-/** How long a departed row stays (seconds) before it collapses away */
-const LINGER_S = 10
+import { LINGER_S } from '@gone/shared/lookAhead'
 import { MarkIcon } from './LineMarks'
 import { useShownMarks } from '@gone/shared/shownMarks'
 import RollingNumber from './RollingNumber'
@@ -38,7 +39,10 @@ export default function Departures({
   reference,
   last,
   hours = false,
+  linger = LINGER_S,
 }: {
+  /** How long a departed row stays (seconds) before it collapses away */
+  linger?: number
   /** A stop's list in time order: rare departures (trains) and the next day's read in hours. Elsewhere always minutes. */
   hours?: boolean
   /** The day's last departure from here, when it leaves soon (useLastDeparture): one small line under the list */
@@ -69,36 +73,14 @@ export default function Departures({
   const live = useNow(1_000)
   // With a chosen time, every countdown runs from it, and nothing lingers or collapses (nothing is "leaving")
   const now = reference ?? live
-  // Rows shown while still to come; only those may linger after leaving (one that had already
-  // gone when it loaded never appears)
-  const shownUpcoming = useRef(new Set<string>())
-  // Departed rows linger (counting -1, -2…) and collapse after LINGER_S
-  const kept = includePast
-    ? departures
-    : departures.filter((d) => {
-        const t = new Date(d.departure).getTime()
-        return t >= now.getTime() || (shownUpcoming.current.has(rowKey(d)) && t >= now.getTime() - (LINGER_S + 5) * 1000)
-      })
-  // Rows still counting down after leaving don't use up a slot, so the list stays the same length
-  // (Not with a chosen time: there nothing is "leaving", and past rows would all count)
-  const leaving = includePast ? 0 : kept.filter((d) => new Date(d.departure).getTime() < now.getTime()).length
-  const upcoming = show ? kept.slice(0, show + leaving) : kept
-  // Which rows were already on screen (to animate only the new ones)
-  const seen = useRef(new Set<string>())
-  // The side each new row slid in from, kept for the row's lifetime so a re-render mid-animation doesn't cut it
-  const entered = useRef(new Map<string, 'top' | 'bottom'>())
-  const firstSeen = upcoming.findIndex((d) => seen.current.has(rowKey(d)))
-  useEffect(() => {
-    for (const d of upcoming) {
-      seen.current.add(rowKey(d))
-      if (new Date(d.departure).getTime() >= Date.now()) shownUpcoming.current.add(rowKey(d))
-    }
-  })
+  // Departed rows linger (counting -1, -2…), close after `linger` seconds, and are taken away once closed (shared
+  // departureRows.ts: which rows stay, which are new and from which side they come)
+  const { rows: upcoming, keys, enter } = useDepartureRows(departures, now, { includePast, show, linger, grace: CLOSE_S })
 
   // "Tomorrow" before the first row of the next day (sparse lines, or the last one today has gone)
-  const breaks = dayBreaks(upcoming.map((d) => new Date(d.terminates ? d.arrival : d.departure)), now, live)
+  const breaks = dayBreaks(upcoming.map((d) => new Date(departureTime(d))), now, live)
 
-  const sparse = hours && isSparse(upcoming.map((d) => new Date(d.terminates ? d.arrival : d.departure).getTime()), now.getTime())
+  const sparse = hours && isSparse(upcoming.map(departureTime), now.getTime())
   const nextDay = hours ? breaks.findIndex(Boolean) : -1
 
   return (
@@ -129,12 +111,9 @@ export default function Departures({
         ) : (
           <ul className="divide-y divide-separator">
             {upcoming.flatMap((d, i) => {
-              const key = rowKey(d)
+              const key = keys[i]
               // Rows that weren't there before slide in: from the top when earlier ones load, from below otherwise
-              if (seen.current.size > 0 && !seen.current.has(key) && !entered.current.has(key))
-                entered.current.set(key, firstSeen !== -1 && upcoming.indexOf(d) < firstSeen ? 'top' : 'bottom')
-              const enter = entered.current.get(key)
-              const row = <DepartureRow key={key} departure={d} now={now} fixed={!!reference} mine={d.tripId === highlightTrip} autoHide={!includePast} enter={enter} hours={sparse || (nextDay >= 0 && i >= nextDay)} />
+              const row = <DepartureRow key={key} departure={d} now={now} fixed={!!reference} mine={d.tripId === highlightTrip} autoHide={!includePast} linger={linger} enter={enter[i]} hours={sparse || (nextDay >= 0 && i >= nextDay)} />
               return breaks[i] ? [<DayBanner key={`day-${key}`} day={breaks[i]} />, row] : [row]
             })}
           </ul>
@@ -146,23 +125,26 @@ export default function Departures({
   )
 }
 
-/** A row between departures where the next day starts: "Tomorrow", or the weekday and date further ahead */
+/**
+ * A row between departures where the next day starts: "Tomorrow", or the weekday and date further ahead. As wide as the
+ * rows and in their type size, tinted with the accent: the day changing must not be missed, and must look part of the list.
+ */
 export function DayBanner({ day }: { day: DayBreak }) {
   const t = useT()
-  return <li className="bg-fill px-gutter py-1.5 text-[13px] font-semibold text-secondary">{dayBreakTitle(day, t, intlLocale())}</li>
+  return (
+    <li className="flex items-center gap-2 bg-accent/10 px-gutter py-[11px] text-[17px] leading-snug font-semibold text-accent">
+      <Calendar className="size-[18px] shrink-0" aria-hidden />
+      {dayBreakTitle(day, t, intlLocale())}
+    </li>
+  )
 }
 
-const rowKey = (d: Departure) => `${d.tripId}-${d.serviceDate}-${d.stopId}`
+/** A row that has left takes this long to close (the transition below), and is only then taken out of the list */
+const CLOSE_S = 5
 
-export function DepartureRow({
-  departure: d,
-  now,
-  mine,
-  autoHide = true,
-  enter,
-  fixed = false,
-  hours = false,
-}: {
+type RowProps = {
+  /** Seconds a departed row stays before it collapses (with `autoHide`) */
+  linger?: number
   /** From an hour: "2h" with "40 min" under it, instead of minutes */
   hours?: boolean
   departure: Departure
@@ -170,10 +152,23 @@ export function DepartureRow({
   mine?: boolean
   autoHide?: boolean
   /** Just added to the list: slide in from this side (transform + opacity only, so it runs on the GPU) */
-  enter?: 'top' | 'bottom'
+  enter?: RowSide
   /** `now` is a chosen time, not the clock: earlier rows read "N min before" */
   fixed?: boolean
-}) {
+}
+
+// The clock ticks every second; a row is drawn again only when what it shows changes (as Android's list)
+const sameRow = (a: RowProps, b: RowProps) =>
+  a.departure === b.departure &&
+  a.mine === b.mine &&
+  a.autoHide === b.autoHide &&
+  a.enter === b.enter &&
+  a.fixed === b.fixed &&
+  a.hours === b.hours &&
+  a.linger === b.linger &&
+  sameReading(departureReading(a.departure, a.now, a), departureReading(b.departure, b.now, b))
+
+export const DepartureRow = memo(function DepartureRow({ departure: d, now, mine, autoHide = true, enter, fixed = false, hours = false, linger = LINGER_S }: RowProps) {
   const qc = useQueryClient()
   const t = useT()
   const { shows } = useShownMarks()
@@ -181,22 +176,13 @@ export function DepartureRow({
   const time = new Date(d.terminates ? d.arrival : d.departure)
   const delay = d.departureDelay ?? d.arrivalDelay
   const status = realtimeStatus(d.realtime, delay)
-  const seconds = (time.getTime() - now.getTime()) / 1000
   // Just departed: count -1, -2… in plain text, faded; then collapse away
-  const justLeft = seconds < 0 && seconds >= -60
+  const reading = departureReading(d, now, { fixed, linger })
+  const { justLeft, left, unit } = reading
   // Only when showing "Now": with a chosen time or your trip, nothing vanishes
-  const collapsing = autoHide && seconds < -LINGER_S && seconds >= -60
-  const left = seconds < -60
-  const far = hours ? hoursAndMinutes(seconds, t) : null
-  const { value, unit } = far
-    ? { value: far.value, unit: 'unit.min' as const }
-    : fixed && seconds < 0
-    ? { value: String(Math.ceil(-seconds / 60)), unit: 'unit.minBefore' as const }
-    : left
-    ? { value: String(Math.round(-seconds / 60)), unit: 'unit.minAgo' as const }
-    : justLeft
-      ? { value: justLeftValue(seconds), unit: 'unit.sec' as const }
-      : countdown(seconds)
+  const collapsing = autoHide && reading.over
+  const far = hours ? hoursAndMinutes((time.getTime() - now.getTime()) / 1000, t) : null
+  const value = far ? far.value : reading.value
   return (
     // grid-rows 1fr → 0fr animates the row's height down so the list slides up
     <li
@@ -245,7 +231,7 @@ export function DepartureRow({
       </div>
     </li>
   )
-}
+}, sameRow)
 
 /** "Show more" row for the bottom of a departures card */
 export function MoreButton({ onClick }: { onClick: () => void }) {

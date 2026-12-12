@@ -1,8 +1,10 @@
 import LiveIcon from './LiveIcon'
 import type { Departure } from '@gone/shared/api'
-import { countdown, hoursAndMinutes, isSparse, justLeftValue } from '@gone/shared/countdown'
+import { hoursAndMinutes, isSparse } from '@gone/shared/countdown'
+import { departureReading, departureTime, sameReading, useDepartureRows } from '@gone/shared/departureRows'
 import { dayBreaks, dayBreakTitle, type DayBreak } from '@gone/shared/dayBreaks'
 import { intlLocale, useT } from '@gone/shared/i18n'
+import { LINGER_S } from '@gone/shared/lookAhead'
 import { prefetchTrip } from '@gone/shared/prefetch'
 import { realtimeStatus, statusLabel, type RealtimeStatus } from '@gone/shared/realtimeStatus'
 import { useShownMarks } from '@gone/shared/shownMarks'
@@ -10,21 +12,16 @@ import { formatTime } from '@gone/shared/time'
 import { useNow } from '@gone/shared/useTimetable'
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
-import { memo, useEffect, useRef, type ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import Animated, { FadeIn, FadeInDown, FadeInUp, FadeOutUp, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
+import { rememberTrip } from '../lib/tripPreview'
 import { SPACE, useColors, type Colors } from '../theme'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
 import Chevron from './Chevron'
-import { MarkIcon } from './Icons'
+import { Icon, MarkIcon } from './Icons'
 import { breakable } from '../lib/breakable'
-
-/** How long a departed row stays (seconds), counting -1, -2…, before it goes */
-const LINGER_S = 10
-/** What a row counts to: a trip that ends here, to its arrival */
-const timeOf = (d: Departure) => new Date(d.terminates ? d.arrival : d.departure).getTime()
-const rowKey = (d: Departure) => `${d.tripId}-${d.serviceDate}-${d.stopId}`
 
 export const toneOf = (c: Colors, s: RealtimeStatus) => (s === 'onTime' ? c.live : s === 'late' ? c.late : s === 'early' ? c.early : c.label)
 
@@ -36,7 +33,7 @@ const fromBottom = FadeInUp.duration(350)
 
 /**
  * Departures as tappable rows: line badge, destination, countdown with the exact time under it (as web's Departures).
- * Tapping opens the trip. Departed rows count -1, -2… for LINGER_S seconds, then leave; rows that weren't there before
+ * Tapping opens the trip. Departed rows count -1, -2… for `linger` seconds, then leave; rows that weren't there before
  * slide in (from the top when earlier ones load).
  */
 export default function Departures({
@@ -53,7 +50,10 @@ export default function Departures({
   footer,
   last,
   hours,
+  linger = LINGER_S,
 }: {
+  /** How long a departed row stays (seconds), counting -1, -2…, before it goes */
+  linger?: number
   departures: Departure[]
   isPending?: boolean
   error?: boolean
@@ -80,30 +80,12 @@ export default function Departures({
   const c = useColors()
   const live = useNow(1_000)
   const now = reference ?? live
-  // Only rows shown while still to come may linger after leaving (one that had already gone when it loaded never appears)
-  const shownUpcoming = useRef(new Set<string>())
-  const kept = includePast
-    ? departures
-    : departures.filter((d) => {
-        const at = timeOf(d)
-        return at >= now.getTime() || (shownUpcoming.current.has(rowKey(d)) && at >= now.getTime() - LINGER_S * 1000)
-      })
-  // Rows still counting after leaving don't use up a slot, so the list keeps its length
-  const leaving = includePast ? 0 : kept.filter((d) => timeOf(d) < now.getTime()).length
-  const rows = show ? kept.slice(0, show + leaving) : kept
-  // Which rows were on screen before: a new one above them came from "earlier", below them from later
-  const seen = useRef(new Set<string>())
-  const firstSeen = rows.findIndex((d) => seen.current.has(rowKey(d)))
-  useEffect(() => {
-    for (const d of rows) {
-      seen.current.add(rowKey(d))
-      if (timeOf(d) >= now.getTime()) shownUpcoming.current.add(rowKey(d))
-    }
-  })
+  // Which rows stay after leaving, which are new and from which side they come: shared departureRows.ts
+  const { rows, keys, enter } = useDepartureRows(departures, now, { includePast, show, linger })
 
   // "Tomorrow" before the first row of another day (sparse lines, or the last one today has gone)
-  const breaks = dayBreaks(rows.map((d) => new Date(timeOf(d))), now, live)
-  const sparse = !!hours && isSparse(rows.map(timeOf), now.getTime())
+  const breaks = dayBreaks(rows.map((d) => new Date(departureTime(d))), now, live)
+  const sparse = !!hours && isSparse(rows.map(departureTime), now.getTime())
   const nextDay = hours ? breaks.findIndex(Boolean) : -1
 
   let body: ReactNode
@@ -127,13 +109,14 @@ export default function Departures({
         <View>
           {rows.map((d, i) => (
             <Animated.View
-              key={rowKey(d)}
+              key={keys[i]}
               layout={close}
-              entering={firstSeen !== -1 && i < firstSeen ? fromTop : seen.current.size > 0 ? fromBottom : FadeIn}
+              // A new row above the ones that were there came from "Earlier", below them from later
+              entering={enter[i] === 'top' ? fromTop : enter[i] === 'bottom' ? fromBottom : FadeIn}
               exiting={leave}
             >
               {breaks[i] && <DayBanner dayBreak={breaks[i]} />}
-              <DepartureRow departure={d} now={now} last={i === rows.length - 1 || !!breaks[i + 1]} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} hours={sparse || (nextDay >= 0 && i >= nextDay)} />
+              <DepartureRow departure={d} now={now} last={i === rows.length - 1 || !!breaks[i + 1]} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} linger={linger} hours={sparse || (nextDay >= 0 && i >= nextDay)} />
             </Animated.View>
           ))}
         </View>
@@ -154,9 +137,11 @@ export function DayBanner({ dayBreak }: { dayBreak: DayBreak }) {
   const t = useT()
   const c = useColors()
   return (
-    <Text accessibilityRole="header" style={{ paddingHorizontal: SPACE.gutter, paddingVertical: 6, backgroundColor: c.fill, color: c.secondary, fontSize: 13, fontWeight: '600' }}>
-      {dayBreakTitle(dayBreak, t, intlLocale())}
-    </Text>
+    // As wide as the rows and in their type size, tinted with the accent (10%): not to be missed, and part of the list
+    <View accessibilityRole="header" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: SPACE.gutter, paddingVertical: 11, backgroundColor: `${c.accent}1A` }}>
+      <Icon name="Calendar" size={18} color={c.accent} />
+      <Text style={{ flex: 1, color: c.accent, fontSize: 17, fontWeight: '600' }}>{dayBreakTitle(dayBreak, t, intlLocale())}</Text>
+    </View>
   )
 }
 
@@ -172,33 +157,15 @@ export function LastDeparture({ at }: { at?: Date | null }) {
   )
 }
 
-/** What a row's countdown shows at `now`: the only way time changes a row */
-function reading(d: Departure, now: Date, fixed: boolean) {
-  const seconds = (timeOf(d) - now.getTime()) / 1000
-  const justLeft = seconds < 0 && seconds >= -60
-  const left = seconds < -60
-  const { value, unit } =
-    fixed && seconds < 0
-      ? { value: String(Math.ceil(-seconds / 60)), unit: 'unit.minBefore' as const }
-      : left
-        ? { value: String(Math.round(-seconds / 60)), unit: 'unit.minAgo' as const }
-        : justLeft
-          ? { value: justLeftValue(seconds), unit: 'unit.sec' as const }
-          : countdown(seconds)
-  return { value, unit, justLeft, left, still: justLeft && seconds <= 1 - LINGER_S }
-}
-
-type RowProps = { departure: Departure; now: Date; last?: boolean; fixed?: boolean; mine?: boolean; hours?: boolean }
+type RowProps = { departure: Departure; now: Date; last?: boolean; fixed?: boolean; mine?: boolean; hours?: boolean; linger?: number }
 
 // The clock ticks every second; a row is drawn again only when what it shows changes
 const sameRow = (a: RowProps, b: RowProps) => {
-  if (a.departure !== b.departure || a.last !== b.last || a.fixed !== b.fixed || a.mine !== b.mine || a.hours !== b.hours) return false
-  const x = reading(a.departure, a.now, !!a.fixed)
-  const y = reading(b.departure, b.now, !!b.fixed)
-  return x.value === y.value && x.unit === y.unit && x.justLeft === y.justLeft && x.left === y.left && x.still === y.still
+  if (a.departure !== b.departure || a.last !== b.last || a.fixed !== b.fixed || a.mine !== b.mine || a.hours !== b.hours || a.linger !== b.linger) return false
+  return sameReading(departureReading(a.departure, a.now, a), departureReading(b.departure, b.now, b))
 }
 
-export const DepartureRow = memo(function DepartureRow({ departure: d, now, last, fixed = false, mine, hours }: RowProps) {
+export const DepartureRow = memo(function DepartureRow({ departure: d, now, last, fixed = false, mine, hours, linger = LINGER_S }: RowProps) {
   const t = useT()
   const c = useColors()
   const qc = useQueryClient()
@@ -207,13 +174,17 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
   const time = new Date(d.terminates ? d.arrival : d.departure)
   const delay = d.departureDelay ?? d.arrivalDelay
   const status = realtimeStatus(d.realtime, delay)
-  const { value, unit, justLeft, left, still } = reading(d, now, fixed)
-  const far = hours ? hoursAndMinutes((timeOf(d) - now.getTime()) / 1000, t) : null
+  const { value, unit, justLeft, left, last: still } = departureReading(d, now, { fixed, linger })
+  const far = hours ? hoursAndMinutes((time.getTime() - now.getTime()) / 1000, t) : null
   const tone = toneOf(c, status)
   return (
     <Pressable
       onPressIn={() => void prefetchTrip(qc, d.tripId, d.serviceDate)}
-      onPress={() => router.push(`/trip/${encodeURIComponent(d.tripId)}?date=${d.serviceDate}&from=${encodeURIComponent(d.stopId)}`)}
+      onPress={() => {
+        // The trip page shows this row's line and destination while it loads
+        rememberTrip(d.tripId, { route: d.route, headsign: d.headsign })
+        router.push(`/trip/${encodeURIComponent(d.tripId)}?date=${d.serviceDate}&from=${encodeURIComponent(d.stopId)}`)
+      }}
       android_ripple={{ color: c.fill }}
       accessibilityRole="button"
       style={({ pressed }) => ({

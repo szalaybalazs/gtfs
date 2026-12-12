@@ -18,13 +18,18 @@ is told about a later metro, misses a bus further on, and a small difference at 
 ## API
 ```ts
 const net = buildNetwork(scheduleData, stopsFromSnapshot(stations))   // once per schedule version (~30 ms)
-const res = planJourneys(net, routeBook, { from: {lat, lon}, to: {lat, lon}, departAt: ms, settings?: {walkKmh: 5.5, …}, delay? })
+const res = planJourneys(net, routeBook, { from: {lat, lon}, to: {lat, lon}, departAt: ms, settings?: {walkKmh: 5.5, …}, delays?, walks? })
 // res: { baseMs, date, journeys: Journey[], runs }
+planArriveBy(net, routeBook, { from, to, arriveBy: ms, now? })          // "be there by"
+planLater(net, routeBook, { from, to, delays? }, last, seenKeys)        // the next journeys of a list
+liveDelays(realtime, routes)                                           // `delays`: one object for all the plans of a refresh
 ```
 `Journey`: `kind` (`safe` | `hurry`), `labels` (`fastest`, `hurry`, `fewest-transfers`, `least-walking`, `robust`, `walk`),
 `departure`, `arrival` (seconds from `baseMs`), `rides`, `walkM`, `walkS`, `effortS`, `fragile`, `hurry: {gainS, safeArrival, needS}`,
 `legs`: `RideLeg` (line, headsign, trip id, service date, stops, times) and `WalkLeg` (role, metres, seconds) whose `connection`
-describes the boarding it leads to: `availableS`, `marginS`, `hurry: {needS, kmh} | null`, `fragile`, `ifMissedArrival`.
+describes the boarding it leads to: `availableS`, `marginS`, `hurry: {needS, kmh} | null`, `fragile`, `missed`, `ifMissedArrival`.
+A ride has its delay at each of its two stops (`delayS`, `arrDelayS`) and, when its trip calls at a stop twice, which call
+it is (`fromSeq`, `toSeq`: the feed's stop sequence; 0 otherwise).
 Types and every setting with its default are in `plan.ts` (`PlannerSettings`, `DEFAULT_SETTINGS`).
 
 Inputs are what the clients already hold: `ScheduleData` and `RouteBook` from the schedule store, and the stops snapshot's
@@ -45,13 +50,17 @@ stations (`stopsFromSnapshot` flattens them; only stop id, station id, name and 
    - **Otherwise** (no walks file, a stop it couldn't place, an end not measured): straight line × `detour` (1.3). OSM's walks
      put the median walk between stops at 1.28 × the straight line (p90 1.94 ×), so 1.3 holds on average, not per pair.
    - Inside the engine a known walk is carried as walk / `detour` "estimate metres" (`fpMetres`), so the estimate arithmetic
-     is the same either way; the lower bounds keep the straight line (never more than the walk).
+     is the same either way.
    Stairs, lifts and metro depth are only as good as OpenStreetMap's paths (the metro stop is placed on the nearest walkable way).
 3. **Search** (`raptor.ts`): RAPTOR rounds, one per ride, giving the earliest arrival for each number of rides. Each stop has
    two labels: when a vehicle gets you there, and when you can board there (arrival + walk + slack). One footpath between
    rides; origin and destination are coordinates reached on foot (`maxAccessM`, 1500 m straight line).
+   A trip that calls at a stop twice (a loop) is not ridden from that stop back to itself.
 4. **Pruning** (`bounds.ts`): one backward Dijkstra per query over "fastest ride between consecutive stops, no waiting" gives
-   a lower bound from every stop to the destination; labels that cannot beat the best arrival are dropped.
+   a lower bound from every stop to the destination; labels that cannot beat the best arrival are dropped. It is a true
+   lower bound: a footpath costs the walk the search itself takes at the hurried pace (OpenStreetMap's where known: half of
+   those are shorter than 1.3 × the straight line the bound used to assume), and a vehicle that today runs a hop faster than
+   any timetable (it is catching up) adds that hop (`Timetable.quicker`).
 5. **A plan is several searches** (`plan.ts`, 9 on average):
    - the plain search at your pace with `slackS` (60 s) to spare before each boarding;
    - the **hurry** search: walks at `walkKmh × hurryFactor` (1.3) keeping `hurrySlackS` (15 s), bounded to arrivals at least
@@ -63,6 +72,10 @@ stations (`stopsFromSnapshot` flattens them; only stop id, station id, name and 
    - **missed-connection** searches from the transfer stop, just after the vehicle left (at most 8 per query).
 6. **Tidying**: earlier rides are moved to the latest trip that still connects comfortably, so waiting happens at the origin
    and `departure` is "leave at". A comfortable transfer is never turned into a fragile one by this.
+   The search boards a vehicle at the first stop along its line where it can be caught; it may call at others you can walk
+   to. The first ride is boarded where you leave last (then where the walk is shortest); a later one further along its line
+   when the walk there is no longer and leaves more time. The vehicle is the same, so the arrival is too. (Múzeum körút,
+   between Kálvin tér and Astoria: the 9 is boarded at Astoria, five minutes later, not at Kálvin tér where it calls first.)
 7. **Selection**: one journey per route (same line sequence or same station sequence); alternatives arriving more than
    max(15 min, 50 % of the fastest's duration) later are dropped; then anything another option beats or equals in arrival,
    rides, walking time, hurry effort and fragile transfers is dropped; at most `maxOptions` (6).
@@ -78,9 +91,47 @@ stations (`stopsFromSnapshot` flattens them; only stop id, station id, name and 
 When giving up part of the 60 s slack is already enough, `hurry.kmh` equals your own pace: "don't dawdle" rather than "run".
 
 ### Realtime
-`PlanQuery.delay(tripId, serviceDate)` shifts a whole trip or cancels it (`delaysFromRealtime` builds it from the departures
-engine's `Realtime`). The day's timetable is rebuilt for such a query (~70 ms). Coarse: skipped stops, live-only trips and
-delays changing along a trip are not modelled. Not exercised by the script.
+`PlanQuery.delays` (`liveDelays(realtime, routes)`, from the departures engine's `Realtime`):
+- **Per stop, the feed's own times.** A trip gets, at every stop the feed reports, exactly the time the journey's page shows
+  (`reportedDelay`, one function for both: the real time against the timetable where there is one, else the delay; BKK
+  sends delay 0 and the truth in the times, so reading delays alone plans on the timetable). Stops without a report run as
+  late as the last reported one before them, never past the next reported one (`liveProfile`). Almost every trip moves as a
+  whole and keeps the timetable's arrays; the others get their own. Cancelled trips are dropped. Skipped stops and trips
+  the timetable doesn't have are not modelled.
+- **Early vehicles count**: a vehicle that leaves before you can be at its stop is not found, one that left is not either.
+- **Only the routes the feed speaks of are rebuilt**, the others are taken from the day's plain timetable, and the result is
+  kept in the `delays` object: pass the same object to every plan of one refresh (the list, its "Later" searches, the plan
+  after the walks were measured) and the day is built once. A plan with realtime costs what one without does plus ~2 ms.
+- The feed only answers for the stops asked. `usePlanner` asks for the stops of the journeys listed, plans with the answer,
+  and asks again when that plan uses other stops (three rounds at most, the stops known so far staying in).
+
+### The list (`usePlanner.ts`, iOS: `PlannerViewModel` + `ScheduleStore.journeys`)
+- Planned from the timetable alone at once and shown; then with the real times as above; then with the walks at the ends
+  measured; a few more journeys are looked for after the first list is on the screen (`AT_LEAST`).
+- Planned again every 30 s while it leaves within 90 min: "now", and "leave at" then (both apps).
+- Whatever is listed first has the feed's times laid over it (`listed`, live.ts): a journey whose first vehicle has left,
+  or leaves before you can be at its stop even hurrying (`Connection.missed`), is never offered, and one that now takes
+  hurrying is dropped when another listed journey gets there as soon without. This is what catches the plan made before
+  the real times came, and the journeys "Later" added (those are not searched for again, only brought up to date).
+- **Later** (`planLater`): the same search a second after the soonest journey of the last search (all it found, listed or
+  not), until one finds something not listed yet. The state is the last search's time and departures (`LaterFrom`), not
+  the journeys last added: another line may leave between two of those.
+- **Arrive by** (`planArriveBy`): one journey per route (its latest departure) and, when hurrying lets you leave later
+  still, that one beside it, never instead of it. Planned from the timetable alone.
+
+### A journey being looked at (`live.ts`, iOS: `JourneyLive`)
+- `updatedJourney`: the rides' real times (by stop, and by call when the trip calls there twice), what that does to every
+  walk: `missed` when the vehicle leaves in less than the walk takes at the hurried pace (the first vehicle as well as one
+  after a change); the arrival then is `ifMissedArrival` where known.
+- `journeyOptions`: the other vehicles of each ride still ahead (by stop group), each with `destinationArrival`: no new plan,
+  the journey's own walks, and at every later ride the vehicle that gets you on soonest between that ride's own two stops
+  (the same platforms, any line, the planned one included), caught with the walk and `slackS` after you arrive. Later rides
+  are looked up from when the first of the options could have you there until 30 min after the last; nothing to catch in
+  that time leaves it null (the page then shows nothing).
+
+### The night the clocks go back
+A service day starts at noon minus 12 h, which that Sunday is 01:00 summer time: 00:00 to 01:00 has negative times. The
+day before's trips are kept while they end after that hour, not after time 0.
 
 ## Measurements
 `server/scripts/try-planner.ts` on `timetable.sqlite`, Wednesday 2026-11-25, BKK + HÉV: 376 routes, 5622 stops, 50 596
@@ -103,6 +154,18 @@ median of three runs (the machine was shared, numbers moved ±50 % between runs)
 - A worthwhile hurry option exists in 26 % of the random queries: median gain 8.1 min for 1.3 min made up, best 35.5 min for
   34 s (night buses). The fastest safe journey has a fragile transfer in 60 % of them.
 
+### After T-49 (2026-12-12, all three packs with OSM's walks, the parity harness's cases)
+- A plan with realtime: 11.8 ms on average (the same from the timetable 9.6 ms); it was 33.8 ms while every such plan
+  rebuilt the whole day. The four plans of one refresh: 40 ms instead of 133 ms. iOS (the harness, `--time`): 13 ms a plan.
+- The true lower bound costs nothing: 1.50 ms instead of 1.49 ms per bound, and slightly fewer line scans (7 598 against
+  7 652 per hurried search). The old one (every walk 1.3 × its straight line) was too high for 34 240 of 68 162 footpaths,
+  yet no answer could be found that it changed (30 000 hurried searches). With realtime in which vehicles catch up (142
+  plans, 2 176 hops faster than the timetable) the pruned and the unpruned search agree in every plan.
+- "Later" four times on 197 lists: a search a minute after the soonest journey skipped 13 journeys that were the fastest of
+  their minute; a second after it skips none, at the same cost (14 ms and 10 searches per "Later").
+- Plans with realtime agree with their page: of the journeys planned with made-up realtime, laying the same realtime over
+  them moves 4 (they alight at a stop the feed said nothing of, which the page reads as the boarding stop's delay).
+
 ### The interchange-to-interchange estimates idea
 Tested in two forms (`bounds.ts`, last section of the script; 132 queries):
 
@@ -123,8 +186,11 @@ Tested in two forms (`bounds.ts`, last section of the script; 132 queries):
 ## Known limits
 - Walks are distances only: stairs, hills and crossings take no extra time. Stops outside BBBike's Budapest extract (about half
   of the Volán and train stops) keep the estimate, and so do the ends on Android (T-46) and whenever the router can't be reached.
-- Depart-at only (no arrive-by), one walking leg between rides, no walk-then-walk, at most 5 rides, BKK + HÉV only (what the
-  offline schedule holds).
+- One walking leg between rides, no walk-then-walk, at most 5 rides, only what the offline schedule holds.
+- Arrive-by is planned from the timetable alone (it could take `delays` now that a refresh's plans share the timetable).
+- A plan knows the real times of the stops asked for only: a journey through other stops is planned on the timetable until
+  the next round has asked for them, and the very first list is the timetable's (it is on the screen before `/realtime`
+  answers, about a second; a vehicle that left early can be listed for that long).
 - "Hurry on the access leg" means "leave right now and walk briskly"; for a query in the future it just means leaving earlier,
   which the UI should word differently.
 - The hurry search minimises arrival, not effort: a journey with several small hurried legs can be offered where another with
@@ -133,8 +199,9 @@ Tested in two forms (`bounds.ts`, last section of the script; 132 queries):
 - Alternatives come from banning the fastest journey's corridors, not from a full multi-criteria search: a good third route
   can be missed.
 - No fares, accessibility, bikes, or line-specific boarding time (metro platforms are as far as their stop position).
-- The server's parity script doesn't cover it. iOS's copy was compared on 400 planned journeys (2026-12-11, identical; see app/AGENTS.md),
-  and again with the walks file and walks at the ends (300 queries, identical).
+- The server's parity script doesn't cover it. iOS's copy is compared by `app/parity/planner/run.sh` (README there):
+  348 cases, about 3 100 journeys, with made-up realtime, "Later", arrive-by, loops and the night the clocks go back
+  (2026-12-12: identical).
 - With OSM's walks (`WALK_GRAPH=… npx tsx scripts/try-planner.ts`, 2026-12-11): 50 414 of 50 596 footpaths have a real walk,
   142 none; every invariant holds on 563 journeys; the fastest arrival equals the connection scan's in 160 of 162 queries (the
   other two need more than 5 rides).

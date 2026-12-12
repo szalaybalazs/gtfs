@@ -294,6 +294,19 @@ const hasTrip = (route: ScheduleRoute | undefined, tripId: string) => {
 /** How far `atLeast` looks for departures (as in the resolver and the Swift engine) */
 const LOOK_AHEAD_HOURS = 36
 
+/** A service day as a request sees it: the trips of the day that can be in the request's window leave between `lo` and `hi` (s) */
+type Window = { date: string; day: number; compact: string; base: number; lo: number; hi: number }
+
+/** The first of a[from ..< to] (sorted) that is at least `value`; `to` when none is */
+function lowerBound(a: Int32Array, from: number, to: number, value: number) {
+  while (from < to) {
+    const mid = (from + to) >> 1
+    if (a[mid] < value) from = mid + 1
+    else to = mid
+  }
+  return from
+}
+
 /**
  * Departures from the given stops (only the ones in the schedule: see `covers`). Same clamps, windows and filters as the
  * resolver; `stopName` names a live-only trip's destination (its last stop).
@@ -312,19 +325,19 @@ export function scheduleDepartures(
   return rows.length < fill ? departuresWithin(data, book, rt, q, stopName, fill, LOOK_AHEAD_HOURS) : rows
 }
 
-function departuresWithin(
+/** Every call in the window, in no order; with `firstOnly` just the first one found (is there any?) */
+function rowsWithin(
   data: ScheduleData,
   book: RouteBook,
   rt: Realtime,
   q: DeparturesQuery,
   stopName: (stopId: string) => string | null,
-  limit: number,
   hours: number,
-): Departure[] {
+  firstOnly = false,
+): Row[] {
   const stopIds = q.stopIds.slice(0, 60)
   const routeIds = q.routeIds?.length ? book.expand(q.routeIds.slice(0, 60)) : null
   const routeSet = routeIds ? new Set(routeIds) : null
-  const perLine = q.perLine ? Math.min(Math.max(1, q.perLine), 10) : null
   const arrivals = !!q.arrivals
   if (stopIds.length === 0) return []
   const start = q.after ? new Date(q.after).getTime() : q.now ?? Date.now()
@@ -335,7 +348,7 @@ function departuresWithin(
   // Service days that can have departures in the window: from as far back as the longest trip runs, to the day of `to`
   const back = data.lookBackDays
   const dates = Array.from({ length: toDay - fromDay + 1 + back }, (_, i) => dateOfDay(fromDay - back + i))
-  const windows = dates.map((date) => {
+  const windows: Window[] = dates.map((date) => {
     const base = serviceBase(date)
     // From 90 min before: a vehicle running that late is still to come (rows that have left are cut below)
     return { date, day: dayNumber(date), compact: date.replace(/-/g, ''), base, lo: Math.floor((from - 90 * 60_000 - base) / 1000), hi: Math.ceil((to + 5 * 60_000 - base) / 1000) }
@@ -343,6 +356,8 @@ function departuresWithin(
 
   const rows: Row[] = []
   const scheduledTrips = new Set<string>()
+  // The windows a run of trips can have departures in (filled again for each run)
+  const on: Window[] = []
   for (const stopId of stopIds) {
     const n = data.stopNumber.get(stopId)
     if (n === undefined) continue
@@ -352,49 +367,62 @@ function departuresWithin(
       if (last && !arrivals) continue
       const { profiles, trips } = routeTrips(route)
       const ids = routeTripIds(route)
-      for (const t of trips.byPattern[pattern]) {
-        const prof = trips.profile[t]
-        const depSec = trips.start[t] + profiles.dep[prof][pos]
-        for (const w of windows) {
-          if (depSec < w.lo || depSec > w.hi) continue
-          if (!runsOn(data.calendar, trips.service[t], w.day)) continue
-          const tripId = ids[t]
-          // A cancelled trip and a stop the trip skips don't depart
-          const cancelledDates = rt.cancelled.get(tripId)
-          if (cancelledDates && cancelledDates.some((d) => d == null || d === w.compact)) continue
-          // A trip that calls at the stop twice: the update's stop sequence (1-based, consecutive in BKK's feed) says which call
-          const twice = p.stops.indexOf(n) !== p.stops.lastIndexOf(n)
-          const u =
-            rt.byTripStop
-              .get(`${tripId}|${stopId}`)
-              ?.find((x) => (x.trip.startDate == null || x.trip.startDate === w.compact) && (!twice || x.seq == null || x.seq === pos + 1)) ?? null
-          if (u?.skipped) continue
-          scheduledTrips.add(tripId)
-          const arrSec = trips.start[t] + profiles.arr[prof][pos]
-          const arrival = withRealtime(w.base + arrSec * 1000, u?.arrivalDelay ?? null, u?.arrivalTime ?? null)
-          const departure = withRealtime(w.base + depSec * 1000, u?.departureDelay ?? null, u?.departureTime ?? null)
-          if (departure.at < from || departure.at > to) continue
-          // The line the feed says the vehicle runs as replaces the scheduled one
-          let routeId = route.routeId
-          const live = u?.trip.routeId
-          if (live && live !== routeId && book.known(live)) routeId = live
-          if (routeSet && !routeSet.has(routeId)) continue
-          const flags = p.flags[pos]
-          rows.push({
-            tripId,
-            date: w.date,
-            stopId,
-            routeId,
-            tripHeadsign: routeString(route, p.headsign),
-            stopHeadsign: routeString(route, p.stopHeadsigns[pos]),
-            pickup: flags >> 2,
-            terminates: last,
-            wheelchair: p.wheelchair,
-            bikes: p.bikes,
-            arrival,
-            departure,
-            realtime: u != null && (u.arrivalTime != null || u.departureTime != null || u.arrivalDelay != null || u.departureDelay != null),
-          })
+      // A trip leaves here between its start and this long after it
+      const slack = profiles.maxDep[pos]
+      let twice: boolean | undefined
+      for (let run = trips.patternRuns[2 * pattern]; run < trips.patternRuns[2 * pattern + 1]; run++) {
+        const first = trips.runFirst[run], end = trips.runFirst[run + 1]
+        if (first === end) continue
+        // The days some trip of the run can be here in (its trips are sorted by start) and its service runs on: mostly none,
+        // so nothing is cleared or pushed for most runs
+        const service = trips.service[first], earliest = trips.start[first], latest = trips.start[end - 1] + slack
+        if (on.length) on.length = 0
+        for (const w of windows) if (latest >= w.lo && earliest <= w.hi && runsOn(data.calendar, service, w.day)) on.push(w)
+        if (!on.length) continue
+        // Only the trips that start in time for one of them: a later day looks at earlier times
+        for (let t = lowerBound(trips.start, first, end, on[on.length - 1].lo - slack); t < end && trips.start[t] <= on[0].hi; t++) {
+          const prof = trips.profile[t]
+          const depSec = trips.start[t] + profiles.dep[prof][pos]
+          for (const w of on) {
+            if (depSec < w.lo || depSec > w.hi) continue
+            const tripId = ids[t]
+            // A cancelled trip and a stop the trip skips don't depart
+            const cancelledDates = rt.cancelled.get(tripId)
+            if (cancelledDates && cancelledDates.some((d) => d == null || d === w.compact)) continue
+            // A trip that calls at the stop twice: the update's stop sequence (1-based, consecutive in BKK's feed) says which call
+            twice ??= p.stops.indexOf(n) !== p.stops.lastIndexOf(n)
+            const u =
+              (rt.byTripStop.size ? rt.byTripStop.get(`${tripId}|${stopId}`) : undefined)
+                ?.find((x) => (x.trip.startDate == null || x.trip.startDate === w.compact) && (!twice || x.seq == null || x.seq === pos + 1)) ?? null
+            if (u?.skipped) continue
+            scheduledTrips.add(tripId)
+            const arrSec = trips.start[t] + profiles.arr[prof][pos]
+            const arrival = withRealtime(w.base + arrSec * 1000, u?.arrivalDelay ?? null, u?.arrivalTime ?? null)
+            const departure = withRealtime(w.base + depSec * 1000, u?.departureDelay ?? null, u?.departureTime ?? null)
+            if (departure.at < from || departure.at > to) continue
+            // The line the feed says the vehicle runs as replaces the scheduled one
+            let routeId = route.routeId
+            const live = u?.trip.routeId
+            if (live && live !== routeId && book.known(live)) routeId = live
+            if (routeSet && !routeSet.has(routeId)) continue
+            const flags = p.flags[pos]
+            rows.push({
+              tripId,
+              date: w.date,
+              stopId,
+              routeId,
+              tripHeadsign: routeString(route, p.headsign),
+              stopHeadsign: routeString(route, p.stopHeadsigns[pos]),
+              pickup: flags >> 2,
+              terminates: last,
+              wheelchair: p.wheelchair,
+              bikes: p.bikes,
+              arrival,
+              departure,
+              realtime: u != null && (u.arrivalTime != null || u.departureTime != null || u.arrivalDelay != null || u.departureDelay != null),
+            })
+            if (firstOnly) return rows
+          }
         }
       }
     }
@@ -429,8 +457,22 @@ function departuresWithin(
       departure: { at: dep, delay: u.departureDelay },
       realtime: true,
     })
+    if (firstOnly) return rows
   }
+  return rows
+}
 
+function departuresWithin(
+  data: ScheduleData,
+  book: RouteBook,
+  rt: Realtime,
+  q: DeparturesQuery,
+  stopName: (stopId: string) => string | null,
+  limit: number,
+  hours: number,
+): Departure[] {
+  const perLine = q.perLine ? Math.min(Math.max(1, q.perLine), 10) : null
+  const rows = rowsWithin(data, book, rt, q, stopName, hours)
   rows.sort((a, b) => a.departure.at - b.departure.at || (a.tripId < b.tripId ? -1 : a.tripId > b.tripId ? 1 : 0))
   const seen = new Map<string, number>()
   const out: Departure[] = []
@@ -471,14 +513,16 @@ const LAST_SOON_MS = 2 * 3_600_000
  * day ends at 3:00; service that goes on through the night within 90 minutes has no last one.
  */
 export function lastDeparture(data: ScheduleData, book: RouteBook, rt: Realtime, q: Pick<DeparturesQuery, 'stopIds' | 'routeIds'>, now = Date.now()): Date | null {
-  const soon = departuresWithin(data, book, rt, { ...q, now }, () => null, 1000, LAST_SOON_MS / 3_600_000)
-  const last = soon.length ? new Date(soon[soon.length - 1].departure).getTime() : 0
+  // Only the times are needed: nothing to name or format. With more than 1000 the 1000th counts as the last
+  const soon = rowsWithin(data, book, rt, { ...q, now }, () => null, LAST_SOON_MS / 3_600_000).map((r) => r.departure.at).sort((a, b) => a - b)
+  const last = soon.length ? soon[Math.min(soon.length, 1000) - 1] : 0
   if (last <= now) return null
   const dayEnd = serviceBase(dateOfDay(dayNumber(localDate(now - 3 * 3_600_000)) + 1)) + 3 * 3_600_000
   const until = Math.max(dayEnd, last + 90 * 60_000)
   // From a minute after the last one (the window starts a minute before `after`)
   const from = last + 120_000
-  const later = until > from && departuresWithin(data, book, rt, { ...q, after: new Date(from) }, () => null, 1, (until - from) / 3_600_000)
+  // Anything later at all: the first one found settles it
+  const later = until > from && rowsWithin(data, book, rt, { ...q, after: new Date(from) }, () => null, (until - from) / 3_600_000, true)
   return later && later.length ? null : new Date(last)
 }
 

@@ -11,7 +11,7 @@ import { initLocale } from '@gone/shared/i18n'
 import { applyTheme } from './lib/theme'
 import { initInstallTracking } from './lib/analytics'
 import { startSchedule } from '@gone/shared/schedule/store'
-import { installWalkRouter } from './lib/walkRouter'
+import { installOsmFootRouter } from '@gone/shared/planner/osmFootRouter'
 import { locateAtStart } from './lib/useGeolocation'
 import HomePage from './pages/HomePage'
 import NearbyDeparturesPage from './pages/NearbyDeparturesPage'
@@ -30,7 +30,7 @@ preloadMapWhenIdle()
 initInstallTracking()
 startSchedule()
 // Real walks at a planned journey's ends (OpenStreetMap foot router)
-installWalkRouter()
+installOsmFootRouter()
 locateAtStart()
 
 const queryClient = new QueryClient({

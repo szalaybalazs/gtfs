@@ -3,7 +3,10 @@ import { useEffect, useState } from 'react'
 import { useActive } from './platform'
 import { gql, TIMETABLE_QUERY, type Timetable } from './api'
 
-export const REFRESH_MS = 15_000
+/** Departure lists work their rows out again this often (from the device's schedule and `/realtime`; as iOS) */
+export const REFRESH_MS = 10_000
+/** A trip's page asks the API (a Lambda) for its times this often */
+export const TRIP_REFRESH_MS = 15_000
 
 /** Timetable for one stop on one route. Shared cache, so several components can use it. */
 export function useTimetable(routeId: string, stopId: string) {

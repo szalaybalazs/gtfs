@@ -16,6 +16,7 @@ import Timetable from '../components/Timetable'
 import { useView, ViewSwitch } from '../components/ViewToggle'
 import { gql, STOP_QUERY, type StopDetails } from '@gone/shared/api'
 import { recordVisit } from '@gone/shared/usage'
+import { stationHasMore, stationHours, stationRows } from '@gone/shared/lookAhead'
 import { useDepartures, useSteadyLimit } from '@gone/shared/useDepartures'
 import type { Departure } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
@@ -45,10 +46,10 @@ export default function StopPage() {
 
   const [more, setMore] = useState(0)
   // One stop: show 10, fetch just enough spare (see useSteadyLimit)
-  const limit = 10 + more * 20
+  const limit = stationRows(true, more)
   const [fetched, setFetched] = useState<Departure[] | undefined>()
   const fetchLimit = useSteadyLimit(limit, fetched, !!after)
-  const departures = useDepartures([stopId], { limit: fetchLimit, after, atLeast: 10 })
+  const departures = useDepartures([stopId], { limit: fetchLimit, after, atLeast: 10, hours: stationHours(more) })
   const last = useLastDeparture([stopId], null, !after)
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
 
@@ -117,7 +118,7 @@ export default function StopPage() {
                     toolbar={<AfterFilter stopIds={[stopId]} />}
                     show={limit}
                     last={last}
-                footer={(departures.data?.departures.length ?? 0) >= fetchLimit ? <MoreButton onClick={() => setMore((m) => m + 1)} /> : null}
+                footer={stationHasMore(departures.data?.departures.length ?? 0, fetchLimit, more) ? <MoreButton onClick={() => setMore((m) => m + 1)} /> : null}
                 includePast={!!after}
                 highlightTrip={arrivedOn}
                     title={null}

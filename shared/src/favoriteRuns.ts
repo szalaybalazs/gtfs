@@ -1,12 +1,12 @@
 import type { Departure, RouteRef } from './api'
 import { countdown, justLeftValue } from './countdown'
+import { departureKey } from './departureRows'
 import { formatTime } from './time'
 
 /** How many upcoming departures a favourite row shows. */
 export const MAX_TIMES = 8
 /** A departure that has left stays this many seconds, but only if it was on screen before it left. */
 export const LEAVE_S = 10
-export const departureKey = (d: Departure) => `${d.tripId}-${d.serviceDate}-${d.stopId}`
 
 /**
  * Upcoming departures in time order, with back-to-back departures of the same line merged: [1] 1', 5'  [2] 7'  [1] 10'.

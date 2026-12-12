@@ -286,6 +286,19 @@ enum ScheduleEngine {
     /// How far `atLeast` looks for departures (as in the resolver and the shared engine)
     static let lookAheadHours = 36.0
 
+    /// A service day as a request sees it: the trips of the day that can be in the request's window leave between `lo` and `hi` (s)
+    private typealias Window = (day: Int, date: String, compact: String, base: TimeInterval, lo: Int, hi: Int)
+
+    /// The first of a[from ..< to] (sorted) that is at least `value`; `to` when none is
+    private static func lowerBound(_ a: [Int32], _ from: Int, _ to: Int, _ value: Int) -> Int {
+        var from = from, to = to
+        while from < to {
+            let mid = (from + to) >> 1
+            if Int(a[mid]) < value { from = mid + 1 } else { to = mid }
+        }
+        return from
+    }
+
     /// Departures from the stops the schedule has (see `ScheduleData.covers`). When fewer than `atLeast` are within `hours`,
     /// the next ones further ahead.
     static func departures(_ data: ScheduleData, book: RouteBook, rt: ScheduleRealtime, request r: DeparturesRequest,
@@ -305,30 +318,33 @@ enum ScheduleEngine {
     /// day ends at 3:00; service that goes on through the night within 90 minutes has no last one.
     static func lastDeparture(_ data: ScheduleData, book: RouteBook, rt: ScheduleRealtime, stopIds: [String], routeIds: [String]?,
                               now: Date = Date()) -> Date? {
-        func look(from: Date?, hours: Double, limit: Int) -> [Departure] {
-            within(data, book: book, rt: rt, request: DeparturesRequest(stopIds: stopIds, routeIds: routeIds, limit: limit, after: from),
-                   now: now, limit: limit, hours: hours, stopName: { _ in nil })
+        func look(from: Date?, hours: Double, firstOnly: Bool = false) -> [Row] {
+            rowsWithin(data, book: book, rt: rt, request: DeparturesRequest(stopIds: stopIds, routeIds: routeIds, limit: 1, after: from),
+                       now: now, hours: hours, stopName: { _ in nil }, firstOnly: firstOnly)
         }
-        guard let last = look(from: nil, hours: lastSoon / 3600, limit: 1000).last?.departure, last > now else { return nil }
+        // Only the times are needed: nothing to name or format. With more than 1000 the 1000th counts as the last
+        let soon = look(from: nil, hours: lastSoon / 3600).map(\.departure.at).sorted()
+        guard let last = soon.prefix(1000).last.map(Date.init(timeIntervalSince1970:)), last > now else { return nil }
         let dayEnd = ServiceTime.base(ServiceTime.localDay(now.addingTimeInterval(-3 * 3600)) + 1) + 3 * 3600
         let until = max(dayEnd, last.timeIntervalSince1970 + 90 * 60)
         // From a minute after the last one (the window starts a minute before `after`)
         let from = last.timeIntervalSince1970 + 120
         guard until > from else { return last }
-        return look(from: Date(timeIntervalSince1970: from), hours: (until - from) / 3600, limit: 1).isEmpty ? last : nil
+        // Anything later at all: the first one found settles it
+        return look(from: Date(timeIntervalSince1970: from), hours: (until - from) / 3600, firstOnly: true).isEmpty ? last : nil
     }
 
-    private static func within(_ data: ScheduleData, book: RouteBook, rt: ScheduleRealtime, request r: DeparturesRequest,
-                               now: Date, limit: Int, hours: Double, stopName: (String) -> String?) -> [Departure] {
+    /// Every call in the window, in no order; with `firstOnly` just the first one found (is there any?)
+    private static func rowsWithin(_ data: ScheduleData, book: RouteBook, rt: ScheduleRealtime, request r: DeparturesRequest,
+                                   now: Date, hours: Double, stopName: (String) -> String?, firstOnly: Bool = false) -> [Row] {
         let stopIds = Array(r.stopIds.prefix(60))
         let routeSet: Set<String>? = (r.routeIds?.isEmpty ?? true) ? nil : Set(book.expand(Array(r.routeIds!.prefix(60))))
-        let perLine = r.perLine.map { min(max(1, $0), 10) }
         guard !stopIds.isEmpty else { return [] }
         let start = (r.after ?? now).timeIntervalSince1970
         let from = start - 60, to = start + hours * 3600
         let fromDay = ServiceTime.localDay(Date(timeIntervalSince1970: from))
         // Service days that can have departures in the window: from as far back as the longest trip runs, to the day of `to`
-        let windows = (fromDay - data.lookBackDays ... ServiceTime.localDay(Date(timeIntervalSince1970: to))).map { day -> (day: Int, date: String, compact: String, base: TimeInterval, lo: Int, hi: Int) in
+        let windows = (fromDay - data.lookBackDays ... ServiceTime.localDay(Date(timeIntervalSince1970: to))).map { day -> Window in
             let base = ServiceTime.base(day)
             let date = ServiceTime.isoDate(day)
             return (day, date, date.replacingOccurrences(of: "-", with: ""), base,
@@ -338,6 +354,8 @@ enum ScheduleEngine {
 
         var rows: [Row] = []
         var scheduledTrips = Set<String>()
+        // The windows a run of trips can have departures in (filled again for each run)
+        var on: [Window] = []
         for stopId in stopIds {
             guard let n = data.stopNumber[stopId] else { continue }
             for o in data.atStop[n] {
@@ -345,38 +363,53 @@ enum ScheduleEngine {
                 let last = pos == p.stops.count - 1
                 if last && !r.arrivals { continue }
                 route.ensureTrips()
-                guard o.pattern < route.byPattern.count else { continue }
+                guard o.pattern < route.patternRuns.count, pos < route.maxDep.count else { continue }
                 let ids = route.tripIds()
-                for t32 in route.byPattern[o.pattern] {
-                    let t = Int(t32)
-                    let prof = Int(route.tripProfile[t])
-                    guard prof < route.dep.count, pos < route.dep[prof].count, t < ids.count else { continue }
-                    let depSec = Int(route.tripStart[t] + route.dep[prof][pos])
-                    for w in windows {
-                        if depSec < w.lo || depSec > w.hi { continue }
-                        if !data.calendar.runs(Int(route.tripService[t]), on: w.day) { continue }
-                        let tripId = ids[t]
-                        if let c = rt.cancelled[tripId], c.contains(where: { $0 == nil || $0 == w.compact }) { continue }
-                        // A trip that calls at the stop twice: the update's stop sequence (1-based, consecutive in BKK's feed) says which call
-                        let twice = p.stops.firstIndex(of: n) != p.stops.lastIndex(of: n)
-                        let u = rt.byTripStop["\(tripId)|\(stopId)"]?.first {
-                            ($0.trip.startDate == nil || $0.trip.startDate == w.compact) && (!twice || $0.seq == nil || $0.seq == pos + 1)
+                // A trip leaves here between its start and this long after it
+                let slack = Int(route.maxDep[pos])
+                var twiceKnown: Bool?
+                for run in route.patternRuns[o.pattern] {
+                    let first = Int(route.runFirst[run]), end = Int(route.runFirst[run + 1])
+                    if first == end { continue }
+                    // The days some trip of the run can be here in (its trips are sorted by start) and its service runs on: mostly none,
+                    // so nothing is cleared or pushed for most runs
+                    let service = Int(route.tripService[first]), earliest = Int(route.tripStart[first]), latest = Int(route.tripStart[end - 1]) + slack
+                    if !on.isEmpty { on.removeAll(keepingCapacity: true) }
+                    for w in windows where latest >= w.lo && earliest <= w.hi && data.calendar.runs(service, on: w.day) { on.append(w) }
+                    if on.isEmpty { continue }
+                    // Only the trips that start in time for one of them: a later day looks at earlier times
+                    for t in lowerBound(route.tripStart, first, end, on[on.count - 1].lo - slack)..<end {
+                        if Int(route.tripStart[t]) > on[0].hi { break }
+                        let prof = Int(route.tripProfile[t])
+                        guard prof < route.dep.count, pos < route.dep[prof].count, t < ids.count else { continue }
+                        let depSec = Int(route.tripStart[t] + route.dep[prof][pos])
+                        for w in on {
+                            if depSec < w.lo || depSec > w.hi { continue }
+                            let tripId = ids[t]
+                            if let c = rt.cancelled[tripId], c.contains(where: { $0 == nil || $0 == w.compact }) { continue }
+                            // A trip that calls at the stop twice: the update's stop sequence (1-based, consecutive in BKK's feed) says which call
+                            let twice = twiceKnown ?? (p.stops.firstIndex(of: n) != p.stops.lastIndex(of: n))
+                            twiceKnown = twice
+                            let u = rt.byTripStop.isEmpty ? nil : rt.byTripStop["\(tripId)|\(stopId)"]?.first {
+                                ($0.trip.startDate == nil || $0.trip.startDate == w.compact) && (!twice || $0.seq == nil || $0.seq == pos + 1)
+                            }
+                            if u?.skipped == true { continue }
+                            scheduledTrips.insert(tripId)
+                            let arrSec = Int(route.tripStart[t] + route.arr[prof][pos])
+                            let arrival = withRealtime(w.base + Double(arrSec), u?.arrivalDelay, u?.arrivalTime)
+                            let departure = withRealtime(w.base + Double(depSec), u?.departureDelay, u?.departureTime)
+                            if departure.at < from || departure.at > to { continue }
+                            // The line the feed says the vehicle runs as replaces the scheduled one
+                            var routeId = route.routeId
+                            if let live = u?.trip.routeId, live != routeId, book.known(live) { routeId = live }
+                            if let routeSet, !routeSet.contains(routeId) { continue }
+                            let rtFlag = u.map { $0.arrivalTime != nil || $0.departureTime != nil || $0.arrivalDelay != nil || $0.departureDelay != nil } ?? false
+                            rows.append(Row(tripId: tripId, date: w.date, stopId: stopId, routeId: routeId,
+                                            tripHeadsign: route.string(p.headsign), stopHeadsign: route.string(Int(p.stopHeadsigns[pos])),
+                                            pickup: Int(p.flags[pos] >> 2), terminates: last, wheelchair: p.wheelchair, bikes: p.bikes,
+                                            arrival: arrival, departure: departure, realtime: rtFlag, call: twice ? pos + 1 : 0))
+                            if firstOnly { return rows }
                         }
-                        if u?.skipped == true { continue }
-                        scheduledTrips.insert(tripId)
-                        let arrSec = Int(route.tripStart[t] + route.arr[prof][pos])
-                        let arrival = withRealtime(w.base + Double(arrSec), u?.arrivalDelay, u?.arrivalTime)
-                        let departure = withRealtime(w.base + Double(depSec), u?.departureDelay, u?.departureTime)
-                        if departure.at < from || departure.at > to { continue }
-                        // The line the feed says the vehicle runs as replaces the scheduled one
-                        var routeId = route.routeId
-                        if let live = u?.trip.routeId, live != routeId, book.known(live) { routeId = live }
-                        if let routeSet, !routeSet.contains(routeId) { continue }
-                        let rtFlag = u.map { $0.arrivalTime != nil || $0.departureTime != nil || $0.arrivalDelay != nil || $0.departureDelay != nil } ?? false
-                        rows.append(Row(tripId: tripId, date: w.date, stopId: stopId, routeId: routeId,
-                                        tripHeadsign: route.string(p.headsign), stopHeadsign: route.string(Int(p.stopHeadsigns[pos])),
-                                        pickup: Int(p.flags[pos] >> 2), terminates: last, wheelchair: p.wheelchair, bikes: p.bikes,
-                                        arrival: arrival, departure: departure, realtime: rtFlag, call: twice ? pos + 1 : 0))
                     }
                 }
             }
@@ -397,8 +430,15 @@ enum ScheduleEngine {
             rows.append(Row(tripId: tripId, date: date, stopId: u.stopId, routeId: routeId,
                             tripHeadsign: u.trip.lastStopId.flatMap(stopName), stopHeadsign: nil, pickup: 0, terminates: terminates,
                             wheelchair: 0, bikes: 0, arrival: (arr, u.arrivalDelay), departure: (dep, u.departureDelay), realtime: true))
+            if firstOnly { return rows }
         }
+        return rows
+    }
 
+    private static func within(_ data: ScheduleData, book: RouteBook, rt: ScheduleRealtime, request r: DeparturesRequest,
+                               now: Date, limit: Int, hours: Double, stopName: (String) -> String?) -> [Departure] {
+        let perLine = r.perLine.map { min(max(1, $0), 10) }
+        var rows = rowsWithin(data, book: book, rt: rt, request: r, now: now, hours: hours, stopName: stopName)
         rows.sort { $0.departure.at != $1.departure.at ? $0.departure.at < $1.departure.at : $0.tripId < $1.tripId }
         var seen: [String: Int] = [:]
         var out: [Departure] = []

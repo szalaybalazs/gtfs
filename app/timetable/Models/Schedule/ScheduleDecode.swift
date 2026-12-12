@@ -91,12 +91,18 @@ final class ScheduleRoute {
     /// Per profile: arrival / departure offset (s from the trip start) at each stop position.
     private(set) var arr: [[Int32]] = []
     private(set) var dep: [[Int32]] = []
+    /// Per stop position: the latest any profile leaves it (a trip is there between its start and this long after).
+    private(set) var maxDep: [Int32] = []
     private(set) var tripPattern: [Int32] = []
     private(set) var tripProfile: [Int32] = []
     private(set) var tripService: [Int32] = []
     private(set) var tripStart: [Int32] = []
     /// Per pattern, the trips using it (one stretch each: trips come sorted by pattern).
     private(set) var byPattern: [Range<Int32>] = []
+    /// Runs: the trips of one pattern and service, sorted by start. Run r is the trips runFirst[r] ..< runFirst[r + 1].
+    private(set) var runFirst: [Int32] = []
+    /// Per pattern, its runs (one stretch each: runs come sorted by pattern).
+    private(set) var patternRuns: [Range<Int>] = []
     private var tripsDecoded = false
     private var ids: [String]?
     private var idSet: Set<String>?
@@ -139,16 +145,19 @@ final class ScheduleRoute {
                     }
                 }
             }
+            maxDep = [Int32](repeating: 0, count: dep.map(\.count).max() ?? 0)
+            for d in dep { for k in d.indices where d[k] > maxDep[k] { maxDep[k] = d[k] } }
 
             var T = trips
             let runs = try (0..<T.u()).map { _ in (pattern: try T.u(), service: try T.u() + services, count: try T.u()) }
             let count = runs.reduce(0) { $0 + $1.count }
             tripPattern.reserveCapacity(count); tripProfile.reserveCapacity(count)
             tripService.reserveCapacity(count); tripStart.reserveCapacity(count)
-            var per = [Range<Int32>?](repeating: nil, count: patterns.count)
+            var per = [Range<Int32>?](repeating: nil, count: patterns.count), perRuns = [Range<Int>?](repeating: nil, count: patterns.count)
             var runStart = 0
-            for run in runs {
+            for (k, run) in runs.enumerated() {
                 let from = Int32(tripStart.count)
+                runFirst.append(from)
                 var start = 0
                 for j in 0..<run.count {
                     if j == 0 { runStart += try T.z(); start = runStart } else { start += try T.u() }
@@ -156,13 +165,20 @@ final class ScheduleRoute {
                     tripService.append(Int32(run.service))
                     tripStart.append(Int32(start))
                 }
-                if run.pattern < per.count { per[run.pattern] = (per[run.pattern]?.lowerBound ?? from)..<Int32(tripStart.count) }
+                if run.pattern < per.count {
+                    per[run.pattern] = (per[run.pattern]?.lowerBound ?? from)..<Int32(tripStart.count)
+                    perRuns[run.pattern] = (perRuns[run.pattern]?.lowerBound ?? k)..<(k + 1)
+                }
             }
+            runFirst.append(Int32(count))
             for _ in 0..<count { tripProfile.append(Int32(try T.u())) }
             byPattern = per.map { $0 ?? 0..<0 }
+            patternRuns = perRuns.map { $0 ?? 0..<0 }
         } catch {
-            arr = []; dep = []; tripPattern = []; tripProfile = []; tripService = []; tripStart = []
+            arr = []; dep = []; maxDep = []; tripPattern = []; tripProfile = []; tripService = []; tripStart = []
             byPattern = [Range<Int32>](repeating: 0..<0, count: patterns.count)
+            runFirst = []
+            patternRuns = [Range<Int>](repeating: 0..<0, count: patterns.count)
         }
     }
 

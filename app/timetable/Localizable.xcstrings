@@ -167,6 +167,53 @@
         }
       }
     },
+    "%lld favourites" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld favourite"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld favourites"
+                }
+              }
+            }
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld kedvenc"
+          }
+        },
+        "pt-PT" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld favorito"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld favoritos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld h %lld min" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -918,6 +965,23 @@
         }
       }
     },
+    "arrive %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "érkezés %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "chegada %@"
+          }
+        }
+      }
+    },
     "Arrive by" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1016,6 +1080,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Barco"
+          }
+        }
+      }
+    },
+    "Browse lines" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vonalak böngészése"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explorar linhas"
           }
         }
       }
@@ -4117,7 +4198,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Összes"
+            "value" : "Összes megálló"
           }
         },
         "pt-PT" : {
@@ -4141,6 +4222,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Linhas selecionadas"
+          }
+        }
+      }
+    },
+    "Service alerts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forgalmi változások"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alertas de serviço"
           }
         }
       }
@@ -5462,6 +5560,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A calcular o percurso a pé…"
+          }
+        }
+      }
+    },
+    "You arrive at %@ instead" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Így %@-kor érsz oda"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assim chega às %@"
+          }
+        }
+      }
+    },
+    "You can no longer catch it at %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezt már nem éred el %@ megállónál"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Já não o apanha em %@"
           }
         }
       }

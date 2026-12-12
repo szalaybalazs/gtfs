@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Departure, RouteRef } from './api'
-import { departureKey } from './favoriteRuns'
+import { departureKey } from './departureRows'
 
 /**
  * Names each run so it stays the same element while any of its departures does: when the first run leaves, a later run of

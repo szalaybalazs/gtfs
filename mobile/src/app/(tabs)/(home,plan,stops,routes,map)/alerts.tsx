@@ -1,4 +1,5 @@
 import { splitAlerts, useAlerts } from '@gone/shared/alerts'
+import { useAllAlerts } from '@gone/shared/useAllAlerts'
 import type { Alert } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { useQueryClient } from '@tanstack/react-query'
@@ -13,7 +14,7 @@ import { SPACE, useColors } from '../../../theme'
 
 /**
  * Every service change for some lines / stops (`/alerts?routes=a,b&stops=c`), as web's AlertsPage: what's happening now
- * under "Ongoing", then what's coming under "Planned".
+ * under "Ongoing", then what's coming under "Planned". From Settings, with no line or stop, it lists them all.
  */
 export default function Alerts() {
   const t = useT()
@@ -22,7 +23,12 @@ export default function Alerts() {
   const qc = useQueryClient()
   const params = useLocalSearchParams<{ routes?: string; stops?: string }>()
   const list = (v?: string) => (v ?? '').split(',').filter(Boolean).slice(0, 60)
-  const query = useAlerts(list(params.routes), list(params.stops))
+  const routes = list(params.routes)
+  const stops = list(params.stops)
+  const everything = routes.length + stops.length === 0
+  const some = useAlerts(routes, stops)
+  const all = useAllAlerts(everything)
+  const query = everything ? all : some
   const { open, sheet } = useAlertSheet()
   const { ongoing, planned } = splitAlerts(query.data?.alerts ?? [])
   const [refreshing, setRefreshing] = useState(false)

@@ -1,0 +1,101 @@
+import { useEffect, useState } from 'react'
+import { getLocale } from '../i18n'
+import type { PlanPlace } from './places'
+
+/**
+ * Addresses and places by name for the journey planner's ends, from Photon (photon.komoot.io: OpenStreetMap data, no key,
+ * search as you type allowed within fair use; Nominatim forbids it). Only the typed text and the language leave the device.
+ * For apps without a geocoder of their own (the web); iOS asks Apple Maps (`AddressSearch` in PlannerViewModel.swift).
+ */
+
+const ENDPOINT = 'https://photon.komoot.io/api/'
+/** Budapest and the towns around it (west, south, east, north): nothing outside is asked for */
+const BOX = '18.6,47.1,19.7,47.9'
+/** Stops and stations are left out: the stop list has them, with their lines */
+const SKIP = ['!railway', '!public_transport', '!highway:bus_stop']
+/** Shorter texts aren't sent (as iOS) */
+export const PLACE_MIN_CHARS = 3
+/** As many as iOS lists; a few more are asked for, since the same street comes once per postcode */
+const SHOWN = 8
+const ASKED = 12
+const DEBOUNCE_MS = 350
+const CACHE_MAX = 60
+
+type Feature = {
+  geometry?: { coordinates?: unknown[] }
+  properties?: { name?: string; street?: string; housenumber?: string; district?: string; city?: string }
+}
+
+/** Photon knows "en", "de" and "fr" (anything else is refused): English names for English, the local ones otherwise */
+const photonLang = () => (getLocale() === 'en' ? 'en' : null)
+const cacheKey = (q: string) => `${photonLang() ?? ''}|${q.toLowerCase()}`
+const cache = new Map<string, PlanPlace[]>()
+
+function toPlace(f: Feature): PlanPlace | null {
+  const [lon, lat] = f.geometry?.coordinates ?? []
+  const p = f.properties ?? {}
+  // Hungarian order: the number after the street
+  const address = p.street ? [p.street, p.housenumber].filter(Boolean).join(' ') : null
+  const name = p.name || address
+  if (!name || typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  const detail = [address !== name ? address : null, p.district, p.city !== p.district ? p.city : null].filter((x) => x && x !== name).join(', ')
+  return detail ? { name, detail, lat, lon } : { name, lat, lon }
+}
+
+/** Places matching `text`, best first; none for a text under PLACE_MIN_CHARS. Rejects when the request fails or is aborted. */
+export async function searchPlaces(text: string, signal?: AbortSignal): Promise<PlanPlace[]> {
+  const q = text.trim()
+  if (q.length < PLACE_MIN_CHARS) return []
+  const key = cacheKey(q)
+  const hit = cache.get(key)
+  if (hit) return hit
+  const lang = photonLang()
+  const query = [`q=${encodeURIComponent(q)}`, `limit=${ASKED}`, `bbox=${BOX}`, ...(lang ? [`lang=${lang}`] : []), ...SKIP.map((tag) => `osm_tag=${encodeURIComponent(tag)}`)]
+  const res = await fetch(`${ENDPOINT}?${query.join('&')}`, { signal })
+  if (!res.ok) throw new Error(`photon ${res.status}`)
+  const data = (await res.json()) as { features?: Feature[] } | null
+  const seen = new Set<string>()
+  const places: PlanPlace[] = []
+  for (const f of data?.features ?? []) {
+    const place = toPlace(f)
+    const id = place && `${place.name}|${place.detail ?? ''}`
+    if (!place || !id || seen.has(id)) continue
+    seen.add(id)
+    places.push(place)
+    if (places.length === SHOWN) break
+  }
+  // The oldest answer makes room
+  const oldest = cache.size >= CACHE_MAX ? cache.keys().next().value : undefined
+  if (oldest !== undefined) cache.delete(oldest)
+  cache.set(key, places)
+  return places
+}
+
+/**
+ * Places for what is being typed: asked DEBOUNCE_MS after the last key, one request at a time (the next text cancels the one
+ * that is out), an answer already had is reused. The last answer stays while the next is out. A failure gives none, so a
+ * list that also has stops just shows those. `pending`: nothing is known for this text yet.
+ */
+export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: boolean } {
+  const q = text.trim()
+  const wanted = q.length >= PLACE_MIN_CHARS
+  const cached = wanted ? cache.get(cacheKey(q)) : undefined
+  const [found, setFound] = useState<{ q: string; places: PlanPlace[] }>({ q: '', places: [] })
+  useEffect(() => {
+    if (!wanted || cached) return
+    const control = new AbortController()
+    const timer = setTimeout(() => {
+      searchPlaces(q, control.signal).then(
+        (places) => !control.signal.aborted && setFound({ q, places }),
+        () => !control.signal.aborted && setFound({ q, places: [] }),
+      )
+    }, DEBOUNCE_MS)
+    return () => {
+      clearTimeout(timer)
+      control.abort()
+    }
+  }, [q, wanted, cached])
+  const known = cached ?? (found.q === q ? found.places : undefined)
+  // While the next answer is out, the last one that came stays listed
+  return { places: !wanted ? [] : (known ?? found.places), pending: wanted && !known }
+}

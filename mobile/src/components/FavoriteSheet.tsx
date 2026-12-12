@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
-import { FavoriteCard, type DepartureFavorite } from './FavoriteCards'
+import { FavoriteCard } from './FavoriteCards'
 import { StarIcon } from './Icons'
 import RouteBadge from './RouteBadge'
 
@@ -25,8 +25,7 @@ function Preview({ option }: { option: FavoriteDraft }) {
         <RouteBadge route={option.route} size="lg" />
       </View>
     )
-  const fav = { ...option, id: favoriteId(option) } as DepartureFavorite
-  return <FavoriteCard fav={fav} />
+  return <FavoriteCard fav={option} />
 }
 
 /** The star's bottom sheet (web's FavoriteSheet): what to save, each with a live preview; tap toggles */

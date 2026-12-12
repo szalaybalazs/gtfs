@@ -132,7 +132,6 @@ const en = {
   'fav.addWidget': 'Add widget to home screen',
   'widget.pick': 'Favourites in the widget',
   'widget.pickHint': 'Up to {n}, in Home’s order. None chosen: the first ones.',
-  'fav.reorderHint': 'Drag the handles to reorder. Home keeps this order within each group.',
   'settings.offline': 'Offline timetable',
   'settings.offlineSize': '{size} stored',
   'settings.offlineUpdated': 'Updated {date}',
@@ -149,6 +148,8 @@ const en = {
   'settings.updateDownloading': 'Downloading the update…',
   'settings.updateFailed': 'Update failed. Check the connection and try again.',
   'settings.about': 'About',
+  'settings.alerts': 'Service alerts',
+  'settings.stopGroupView': 'Stop group view',
   'settings.aboutText':
     'Timetables from BKK, MÁV and Volán GTFS data, with realtime data where available. Map data courtesy of OpenStreetMap (© OpenStreetMap contributors).',
 
@@ -172,6 +173,7 @@ const en = {
   'dep.last': 'Last departure: {time}',
   'common.cancel': 'Cancel',
   'fav.remove': 'Remove',
+  'fav.removeConfirm': 'Remove from favourites',
   'fav.reorder': 'Drag to reorder',
   'home.tab.options': 'Tab options',
   'timetable.fullDay': 'Show full day',
@@ -180,8 +182,6 @@ const en = {
   'timetable.about': 'About these times',
   'timetable.scheduledNote': 'Scheduled times only. Delays and cancellations are not shown here: the departures list has them.',
   'home.lines': 'Lines',
-  'home.linesFromStops': 'Lines from stops',
-  'home.stops': 'Stops',
   'home.nearbyStops': 'Nearby stops',
   'home.seeAll': 'See all',
 
@@ -193,14 +193,7 @@ const en = {
 
   // Departures time picker (components/AfterFilter.tsx)
   'after.now': 'Now',
-  'after.from': 'From {time}',
-  'after.earlierNote': '(earlier)',
   'after.dialog': 'Departures from',
-  'after.later': 'Later',
-  'after.stepEarlier': 'Earlier',
-  'after.plusMinutes': "+{n}'",
-  'after.plusHour': '+1h',
-  'after.show': 'Show',
   'after.earlier': 'Earlier',
   'after.showEarlier': 'Show earlier departures',
 
@@ -229,11 +222,9 @@ const en = {
   'stations.summary': '{dirs} platforms · {lines} lines',
   'departures.arrives': 'Arrives',
   'departures.showArrivals': 'Arrivals',
-  'departures.timeOrder': 'Time order',
   'departures.viewLines': 'Lines',
   'departures.viewTime': 'Timeline',
   'departures.view': 'View',
-  'map.openStop': 'Departures →',
   'stop.lineCount': { one: '1 line', other: '{n} lines' },
   'alerts.today': 'today',
   'alerts.tomorrow': 'tomorrow',
@@ -244,7 +235,6 @@ const en = {
   'alerts.planned': 'Planned',
   'alerts.moreOngoing': { one: '1 more ongoing', other: '{n} more ongoing' },
   'alerts.morePlanned': { one: '1 planned', other: '{n} planned' },
-  'alerts.seeAll': 'See all',
   'alerts.showLess': 'Show less',
   'alerts.title': 'Service changes',
   'alerts.sectionOngoing': 'Ongoing',
@@ -279,11 +269,12 @@ const en = {
   'nearby.iphoneHint':
     'On iPhone, check both: Settings → Privacy & Security → Location Services → Safari Websites (While Using), and Settings → Apps → Safari → Location (Ask or Allow). Then tap Use my location.',
   'nearby.tryAgain': 'Tap Use my location to try again.',
+  'nearby.appHint': 'Allow location for BudapestGONE in the phone’s settings, then tap Use my location.',
+  'nearby.openSettings': 'Open settings',
   'nearby.finding': 'Finding your location…',
   'nearby.loadingStops': 'Loading stops…',
   'nearby.loadError': "Couldn't load stops.",
   'nearby.none': 'No stops within {n} m.',
-  'nearby.using': 'Using your location',
   'nearby.off': 'Location off',
   'nearby.update': 'Update',
   'nearby.useMyLocation': 'Use my location',
@@ -307,7 +298,6 @@ const en = {
 
   // Timetable
   'timetable.loadError': "Couldn't load the timetable.",
-  'timetable.none': 'No departures today or tomorrow.',
   'timetable.noneToday': 'No more departures today.',
 
   // Shared stops (several lines)
@@ -324,7 +314,6 @@ const en = {
 
   // Route page
   'route.nearest': 'Nearest stop to you · {d}',
-  'route.terminus': 'Nothing close by, so showing the end stop · {d}',
   'route.finding': 'Finding the nearest stop…',
   'route.loadError': "Couldn't load this route.",
   'route.nearestStop': 'Nearest stop',
@@ -333,7 +322,6 @@ const en = {
   'route.empty': 'No departures in the next 90 minutes.',
 
   // Routes list
-  'routes.locationEnabled': 'Location enabled',
   'routes.all': 'All',
   'routes.loadError': "Couldn't load routes.",
   'routes.bestMatches': 'Best matches',
@@ -346,32 +334,21 @@ const en = {
   // Trip page
   'trip.loadError': "Couldn't load this trip.",
   'trip.gone': 'This trip no longer exists.',
-  'trip.towards': 'towards',
-  // Big destination line under the badge. Hungarian puts the postposition after the name ('X felé'), English already said "towards" above
+  // Big destination line under the badge: the name alone
   'trip.headsign': '{to}',
-  'trip.live': 'LIVE',
   'trip.scheduled': 'Scheduled',
   // No "via" word in either language: the stops read as a path, A ▸ B ▸ C
   'trip.via': '{stops}',
-  'trip.finished': 'This trip has finished.',
   'trip.past': 'Past trip',
   'trip.earlierStops': { one: '1 earlier stop', other: '{n} earlier stops' },
   'trip.departingIn': 'departing in {n} min',
   'trip.departingAt': 'departing at {time}',
-  'trip.startsAt': 'Starts at {time}',
-  'trip.onItsWay': 'On its way',
   'stop.details': 'Stop details',
   'trip.details': 'Trip details',
-  'trip.number': 'Number {n}',
-  'trip.nextStop': 'Next stop',
-  'trip.positionSecs': 'Position updated {n}s ago',
-  'trip.positionMins': 'Position updated {n} min ago',
   'trip.positionUnknown': 'Position time unknown',
   'trip.minutes': { one: '{n} minute', other: '{n} minutes' },
   'trip.vehicleHere': 'Vehicle is here',
   'trip.realtime': 'Realtime',
-  'trip.updatedSecs': 'updated {n}s ago',
-  'trip.updatedMins': 'updated {n} min ago',
   'follow.start': 'Follow in a notification',
   'follow.following': 'Following',
   'follow.getOffAt': 'Get off at',
@@ -390,17 +367,11 @@ const en = {
   'trip.statsStops': { one: '{n} stop', other: '{n} stops' },
 
   // Map (pages/MapPage.tsx, components/MiniMap.tsx)
-  'map.title': 'Map',
-  'map.loadingVehicles': 'Loading vehicles…',
   'map.showMyLocation': 'Show my location',
-  'map.resetNorth': 'Point north',
-  'map.followMe': 'Follow my position',
   'map.unknownDestination': 'Unknown destination',
-  'map.openTrip': 'Open trip →',
   'map.openFullScreen': 'Open the map full screen',
   'map.tapToExplore': 'Tap to explore',
   'map.close': 'Close map',
-  'map.refreshed': 'Frissítve',
   'card.close': 'Close',
   'card.openTrip': 'Open trip',
   'card.stops': { one: '{n} stop in this group', other: '{n} stops in this group' },
@@ -414,6 +385,9 @@ const en = {
   'plan.myLocation': 'My location',
   'plan.choose': 'Choose a stop',
   'plan.recent': 'Recent',
+  'plan.search': 'Stop or address',
+  'plan.addresses': 'Addresses and places',
+  'plan.noMatch': 'No stops or places match “{q}”.',
   'plan.leaveNow': 'Leave now',
   'plan.leaveAt': 'Leave at',
   'plan.arriveBy': 'Arrive by',
@@ -440,6 +414,9 @@ const en = {
   'plan.reachGain': 'Reach {stop} within {n} min and you arrive {gain} min earlier',
   'plan.reach': 'Reach {stop} within {n} min to catch it',
   'plan.miss': 'Miss it and you arrive at {time}',
+  'plan.gone': 'You can no longer catch it at {stop}',
+  'plan.instead': 'You arrive at {time} instead',
+  'plan.optionArrives': 'arrive {time}',
   'plan.later': 'Later',
   'plan.none': 'No journey found. Try another time or other stops.',
   'plan.noSchedule': 'The timetable isn’t on this device yet. Planning works once it has downloaded.',
@@ -563,7 +540,6 @@ const hu: Record<MessageKey, Message> = {
   'fav.addWidget': 'Widget a kezdőképernyőre',
   'widget.pick': 'Kedvencek a widgeten',
   'widget.pickHint': 'Legfeljebb {n}, a kezdőlap sorrendjében. Ha egyet sem választasz: az elsők.',
-  'fav.reorderHint': 'Húzd a fogantyúkat az átrendezéshez. A kezdőlap csoportonként ezt a sorrendet követi.',
   'settings.offline': 'Offline menetrend',
   'settings.offlineSize': '{size} tárolva',
   'settings.offlineUpdated': 'Frissítve: {date}',
@@ -580,6 +556,8 @@ const hu: Record<MessageKey, Message> = {
   'settings.updateDownloading': 'Frissítés letöltése…',
   'settings.updateFailed': 'A frissítés nem sikerült. Ellenőrizd a kapcsolatot, és próbáld újra.',
   'settings.about': 'Névjegy',
+  'settings.alerts': 'Forgalmi változások',
+  'settings.stopGroupView': 'Megállócsoport nézete',
   'settings.aboutText':
     'Menetrendek a BKK, a MÁV és a Volán GTFS-adataiból, ahol elérhető, valós idejű adatokkal. Térképadatok az OpenStreetMap jóvoltából (© OpenStreetMap-közreműködők).',
 
@@ -602,6 +580,7 @@ const hu: Record<MessageKey, Message> = {
   'dep.last': 'Utolsó indulás: {time}',
   'common.cancel': 'Mégse',
   'fav.remove': 'Eltávolítás',
+  'fav.removeConfirm': 'Eltávolítás a kedvencek közül',
   'fav.reorder': 'Húzd az átrendezéshez',
   'home.tab.options': 'Fül beállításai',
   'timetable.fullDay': 'Egész nap',
@@ -610,8 +589,6 @@ const hu: Record<MessageKey, Message> = {
   'timetable.about': 'Ezekről az időpontokról',
   'timetable.scheduledNote': 'Csak menetrend szerinti időpontok. A késések és a kimaradó járatok itt nem látszanak: az indulások listájában találod őket.',
   'home.lines': 'Vonalak',
-  'home.linesFromStops': 'Vonalak megállókból',
-  'home.stops': 'Megállók',
   'home.nearbyStops': 'Közeli megállók',
   'home.seeAll': 'Összes megálló',
 
@@ -620,14 +597,7 @@ const hu: Record<MessageKey, Message> = {
   'view.showDepartures': 'Indulások mutatása',
 
   'after.now': 'Most',
-  'after.from': '{time} után',
-  'after.earlierNote': '(korábbiak is)',
   'after.dialog': 'Indulások ettől',
-  'after.later': 'Később',
-  'after.stepEarlier': 'Korábban',
-  'after.plusMinutes': "+{n}'",
-  'after.plusHour': '+1 óra',
-  'after.show': 'Mutasd',
   'after.earlier': 'Korábbiak',
   'after.showEarlier': 'Korábbi indulások mutatása',
 
@@ -655,11 +625,9 @@ const hu: Record<MessageKey, Message> = {
   'stations.summary': '{dirs} peron · {lines} vonal',
   'departures.arrives': 'Érkezik',
   'departures.showArrivals': 'Érkezők',
-  'departures.timeOrder': 'Időrendben',
   'departures.viewLines': 'Vonalak',
   'departures.viewTime': 'Időrend',
   'departures.view': 'Nézet',
-  'map.openStop': 'Indulások →',
   'stop.lineCount': { one: '1 vonal', other: '{n} vonal' },
   'alerts.today': 'ma',
   'alerts.tomorrow': 'holnap',
@@ -670,7 +638,6 @@ const hu: Record<MessageKey, Message> = {
   'alerts.planned': 'Tervezett',
   'alerts.moreOngoing': { one: 'még 1 folyamatban', other: 'még {n} folyamatban' },
   'alerts.morePlanned': { one: '1 tervezett', other: '{n} tervezett' },
-  'alerts.seeAll': 'Összes',
   'alerts.showLess': 'Kevesebb',
   'alerts.title': 'Forgalmi változások',
   'alerts.sectionOngoing': 'Folyamatban',
@@ -702,11 +669,12 @@ const hu: Record<MessageKey, Message> = {
   'nearby.iphoneHint':
     'iPhone-on ellenőrizd mindkettőt: Beállítások → Adatvédelem és biztonság → Helymeghatározás → Safari-webhelyek (Az app használata közben), valamint Beállítások → Appok → Safari → Helyzet (Kérdezzen vagy Engedélyezés). Utána koppints a Frissítés gombra.',
   'nearby.tryAgain': 'Koppints a Frissítés gombra az újrapróbáláshoz.',
+  'nearby.appHint': 'Engedélyezd a helymeghatározást a BudapestGONE számára a telefon beállításaiban, majd koppints a Frissítés gombra.',
+  'nearby.openSettings': 'Beállítások megnyitása',
   'nearby.finding': 'Helyzeted meghatározása…',
   'nearby.loadingStops': 'Megállók betöltése…',
   'nearby.loadError': 'Nem sikerült betölteni a megállókat.',
   'nearby.none': 'Nincs megálló {n} m-en belül.',
-  'nearby.using': 'A helyzeted alapján',
   'nearby.off': 'Helyzet kikapcsolva',
   'nearby.update': 'Frissítés',
   'nearby.useMyLocation': 'Frissítés',
@@ -724,7 +692,6 @@ const hu: Record<MessageKey, Message> = {
   'picker.choose': 'Válassz megállót',
 
   'timetable.loadError': 'Nem sikerült betölteni a menetrendet.',
-  'timetable.none': 'Ma és holnap nincs indulás.',
   'timetable.noneToday': 'Ma már nincs több indulás.',
 
   'lines.title': 'Közös megállók',
@@ -739,7 +706,6 @@ const hu: Record<MessageKey, Message> = {
   'lines.differentPlatforms': 'Külön megállóhelyek · {n} megállóhely ebben a csoportban',
 
   'route.nearest': 'Legközelebbi megálló · {d}',
-  'route.terminus': 'Nincs megálló a közelben, ezért a végállomás látszik · {d}',
   'route.finding': 'Legközelebbi megálló keresése…',
   'route.loadError': 'Nem sikerült betölteni a járatot.',
   'route.nearestStop': 'Legközelebbi megálló',
@@ -747,7 +713,6 @@ const hu: Record<MessageKey, Message> = {
   'route.swap': 'Irányváltás',
   'route.empty': 'A következő 90 percben nincs indulás.',
 
-  'routes.locationEnabled': 'Helymeghatározás bekapcsolva',
   'routes.all': 'Mind',
   'routes.loadError': 'Nem sikerült betölteni a járatokat.',
   'routes.bestMatches': 'Legjobb találatok',
@@ -759,30 +724,19 @@ const hu: Record<MessageKey, Message> = {
 
   'trip.loadError': 'Nem sikerült betölteni a járatot.',
   'trip.gone': 'Ez a járat már nem létezik.',
-  'trip.towards': '',
   'trip.headsign': '{to}',
-  'trip.live': 'ÉLŐ',
   'trip.scheduled': 'Menetrend szerint',
   'trip.via': '{stops}',
-  'trip.finished': 'A járat beérkezett.',
   'trip.past': 'Múltbéli járat',
   'trip.earlierStops': '{n} korábbi megálló',
   'trip.departingIn': 'indul {n} perc múlva',
   'trip.departingAt': 'indul: {time}',
-  'trip.startsAt': 'Indulás: {time}',
-  'trip.onItsWay': 'Úton',
   'stop.details': 'A megálló adatai',
   'trip.details': 'A járat adatai',
-  'trip.number': 'Rendszám: {n}',
-  'trip.nextStop': 'Következő megálló:',
-  'trip.positionSecs': 'Frissítve {n}s ezelőtt',
-  'trip.positionMins': 'Frissítve {n} perccel ezelőtt',
   'trip.positionUnknown': 'A pozíció ideje ismeretlen',
   'trip.minutes': '{n} perc',
   'trip.vehicleHere': 'Itt jár a jármű',
   'trip.realtime': 'Élő adat',
-  'trip.updatedSecs': 'frissítve {n}s ezelőtt',
-  'trip.updatedMins': 'frissítve {n} perce',
   'follow.start': 'Követés értesítésben',
   'follow.following': 'Követve',
   'follow.getOffAt': 'Leszállás itt',
@@ -800,17 +754,11 @@ const hu: Record<MessageKey, Message> = {
   'trip.statsMinutes': '{n} perc',
   'trip.statsStops': '{n} megálló',
 
-  'map.title': 'Térkép',
-  'map.loadingVehicles': 'Járművek betöltése…',
   'map.showMyLocation': 'Saját helyzet mutatása',
-  'map.resetNorth': 'Észak felfelé',
-  'map.followMe': 'Helyzetem követése',
   'map.unknownDestination': 'Ismeretlen úti cél',
-  'map.openTrip': 'Járat megnyitása →',
   'map.openFullScreen': 'Térkép teljes képernyőn',
   'map.tapToExplore': 'Koppints a nagyításhoz',
   'map.close': 'Térkép bezárása',
-  'map.refreshed': 'Frissítve',
   'card.close': 'Bezárás',
   'card.openTrip': 'Járat megnyitása',
   'card.stops': '{n} megállóhely tartozik ide',
@@ -824,6 +772,9 @@ const hu: Record<MessageKey, Message> = {
   'plan.myLocation': 'Jelenlegi hely',
   'plan.choose': 'Válassz megállót',
   'plan.recent': 'Legutóbbiak',
+  'plan.search': 'Megálló vagy cím',
+  'plan.addresses': 'Címek és helyek',
+  'plan.noMatch': 'Nincs ilyen megálló vagy hely: „{q}”.',
   'plan.leaveNow': 'Indulás most',
   'plan.leaveAt': 'Indulás',
   'plan.arriveBy': 'Érkezés',
@@ -850,6 +801,9 @@ const hu: Record<MessageKey, Message> = {
   'plan.reachGain': 'Ha {n} perc alatt odaérsz {stop} megállóhoz, {gain} perccel előbb érkezel',
   'plan.reach': 'Ha {n} perc alatt odaérsz {stop} megállóhoz, még eléred',
   'plan.miss': 'Ha lekésed, {time}-kor érsz oda',
+  'plan.gone': 'Ezt már nem éred el {stop} megállónál',
+  'plan.instead': 'Így {time}-kor érsz oda',
+  'plan.optionArrives': 'érkezés {time}',
   'plan.later': 'Későbbi indulások',
   'plan.none': 'Nincs találat. Próbáld más időponttal vagy másik megállóval.',
   'plan.noSchedule': 'A menetrend még nincs letöltve. Amint megvan, lehet tervezni.',
@@ -988,6 +942,20 @@ function makeT(locale: Locale): TFunction {
 export function useT(): TFunction {
   const locale = useLocale()
   return useMemo(() => makeT(locale), [locale])
+}
+
+/** The language choices in Settings, in order ("auto": the device's language) */
+export const LANGUAGE_OPTIONS: { value: LocaleSetting; label: MessageKey }[] = [
+  { value: 'auto', label: 'settings.language.auto' },
+  { value: 'en', label: 'settings.language.en' },
+  { value: 'hu', label: 'settings.language.hu' },
+  { value: 'pt', label: 'settings.language.pt' },
+]
+
+/** A size on disk: 4.1 MB, 850 KB (decimal units, as the system shows storage) */
+export function formatBytes(n: number) {
+  const f = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 1 })
+  return n >= 1e6 ? `${f.format(n / 1e6)} MB` : `${f.format(Math.max(1, Math.round(n / 1e3)))} KB`
 }
 
 /** Locale-aware number, e.g. 12.4 → "12,4" in Hungarian. */

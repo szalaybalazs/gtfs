@@ -1,4 +1,6 @@
 import { useT } from '@gone/shared/i18n'
+import { PICKER_STOPS } from '@gone/shared/lookAhead'
+import { usePlaceSearch } from '@gone/shared/planner/placeSearch'
 import { addRecentPlace, useRecentPlaces, type PlanEnd, type PlanPlace } from '@gone/shared/planner/places'
 import type { Coords } from '@gone/shared/platform'
 import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
@@ -9,9 +11,10 @@ import { SPACE, useColors } from '../theme'
 import { ClockIcon, LocationIcon, PinIcon, SearchIcon } from './Icons'
 import RouteBadge from './RouteBadge'
 
-const MAX_RESULTS = 20
-
-/** Full-screen choice of one end of a journey: the device's position, places picked lately, stop groups by name (web's PlacePicker) */
+/**
+ * Full-screen choice of one end of a journey: the device's position, places picked lately, stop groups by name, and under
+ * them addresses and places (OpenStreetMap's, see shared placeSearch.ts). Web's PlacePicker.
+ */
 export default function PlacePicker({ title, here, onPick, onClose }: { title: string; here: Coords | null; onPick: (end: PlanEnd) => void; onClose: () => void }) {
   const t = useT()
   const c = useColors()
@@ -19,8 +22,10 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
   const [text, setText] = useState('')
   const query = useDeferredValue(text.trim())
   const recent = useRecentPlaces()
+  // From 3 characters, a moment after the typing stops
+  const { places, pending } = usePlaceSearch(text)
   const stations = useMemo<SnapshotStation[]>(
-    () => (query ? searchStations(query) : here ? stationsNear(here.lat, here.lon, 1000).map((x) => x.station) : []).slice(0, MAX_RESULTS),
+    () => (query ? searchStations(query) : here ? stationsNear(here.lat, here.lon, 1000).map((x) => x.station) : []).slice(0, PICKER_STOPS),
     [query, here],
   )
   const pick = (p: PlanPlace) => {
@@ -44,6 +49,17 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
       {s}
     </Text>
   )
+  /** An address's street or a place's name, with where it is (district, town) under it */
+  const place = (p: PlanPlace) => (
+    <>
+      {name(p.name)}
+      {!!p.detail && (
+        <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 13 }}>
+          {p.detail}
+        </Text>
+      )}
+    </>
+  )
   const card = { backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' } as const
   return (
     <Modal animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
@@ -61,7 +77,7 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
               autoFocus
               value={text}
               onChangeText={setText}
-              placeholder={t('search.stops')}
+              placeholder={t('plan.search')}
               placeholderTextColor={c.secondary}
               autoCorrect={false}
               returnKeyType="search"
@@ -73,7 +89,7 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
           {!query && (
             <View style={card}>
               {row('here', 0, <LocationIcon size={20} color={c.accent} />, () => onPick('here'), name(t('plan.myLocation'), true))}
-              {recent.map((p, i) => row(`${p.stationId ?? ''}|${p.name}|${p.lat}|${p.lon}`, i + 1, <ClockIcon size={20} color={c.secondary} label={t('plan.recent')} />, () => pick(p), name(p.name)))}
+              {recent.map((p, i) => row(`${p.stationId ?? ''}|${p.name}|${p.lat}|${p.lon}`, i + 1, <ClockIcon size={20} color={c.secondary} label={t('plan.recent')} />, () => pick(p), place(p)))}
             </View>
           )}
           {stations.length > 0 && (
@@ -97,7 +113,19 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
               )}
             </View>
           )}
-          {!!query && stations.length === 0 && <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>{t('search.noStopMatch', { q: query })}</Text>}
+          {!!query && places.length > 0 && (
+            <View>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 4, paddingBottom: 6 }}>
+                <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '600', textTransform: 'uppercase' }}>{t('plan.addresses')}</Text>
+                <Text style={{ color: c.secondary, fontSize: 13 }}>© OpenStreetMap</Text>
+              </View>
+              <View style={card}>{places.map((p, i) => row(`${p.name}|${p.detail ?? ''}`, i, <PinIcon size={20} color={c.accent} />, () => pick(p), place(p)))}</View>
+            </View>
+          )}
+          {/* Not while the places are still being asked for: they may yet match */}
+          {!!query && stations.length === 0 && places.length === 0 && !pending && (
+            <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>{t('plan.noMatch', { q: query })}</Text>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>

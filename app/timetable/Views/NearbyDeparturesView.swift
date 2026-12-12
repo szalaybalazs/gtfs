@@ -71,6 +71,9 @@ final class NearbyDeparturesModel {
             names = Dictionary(spots.map { ($0.stopId, $0.name) }, uniquingKeysWith: { a, _ in a })
             refreshStops(aim: aim)
             phase = .ready
+        } catch is CancellationError {
+            // The page went away mid-request: not a failure to show when it comes back
+            return
         } catch {
             if !shown { phase = .failed }
         }

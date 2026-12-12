@@ -7,6 +7,7 @@ import {
 } from "./constants";
 import { db, generation } from "./db";
 import { ensureRealtime, vehicleModel } from "./realtime";
+import { decodePath } from "./common/shapePath";
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
@@ -455,23 +456,49 @@ const allRouteLines = (): { type: string; feature: any }[] =>
     }
   });
 
-/** Distinct routes serving any of the stops, in the feed's sort order */
-const routesAtStops = (ids: string[]): any[] =>
-  ids.length === 0
-    ? []
-    : uniqueRoutes(db
-        .query(
-          `
-            SELECT DISTINCT r.*
-            FROM stop_times st
-            JOIN trips t ON t.trip_id = st.trip_id
-            JOIN routes r ON r.route_id = t.route_id
-            WHERE st.stop_id IN (${ids.map(() => "?").join(", ")})
-            ORDER BY r.route_sort_order IS NULL, r.route_sort_order
-          `
-        )
-        .all(...ids)
-        .map(formatRoute))
+/**
+ * Distinct routes serving any of the stops, from the import's stop_routes table (no stop_times read). In the feed's sort
+ * order; lines that have none (trains, Volán) come after, in the order the stops snapshot gives them (stopsSnapshot.ts
+ * `linesAt`: stop by stop, by route id), so the API and the apps' own stop data agree.
+ */
+const routesAtStops = (ids: string[]): any[] => {
+  if (ids.length === 0) return [];
+  const rows = db
+    .query(
+      `
+        SELECT sr.stop_id AS at_stop, r.*
+        FROM stop_routes sr JOIN routes r ON r.route_id = sr.route_id
+        WHERE sr.stop_id IN (${ids.map(() => "?").join(", ")})
+        ORDER BY sr.route_id
+      `
+    )
+    .all(...ids) as any[];
+  const seen = new Set<string>();
+  const routes: any[] = [];
+  for (const id of ids)
+    for (const { at_stop, ...r } of rows)
+      if (at_stop === id && !seen.has(r.route_id)) (seen.add(r.route_id), routes.push(r));
+  // (a stable sort: ties stay as they are)
+  routes.sort((x, y) => (x.route_sort_order ?? 1e9) - (y.route_sort_order ?? 1e9));
+  return uniqueRoutes(routes.map(formatRoute));
+};
+
+/** Whether the timetable file has a table (the import's helper tables: an older file lacks the newer ones) */
+const hasTable = (name: string): boolean =>
+  memo(`table:${name}`, () => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
+
+/** A shape's points as [lon, lat]: packed by the import (common/shapePath.ts); a file from before that has a row per point */
+const shapePoints = (shapeId: string | null | undefined): number[][] => {
+  if (!shapeId) return [];
+  if (hasTable("shape_paths")) {
+    const row = db.query("SELECT points FROM shape_paths WHERE shape_id = ?").get(shapeId) as { points: Uint8Array } | undefined;
+    return row ? decodePath(row.points) : [];
+  }
+  return db
+    .query("SELECT shape_pt_lon, shape_pt_lat FROM shapes WHERE shape_id = ? ORDER BY shape_pt_sequence")
+    .all(shapeId)
+    .map((r: any) => [r.shape_pt_lon, r.shape_pt_lat]);
+};
 
 /**
  * A stop about halfway between `fromSequence` and the end of the trip, so a
@@ -641,6 +668,18 @@ const paging = ({ limit = 50, page = 0 }: { limit?: number; page?: number }) => 
 });
 /** "Nearby" is a few kilometres at most (the apps' widest setting is 5 km) */
 const nearRadius = (radius: number) => Math.min(Math.max(0, Number(radius) || 0), 10_000);
+/** A timetable is for a few days (the apps ask for three: the day, the one before for its trips after midnight, the next) */
+const TIMETABLE_DAYS = 7;
+type Box = { minLat: number; minLon: number; maxLat: number; maxLon: number };
+/** Stops in a box: a city's worth at most (Budapest is 0.4° by 0.65°). A wider box is cut to this much around its middle. */
+const MAX_BOX = { lat: 0.6, lon: 0.9 };
+const cutBox = (b: Box): Box => {
+  const side = (min: number, max: number, most: number) =>
+    max - min > most ? [(min + max) / 2 - most / 2, (min + max) / 2 + most / 2] : [min, max];
+  const [minLat, maxLat] = side(b.minLat, b.maxLat, MAX_BOX.lat);
+  const [minLon, maxLon] = side(b.minLon, b.maxLon, MAX_BOX.lon);
+  return { minLat, minLon, maxLat, maxLon };
+};
 
 export const resolvers = {
   Agency: {
@@ -693,12 +732,6 @@ export const resolvers = {
         )
         .all(activeVariant(parent.route_id))
         .map(formatStop);
-    },
-    trips: async (parent: any) => {
-      return db
-        .query(`SELECT * FROM trips WHERE route_id IN (${placeholders(routeVariants(parent.route_id))})`)
-        .all(...routeVariants(parent.route_id))
-        .map(formatTrip);
     },
     closestStop: async (parent: any, args: any) => {
       if (!args.lon || !args.lat) return null;
@@ -797,44 +830,17 @@ export const resolvers = {
   },
   Stop: {
     station: (parent: any) => stationIndex().byStop.get(parent.stop_id) ?? null,
+    // The import's stop_headsigns table: the three most frequent of the trips that go on from the stop
     headsigns: (parent: any) =>
       memo(`headsigns:${parent.stop_id}`, () =>
       db
-        .query(
-          `
-            SELECT t.trip_headsign AS headsign, COUNT(*) AS n
-            FROM stop_times st
-            JOIN trips t ON t.trip_id = st.trip_id
-            WHERE st.stop_id = ? AND t.trip_headsign IS NOT NULL
-              AND EXISTS (
-                SELECT 1 FROM stop_times n
-                WHERE n.trip_id = st.trip_id AND n.stop_sequence > st.stop_sequence
-              )
-            GROUP BY t.trip_headsign
-            ORDER BY n DESC
-            LIMIT 3
-          `
-        )
+        .query("SELECT headsign FROM stop_headsigns WHERE stop_id = ? ORDER BY n DESC, headsign")
         .all(parent.stop_id)
         .map((r: any) => cleanHeadsign(r.headsign))
         // "X" and "X [Elsőajtós]" are the same direction
         .filter((h: any, i: number, all: any[]) => all.indexOf(h) === i)),
     // Distinct lines only (was: every stop time at the stop), cached per timetable
     routes: (parent: any) => memo(`routes:${parent.stop_id}`, () => routesAtStops([parent.stop_id])),
-    trips: async (parent: any) => {
-      return db
-        .query(
-          `
-            SELECT *
-            FROM trips
-            WHERE trip_id IN (
-              SELECT trip_id
-              FROM stop_times
-              WHERE stop_id = ?
-            );`
-        )
-        .all(parent.stop_id);
-    },
   },
   VehiclePosition: {
     // Positions only carry a trip id; resolve it to the trip with its route,
@@ -860,31 +866,7 @@ export const resolvers = {
       new Date(Number(`${parent.expiration_timestamp}000`)),
   },
   Trip: {
-    path: (parent: any) => {
-      const id = parent.tripId;
-
-      const res = db
-        .query(
-          `
-            SELECT *
-            FROM shapes
-            WHERE shape_id = (
-              SELECT shape_id
-              FROM trips
-              WHERE trip_id = ?
-            )
-            ORDER BY shape_dist_traveled;
-          `
-        )
-        .all(id);
-
-      const coordinates = res.map((r: any) => [r.shape_pt_lon, r.shape_pt_lat]);
-
-      return {
-        type: "LineString",
-        coordinates,
-      };
-    },
+    path: (parent: any) => ({ type: "LineString", coordinates: shapePoints(parent.shapeId) }),
   },
   Query: {
     agencies: async (
@@ -958,7 +940,8 @@ export const resolvers = {
         pages: Math.ceil((stops[0]?.total_count ?? 0) / limit),
       };
     },
-    stopsByBbox: async (_: any, { bbox }: { bbox: any }) => {
+    stopsByBbox: async (_: any, { bbox: asked }: { bbox: Box }) => {
+      const bbox = cutBox(asked);
       const stops = db
         .query(
           `
@@ -1115,7 +1098,7 @@ export const resolvers = {
       hours = Math.min(Math.max(1, hours), 6);
       const fill = Math.min(atLeast ?? 0, limit, 20);
       if (stopIds.length === 0) return [];
-      await ensureRealtime();
+      await ensureRealtime(["trips"]);
       const start = after ? new Date(after).getTime() : Date.now();
       const q = { stopIds, routeIds, limit, hours, arrivals, perLine, start };
       const rows = departuresWithin(q);
@@ -1125,7 +1108,7 @@ export const resolvers = {
 
     trip: async (_: any, { id, serviceDate }: { id: string; serviceDate?: string }) => {
       const trip: any = db.query("SELECT * FROM trips WHERE trip_id = ?").get(id);
-      await ensureRealtime();
+      await ensureRealtime(["trips", "vehicles"]);
       if (!trip) return liveOnlyTrip(id);
       // Validate; without a date, a trip whose times run past midnight that
       // already started belongs to yesterday's service day
@@ -1213,8 +1196,9 @@ export const resolvers = {
         }));
     },
     // Optional bbox: the map only asks for the visible area
-    vehiclePositions: async (_: any, { bbox }: { bbox?: { minLat: number; minLon: number; maxLat: number; maxLon: number } }) => {
-      await ensureRealtime();
+    // (not cut to MAX_BOX: the whole feed is about 1,300 vehicles, and a map zoomed out shows them all)
+    vehiclePositions: async (_: any, { bbox }: { bbox?: Box }) => {
+      await ensureRealtime(["vehicles"]);
       if (bbox) {
         return db
           .query("SELECT * FROM vehicle_positions WHERE latitude BETWEEN ? AND ? AND longitude BETWEEN ? AND ?")
@@ -1248,11 +1232,12 @@ export const resolvers = {
         range,
       }: { stopId: string; routeId: string; range?: { start: Date; end: Date } }
     ) => {
-      const start = dayjs(range?.start).tz(TIMEZONE).format("YYYY-MM-DD");
-      const end = (
-        range?.end ? dayjs(range.end).tz(TIMEZONE) : dayjs().tz(TIMEZONE).add(1, "day")
-      ).format("YYYY-MM-DD");
-      await ensureRealtime();
+      const first = dayjs(range?.start).tz(TIMEZONE);
+      const asked = range?.end ? dayjs(range.end).tz(TIMEZONE) : dayjs().tz(TIMEZONE).add(1, "day");
+      const last = first.add(TIMETABLE_DAYS - 1, "day");
+      const start = first.format("YYYY-MM-DD");
+      const end = (asked.isAfter(last) ? last : asked).format("YYYY-MM-DD");
+      await ensureRealtime(["trips"]);
       const res = db
         .query(
           `
@@ -1335,15 +1320,7 @@ export const resolvers = {
     via: (d: any) => memo(`via:${d.tripId}:${d.stopSequence}`, () => viaStop(d.tripId, d.stopSequence)),
   },
   TripDetails: {
-    path: (trip: any) => ({
-      type: "LineString",
-      coordinates: db
-        .query(
-          "SELECT shape_pt_lon, shape_pt_lat FROM shapes WHERE shape_id = ? ORDER BY shape_pt_sequence"
-        )
-        .all(trip.shapeId)
-        .map((r: any) => [r.shape_pt_lon, r.shape_pt_lat]),
-    }),
+    path: (trip: any) => ({ type: "LineString", coordinates: shapePoints(trip.shapeId) }),
   },
 
   Date: GraphQLDate,

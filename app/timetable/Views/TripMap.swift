@@ -16,32 +16,29 @@ func vehicleName(_ model: String?) -> String? {
     return clean.isEmpty ? nil : clean
 }
 
-private func tripRegion(_ trip: Trip, vehicle: TripVehicle?, path: [CLLocationCoordinate2D]) -> MKCoordinateRegion? {
-    var pts = path
-    pts += trip.stops.compactMap { s in s.lat.flatMap { la in s.lon.map { CLLocationCoordinate2D(latitude: la, longitude: $0) } } }
-    if let v = vehicle, let la = v.latitude, let lo = v.longitude { pts.append(CLLocationCoordinate2D(latitude: la, longitude: lo)) }
-    guard let first = pts.first else { return nil }
-    var minLat = first.latitude, maxLat = minLat, minLon = first.longitude, maxLon = minLon
-    for p in pts {
-        minLat = min(minLat, p.latitude); maxLat = max(maxLat, p.latitude)
-        minLon = min(minLon, p.longitude); maxLon = max(maxLon, p.longitude)
-    }
+/// The path, the stops (`box`, measured once by the trip's model) and the vehicle, with some room around them.
+private func tripRegion(_ box: GeoBox?, vehicle: TripVehicle?) -> MKCoordinateRegion? {
+    var b = box
+    if let v = vehicle, let la = v.latitude, let lo = v.longitude { b = (b ?? GeoBox(la, lo)).including(la, lo) }
+    guard let b else { return nil }
     return MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-        span: MKCoordinateSpan(latitudeDelta: max((maxLat - minLat) * 1.3, 0.004), longitudeDelta: max((maxLon - minLon) * 1.3, 0.004)))
+        center: CLLocationCoordinate2D(latitude: (b.minLat + b.maxLat) / 2, longitude: (b.minLon + b.maxLon) / 2),
+        span: MKCoordinateSpan(latitudeDelta: max((b.maxLat - b.minLat) * 1.3, 0.004), longitudeDelta: max((b.maxLon - b.minLon) * 1.3, 0.004)))
 }
 
 struct TripMiniMap: View {
     let trip: Trip
     var vehicle: TripVehicle?
     let path: [CLLocationCoordinate2D]
+    /// Around the path and the stops
+    let box: GeoBox?
     let color: Color
     @State private var full = false
     /// What was tapped on the small map: the big one opens with it already selected.
     @State private var picked: MapSelection?
 
     var body: some View {
-        if let region = tripRegion(trip, vehicle: vehicle, path: path) {
+        if let region = tripRegion(box, vehicle: vehicle) {
             TripKitMap(trip: trip, vehicle: vehicle, path: path, color: color, big: false, region: region, interactive: false) {
                 picked = $0; full = true
             } onMapTap: {

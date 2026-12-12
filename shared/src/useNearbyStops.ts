@@ -8,11 +8,11 @@ import { platform } from './platform'
 /** Stop groups within `radius` metres of the user that something stops at, closest first. */
 export function useNearbyStations(radius: number) {
   const location = platform().useGeolocation(true)
-  const local = useStopsSnapshot().ready
+  const { ready: local, pending } = useStopsSnapshot()
   const query = useQuery({
     queryKey: ['nearbyStations', location.coords, radius],
     queryFn: () => gql<NearbyStations>(NEARBY_STATIONS_QUERY, { ...location.coords!, radius }),
-    enabled: !!location.coords && !local,
+    enabled: !!location.coords && !local && !pending,
     staleTime: 5 * 60_000,
   })
   const stations = useMemo(() => {

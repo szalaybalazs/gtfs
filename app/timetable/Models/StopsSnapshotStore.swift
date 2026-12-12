@@ -16,7 +16,8 @@ actor StopsSnapshotStore {
     private(set) var version: String?
     private(set) var hasRoutes = false
     private var stations: [Station] = []
-    private var folded: [String] = []
+    /// Each station's name as the search compares it (same order as `stations`)
+    private var searchNames: [Search.Text] = []
     /// Station id and each member stop id -> index in `stations`.
     private var byId: [String: Int] = [:]
     private var loaded = false
@@ -41,15 +42,11 @@ actor StopsSnapshotStore {
     private func install(_ doc: (version: String, stations: [Station])) {
         // By name once here, so a search only filters (sorting thousands per keystroke stuttered)
         stations = doc.stations.sorted { compareText($0.name, $1.name) == .orderedAscending }
-        folded = stations.map { Self.fold($0.name) }
+        searchNames = stations.map { Search.Text($0.name) }
         byId = [:]
         for (i, st) in stations.enumerated() { for p in st.platforms { byId[p.stopId] = i } }
         for (i, st) in stations.enumerated() { byId[st.stationId] = i }
         version = doc.version
-    }
-
-    private static func fold(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "hu"))
     }
 
     /// The copy the offline schedule stored, read once (before ScheduleStore has loaded it).
@@ -123,17 +120,21 @@ actor StopsSnapshotStore {
     }
 
 
-    /// Stop groups matching the text (empty: all), prefix matches first then by name; nil when the API must be used.
+    /// Stop groups matching the text, best first: the text match plus how often you open them, then by name (web:
+    /// `searchStations`). Empty text: all, by name. Nil when the API must be used.
     func search(_ text: String) async -> [Station]? {
         await loadFromDisk()
         guard hasStations else { return nil }
-        let q = Self.fold(text.trimmingCharacters(in: .whitespaces))
-        var first: [Station] = [], then: [Station] = []
+        let q = Search.Text(text)
+        if q.isEmpty { return stations.filter { !$0.routes.isEmpty } }
+        let boosts = Usage.boosts("station")
+        var found: [(index: Int, total: Double)] = []
         for i in stations.indices where !stations[i].routes.isEmpty {
-            if q.isEmpty || folded[i].hasPrefix(q) { first.append(stations[i]) }
-            else if folded[i].contains(q) { then.append(stations[i]) }
+            let match = Search.score(q, searchNames[i])
+            if match > 0 { found.append((i, Double(match) + (boosts[stations[i].stationId] ?? 0))) }
         }
-        return first + then
+        found.sort { $0.total != $1.total ? $0.total > $1.total : $0.index < $1.index }
+        return found.map { stations[$0.index] }
     }
 
     /// Stop groups whose position is within `radius` metres, nearest first; nil when the API must be used.

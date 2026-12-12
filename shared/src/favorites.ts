@@ -1,4 +1,4 @@
-import { storage, track } from './platform'
+import { platform, storage, track } from './platform'
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { RouteRef } from './api'
 
@@ -117,25 +117,90 @@ function sound(f: unknown): Stored | null {
 const soundTab = (t: unknown): t is FavoriteTab => !!t && typeof t === 'object' && typeof (t as FavoriteTab).id === 'string' && typeof (t as FavoriteTab).name === 'string'
 const soundList = (list: unknown): Stored[] => (Array.isArray(list) ? list.flatMap((f) => sound(f) ?? []) : [])
 
-const parse = <T>(key: string): T | null => {
+/**
+ * A stored list. `ok: false` when it couldn't be read (`raw` null: storage failed) or isn't JSON (`raw`: what is there),
+ * which is not the same as nothing stored: the next change must not replace the list with an empty one.
+ */
+function load(key: string): { ok: boolean; value: unknown; raw: string | null } {
+  let raw: string | null
   try {
-    return JSON.parse(storage.getItem(key) ?? 'null') as T | null
+    raw = platform().storage.getItem(key)
   } catch {
-    return null
+    return { ok: false, value: null, raw: null }
+  }
+  if (raw == null) return { ok: true, value: null, raw }
+  try {
+    return { ok: true, value: JSON.parse(raw), raw }
+  } catch {
+    return { ok: false, value: null, raw }
+  }
+}
+
+/** Set while the stored favourites or tabs couldn't be read: the lists in memory are not what the device holds */
+let unread = false
+let retries = 0
+const RETRY_MS = 1_000
+const MAX_RETRIES = 5
+
+function fromStorage(): { state: State; ok: boolean; damaged: [string, string][] } {
+  const lists = [load(TABS_KEY), load(KEY)]
+  const [savedTabs, saved] = lists
+  const known = Array.isArray(savedTabs.value) ? savedTabs.value.filter(soundTab) : []
+  const tabs = known.length ? known : [MAIN_TAB]
+  const tab = storage.getItem(TAB_KEY) ?? ''
+  return {
+    state: { favorites: tidy(soundList(saved.value), tabs), tabs, tab: tabs.some((t) => t.id === tab) ? tab : tabs[0].id },
+    ok: lists.every((l) => l.ok),
+    damaged: [TABS_KEY, KEY].flatMap((k, i) => (!lists[i].ok && lists[i].raw != null ? [[k, lists[i].raw!] as [string, string]] : [])),
   }
 }
 
 function read(): State {
   if (cache) return cache
-  const saved = parse<unknown[]>(TABS_KEY)
-  const known = Array.isArray(saved) ? saved.filter(soundTab) : []
-  const tabs = known.length ? known : [MAIN_TAB]
-  const tab = storage.getItem(TAB_KEY) ?? ''
-  cache = { favorites: tidy(soundList(parse<unknown>(KEY)), tabs), tabs, tab: tabs.some((t) => t.id === tab) ? tab : tabs[0].id }
+  const { state, ok, damaged } = fromStorage()
+  cache = state
+  unread = !ok
+  // Storage that failed (busy at start) is asked again shortly; text that isn't JSON won't get better
+  if (unread && !damaged.length && retries++ < MAX_RETRIES) setTimeout(reread, RETRY_MS)
   return cache
 }
 
+function reread() {
+  if (!unread) return
+  const { state, ok, damaged } = fromStorage()
+  if (!ok) {
+    if (!damaged.length && retries++ < MAX_RETRIES) setTimeout(reread, RETRY_MS)
+    return
+  }
+  unread = false
+  cache = state
+  listeners.forEach((l) => l())
+}
+
+/**
+ * Before the first change after a failed read: what the device holds is read once more and the change joins it (the lists in
+ * memory were empty, so a change can only have added; `tidy` joins a second Lines card to the first). Text that isn't JSON is kept under `<key>-damaged` before it is replaced.
+ */
+function recover(next: Partial<State>): Partial<State> {
+  const { state, ok, damaged } = fromStorage()
+  unread = false
+  for (const [key, raw] of damaged) {
+    try {
+      storage.setItem(`${key}-damaged`, raw)
+    } catch {
+      // Nothing more to do: the change still goes ahead
+    }
+  }
+  if (!ok && !damaged.length) return next
+  const tabs = next.tabs ? [...state.tabs, ...next.tabs.filter((t) => !state.tabs.some((x) => x.id === t.id))] : state.tabs
+  const favorites = next.favorites ? [...state.favorites, ...next.favorites.filter((f) => f.kind === 'badges' || !state.favorites.some((x) => x.id === f.id))] : state.favorites
+  cache = { ...state, tabs, favorites }
+  return { ...next, ...(next.tabs ? { tabs } : {}), ...(next.favorites ? { favorites } : {}) }
+}
+
 function write(next: Partial<State>) {
+  read()
+  if (unread) next = recover(next)
   const s = { ...read(), ...next }
   if (next.favorites || next.tabs) s.favorites = tidy(s.favorites, s.tabs)
   if (!s.tabs.some((t) => t.id === s.tab)) s.tab = s.tabs[0].id
@@ -222,14 +287,23 @@ export const favoriteActions = {
   renameTab(id: string, name: string) {
     write({ tabs: read().tabs.map((t) => (t.id === id ? { ...t, name } : t)) })
   },
-  /** One place to the left (-1) or right (1) */
-  moveTab(id: string, step: -1 | 1) {
+  /** One place to the left (-1) or right (1), or to before another tab (`before: null`: last), as iOS's two moveTab */
+  moveTab(id: string, to: -1 | 1 | { before: string | null }) {
     const { tabs, favorites } = read()
     const from = tabs.findIndex((t) => t.id === id)
-    const to = from + step
-    if (from < 0 || to < 0 || to >= tabs.length) return
+    if (from < 0) return
     const next = [...tabs]
-    next.splice(to, 0, ...next.splice(from, 1))
+    const [tab] = next.splice(from, 1)
+    if (typeof to === 'number') {
+      if (from + to < 0 || from + to >= tabs.length) return
+      next.splice(from + to, 0, tab)
+    } else {
+      if (to.before === id) return
+      const at = to.before == null ? -1 : next.findIndex((t) => t.id === to.before)
+      next.splice(at < 0 ? next.length : at, 0, tab)
+    }
+    // Nothing moved (dropped where it was): nothing to store
+    if (next.every((t, i) => t === tabs[i])) return
     // Those without a tab of their own are on the first one: pinned there before the first one changes
     write({ tabs: next, favorites: favorites.map((f) => ({ ...f, tab: onTab(f, tabs) })) })
   },

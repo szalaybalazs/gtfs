@@ -1,9 +1,7 @@
 import { type RouteSummary } from '@gone/shared/api'
-import { useAllRoutes } from '@gone/shared/useAllRoutes'
-import { CATEGORIES, categoryOf, replacesCategory, type Category } from '@gone/shared/categories'
+import type { Category } from '@gone/shared/categories'
 import { useT } from '@gone/shared/i18n'
-import { score } from '@gone/shared/search'
-import { rank } from '@gone/shared/usage'
+import { BEST_MATCHES, linesUrl, useRoutesList } from '@gone/shared/routesList'
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native'
@@ -25,9 +23,6 @@ type Item =
   | { kind: 'sub'; key: string; text: string; count: number }
   | { kind: 'row'; key: string; routes: RouteSummary[] }
 
-/** Several lines (long-press) → their shared stops */
-const linesUrl = (routeIds: string[]) => `/lines?ids=${routeIds.map(encodeURIComponent).join(',')}`
-
 /**
  * Routes tab (web's RoutesPage): every line in BKK's category order, filter chips, accent-insensitive search with lines you
  * open often first, long-press to pick several and see where they meet.
@@ -39,22 +34,13 @@ export default function Routes() {
   const { width } = useWindowDimensions()
   const [search, setSearch] = useState('')
   const [categoryKey, setCategoryKey] = useState<CategoryKey | null>(null)
-  const category = CATEGORIES.find((x) => x.key === categoryKey) ?? null
   const [selected, setSelected] = useState<RouteSummary[]>([])
   const selecting = selected.length > 0
   const toggle = (route: RouteSummary) =>
     setSelected((list) => (list.some((r) => r.routeId === route.routeId) ? list.filter((r) => r.routeId !== route.routeId) : [...list, route]))
 
-  // Every line in one request (a few hundred small rows), so the page renders once instead of growing page by page
-  // Offline schedule's lines at once, merged with the API's when they come
-  const { routes: allRoutes, query, pending, error } = useAllRoutes()
-
-  const routes = useMemo(() => {
-    // Replacement buses count as part of the tram / metro they replace
-    const inCategory = allRoutes.filter((r) => !category || (replacesCategory(r) ?? categoryOf(r).key) === category.key)
-    if (!search.trim()) return inCategory
-    return rank(inCategory, search, (r) => [r.shortName ?? '', r.desc ?? '', r.longName ?? ''], (r) => `route:${r.routeId}`, score)
-  }, [allRoutes, search, category])
+  // Every line, cut to the chosen type and the search, and grouped in BKK's order: shared routesList.ts
+  const { all: allRoutes, query, pending, error, routes, groups, searching } = useRoutesList(search, categoryKey)
 
   const inner = width - 2 * SPACE.gutter
   const cols = Math.max(1, Math.floor((inner + GAP) / (MIN_TILE + GAP)))
@@ -66,16 +52,12 @@ export default function Routes() {
     const rows = (key: string, list: RouteSummary[]) => {
       for (let i = 0; i < list.length; i += cols) out.push({ kind: 'row', key: `${key}-${i}`, routes: list.slice(i, i + cols) })
     }
-    if (search.trim()) {
+    if (searching) {
       if (routes.length) out.push({ kind: 'title', key: 'best', text: t('routes.bestMatches') })
-      rows('best', routes.slice(0, 40))
+      rows('best', routes.slice(0, BEST_MATCHES))
       return out
     }
-    // Grouped in BKK's order: metro, tram, trolleybus, bus, night, boat, HÉV, train, Volán, other
-    for (const x of CATEGORIES) {
-      const list = routes.filter((r) => categoryOf(r).key === x.key && !replacesCategory(r))
-      const replacements = routes.filter((r) => replacesCategory(r) === x.key)
-      if (list.length + replacements.length === 0) continue
+    for (const { category: x, routes: list, replacements } of groups) {
       out.push({ kind: 'title', key: x.key, category: x, text: t(`category.${x.key}`), count: list.length })
       rows(x.key, list)
       if (replacements.length) {
@@ -85,7 +67,7 @@ export default function Routes() {
       }
     }
     return out
-  }, [routes, search, cols, t])
+  }, [routes, groups, searching, cols, t])
 
   const header = (
     <View style={{ paddingTop: insets.top + 8, gap: 12 }}>

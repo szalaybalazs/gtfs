@@ -160,33 +160,18 @@ private struct DisruptionTag: View {
                 Color.clear.frame(width: 0, height: 0) // something for `.task` to hang on
             }
         }
-        .task(id: routeIds + stopIds) { active = await Self.isActive(routeIds: routeIds, stopIds: stopIds) }
-    }
-
-    /// Started and not yet over; a missing start or end counts as open.
-    static func isActive(routeIds: [String], stopIds: [String]) async -> Bool {
-        guard !routeIds.isEmpty || !stopIds.isEmpty else { return false }
-        let routes = Set(routeIds), stops = Set(stopIds)
-        let now = Foundation.Date()
-        let alerts = await AllAlerts.shared.alerts()
-        return alerts.contains { (a: ServiceAlert) -> Bool in
-            if let start = a.start, start > now { return false }
-            if let end = a.end, end <= now { return false }
-            return a.routes.contains { routes.contains($0.routeId) } || a.stopIds.contains { stops.contains($0) }
+        .task(id: routeIds + ["|"] + stopIds) {
+            guard !routeIds.isEmpty || !stopIds.isEmpty else { active = false; return }
+            let routes = Set(routeIds), stops = Set(stopIds)
+            // Every current alert, in one request shared by all the cards (no lines, no stops: all of them), and asked
+            // again while Home stays open
+            await ServiceAlert.follow(routeIds: [], stopIds: []) { all in
+                guard let all else { return }
+                active = all.contains { a in
+                    a.inEffect() && (a.routes.contains { routes.contains($0.routeId) } || a.stopIds.contains { stops.contains($0) })
+                }
+            }
         }
-    }
-}
-
-/// Every current alert, asked for once and shared by all the cards (a minute at a time).
-private actor AllAlerts {
-    static let shared = AllAlerts()
-    private var last: (at: Foundation.Date, task: Task<[ServiceAlert], Never>)?
-
-    func alerts() async -> [ServiceAlert] {
-        if let last, -last.at.timeIntervalSinceNow < 60 { return await last.task.value }
-        let task = Task { await ServiceAlert.fetch(routeIds: [], stopIds: []) }
-        last = (Foundation.Date(), task)
-        return await task.value
     }
 }
 
@@ -281,7 +266,12 @@ struct FavoriteCard: View {
             }
             Group {
                 if link {
-                    NavigationLink(value: target) { card }.buttonStyle(RowButtonStyle())
+                    // One line from one stop opens the line's page at that stop, as on the web; the rest their stop
+                    if fav.kind == .lineStop, let route = fav.route {
+                        NavigationLink(value: RouteTarget(line: route.line, stopId: fav.stopId)) { card }.buttonStyle(RowButtonStyle())
+                    } else {
+                        NavigationLink(value: target) { card }.buttonStyle(RowButtonStyle())
+                    }
                 } else {
                     card
                 }

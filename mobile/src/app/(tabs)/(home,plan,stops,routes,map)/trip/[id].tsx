@@ -6,7 +6,7 @@ import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { stationQuery } from '@gone/shared/mapData'
 import { track, useActive } from '@gone/shared/platform'
-import { tripKey } from '@gone/shared/prefetch'
+import { tripKey, type TripPreview } from '@gone/shared/prefetch'
 import { statusLabel, type RealtimeStatus } from '@gone/shared/realtimeStatus'
 import { useScheduleVia } from '@gone/shared/schedule/store'
 import { formatTime, formatTimeParts } from '@gone/shared/time'
@@ -28,7 +28,7 @@ import {
   tripStopLink,
   vehicleMark,
 } from '@gone/shared/trip'
-import { REFRESH_MS, useNow } from '@gone/shared/useTimetable'
+import { TRIP_REFRESH_MS, useNow } from '@gone/shared/useTimetable'
 import { useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -42,6 +42,8 @@ import Header from '../../../../components/Header'
 import { ChevronIcon } from '../../../../components/Icons'
 import TransitMap, { type TripOverlay } from '../../../../components/TransitMap'
 import VehicleInfoCard, { DelayStatus } from '../../../../components/VehicleInfoCard'
+import RouteBadge from '../../../../components/RouteBadge'
+import { tripPreview } from '../../../../lib/tripPreview'
 import { markFresh } from '../../../../platform'
 import { SPACE, useColors, type Colors } from '../../../../theme'
 
@@ -76,7 +78,7 @@ export default function TripScreen() {
     subscribed: active,
     queryKey: tripKey(tripId, date),
     queryFn: () => gql<TripDetails>(TRIP_QUERY, { id: tripId, serviceDate: date }),
-    refetchInterval: REFRESH_MS,
+    refetchInterval: TRIP_REFRESH_MS,
   })
   // The shape doesn't change while you watch, so it's fetched once, outside the refresh
   const pathQuery = useQuery({
@@ -142,7 +144,7 @@ export default function TripScreen() {
         contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 32, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
-        {query.isPending && <TripSkeleton c={c} />}
+        {query.isPending && <TripSkeleton c={c} preview={tripPreview(tripId)} />}
         {query.isError && !trip && (
           <Pressable onPress={() => query.refetch()} style={{ padding: 24 }}>
             <Text style={{ textAlign: 'center', color: c.secondary, fontSize: 15 }}>
@@ -359,14 +361,24 @@ function TripStopRow({
 
 const toneOf = (c: Colors, s: RealtimeStatus) => (s === 'onTime' ? c.live : s === 'late' ? c.late : s === 'early' ? c.early : c.label)
 
-/** Loading state shaped like the real page */
-function TripSkeleton({ c }: { c: Colors }) {
+/** Loading state shaped like the real page; with the tapped row's line and destination already filled in (as the card's first row) */
+function TripSkeleton({ c, preview }: { c: Colors; preview: TripPreview | null }) {
+  const t = useT()
   const bar = (width: number | `${number}%`, height = 16) => <View style={{ width, height, borderRadius: 6, backgroundColor: c.fill }} />
   return (
     <>
       <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: SPACE.gutter, gap: 10 }}>
-        {bar(48, 24)}
-        {bar('66%', 26)}
+        {preview ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            {preview.route ? <RouteBadge route={preview.route} /> : bar(48, 24)}
+            {preview.headsign ? <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700', lineHeight: 24 }}>{t('trip.headsign', { to: preview.headsign })}</Text> : bar('50%', 24)}
+          </View>
+        ) : (
+          <>
+            {bar(48, 24)}
+            {bar('66%', 26)}
+          </>
+        )}
         {bar('50%')}
         {bar('33%')}
       </View>

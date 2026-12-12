@@ -28,9 +28,19 @@ export default $config({
     }
 
     // schedule/: offline schedule files, re-uploaded by every import (which refreshes their age), so objects that stop being
-    // referenced expire. history/ and the timetable database are kept.
+    // referenced expire. history/ (with the manifest archive) and the timetable database are kept.
     const bucket = new sst.aws.Bucket("Gtfs", {
       lifecycle: [{ id: "schedule", prefix: "schedule/", expiresIn: "60 days" }],
+      transform: {
+        // The parts of an upload that never finished (an import killed while sending the database) are billed until removed,
+        // and SST's lifecycle rules have no setting for it
+        lifecycle: (args) => {
+          args.rules = $resolve([args.rules]).apply(([rules]) => [
+            ...(rules ?? []),
+            { id: "abort-multipart", status: "Enabled", filter: {}, abortIncompleteMultipartUpload: { daysAfterInitiation: 1 } },
+          ]);
+        },
+      },
       // The /schedule route below reads these files through CloudFront; nothing else in the bucket is readable by it
       policy: [{ principals: [{ type: "service", identifiers: ["cloudfront.amazonaws.com"] }], actions: ["s3:GetObject"], paths: ["schedule/*"] }],
     });
@@ -148,19 +158,6 @@ export default $config({
       });
     }
 
-    // GraphQL API: reads the timetable from S3 into /tmp, fetches realtime
-    // feeds on demand.
-    const api = new sst.aws.ApiGatewayV2("Api");
-    api.route("ANY /", {
-      handler: "src/lambda.handler",
-      architecture: "arm64",
-      memory: "1769 MB",
-      // Room for two copies of the timetable while swapping in a new import
-      storage: "6 GB",
-      timeout: "29 seconds",
-      link: [bucket, bkkApiKey],
-    });
-
     // budapestgone.com (+ www): the web app at /, the GraphQL API at /graphql.
     // gtfs.szalay.me stays as an alias so existing installs (and their favourites, which are per-origin) keep working.
     // DNS records go to each name's own Route 53 zone, found by name (budapestgone.com is Z02820692S236ULT02D3;
@@ -171,8 +168,21 @@ export default $config({
         aliases: ["www.budapestgone.com", "gtfs.szalay.me"],
       },
     });
-    router.route("/graphql", api.url, {
-      rewrite: { regex: "^/graphql.*$", to: "/" },
+    // GraphQL API: reads the timetable from S3 into /tmp, fetches realtime feeds on demand. A function URL behind the Router
+    // like /realtime (API Gateway bills each request and cuts at 30 s).
+    const api = new sst.aws.Function("Api", {
+      handler: "src/lambda.handler",
+      architecture: "arm64",
+      memory: "1769 MB",
+      // Room for two copies of the timetable while swapping in a new import
+      storage: "6 GB",
+      // A cold start downloads and unpacks the database before it answers
+      timeout: "55 seconds",
+      // A cap on the public URL (free): without it parallel requests scale to the account's limit, each with its own download
+      concurrency: { reserved: 3 },
+      link: [bucket, bkkApiKey],
+      // readTimeout: the Router's default (20 s) is shorter than a cold start; 60 s is CloudFront's most
+      url: { router: { instance: router, path: "/graphql", readTimeout: "60 seconds" } },
     });
     // Offline schedule: static files from S3 through CloudFront (hashed names cache for a year, manifest.json for 30 s)
     router.routeBucket("/schedule", bucket);

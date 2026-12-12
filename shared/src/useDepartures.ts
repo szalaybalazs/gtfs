@@ -13,16 +13,17 @@ import { REFRESH_MS } from './useTimetable'
  * groups) come from the API in a second query and are merged in when they arrive. If that one fails, the offline part
  * keeps showing (with the last good API rows).
  * `atLeast`: with fewer departures than this in the next hours, the next ones after that (sparse trains, the next morning).
+ * `hours`: how far ahead to look (1 to 6; 3 when not given).
  */
 export function useDepartures(
   stopIds: string[],
-  { limit = 20, enabled = true, after = null as Date | null, routeIds = null as string[] | null, arrivals = false, perLine = null as number | null, atLeast = 0 } = {},
+  { limit = 20, enabled = true, after = null as Date | null, routeIds = null as string[] | null, arrivals = false, perLine = null as number | null, atLeast = 0, hours = null as number | null } = {},
 ) {
   const ids = [...stopIds].sort()
   const afterIso = after?.toISOString() ?? null
-  const vars = { stopIds: ids, routeIds, limit, after: afterIso, arrivals, perLine, atLeast }
+  const vars = { stopIds: ids, routeIds, limit, after: afterIso, arrivals, perLine, atLeast, ...(hours ? { hours } : {}) }
   const qc = useQueryClient()
-  const queryKey = ['departures', ids, routeIds, limit, afterIso, arrivals, perLine, atLeast]
+  const queryKey = ['departures', ids, routeIds, limit, afterIso, arrivals, perLine, atLeast, hours]
   const active = useActive()
   const query = useQuery({
     // A page that isn't in front neither polls nor redraws; back in front it asks again at once (staleTime)
@@ -67,7 +68,7 @@ export function useDepartures(
   const restQuery = useQuery({
     subscribed: active,
     staleTime: 5_000,
-    queryKey: ['departures-api', rest, routeIds, limit, afterIso, arrivals, perLine, atLeast],
+    queryKey: ['departures-api', rest, routeIds, limit, afterIso, arrivals, perLine, atLeast, hours],
     queryFn: () => departuresViaApi({ ...vars, stopIds: rest! }),
     enabled: enabled && !!rest,
     refetchInterval: REFRESH_MS,

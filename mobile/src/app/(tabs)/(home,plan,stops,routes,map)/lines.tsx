@@ -1,6 +1,7 @@
-import { gql, ROUTE_QUERY, SHARED_STATIONS_QUERY, type RouteDetails, type RouteRef, type SharedStation, type SharedStations } from '@gone/shared/api'
+import { gql, ROUTE_QUERY, SHARED_STATIONS_QUERY, type RouteDetails, type SharedStation, type SharedStations } from '@gone/shared/api'
 import { formatDistance } from '@gone/shared/geo'
-import { useT, type TFunction } from '@gone/shared/i18n'
+import { useT } from '@gone/shared/i18n'
+import { platformNote, stationLinesUrl } from '@gone/shared/routesList'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
@@ -11,10 +12,6 @@ import { Message, Section } from '../../../components/Screen'
 import { useGeolocation } from '../../../lib/useGeolocation'
 import { SPACE, useColors } from '../../../theme'
 import Chevron from '../../../components/Chevron'
-
-/** Departures for several lines at one stop group: `/station/:id?lines=a,b` */
-const stationLinesUrl = (stationId: string, routeIds: string[]) =>
-  `/station/${encodeURIComponent(stationId)}?lines=${routeIds.map(encodeURIComponent).join(',')}`
 
 /**
  * Several lines picked on the Routes tab (long-press), as web's LinesPage: the stop groups they have in common, all of them
@@ -98,7 +95,7 @@ function Shared({ title, items, showLines }: { title: string; items: SharedStati
       {items.map(({ station, routes, distance }, i) => (
         <Pressable
           key={station.stationId}
-          onPress={() => router.push(stationLinesUrl(station.stationId, routes.map((r) => r.routeId)))}
+          onPress={() => router.push(stationLinesUrl('/station', station.stationId, routes.map((r) => r.routeId)))}
           android_ripple={{ color: c.fill }}
           style={({ pressed }) => ({
             flexDirection: 'row',
@@ -132,13 +129,4 @@ function Shared({ title, items, showLines }: { title: string; items: SharedStati
       ))}
     </Section>
   )
-}
-
-/** "Same platform" when one platform serves every line, else how many stops they're spread over */
-function platformNote(stops: NonNullable<SharedStation['station']['stops']>, routes: RouteRef[], t: TFunction) {
-  const ids = new Set(routes.map((r) => r.routeId))
-  const used = stops.filter((s) => (s.routes ?? []).some((r) => r && ids.has(r.routeId)))
-  const together = used.some((s) => routes.every((r) => (s.routes ?? []).some((x) => x?.routeId === r.routeId)))
-  if (together) return t('lines.samePlatform')
-  return t('lines.differentPlatforms', { n: used.length })
 }

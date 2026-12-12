@@ -3,6 +3,7 @@ import type { StopSelection } from '../mapData'
 import type { RealtimeStatus } from '../realtimeStatus'
 import { scheduleEngine } from '../schedule/store'
 import type { SnapshotStation } from '../stopsSnapshot'
+import { walkKey } from './osmFootRouter'
 import type { Journey, RideLeg } from './plan'
 import { ridePath, type LngLat, type PathLine } from './ridePath'
 import { rideRoute, rideStatus } from './usePlanner'
@@ -46,10 +47,11 @@ export const boxWith = (box: Box, at: LngLat[]): Box => [
 ]
 
 /**
- * The journey drawn: rides along their line's own path ('ride', with its colour), walks ('walk'), the stops passed ('via') and
- * the two ends ('end'); and the area they cover.
+ * The journey drawn: rides along their line's own path ('ride', with its colour), walks ('walk': along the streets where
+ * `walks` has their line, by `walkKey` of osmFootRouter.ts, else straight), the stops passed ('via') and the two ends ('end');
+ * and the area they cover.
  */
-export function journeyShape(journey: Journey, paths: PathLine[]): { data: { type: 'FeatureCollection'; features: ShapeFeature[] }; bounds: Box } {
+export function journeyShape(journey: Journey, paths: PathLine[], walks?: Map<string, LngLat[]>): { data: { type: 'FeatureCollection'; features: ShapeFeature[] }; bounds: Box } {
   const features: ShapeFeature[] = []
   const all: LngLat[] = []
   const at = (p: { lat: number; lon: number }): LngLat => [p.lon, p.lat]
@@ -59,7 +61,7 @@ export function journeyShape(journey: Journey, paths: PathLine[]): { data: { typ
   }
   const point = (p: LngLat, properties: Record<string, string>) => features.push({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: p } })
   for (const l of journey.legs) {
-    if (l.kind === 'walk') line([at(l.from), at(l.to)], { kind: 'walk' })
+    if (l.kind === 'walk') line(walks?.get(walkKey(l.from, l.to)) ?? [at(l.from), at(l.to)], { kind: 'walk' })
     else {
       const ids = scheduleEngine()?.book.routeVariants(l.routeId) ?? [l.routeId]
       line(ridePath(paths, ids, l.type ?? undefined, [l.from, ...l.via, l.to].map(at)), { kind: 'ride', color: hex(l.color, '#666666') })

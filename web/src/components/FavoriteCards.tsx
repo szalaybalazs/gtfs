@@ -4,17 +4,15 @@ import { Link } from 'react-router'
 import type { Departure, RouteRef } from '@gone/shared/api'
 import type { Favorite, FavoriteDraft } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
-import { useDepartures } from '@gone/shared/useDepartures'
+import { favoritePath, useFavoriteCard, type DepartureFavorite } from '@gone/shared/favoriteCard'
 import { useNow } from '@gone/shared/useTimetable'
 import { ChevronIcon, LiveIcon } from './Icons'
 import { anyInEffect, useAlerts } from '@gone/shared/alerts'
 import RouteBadge from './RouteBadge'
 import { realtimeStatus } from '@gone/shared/realtimeStatus'
-import { snapshotStation, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
-
-import { departureKey, favoriteRuns as runs, shortTime } from '@gone/shared/favoriteRuns'
+import { departureKey } from '@gone/shared/departureRows'
+import { favoriteRuns as runs, shortTime } from '@gone/shared/favoriteRuns'
 import { useRunKeys } from '@gone/shared/useRunKeys'
-import { useLastDeparture } from '@gone/shared/useLastDeparture'
 import { formatTime } from '@gone/shared/time'
 import RouteTile from './RouteTile'
 
@@ -111,16 +109,25 @@ function LineGroup({ route, times, now, appear }: { route: RouteRef; times: Depa
  * A run that has gone slides out to the left, as a copy left where it was. `keys` are the children's keys in order.
  */
 function useRowMoves(ref: React.RefObject<HTMLElement | null>, keys: string[]) {
-  const last = useRef(new Map<string, { el: HTMLElement; left: number; top: number }>())
+  type Places = Map<string, { el: HTMLElement; left: number; top: number }>
+  const sig = keys.join('|')
+  const shown = useRef<{ sig: string; keys: string[] }>({ sig: '', keys: [] })
+  const before = useRef<Places | null>(null)
+  const places = (row: HTMLElement, of: string[]): Places => {
+    const kids = Array.from(row.children).filter((c) => !c.hasAttribute('data-ghost')) as HTMLElement[]
+    return new Map(of.flatMap((k, i) => (kids[i] ? [[k, { el: kids[i], left: kids[i].offsetLeft, top: kids[i].offsetTop }] as const] : [])))
+  }
+  // Measuring makes the browser lay the page out: only when the runs change (not on every tick of every card), and then
+  // once before React moves them, while they are still where they were (their widths change as the times tick)
+  if (shown.current.sig !== sig && ref.current) before.current = places(ref.current, shown.current.keys)
   useLayoutEffect(() => {
     const row = ref.current
-    if (!row) return
-    const kids = Array.from(row.children).filter((c) => !c.hasAttribute('data-ghost')) as HTMLElement[]
-    const prev = last.current
-    const next = new Map(keys.flatMap((k, i) => (kids[i] ? [[k, { el: kids[i], left: kids[i].offsetLeft, top: kids[i].offsetTop }] as const] : [])))
-    last.current = next
+    const prev = before.current
+    before.current = null
+    shown.current = { sig, keys }
     // An empty row is the placeholder, not everything leaving
-    if (keys.length === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!row || !prev || prev.size === 0 || keys.length === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const next = places(row, keys)
     const gone = [...prev].filter(([k]) => !next.has(k))
     for (const [, was] of gone) {
       const ghost = was.el.cloneNode(true) as HTMLElement
@@ -130,12 +137,12 @@ function useRowMoves(ref: React.RefObject<HTMLElement | null>, keys: string[]) {
       row.appendChild(ghost)
       ghost.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(-32px)', opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).onfinish = () => ghost.remove()
     }
+    // Only a run leaving or a swap is animated: a new run alone leaves the others where they are
+    if (gone.length === 0 && [...prev.keys()].filter((x) => next.has(x)).join('|') === keys.filter((x) => prev.has(x)).join('|')) return
     let moved = 0
     for (const [k, { el, left }] of next) {
       const was = prev.get(k)
       if (!was || was.left === left) continue
-      // Widths also change as times tick: only a run leaving or a swap is animated
-      if (gone.length === 0 && [...prev.keys()].filter((x) => next.has(x)).join('|') === keys.filter((x) => prev.has(x)).join('|')) continue
       el.animate([{ transform: `translateX(${was.left - left}px)` }, { transform: 'none' }], {
         duration: 300,
         delay: (gone.length ? 120 : 0) + moved++ * 60,
@@ -143,7 +150,8 @@ function useRowMoves(ref: React.RefObject<HTMLElement | null>, keys: string[]) {
         fill: 'backwards',
       })
     }
-  })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig])
 }
 
 function LineTimesRow({ departures, pending, onlyRoute, fallback }: { departures: Departure[]; pending: boolean; onlyRoute?: string | string[]; fallback: RouteRef[] }) {
@@ -253,89 +261,18 @@ function ShortTime({ d, now }: { d: Departure; now: Date }) {
   )
 }
 
-/** With nothing in the next hours, a card still shows the next few departures (sparse trains, the next morning) */
-const AT_LEAST = 3
+/** Each app's own page names for a card's link (see favoritePath) */
+const PAGES = { route: '/routes', station: '/stations' }
 
-/** One line from one stop. */
-export function LineStopCard({ fav, link = true }: { fav: Extract<FavoriteDraft, { kind: 'lineStop' }>; link?: boolean }) {
-  const t = useT()
-  const query = useDepartures([fav.stopId], { limit: 8, routeIds: [fav.route.routeId], atLeast: AT_LEAST })
-  const last = useLastDeparture([fav.stopId], [fav.route.routeId])
-  // Saved without a direction (older favourites): take it from where the next departures go
-  const towards = fav.headsign ?? [...new Set((query.data?.departures ?? []).map((d) => d.headsign).filter(Boolean))].join(' / ')
+/**
+ * A favourite with departures as its card: one line from a stop, a stop with every line, several lines from a stop group, or
+ * a whole stop group (what each asks for and says: shared favoriteCard.ts).
+ */
+export function DeparturesCard({ fav, link = true }: { fav: DepartureFavorite; link?: boolean }) {
+  const card = useFavoriteCard(fav)
   return (
-    <Card
-      title={fav.stopName}
-      subtitle={towards ? t('common.towards', { to: towards }) : null}
-      to={`/routes/${encodeURIComponent(fav.route.routeId)}?stop=${encodeURIComponent(fav.stopId)}`}
-      link={link}
-      last={last}
-      alertsFor={{ routeIds: [fav.route.routeId], stopIds: [fav.stopId] }}
-    >
-      <LineTimesRow departures={query.data?.departures ?? []} pending={query.isPending} fallback={[fav.route]} />
-    </Card>
-  )
-}
-
-/** A stop with every line that leaves from it. */
-export function StopCard({ fav, link = true }: { fav: Extract<FavoriteDraft, { kind: 'stop' }>; link?: boolean }) {
-  const t = useT()
-  const query = useDepartures([fav.stopId], { limit: 40, atLeast: AT_LEAST })
-  const last = useLastDeparture([fav.stopId])
-  return (
-    <Card
-      title={fav.name}
-      subtitle={fav.headsigns.length ? t('common.towards', { to: fav.headsigns.join(' / ') }) : null}
-      to={`/stations/${encodeURIComponent(fav.stationId)}?from=${encodeURIComponent(fav.stopId)}`}
-      link={link}
-      last={last}
-      alertsFor={{ routeIds: fav.routes.map((r) => r.routeId), stopIds: [fav.stopId] }}
-    >
-      <LineTimesRow departures={query.data?.departures ?? []} pending={query.isPending} fallback={fav.routes} />
-    </Card>
-  )
-}
-
-/** Several lines from one stop group, in time order. */
-export function LinesCard({ fav, link = true }: { fav: Extract<FavoriteDraft, { kind: 'lines' }>; link?: boolean }) {
-  const t = useT()
-  const ids = fav.routes.map((r) => r.routeId)
-  const query = useDepartures(fav.stopIds, { limit: 30, routeIds: ids, atLeast: AT_LEAST })
-  const last = useLastDeparture(fav.stopIds, ids)
-  const params = new URLSearchParams({ lines: ids.join(',') })
-  if (fav.from) params.set('from', fav.from)
-  return (
-    <Card
-      title={fav.name}
-      subtitle={fav.headsigns.length ? t('common.towards', { to: fav.headsigns.join(' / ') }) : t('fav.lineCount', { n: fav.routes.length })}
-      to={`/stations/${encodeURIComponent(fav.stationId)}?${params}`}
-      link={link}
-      last={last}
-      alertsFor={{ routeIds: ids, stopIds: fav.stopIds }}
-    >
-      <LineTimesRow departures={query.data?.departures ?? []} pending={query.isPending} fallback={fav.routes} />
-    </Card>
-  )
-}
-
-/** A whole stop group: every line from all its platforms, now (from the stops snapshot; the saved ones until it's loaded). */
-export function StationCard({ fav, link = true }: { fav: Extract<FavoriteDraft, { kind: 'station' }>; link?: boolean }) {
-  useStopsSnapshot()
-  const now = snapshotStation(fav.stationId)
-  const stopIds = now?.stops?.filter((s) => (s.routes ?? []).some(Boolean)).map((s) => s.stopId) ?? fav.stopIds
-  const routes = now ? now.routes.filter((r): r is RouteRef => !!r) : fav.routes
-  const query = useDepartures(stopIds, { limit: 40, atLeast: AT_LEAST })
-  const last = useLastDeparture(stopIds)
-  return (
-    <Card
-      title={now?.name ?? fav.name}
-      subtitle={null}
-      to={`/stations/${encodeURIComponent(fav.stationId)}`}
-      link={link}
-      last={last}
-      alertsFor={{ routeIds: routes.map((r) => r.routeId), stopIds }}
-    >
-      <LineTimesRow departures={query.data?.departures ?? []} pending={query.isPending} fallback={routes} />
+    <Card title={card.title} subtitle={card.subtitle} to={favoritePath(card.link, PAGES)} link={link} last={card.last} alertsFor={card.alertsFor}>
+      <LineTimesRow departures={card.departures} pending={card.pending} fallback={card.routes} />
     </Card>
   )
 }
@@ -353,11 +290,7 @@ export function BadgesCard({ fav, link = true }: { fav: Extract<Favorite, { kind
 
 /** A saved favourite as its Home card */
 export function FavoriteCard({ fav, link = true }: { fav: Favorite; link?: boolean }) {
-  if (fav.kind === 'badges') return <BadgesCard fav={fav} link={link} />
-  if (fav.kind === 'lineStop') return <LineStopCard fav={fav} link={link} />
-  if (fav.kind === 'lines') return <LinesCard fav={fav} link={link} />
-  if (fav.kind === 'station') return <StationCard fav={fav} link={link} />
-  return <StopCard fav={fav} link={link} />
+  return fav.kind === 'badges' ? <BadgesCard fav={fav} link={link} /> : <DeparturesCard fav={fav} link={link} />
 }
 
 /** Preview of what a star would save, as it will look on the home screen. */
@@ -368,8 +301,5 @@ export function FavoritePreview({ fav }: { fav: FavoriteDraft }) {
         <RouteBadge route={fav.route} />
       </div>
     )
-  if (fav.kind === 'lineStop') return <LineStopCard fav={fav} link={false} />
-  if (fav.kind === 'lines') return <LinesCard fav={fav} link={false} />
-  if (fav.kind === 'station') return <StationCard fav={fav} link={false} />
-  return <StopCard fav={fav} link={false} />
+  return <DeparturesCard fav={fav} link={false} />
 }

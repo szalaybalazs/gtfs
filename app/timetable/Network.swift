@@ -56,23 +56,79 @@ final class Network: GraphQLClient, @unchecked Sendable {
         freshApollo = ApolloClient(url: c.url ?? url)
     }
 
+    /// A cancelled task stops its request too (a view gone or its request replaced no longer downloads the answer) and
+    /// throws `CancellationError`.
     func fetch<Query: GraphQLQuery>(_ query: Query) async throws -> Query.Data {
         let apollo = FreshRequest.on ? freshApollo : apollo
-        return try await withCheckedThrowingContinuation { continuation in
-            apollo.fetch(query: query, cachePolicy: .fetchIgnoringCacheData) { result in
-                switch result {
-                case .success(let response):
-                    if let errors = response.errors, !errors.isEmpty {
-                        continuation.resume(throwing: APIError.graphQL(errors.map { $0.message ?? "Unknown error" }))
-                    } else if let data = response.data {
-                        continuation.resume(returning: data)
-                    } else {
-                        continuation.resume(throwing: APIError.emptyResponse)
+        let request = InFlight<Query.Data>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                request.start(continuation) {
+                    apollo.fetch(query: query, cachePolicy: .fetchIgnoringCacheData) { result in
+                        switch result {
+                        case .success(let response):
+                            if let errors = response.errors, !errors.isEmpty {
+                                request.finish(.failure(APIError.graphQL(errors.map { $0.message ?? "Unknown error" })))
+                            } else if let data = response.data {
+                                request.finish(.success(data))
+                            } else {
+                                request.finish(.failure(APIError.emptyResponse))
+                            }
+                        case .failure(let error):
+                            request.finish(.failure(error))
+                        }
                     }
-                case .failure(let error):
-                    continuation.resume(throwing: error)
                 }
             }
+        } onCancel: {
+            request.cancel()
         }
+    }
+}
+
+/// One request under way: its caller is answered once, with the result or, when its task is cancelled first, with
+/// `CancellationError` (Apollo doesn't call back for a request it was told to stop).
+private final class InFlight<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Error>?
+    private var request: Cancellable?
+    private var cancelled = false
+
+    func start(_ continuation: CheckedContinuation<T, Error>, _ begin: () -> Cancellable) {
+        lock.lock()
+        if cancelled {
+            lock.unlock()
+            continuation.resume(throwing: CancellationError())
+            return
+        }
+        self.continuation = continuation
+        lock.unlock()
+        let request = begin()
+        lock.lock()
+        // Cancelled (or, in theory, answered) while it was being started
+        let stop = self.continuation == nil
+        if !stop { self.request = request }
+        lock.unlock()
+        if stop { request.cancel() }
+    }
+
+    func finish(_ result: Result<T, Error>) {
+        lock.lock()
+        let waiting = continuation
+        continuation = nil
+        request = nil
+        lock.unlock()
+        waiting?.resume(with: result)
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let waiting = continuation, running = request
+        continuation = nil
+        request = nil
+        lock.unlock()
+        running?.cancel()
+        waiting?.resume(throwing: CancellationError())
     }
 }

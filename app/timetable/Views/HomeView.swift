@@ -10,6 +10,7 @@ import Flow
 
 struct HomeView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(\.tabSwitch) private var tabSwitch
     @State private var store = FavoritesStore.shared
     @State private var model = StationsViewModel()
     /// Edit mode (the bar's Edit button): the favourites become separate cards with a remove badge, which can be dragged into a
@@ -132,12 +133,19 @@ struct HomeView: View {
     @ViewBuilder private var favourites: some View {
         let shown = store.shown
         if shown.isEmpty {
-            Text(store.favorites.isEmpty ? tr("Tap the star on a line or a stop to pin it here.")
-                 : tr("Nothing on this tab yet. The star on a line or a stop adds it here."))
-                .foregroundStyle(Theme.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            VStack(alignment: .leading, spacing: 8) {
+                Text(store.favorites.isEmpty ? tr("Tap the star on a line or a stop to pin it here.")
+                     : tr("Nothing on this tab yet. The star on a line or a stop adds it here."))
+                    .foregroundStyle(Theme.secondary)
+                // Nothing saved at all: the way to the lines (the Routes tab), as on the web
+                if store.favorites.isEmpty, !editing {
+                    Button { tabSwitch.to(2) } label: { Text("Browse lines").fontWeight(.medium).foregroundStyle(Theme.accent) }
+                        .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         } else if editing {
             ReorderList(items: shown, hasMenu: store.tabs.count > 1, moved: { store.move(id: $0, before: $1) }) { editCard($0) }
         } else {
@@ -206,7 +214,11 @@ struct HomeView: View {
 
     private var nearby: some View {
         VStack(spacing: 0) {
-            SectionTitle("Nearby stops")
+            SectionTitle(title: "Nearby stops") {
+                // The whole list is the Stops tab
+                Button { tabSwitch.to(1) } label: { Text("See all").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent) }
+                    .buttonStyle(.plain)
+            }
             VStack(spacing: 12) {
                 LocationBar(model: model, radius: settings.nearbyRadius)
                 if !model.locationAvailable {

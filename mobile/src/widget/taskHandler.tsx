@@ -1,11 +1,10 @@
 // Runs headless (no screen): the widget's data comes from the same shared engine and stored schedule as the app.
 import '../platform'
-import type { RouteRef } from '@gone/shared/api'
+import { favoritePath, favoriteRequest } from '@gone/shared/favoriteCard'
 import { favoritesNow, type Favorite } from '@gone/shared/favorites'
 import { initLocale, translate, getLocale } from '@gone/shared/i18n'
 import { fetchDepartures } from '@gone/shared/schedule/departures'
-import { startSchedule, storedScheduleLoaded } from '@gone/shared/schedule/store'
-import { snapshotStation } from '@gone/shared/stopsSnapshot'
+import { startSchedule, storedStopsLoaded } from '@gone/shared/schedule/store'
 import { storage } from '@gone/shared/platform'
 import { requestWidgetUpdate, type WidgetInfo, type WidgetTaskHandlerProps } from 'react-native-android-widget'
 import { DeparturesWidget, type WidgetRow } from './DeparturesWidget'
@@ -37,37 +36,13 @@ export function chosenFor(widgetId: number): string[] {
 }
 export const saveChosen = (widgetId: number, ids: string[]) => storage.setItem(chosenKey(widgetId), JSON.stringify(ids))
 
-/** What a favourite asks for (the same as the Home cards) and where its row leads */
-function request(fav: Fav) {
-  const station = fav.kind === 'station' ? snapshotStation(fav.stationId) : null
-  const stopIds =
-    fav.kind === 'lineStop' || fav.kind === 'stop'
-      ? [fav.stopId]
-      : fav.kind === 'lines'
-        ? fav.stopIds
-        : (station?.stops?.filter((s) => (s.routes ?? []).some(Boolean)).map((s) => s.stopId) ?? fav.stopIds)
-  const routes: RouteRef[] = fav.kind === 'lineStop' ? [fav.route] : fav.kind === 'station' && station ? station.routes.filter((r): r is RouteRef => !!r) : fav.routes
-  const routeIds = fav.kind === 'lineStop' || fav.kind === 'lines' ? routes.map((r) => r.routeId) : null
-  const query = new URLSearchParams()
-  if (fav.kind === 'stop') query.set('from', fav.stopId)
-  if (fav.kind === 'lines') {
-    query.set('lines', fav.routes.map((r) => r.routeId).join(','))
-    if (fav.from) query.set('from', fav.from)
-  }
-  // As the Home cards: one line from a stop opens that line there
-  const qs = query.toString() // (React Native's URLSearchParams has no `size`)
-  const uri =
-    fav.kind === 'lineStop'
-      ? `budapestgone://route/${encodeURIComponent(fav.route.routeId)}?stop=${encodeURIComponent(fav.stopId)}`
-      : `budapestgone://station/${encodeURIComponent(fav.stationId)}${qs ? `?${qs}` : ''}`
-  const title = fav.kind === 'lineStop' ? fav.stopName : fav.kind === 'station' ? (station?.name ?? fav.name) : fav.name
-  const towards = fav.kind === 'lineStop' ? fav.headsign : fav.kind === 'station' ? null : fav.headsigns.join(' / ') || null
-  return { stopIds, routes, routeIds, title, towards, uri }
-}
+/** Where a row leads: the app's own links (as the Home cards: one line from a stop opens that line there) */
+const LINKS = { route: 'budapestgone://route', station: 'budapestgone://station' }
 
 async function rows(info: WidgetInfo): Promise<WidgetRow[]> {
   startSchedule()
-  await storedScheduleLoaded()
+  // The stops too: a stop group's row takes its platforms from them
+  await storedStopsLoaded()
   const all = widgetFavorites()
   const chosen = new Set(chosenFor(info.widgetId))
   // The chosen ones that still exist, in Home's order; else the first ones
@@ -76,14 +51,15 @@ async function rows(info: WidgetInfo): Promise<WidgetRow[]> {
   const locale = getLocale()
   return Promise.all(
     favs.map(async (fav) => {
-      const r = request(fav)
+      // What it asks for and says: the same as the Home cards
+      const r = favoriteRequest(fav)
       let departures: WidgetRow['departures'] = []
       try {
         departures = (await fetchDepartures({ stopIds: r.stopIds, routeIds: r.routeIds, limit: 16, hours: 3 })).departures
       } catch {
         // No schedule and no connection: the row shows its lines only
       }
-      return { title: r.title, subtitle: r.towards ? translate(locale, 'common.towards', { to: r.towards }) : null, uri: r.uri, departures, routes: r.routes }
+      return { title: r.title, subtitle: r.towards ? translate(locale, 'common.towards', { to: r.towards }) : null, uri: favoritePath(r.link, LINKS), departures, routes: r.routes }
     }),
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { platform, track } from '../platform'
-import { installStopsSnapshot, snapshotStopName } from '../stopsSnapshot'
+import { expectStopsSnapshot, installStopsSnapshot, snapshotStopName } from '../stopsSnapshot'
 import { viaOf } from '../via'
 import { decodePack, FORMAT, newTables, routeString, routeTripIds, routeTrips } from './decode'
 import { indexSchedule, localDate, realtimeStops, RouteBook, serviceBase, type ScheduleData } from './engine'
@@ -86,10 +86,11 @@ function build(m: Manifest, files: Map<string, ArrayBuffer>): { data: ScheduleDa
   const tables = newTables()
   for (const key of packsOf(m)) decodePack(new Uint8Array(files.get(key)!), tables)
   const data = indexSchedule(m.version, m.builtAt, tables)
-  // The stop groups for lists, search and nearby (same download, same lifetime)
-  installStopsSnapshot(() => new TextDecoder().decode(files.get(m.stations.key)!), m.stations.key)
   return { data, book: new RouteBook(tables.meta, tables.routes.map((r) => r.routeId)), lines: m.lines ? files.get(m.lines.key)! : null, walks: m.walks ? files.get(m.walks.key)! : null }
 }
+/** The stop groups for lists, search and nearby (same download, same lifetime as the packs). Throws if unreadable. */
+const installStops = (m: Manifest, files: Map<string, ArrayBuffer>) =>
+  installStopsSnapshot(() => new TextDecoder().decode(files.get(m.stations.key)!), m.stations.key)
 const sizeOf = (files: Map<string, ArrayBuffer>) => [...files.values()].reduce((n, b) => n + b.byteLength, 0)
 
 // ---- update
@@ -155,6 +156,7 @@ async function check(retry = false): Promise<void> {
     let built: ReturnType<typeof build>
     try {
       built = build(m, got)
+      installStops(m, got)
     } catch (err) {
       await kvPut('rejected', { version: m.version, tries: tries + 1 })
       // The first try read the files already held: one of those may be the broken one, so everything is downloaded now
@@ -182,7 +184,15 @@ function checkVersion() {
   return checking
 }
 
-async function loadStored() {
+/**
+ * The stops file is by far the slowest to read (5.9 MB of JSON), and only lists, search and names need it: at start it waits
+ * until the departures that the packs allow have been drawn (a few frames).
+ */
+const STOPS_AFTER_MS = 60
+const NOTHING: Partial<State> = { data: null, book: null, bytes: 0, builtAt: null, lines: null, walks: null }
+
+/** Makes the stored packs usable; what it returns reads the stored stops after them (nothing when there is no whole copy). */
+async function loadStored(): Promise<(() => Promise<void>) | undefined> {
   try {
     const m = await kvGet<Manifest>('manifest')
     if (!m || m.format !== FORMAT) return
@@ -194,6 +204,15 @@ async function loadStored() {
       got.set(key, b)
     }
     set({ ...build(m, got), bytes: sizeOf(got), builtAt: m.builtAt })
+    return async () => {
+      await new Promise((r) => setTimeout(r, STOPS_AFTER_MS))
+      try {
+        installStops(m, got)
+      } catch {
+        // A copy without readable stops is no copy: the check replaces it
+        if (state.data?.version === m.version) set(NOTHING)
+      }
+    }
   } catch {
     // corrupt copy: the check below replaces it
   }
@@ -206,14 +225,21 @@ let stored: Promise<unknown> = Promise.resolve()
  * opening the app doesn't ask the API for what the device already has. Gives up after STORED_WAIT should storage hang.
  */
 export const storedScheduleLoaded = () => stored
+let storedStops: Promise<unknown> = Promise.resolve()
+/** Settles a little later, once the stored stops (the snapshot) are in too: for code that reads them outside React (the widget) */
+export const storedStopsLoaded = () => storedStops
 const STORED_WAIT = 3_000
 /** Load the stored schedule, then check for a newer one. Safe to call repeatedly. */
 export function startSchedule() {
   if (started || !files()) return
   started = true
+  expectStopsSnapshot(true)
+  setTimeout(() => expectStopsSnapshot(false), STORED_WAIT)
   const loading = loadStored()
   stored = Promise.race([loading, new Promise((r) => setTimeout(r, STORED_WAIT))])
-  void loading.then(checkVersion)
+  const stops = loading.then((rest) => rest?.())
+  storedStops = Promise.race([stops, new Promise((r) => setTimeout(r, STORED_WAIT))])
+  void stops.then(() => expectStopsSnapshot(false)).then(checkVersion)
   platform().onForeground(() => {
     if (Date.now() - lastCheck > CHECK_EVERY) void checkVersion()
   })
@@ -223,7 +249,7 @@ export function startSchedule() {
 export async function resetSchedule() {
   // A check that is running would write files and a manifest around the clearing: let it end first
   if (checking) await checking
-  set({ data: null, book: null, bytes: 0, builtAt: null, lines: null, walks: null })
+  set(NOTHING)
   try {
     await files()?.clear()
   } catch {

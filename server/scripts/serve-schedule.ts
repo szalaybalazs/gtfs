@@ -4,14 +4,14 @@
 // and the BKK key is available (`sst shell -- …`).
 // Usage (from server/): npx tsx scripts/serve-schedule.ts [timetable.sqlite]   → http://127.0.0.1:4002
 // Web: SCHEDULE_PROXY=http://127.0.0.1:4002 pnpm dev
-// WALK_GRAPH=path (an .osm.pbf extract or a stored walking graph) adds the walks file.
-import { readFileSync } from "node:fs";
+// WALK_GRAPH=path (an .osm.pbf extract or a stored walking graph) adds the walks file, and measures a metro platform's
+// walks from its exits; OSM_ENTRANCES=path as in build-schedule.ts. The exits file is there either way.
 import { createServer } from "node:http";
-import { buildWalkGraph, decodeWalkGraph } from "../src/common/walks.ts";
 import { publishSchedule } from "../src/jobs/publishSchedule.ts";
 import { realtimeFor } from "../src/realtimeHandler.ts";
 import { ensureFeeds } from "../src/realtimeFeed.ts";
 import { openLocalDb } from "./local-db.ts";
+import { localWalkGraph } from "./walk-graph.ts";
 
 const port = Number(process.env.PORT ?? 4002);
 const { db } = openLocalDb(process.argv[2], { stopTables: true });
@@ -25,9 +25,7 @@ const s3 = {
   },
 };
 const t0 = Date.now();
-const graphPath = process.env.WALK_GRAPH;
-const walkGraph = graphPath ? (graphPath.endsWith(".pbf") ? buildWalkGraph(readFileSync(graphPath)) : decodeWalkGraph(readFileSync(graphPath))) : null;
-const { manifest } = await publishSchedule({ s3: s3 as any, bucket: "local", db, feed: "local", walkGraph });
+const { manifest } = await publishSchedule({ s3: s3 as any, bucket: "local", db, feed: "local", ...localWalkGraph() });
 console.log(`schedule ${manifest.version} built in ${Math.round((Date.now() - t0) / 1000)} s; serving on http://127.0.0.1:${port}`);
 
 createServer(async (req, res) => {

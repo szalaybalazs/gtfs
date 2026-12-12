@@ -1,16 +1,12 @@
-import { intlLocale, useT } from '@gone/shared/i18n'
-import { timetableVariants, variantOf } from '@gone/shared/lineVariants'
-import { dayNoon, localDay, timetableSections, useScheduleTimetable, type TimetableChip, type TimetableSource } from '@gone/shared/schedule/timetable'
-import { useShownMarks } from '@gone/shared/shownMarks'
+import { useT } from '@gone/shared/i18n'
+import type { TimetableChip, TimetableSource } from '@gone/shared/schedule/timetable'
 import { hasSnow } from '@gone/shared/snow'
-import { TIME_ZONE, localParts } from '@gone/shared/time'
-import { timetableCell, timetableMixed } from '@gone/shared/timetableGrid'
+import { localParts } from '@gone/shared/time'
 import { lineModifier } from '@gone/shared/timetableModifier'
-import { useNow } from '@gone/shared/useTimetable'
-import { useMemo, useState, type ReactNode } from 'react'
+import { timetableChipKey, useTimetableView } from '@gone/shared/timetableView'
+import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { useDark } from '../lib/basemap'
-import { useTimetableOnScreen } from '../lib/timetableColours'
 import { SPACE, useColors } from '../theme'
 import { ToolbarChip } from './AfterFilter'
 import { openTrip } from './DeparturesCard'
@@ -18,8 +14,6 @@ import { ClockIcon } from './Icons'
 import PickerSheet from './PickerSheet'
 import SnowIcon from './SnowIcon'
 
-/** Days offered in the day menu: today and the six after it */
-const DAYS = 7
 /** A variant letter after a minute; the snowflake is drawn as tall as its capital */
 const MOD_SIZE = 13
 const SNOW_SIZE = MOD_SIZE * 0.72
@@ -28,58 +22,20 @@ const SNOW_SIZE = MOD_SIZE * 0.72
  * Classic hour / minute timetable for one or more lines at a stop, as on iOS (StopTimetable.swift) and web: hours down the
  * side, minutes as chips, past ones dimmed. Scheduled times only, from the offline schedule (the API for stops it doesn't
  * have): no delays, no live marks. The day label picks one of the next 7 days; today starts at the current hour unless
- * "Earlier" is on. With several lines, minutes are coloured per line (the stop header's badges follow: timetableColours).
+ * "Earlier" is on. With several lines, minutes are coloured per line (the stop header's badges follow: shared timetableView.ts).
  * Tapping a minute opens the trip.
  */
 export default function Timetable({ lines }: { lines: TimetableSource[] }) {
   const t = useT()
   const c = useColors()
   const dark = useDark()
-  // Only matters once a minute: departed times dim
-  const now = useNow(30_000)
-  const { shows } = useShownMarks()
-  const today = localDay(now)
-  /** A later day picked from the day label; null = today */
-  const [picked, setPicked] = useState<number | null>(null)
-  // A picked day that has arrived (or passed) is today
-  const day = picked != null && picked > today ? picked : today
-  const [earlier, setEarlier] = useState(false)
-  const [fullDay, setFullDay] = useState(false)
+  // Which day, "Earlier", "Full day", the entries by day and hour, and each line's colour: shared timetableView.ts
+  const { now, today, day, dayLabel, days, pick, earlier, toggleEarlier, fullDay, toggleFullDay, canShowFullDay, entries, pending, failed, retry, sections, empty, cell, variant, underline, legend } = useTimetableView(lines)
   const [menu, setMenu] = useState(false)
-  const { entries, pending, failed, retry, stamp } = useScheduleTimetable(lines, day)
-
-  const routes = useMemo(() => lines.map((l) => l.route), [lines])
-  useTimetableOnScreen(routes)
-  // Colour only when the lines differ by base number (22 and 22A are one line: plain, the letter alone says the variant)
-  const multi = timetableMixed(routes)
-  const variants = useMemo(() => timetableVariants(routes), [routes])
   const tint = (shortName: string | null | undefined) => {
-    const v = multi ? variantOf(variants, shortName) : undefined
+    const v = variant(shortName)
     // Past the palette the colours repeat: bold minutes tell those lines apart
     return v ? { color: dark ? v.dark : v.light, fontWeight: v.cycle > 0 ? ('700' as const) : undefined } : undefined
-  }
-  // Fixed cells so minutes line up in columns from hour to hour: room for the minute and a variant letter
-  const cell = timetableCell(lines)
-
-  const sections = useMemo(
-    () => timetableSections(entries, { now, day, earlier, fullDay }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stamp, lines, now, day, earlier, fullDay],
-  )
-  const empty = sections.every((s) => s.hours.length === 0)
-  const underline = shows('lowFloor')
-
-  const dayLabel = (d: number) =>
-    d === today
-      ? t('day.today')
-      : d === today + 1
-        ? t('day.tomorrow')
-        : dayNoon(d).toLocaleDateString(intlLocale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: TIME_ZONE })
-  const pick = (d: number) => {
-    if (d === day) return
-    setEarlier(false)
-    setFullDay(false)
-    setPicked(d <= today ? null : d)
   }
 
   const chip = (e: TimetableChip, hour: string) => {
@@ -88,8 +44,8 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
     const style = tint(e.route.shortName)
     return (
       <Pressable
-        key={`${e.route.routeId}-${e.stopId}-${e.tripId}-${+e.departure}`}
-        onPress={() => openTrip({ tripId: e.tripId, serviceDate: e.serviceDate, stopId: e.stopId })}
+        key={timetableChipKey(e)}
+        onPress={() => openTrip({ tripId: e.tripId, serviceDate: e.serviceDate, stopId: e.stopId, route: e.route })}
         accessibilityLabel={`${e.route.shortName ?? ''} ${hour}:${minute}`}
         style={({ pressed }) => ({ width: cell, padding: 2, borderRadius: 6, backgroundColor: pressed ? c.fill : 'transparent', opacity: e.departure < now ? 0.5 : 1 })}
       >
@@ -125,7 +81,7 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
           </Pressable>
           <View style={{ flex: 1 }} />
           {/* A toggle (earlier hours of today stay shown), so it looks like the departures' Arrivals */}
-          {day === today && <ToolbarChip label={t('after.earlier')} on={earlier} onPress={() => setEarlier((e) => !e)} />}
+          {day === today && <ToolbarChip label={t('after.earlier')} on={earlier} onPress={toggleEarlier} />}
         </View>
 
         {pending ? (
@@ -164,15 +120,15 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
           </View>
         )}
         {/* A picked day shows whole */}
-        {!pending && day === today && (fullDay || sections.some((s) => s.hidden > 0)) && (
-          <Pressable onPress={() => setFullDay((f) => !f)} android_ripple={{ color: c.fill }} style={{ borderTopWidth: 0.5, borderTopColor: c.separator, paddingVertical: 12, alignItems: 'center' }}>
+        {canShowFullDay && (
+          <Pressable onPress={toggleFullDay} android_ripple={{ color: c.fill }} style={{ borderTopWidth: 0.5, borderTopColor: c.separator, paddingVertical: 12, alignItems: 'center' }}>
             <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{fullDay ? t('timetable.showLess') : t('timetable.fullDay')}</Text>
           </Pressable>
         )}
       </View>
       <Text style={{ paddingHorizontal: 4, color: c.secondary, fontSize: 13 }}>{t('timetable.scheduledNote')}</Text>
       {/* What the underline means: only needed when the accessibility mark is shown */}
-      {underline && entries.some((e) => e.accessible) && (
+      {legend && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
           <Underlined on color={c.label}>
             <Text style={{ color: c.label, fontSize: 15, lineHeight: 20, fontWeight: '600' }}>00</Text>
@@ -183,7 +139,7 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
       <PickerSheet
         visible={menu}
         onClose={() => setMenu(false)}
-        groups={[{ label: t('after.day'), value: String(day), options: Array.from({ length: DAYS }, (_, i) => ({ value: String(today + i), title: dayLabel(today + i) })), onChange: (v) => pick(Number(v)) }]}
+        groups={[{ label: t('after.day'), value: String(day), options: days, onChange: (v) => pick(Number(v)) }]}
       />
     </View>
   )

@@ -5,7 +5,7 @@ import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTimin
 import { localParts } from '@gone/shared/time'
 import * as Haptics from 'expo-haptics'
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
@@ -250,12 +250,28 @@ export default function AfterFilter({
   const c = useColors()
   const { after, loadEarlier } = useAfter()
   const [busy, setBusy] = useState(false)
-  // The answer can come after another page was opened: setParams would then write onto that page
-  const focused = useRef(true)
-  focused.current = useIsFocused()
   // Reset when the stops or the start change (the button may have something to show again)
   const key = earlierKey(stopIds, routeIds, after)
   const [noneFor, setNoneFor] = useState<string | null>(null)
+  // The answer can come after another page was opened (or this one closed): setParams would then write onto that page.
+  // It is kept for this page instead, and applied when the user is back on it
+  const isFocused = useIsFocused()
+  const live = useRef({ focused: isFocused, key, gone: false })
+  live.current.focused = isFocused
+  live.current.key = key
+  const [held, setHeld] = useState<{ key: string; at: Date } | null>(null)
+  useEffect(() => {
+    const state = live.current
+    state.gone = false
+    return () => void (state.gone = true)
+  }, [])
+  useEffect(() => {
+    if (!isFocused || !held) return
+    setHeld(null)
+    // Not when the time was changed since: the answer was for the list as it was
+    if (held.key === key) loadEarlier(held.at)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFocused, held, key])
   const none = noneFor === key
   const flash = useSharedValue(0)
   const flashStyle = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(flash.value, [0, 1], ['transparent', c.accent]) }))
@@ -266,9 +282,13 @@ export default function AfterFilter({
     setBusy(true)
     try {
       const found = await findEarlier(stopIds, routeIds, after, arrivals)
-      if (!focused.current) return
-      if (found) loadEarlier(found)
-      else setNoneFor(key)
+      const now = live.current
+      if (now.gone) return
+      if (!found) setNoneFor(key)
+      // Asked for another start meanwhile: this answer is for a list that is no longer shown
+      else if (now.key !== key) return
+      else if (now.focused) loadEarlier(found)
+      else setHeld({ key, at: found })
     } catch {
       // Network hiccup: leave the list as it is
     } finally {

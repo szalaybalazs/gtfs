@@ -12,6 +12,8 @@ struct RouteDetailsView: View {
     let id: String
     let shortName: String?
     let line: LineRef?
+    /// Opened at this stop (a saved line-from-stop) rather than at the nearest one
+    let startStop: String?
     @Environment(AppSettings.self) private var settings
     @State private var model: RouteDetailsViewModel
     @State private var departures = DeparturesViewModel()
@@ -20,19 +22,25 @@ struct RouteDetailsView: View {
     @State private var more = 0
     /// A chosen start time (nil = now), as on the stop page
     @State private var reference: Foundation.Date?
+    /// "Earlier": the list starts at this (earlier) departure, as on the stop page
+    @State private var earlier: Foundation.Date?
+    @State private var earlierNone = false
     @State private var timeSheet = false
     @State private var timetableOn = false
     @State private var visited = false
+    /// The chosen stop's group, for "Stops here" and the map
+    @State private var group = StationViewModel()
 
-    init(id: String, shortName: String? = nil, line: LineRef? = nil) {
+    init(id: String, shortName: String? = nil, line: LineRef? = nil, stop: String? = nil) {
         self.id = id
         self.shortName = shortName
         self.line = line
+        self.startStop = stop
         _model = State(initialValue: RouteCache.model(for: id))
     }
 
     private var request: DeparturesRequest? {
-        model.stop.map { DeparturesRequest(stopIds: [$0.stopId], routeIds: [id], limit: 60 * (1 + more), after: reference, hours: min(6, Int((Double(90 * (1 + more)) / 60).rounded(.up))), atLeast: 20) }
+        model.stop.map { DeparturesRequest(stopIds: [$0.stopId], routeIds: [id], limit: 60 * (1 + more), after: earlier ?? reference, hours: min(6, Int((Double(90 * (1 + more)) / 60).rounded(.up))), atLeast: 20) }
     }
 
     private var favoriteOptions: [Favorite] {
@@ -60,6 +68,7 @@ struct RouteDetailsView: View {
                             directionRow(direction)
                         }
                         departuresSection(stop: stop)
+                        stopGroup(stop)
                     }
                 } else {
                     // Same layout as the loaded page, greyed out and shimmering until the data arrives
@@ -90,9 +99,39 @@ struct RouteDetailsView: View {
         .task {
             await model.ensureLoaded()
             // Once per visit; coming back from a trip keeps the stop
-            if visited { await model.chooseNearest() } else { visited = true; await model.visit() }
+            if visited { await model.chooseNearest() }
+            else if let startStop { visited = true; model.open(at: startStop) }
+            else { visited = true; await model.visit() }
         }
         .task(id: request) { if let r = request { await departures.run(r) } }
+        .task(id: model.stop?.stopId) { if let id = model.stop?.stopId { await group.load(id: id) } }
+        // "Earlier" belongs to the stop it was asked at
+        .onChange(of: model.stop?.stopId) { earlier = nil; earlierNone = false }
+    }
+
+    /// The chosen stop among its group's: "Stops here" (each opens that stop), its number and the map, as under a stop's own
+    /// page (web: StationStops).
+    @ViewBuilder private func stopGroup(_ stop: RouteDirection.StopRef) -> some View {
+        // The group loaded for the stop chosen before stays out until this one's arrives
+        if let station = group.station, station.platforms.contains(where: { $0.stopId == stop.stopId }) {
+            // Arrival-only platforms are left out, unless it is the chosen one
+            let listed = station.sortedPlatforms.filter { !$0.routes.isEmpty && (!$0.isTerminus || $0.stopId == stop.stopId) }
+            if !listed.isEmpty {
+                VStack(spacing: 0) {
+                    SectionTitle("Stops here")
+                    Card {
+                        RowList(data: listed, id: \.stopId) { platform in
+                            NavigationLink(value: StationTarget(stationId: station.stationId, from: platform.stopId)) {
+                                PlatformRow(platform: platform, highlighted: platform.stopId == stop.stopId)
+                            }
+                            .buttonStyle(RowButtonStyle())
+                        }
+                    }
+                }
+                if let chosen = listed.first(where: { $0.stopId == stop.stopId }) { StopDetailsSection(platform: chosen) }
+                PlatformMiniMap(stationId: station.stationId, platforms: listed, current: stop.stopId)
+            }
+        }
     }
 
     /// What the page looks like before its data: same shapes, made-up text.
@@ -176,9 +215,11 @@ struct RouteDetailsView: View {
                         let current = departures.loadedStopIds == [stop.stopId]
                         // Only this direction: not arrivals ending here, nor trips headed for the other direction's destinations
                         let opposite = Set(model.otherDirection?.headsigns ?? []).subtracting(model.direction?.headsigns ?? [])
-                        let all = tracker.visible(departures.departures, now: now, reference: reference).filter { !$0.terminates && !opposite.contains($0.headsign ?? "") && (!current || $0.stopId == stop.stopId) }
-                        let list = Array(all.prefix(max(all.prefix { $0.time <= end }.count, 5 * (1 + more))))
-                        let breaks = dayBreaks(list, from: now, now: tick.date)
+                        let all = tracker.visible(departures.departures, now: now, reference: earlier ?? reference).filter { !$0.terminates && !opposite.contains($0.headsign ?? "") && (!current || $0.stopId == stop.stopId) }
+                        // Rows brought back by "Earlier" come on top of the count
+                        let before = earlier == nil ? 0 : all.prefix { $0.time < now }.count
+                        let list = Array(all.prefix(max(all.prefix { $0.time <= end }.count, 5 * (1 + more) + before)))
+                        let breaks = dayBreaks(list, from: earlier ?? now, now: tick.date)
                         if list.isEmpty {
                             Text("No departures").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
                         } else {
@@ -189,11 +230,11 @@ struct RouteDetailsView: View {
                                 }
                                 .buttonStyle(RowButtonStyle())
                             }
-                            // "Show more": the new rows slide in rather than appear in one frame
-                            .animation(.smooth(duration: 0.35), value: list.count)
+                            // "Show more" and "Earlier": the new rows slide in rather than appear in one frame
+                            .animation(.smooth(duration: 0.35), value: "\(list.first?.id ?? "")|\(list.count)")
 
                         }
-                        if reference == nil { LastDepartureRow(stopIds: [stop.stopId], routeIds: [id]) }
+                        if reference == nil && earlier == nil { LastDepartureRow(stopIds: [stop.stopId], routeIds: [id]) }
                         if 90 * (1 + more) < 360 || all.count > list.count {
                         Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
                         Button { more += 1 } label: {
@@ -208,6 +249,7 @@ struct RouteDetailsView: View {
             }
             .sheet(isPresented: $timeSheet) {
                 TimePickerSheet(initial: reference ?? Foundation.Date()) { choice in
+                    earlier = nil; earlierNone = false
                     reference = choice.map { Foundation.Date(timeIntervalSince1970: ($0.timeIntervalSince1970 / 60).rounded(.down) * 60) }
                 }
             }
@@ -222,9 +264,24 @@ struct RouteDetailsView: View {
         HStack {
             TimeChoiceButton(reference: reference) { timeSheet = true }
             Spacer(minLength: 0)
+            if !earlierNone { EarlierButton { await loadEarlier() } }
         }
         .padding(.horizontal, 16)
         .frame(height: stopCardHeaderHeight)
+    }
+
+    /// Finds this line's last departure from the stop before what is on screen and starts the list there: one more row per tap.
+    private func loadEarlier() async {
+        guard let stop = model.stop?.stopId else { return }
+        let start = earlier ?? reference ?? Foundation.Date(timeIntervalSince1970: (Foundation.Date().timeIntervalSince1970 / 60).rounded(.down) * 60)
+        let found = await EarlierDeparture.find(stopIds: [stop], routeIds: [id], before: start, arrivals: false)
+        // The stop was changed while it was looked for
+        guard stop == model.stop?.stopId else { return }
+        switch found {
+        case .at(let time): earlier = time
+        case .none: earlierNone = true
+        case .failed: break
+        }
     }
 
     /// Timetable or time order, as on the station page; the dot slides under the chosen icon.

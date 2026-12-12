@@ -8,16 +8,17 @@ Decoded by `shared/src/schedule/decode.ts` (web, Android) and its Swift port. Re
 
 | Path | Cache | What |
 |---|---|---|
-| `schedule/manifest.json` | 30 s | The current version: `{format: 2, version, builtAt, feed, firstDay, lastDay, packs: {bkk: {key, bytes, routes, trips, stops}, rail: {…}, volan: {…}}, stations: {key, bytes}, lines: {key, bytes}, regionalLines: {key, bytes}, walks?: {key, bytes, pairs}}` |
+| `schedule/manifest.json` | 30 s | The current version: `{format: 2, version, builtAt, feed, firstDay, lastDay, packs: {bkk: {key, bytes, routes, trips, stops}, rail: {…}, volan: {…}}, stations: {key, bytes}, lines: {key, bytes}, regionalLines: {key, bytes}, walks?: {key, bytes, pairs}, exits?: {key, bytes, exits, platforms}}` |
 | `schedule/p/<hash>.br` | immutable | One pack (below). Brotli (quality 11, window 24), served with `Content-Encoding: br` |
 | `schedule/stations/<hash>.br` | immutable | Stops snapshot (every operator's stop groups, stops, directions, lines), JSON v3, see below |
 | `schedule/lines/<hash>.br` | immutable | Line shapes for the map: a GeoJSON FeatureCollection, simplified paths of BKK and HÉV lines per direction and of every train line in the country (track that only fast trains skip straight across is left out), properties `{routeId, name, type, color}` (`src/common/routeLines.ts`). ~100 KB |
 | `schedule/regional/<hash>.br` | immutable | The same for Volán (`regionalLines` in the manifest), ~236 KB. Not part of an update: an app downloads it when the map shows Volán lines |
 | `schedule/walks/<hash>.br` | immutable | Walking metres between nearby stops, for the journey planner (below). ~67 KB. Absent when the import had no walking graph: clients then estimate every walk |
-| `schedule/manifests/<time>-<version>.json` | | Every manifest, kept to diff versions |
+| `schedule/exits/<hash>.br` | immutable | Metro exits (below): where they are, their letters, the seconds between exit and platform and between two lines' platforms, and which exit each walk of the walks file starts at. JSON, ~5.5 KB. Absent when BKK's feed has no entrances: a metro platform is a point then, as it was |
 | `history/<time>.json`, `history/latest.json` | | Per-import summary of what changed (analysis data); `latest.json` also has a hash per route for the next import to compare with |
+| `history/manifests/<time>-<version>.json` | | Every manifest, kept to diff versions (not served: only `schedule/` is; `history/` never expires) |
 
-Update: fetch `manifest.json`; if `version` is unchanged, stop. Otherwise download the stations, lines, walks and every pack whose
+Update: fetch `manifest.json`; if `version` is unchanged, stop. Otherwise download the stations, lines, walks, exits and every pack whose
 `key` differs from the one you hold (keys are content hashes), then swap them in together. `bytes` is the compressed size.
 A client loads every pack the manifest lists, whatever its name.
 
@@ -141,12 +142,91 @@ kept in S3 at `osm/walk-graph.br`, rebuilt when older than 30 days). Each stop o
 (within 100 m, on the largest connected part of the graph; stops outside the extract, about half of the Volán and train stops,
 are not placed). Every pair of placed stops within 405 m in a straight line (the planner's 400 m footpaths, positions as the
 snapshot gives them) gets the shortest walk over the graph, at least the straight line; a walk over 1500 m counts as none.
-Walks are the same both ways. The file changes only when stops move or the graph is rebuilt, not with every feed.
+Walks are the same both ways. The file changes only when stops move, the metro's exits change or the graph is rebuilt, not
+with every feed.
+
+**A metro platform is left through its exits** (when the manifest has `exits`, below). Its walks start at an exit, not at
+the platform's point: of its exits (lifts only when it has nothing else) the one where the walk at 4.5 km/h plus the exit's
+seconds to the platform (the larger of the two directions) is least; between two platforms with exits, the best pair of
+exits. The metres are the walk between the exits alone, at least the straight line between them: they can be less than
+the straight line between the two stops' points. A platform's pairs are the stops within 405 m of its point as before, and
+also those within 405 m of one of its exits (an exit against the other stop's point, or against its exit): stops over 405 m
+apart can be a pair. The exits file says which exit each such walk starts at. Two platforms of one station that BKK joins
+inside (two lines, or the two directions of one) are measured between their points as before.
 
 `u(1)` version, `u(count)` stops, `count` front-coded stop ids (sorted by id, plain string order), then per stop i: `u(k)` and
 k pairs `u(j − previous j − 1)` (the previous j starts at i), `u(metres)` (0: no walk), for its pairs with a later stop j.
-A pair not in the file (a stop that could not be placed) is estimated as before. Nov 2026: 34 837 pairs (105 with no walk),
-67 KB brotli; the median walk is 1.28 × the straight line, p90 1.94 ×.
+A pair not in the file (a stop that could not be placed) is estimated as before. Nov 2026: 35 055 pairs (91 with no walk),
+68 KB brotli; 2 103 have a metro platform, 2 044 of them start at an exit, 218 are pairs only because of an exit (and 53
+only because of the stops' points: no exit is within 405 m of the other end). Without exits it was 34 837 pairs, the median
+walk 1.28 × the straight line, p90 1.94 ×.
+
+## Exits
+Built at import by `src/common/exits.ts`; check with `node scripts/check-exits.ts`. Two sources:
+- **BKK's feed** is the base: `stops` with `location_type` 2 (entrances; the letter is in the name, "Kálvin tér [A]") and
+  `pathways` (a `traversal_time` each, on a 15 s grid) between entrances, nodes inside and platforms. The seconds between a
+  platform and an exit, or between two platforms, are the least sum over the pathways. Nov 2026: 262 entrances at 48
+  stations (every metro station), 103 platforms.
+- **OpenStreetMap**'s `railway=subway_entrance` nodes, from the extract the walking graph is built from (the stored graph
+  keeps them). One is BKK's entrance when its `ref:bkk` is that entrance's stop id (and it is within 100 m), or else when it
+  is the nearest still unmatched one within 30 m: the walks then start at OpenStreetMap's node (when a walkable way passes
+  through it; the exit's position is the node's then), its `wheelchair` is used only where BKK says nothing, and a `ref`
+  letter that differs from BKK's is logged (`ExitLetterDiffers`), BKK's stays. One with no BKK entrance within 30 m and a
+  metro station within 200 m is added to that station: letter from `ref`, on the platforms of the station's nearest
+  BKK exit, with the median seconds of those platforms' BKK exits (lifts aside). Others (a second door of a matched
+  entrance) are left out. A lift is what either source calls one (`highway=elevator` or `elevator=yes` there). BKK's entrance
+  without a letter does not take OpenStreetMap's. Nov 2026: 250 nodes, 214 matched (170 by id), 11 added (Lehel tér J–M, 2 each at
+  Göncz Árpád városközpont, Nyugati pályaudvar and Pöttyös utca, 1 at Rákóczi tér), 25 left out, 2 letters differ (Corvin-negyed:
+  OpenStreetMap counts the lift as H); 222 of the 273 exits start their walks at an OpenStreetMap node.
+
+A name gives a letter only when it ends in one bracket holding one letter A–Z; a bracket starting with "lift" marks a lift.
+HÉV and train stations have no exits. An import without OpenStreetMap's entrances (a walking graph stored before they were
+kept, or none) publishes BKK's alone; one without a walking graph has no `walks` lists.
+
+JSON, small enough as it is (Nov 2026: 35.4 KB, 5.5 KB brotli; 273 exits, 581 platform–exit links, 20 changes, 2 117 walk ends):
+
+```
+{v: 1, stations: [[stationId, lat, lon, [exit…], [platform…], [change…]]…]}
+exit:     [dLat, dLon, label, flags]
+platform: [stopId, [[exit, out, in?]…], [[exit, [stopId…]]…]]
+change:   [platform, platform, seconds, secondsBack?]
+```
+
+- **A station** is one metro station of BKK's feed. `stationId` is the stops snapshot's station that holds its (first)
+  platform, `""` if none; two entries may name the same one. `lat`, `lon` (degrees, 5 decimals) are only the origin of the
+  exits' offsets.
+- **An exit**: its position is `lat + dLat / 1e6`, `lon + dLon / 1e6`. `label` is one letter `A`–`Z` or `""` (several exits
+  of a station can share a letter: Kőbánya-Kispest). `flags`: 1 step-free, 2 a lift, 4 only OpenStreetMap has it (its seconds
+  are the station's usual ones, not its own), 8 nobody says whether it is step-free (when neither 1 nor 8 is set, it is not).
+  An exit's number is its place in its station's list, from 0. An exit can be on no platform's list (BKK gives no way to
+  it: Örs vezér tere A–E): it is only a place on the map.
+- **A platform**: `stopId` is a stop of the packs. Its first list has the exits it is joined to: `[exit, seconds]`, or
+  `[exit, out, in]` when the two directions differ, `out` from the platform to the street, `in` from the street to the
+  platform, −1 where BKK gives no way in that direction (Újpest-központ and Újpest-városkapu: the arrival platform only
+  lets out, the departure platform only in). An exit not joined to the platform is not listed.
+  Its second list is about the walks file: `[exit, [stopId…]]` says that this platform's walk to each of those stops
+  starts at that exit (every such stop is listed once). When the other stop is a metro platform with exits too, its own entry
+  names this platform under the exit at its end. A pair of the walks file with a metro platform that is listed at neither
+  end has no walk (0 metres), or is one of two platforms of one station, measured between their points.
+- **A change**: the two platforms are numbers in the station's platform list, from 0. `seconds` from the first to the
+  second; `secondsBack` is given when the way back differs (−1: none). Only platforms with no line in common are listed
+  (Deák Ferenc tér M1 ↔ M2 135 s, M1 ↔ M3 135 s, M2 ↔ M3 105 s; Kálvin tér 90 s; Keleti pályaudvar 135–165 s). The two
+  directions of one line come out joined through the concourse in BKK's data (120–180 s at an island platform): left out.
+
+What a client does with it (all seconds are BKK's figures for the way inside the station: a floor that does not shrink
+with a faster walking speed):
+- **No `exits` in the manifest, or the file can't be read**: as before, every stop is a point.
+- **A walk between two stops** (a change on foot): the walks file's metres at the walker's speed, plus, for each end that
+  the exits file lists for this pair, that platform's seconds at the listed exit: `out` at the end the walk leaves, `in`
+  at the end it arrives at (when that one is −1, the other). The pairs listed here are footpaths even when the stops are
+  further apart than the client's own limit for footpaths.
+- **A change inside a station** (a pair with a change entry): at least the change's seconds, however short the walk
+  between the two points is.
+- **A walk at an end of a journey** (origin to a platform, a platform to the destination): to or from an exit of the
+  platform, not its point. For each of its exits, the walk between the place and the exit's position plus `in` (boarding)
+  or `out` (alighting); the least wins. Lifts (flag 2) are for whoever asks for step-free ways. A platform with an empty
+  first list (none in Nov 2026), and any stop the file does not list, is a point as before.
+- **What to show**: the exit's letter when it has one ("Exit C"), its position on the map.
 
 ## Not in this format (yet)
 Realtime (served by `GET /realtime?stops=…`, `src/realtimeHandler.ts`: delays, cancelled trips, skipped stops, live-only trips,

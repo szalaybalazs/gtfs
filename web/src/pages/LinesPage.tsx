@@ -3,16 +3,11 @@ import { Link, useSearchParams } from 'react-router'
 import { ChevronIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import RouteBadge from '../components/RouteBadge'
-import { gql, ROUTE_QUERY, SHARED_STATIONS_QUERY, type RouteDetails, type RouteRef, type SharedStation, type SharedStations } from '@gone/shared/api'
+import { gql, ROUTE_QUERY, SHARED_STATIONS_QUERY, type RouteDetails, type SharedStation, type SharedStations } from '@gone/shared/api'
 import { formatDistance } from '@gone/shared/geo'
-import { useT, type TFunction } from '@gone/shared/i18n'
+import { useT } from '@gone/shared/i18n'
+import { platformNote, stationLinesUrl } from '@gone/shared/routesList'
 import { useGeolocation } from '../lib/useGeolocation'
-
-export const linesUrl = (routeIds: string[]) => `/lines?ids=${routeIds.map(encodeURIComponent).join(',')}`
-
-/** Departures for several lines at one stop group: `/stations/:id?lines=a,b` */
-export const stationLinesUrl = (stationId: string, routeIds: string[]) =>
-  `/stations/${encodeURIComponent(stationId)}?lines=${routeIds.map(encodeURIComponent).join(',')}`
 
 /**
  * Several lines picked on the Routes page (long-press). Lines can only share a
@@ -96,7 +91,7 @@ function Section({ title, items, showLines }: { title: string; items: SharedStat
       <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
         {items.map(({ station, routes, distance }) => (
           <li key={station.stationId}>
-            <Link to={stationLinesUrl(station.stationId, routes.map((r) => r.routeId))} className="flex items-center gap-3 px-gutter py-row active:bg-fill">
+            <Link to={stationLinesUrl('/stations', station.stationId, routes.map((r) => r.routeId))} className="flex items-center gap-3 px-gutter py-row active:bg-fill">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[17px] font-semibold">
                   {station.name}
@@ -118,13 +113,4 @@ function Section({ title, items, showLines }: { title: string; items: SharedStat
       </ul>
     </section>
   )
-}
-
-/** "Same platform" when one platform serves every line, else how many stops they're spread over */
-function platformNote(stops: NonNullable<SharedStation['station']['stops']>, routes: RouteRef[], t: TFunction) {
-  const ids = new Set(routes.map((r) => r.routeId))
-  const used = stops.filter((s) => (s.routes ?? []).some((r) => r && ids.has(r.routeId)))
-  const together = used.some((s) => routes.every((r) => (s.routes ?? []).some((x) => x?.routeId === r.routeId)))
-  if (together) return t('lines.samePlatform')
-  return t('lines.differentPlatforms', { n: used.length })
 }

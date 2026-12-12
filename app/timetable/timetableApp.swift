@@ -13,6 +13,9 @@ struct timetableApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        // The settings write the app's language where iOS reads it for its own texts (the Back label): as early as can be,
+        // not when the first view asks for them
+        _ = AppSettings.shared
         // Before iOS 26 the tab bar drops its background while nothing reaches under it (a page still loading): keep it
         if #unavailable(iOS 26) {
             let bar = UITabBarAppearance()

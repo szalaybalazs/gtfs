@@ -16,6 +16,8 @@ final class JourneyViewModel {
     private(set) var options: [Int: [Journey.Ride]] = [:]
     private(set) var updated: Date?
     private(set) var paths: [Int: [CLLocationCoordinate2D]] = [:]
+    /// The walks' lines by leg, along Apple Maps' walking routes; a walk without one is drawn straight
+    private(set) var walkPaths: [Int: [CLLocationCoordinate2D]] = [:]
     private let map = MapViewModel()
     /// The vehicles of the rides and of the other ways on
     var vehicles: [Vehicle] {
@@ -39,6 +41,15 @@ final class JourneyViewModel {
                 // Other vehicles came into view at stops not listened to yet, or you are there
                 if !(await look(walkKmh)).isSubset(of: stops) || !isNow { break }
             }
+        }
+    }
+
+    /// The walks along the streets: asked once per journey, the ends first known from planning, the changes now
+    func walks() async {
+        for (i, leg) in journey.legs.enumerated() {
+            // A change on the spot has no line worth asking for
+            guard case .walk(let w) = leg, walkPaths[i] == nil, w.metres >= 30 else { continue }
+            if let line = await WalkRouter.shared.path(from: w.from, to: w.to), !Task.isCancelled { walkPaths[i] = line }
         }
     }
 
@@ -114,6 +125,7 @@ struct JourneyView: View {
         }
         .task { await model.run(walkKmh: settings.walkKmh) }
         .task { await model.follow() }
+        .task { await model.walks() }
         .sheet(isPresented: $full) {
             NavigationStack {
                 JourneyFullMap(model: model)
@@ -185,7 +197,7 @@ private struct JourneyMap: View {
     private var lines: [MapLine] {
         model.journey.legs.enumerated().map { i, leg in
             switch leg {
-            case .walk(let w): MapLine(id: "\(i)", coordinates: [w.from.coordinate, w.to.coordinate], color: .secondary, width: 4, dotted: true)
+            case .walk(let w): MapLine(id: "\(i)", coordinates: model.walkPaths[i] ?? [w.from.coordinate, w.to.coordinate], color: .secondary, width: 4, dotted: true)
             case .ride(let r): MapLine(id: "\(i)", coordinates: model.paths[i] ?? ([r.from] + r.via + [r.to]).map(\.coordinate), color: color(r), width: 5)
             }
         }
@@ -412,6 +424,10 @@ private struct RideRows: View {
                         }
                         .font(.system(size: 15, weight: .medium)).monospacedDigit()
                         Spacer(minLength: 0)
+                        // When this one gets you to the destination (unless the clock shows the same as at this ride's last stop)
+                        if let there = o.destinationArrival, TimeFormat.clock(there) != TimeFormat.clock(o.arrival) {
+                            Text(tr("arrive \(TimeFormat.clock(there))")).font(.system(size: 15, weight: .medium)).monospacedDigit().lineLimit(1)
+                        }
                     }
                     .contentShape(Rectangle())
                 }

@@ -228,7 +228,7 @@ struct JourneyCard: View {
                 chips(labels)
             } }
             if !bare { switch j.warning {
-            case .hurry: HurryNow(journey: j)
+            case .hurry, .gone: HurryNow(journey: j)
             case .risky(let stop):
                 Label(tr("Risky change at \(stopPhrase(stop))"), systemImage: "exclamationmark.triangle.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(.orange)
             case nil: EmptyView()
@@ -291,10 +291,13 @@ struct JourneyCard: View {
 extension Journey {
     /// The one warning a journey gets. Hurry: right now, to catch the first vehicle. Risky: a change later on that may not
     /// work out (nothing to hurry for yet).
-    enum Warning { case hurry(Ride, missed: Date?), risky(stop: String) }
+    /// Gone: the first vehicle has left, or leaves before you can be at its stop even hurrying (only on a journey already
+    /// being looked at: the list never offers one).
+    enum Warning { case gone(stop: String, instead: Date?), hurry(Ride, missed: Date?), risky(stop: String) }
     var warning: Warning? {
         for (i, leg) in legs.enumerated() {
             guard case .walk(let w) = leg, let c = w.connection else { continue }
+            if w.role == .access, c.missed { return .gone(stop: w.to.name ?? "", instead: c.ifMissed) }
             if w.role == .access, c.needS > 0, i + 1 < legs.count, case .ride(let r) = legs[i + 1] { return .hurry(r, missed: c.ifMissed) }
             if w.role == .transfer, c.isRisky { return .risky(stop: w.to.name ?? "") }
         }
@@ -311,6 +314,15 @@ extension Journey.Connection {
 struct HurryNow: View {
     let journey: Journey
     var body: some View {
+        if case .gone(let stop, let instead) = journey.warning {
+            // Said plainly, nothing to hurry for
+            Text([tr("You can no longer catch it at \(stopPhrase(stop))") + ".", instead.map { tr("You arrive at \(TimeFormat.clock($0)) instead") + "." }].compactMap { $0 }.joined(separator: " "))
+                .font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(Theme.color(.late))
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.color(.late).opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
         if case .hurry(let ride, let missed) = journey.warning {
             TimelineView(.periodic(from: .now, by: 10)) { context in
                 let left = max(0, Int(ride.departure.timeIntervalSince(max(context.date, journey.departure)) / 60))

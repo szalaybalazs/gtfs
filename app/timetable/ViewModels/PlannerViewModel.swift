@@ -43,10 +43,14 @@ final class PlannerViewModel {
     private(set) var state = State.idle
     private(set) var journeys: [Journey] = []
     private(set) var recent: [PlanPlace]
-    /// "Later" adds journeys that leave after these
+    /// The first list: what the search itself found (`journeys` is these, then `later`)
+    private var first: [Journey] = []
+    /// When the first list leaves from
+    private var firstAt = Date.distantPast
+    /// Those "Later" added
     private var later: [Journey] = []
-    /// The last ones added: the next "Later" starts from them
-    private var batch: [Journey] = []
+    /// Where "Later" got to: its last search and all that found (nil: nowhere yet)
+    private var laterFrom: JourneyPlanner.LaterFrom?
     private var planned: Key?
     private static let atLeast = 4
     private static let recentKey = "plan-recent"
@@ -84,26 +88,38 @@ final class PlannerViewModel {
         return q
     }
 
-    /// Plans from the timetable at once, then again with the delays of the vehicles found, and every 30 s while it is about now.
+    /// When the list leaves from (arrive-by: when it is to be there)
+    private var when: Date {
+        switch time {
+        case .now: Date()
+        case .leave(let t), .arrive(let t): t
+        }
+    }
+
+    /// Plans from the timetable at once, then again with the real times at the stops of what was found (a vehicle running
+    /// early or late changes what can be caught), then with the walks at the ends measured, and every 30 s while it leaves
+    /// within 90 min ("now", or "leave at" then; web and Android: usePlanner.ts).
     func run(walkKmh: Double) async {
         // Back from a journey: what was found stays and is only brought up to date
         let again = planned == key(walkKmh) && state == .ready
         planned = key(walkKmh)
-        guard from != nil, to != nil else { state = .idle; journeys = []; later = []; return }
+        guard from != nil, to != nil else { state = .idle; journeys = []; first = []; later = []; return }
         if !again {
+            first = []
             later = []
-            batch = []
+            laterFrom = nil
             ended = false
             journeys = []
             state = .loading
         }
-        var first = !again
+        var start = !again
         while !Task.isCancelled {
             guard let q = await query(walkKmh) else {
-                if !Task.isCancelled, first { state = .noLocation }
+                if !Task.isCancelled, start { state = .noLocation }
                 return
             }
-            if first {
+            if start {
+                let at = when
                 guard let found = await ScheduleStore.shared.journeys(q, time) else {
                     guard !Task.isCancelled else { return }
                     // The schedule may still be downloading: look again
@@ -112,45 +128,53 @@ final class PlannerViewModel {
                     continue
                 }
                 guard !Task.isCancelled else { return }
-                journeys = found
+                merge(found, at: at)
                 state = .ready
+            }
+            if isSoon {
+                // A plan around the real times may use other stops, whose times aren't known yet: they are asked for in turn
+                // (those already known stay in)
+                var seen = journeys
+                for _ in 0..<3 {
+                    let at = when
+                    guard let live = await ScheduleStore.shared.journeys(q, time, seen: seen), !Task.isCancelled else { break }
+                    // Those added by "Later" aren't searched for again: their times are brought up to date instead
+                    later = await ScheduleStore.shared.listed(later, walkKmh: walkKmh, at: at)
+                    let known = Set(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] })
+                    merge(live, at: at)
+                    if live.flatMap(\.rides).allSatisfy({ known.contains($0.from.stopId) && known.contains($0.to.stopId) }) { break }
+                    seen += live
+                }
+            }
+            if start {
                 // The walks at the ends, measured by Apple Maps: planned again with them (twice at most: the second plan may
-                // use other stops)
+                // use other stops), and with the real times at hand
                 for _ in 0..<2 where !Task.isCancelled {
+                    let at = when
                     guard await WalkRouter.shared.measure(journeys), let q = await query(walkKmh),
-                          let again = await ScheduleStore.shared.journeys(q, time), !Task.isCancelled else { break }
-                    journeys = again
+                          let again = await ScheduleStore.shared.journeys(q, time, seen: isSoon ? journeys : [], ask: false), !Task.isCancelled else { break }
+                    merge(again, at: at)
                 }
                 // Not everyone leaves this minute: a few more without asking
                 if case .arrive = time {} else {
-                    for _ in 0..<3 where !Task.isCancelled && journeys.contains(where: { !$0.rides.isEmpty }) && journeys.count < Self.atLeast { await more(walkKmh: walkKmh) }
+                    for _ in 0..<3 where !Task.isCancelled && first.contains(where: { !$0.rides.isEmpty }) && journeys.count < Self.atLeast { await more(walkKmh: walkKmh) }
                 }
             }
-            first = false
+            start = false
             guard isSoon else { return }
-            // Twice: a plan around the delays may use other vehicles, whose delays aren't known yet
-            for _ in 0..<2 {
-                let before = journeys + later
-                if let live = await ScheduleStore.shared.journeys(q, time, seen: before), !Task.isCancelled {
-                    // Those added by "Later" aren't searched for again: their times are brought up to date instead
-                    later = await ScheduleStore.shared.live(later, walkKmh: walkKmh)
-                    let known = Set(before.flatMap(\.rides).map(\.tripId))
-                    merge(live)
-                    if live.flatMap(\.rides).allSatisfy({ known.contains($0.tripId) }) { break }
-                }
-            }
-            guard time == .now || later.isEmpty else { return }
             try? await Task.sleep(for: .seconds(30))
         }
     }
 
-    /// Pull to refresh: a new position and the newest delays.
+    /// Pull to refresh: a new position and the newest real times.
     func refresh(walkKmh: Double) async {
+        let at = when
         guard let q = await query(walkKmh), let found = await ScheduleStore.shared.journeys(q, time, seen: isSoon ? journeys : []) else { return }
-        merge(found)
+        if isSoon { later = await ScheduleStore.shared.listed(later, walkKmh: walkKmh, at: at) }
+        merge(found, at: at)
     }
 
-    /// Delays are only known for the next hour or so
+    /// Real times are only known for the next hour or so
     private var isSoon: Bool {
         switch time {
         case .now: true
@@ -159,41 +183,36 @@ final class PlannerViewModel {
         }
     }
 
-    private func merge(_ live: [Journey]) {
+    /// A new first list, planned for `at`; those added by "Later" stay below it
+    private func merge(_ live: [Journey], at: Date) {
+        first = live
+        firstAt = at
         let seen = Set(live.map(\.id))
-        journeys = live + later.filter { !seen.contains($0.id) && (time != .now || $0.departure > Date()) }
+        // Not those that have left meanwhile, nor those now among the first
+        later = later.filter { !seen.contains($0.id) && (time != .now || $0.departure > Date()) }
+        journeys = live + later
     }
 
     private(set) var loadingLater = false
     /// "Later" found nothing more
     private(set) var ended = false
-    /// Journeys leaving after the first one shown (the soonest of the last batch), added below: the same search a minute later,
-    /// until it gives something new.
+    /// The next journeys, added below ("Later", `JourneyPlanner.later`): on from the last such search, or from the first list.
     func more(walkKmh: Double) async {
         guard !loadingLater, !ended, let wanted = planned else { return }
         loadingLater = true
         defer { loadingLater = false }
         guard let q = await query(walkKmh) else { return }
-        let seen = Set(journeys.map(\.id))
-        var from = (batch.isEmpty ? journeys : batch).filter { !$0.rides.isEmpty }, after = Date.distantPast
-        for _ in 0..<8 {
-            guard let next = from.map({ $0.departure.addingTimeInterval(60) }).min(), next > after else { break }
-            after = next
-            // With the delays known for what is listed (as the web): a late vehicle is offered at its real time, a
-            // cancelled one not at all
-            guard let found = await ScheduleStore.shared.journeys(q, .leave(next), seen: isSoon ? journeys : [], ask: false) else { return }
-            // Another search was started meanwhile
-            guard planned == wanted else { return }
-            from = found.filter { !$0.rides.isEmpty }
-            let new = from.filter { !$0.hurry && !seen.contains($0.id) }.map { var j = $0; j.labels = []; return j }
-            guard new.isEmpty else {
-                batch = new
-                later += new
-                journeys += new
-                return
-            }
-        }
-        ended = true
+        // (a first list that has moved on past it, as "now" does with time, starts it again)
+        let last = laterFrom.flatMap { $0.at >= firstAt ? $0 : nil } ?? JourneyPlanner.LaterFrom(at: firstAt, departures: first.filter { !$0.rides.isEmpty && !$0.hurry }.map(\.departure))
+        // With the real times known for what is listed (as the web): a late vehicle is offered at its real time, a
+        // cancelled one not at all
+        guard let more = await ScheduleStore.shared.later(q, last: last, listed: journeys, live: isSoon) else { return }
+        // Another search was started meanwhile
+        guard planned == wanted else { return }
+        laterFrom = more.last
+        ended = more.ended
+        later += more.journeys
+        journeys += more.journeys
     }
 }
 

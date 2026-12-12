@@ -56,6 +56,8 @@ struct MapView: View {
     /// What the map is given, derived when its sources change (not in body, which runs on every selection).
     @State private var lineItems: [MapLine] = []
     @State private var vehicleItems: [MapVehicle] = []
+    /// The request for the wider area while zooming out: each zoom step replaces the one before
+    @State private var widening: Task<Void, Never>?
     private nonisolated static let maxStops = 150
     private var span: Double { region.span.latitudeDelta }
     /// Group markers from here, single platforms when closer still (web: GROUPS_ZOOM / STOPS_ZOOM).
@@ -176,15 +178,21 @@ struct MapView: View {
             guard showVehicles else { return }
             try? await Task.sleep(nanoseconds: 200_000_000)
             guard !Task.isCancelled else { return }
+            // The view has come to rest: its own request replaces the one made on the way
+            widening?.cancel()
             await model.loadVehicles(region)
         }
         // Zooming out: the wider area at once, as the zoom passes a step, not only when it comes to rest
         .onChange(of: liveSpan) { old, new in
-            guard showVehicles, new > old, let map = handle.map else { return }
+            guard new > old else { return }
+            // Superseded by the next step (or the layer going at this zoom): an answer for it would only cost data
+            widening?.cancel()
+            guard showVehicles, let map = handle.map else { return }
             let next = Self.spanSteps.first { $0 > new } ?? new
             let wide = MKCoordinateRegion(center: map.region.center, span: MKCoordinateSpan(latitudeDelta: next, longitudeDelta: next * map.region.span.longitudeDelta / max(map.region.span.latitudeDelta, 0.0001)))
-            Task { await model.loadVehicles(wide) }
+            widening = Task { await model.loadVehicles(wide) }
         }
+        .onDisappear { widening?.cancel() }
         .task(id: showVehicles) {
             guard showVehicles else { return }
             while !Task.isCancelled {

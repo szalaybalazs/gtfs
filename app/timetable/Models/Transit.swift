@@ -172,6 +172,8 @@ struct StationTarget: Hashable {
 /// A line's page.
 struct RouteTarget: Hashable {
     let line: LineRef
+    /// Open at this stop (a saved line-from-stop) rather than at the nearest one
+    var stopId: String? = nil
 }
 
 /// A departure's trip. `from` is the stop you came from; the route and headsign are what the

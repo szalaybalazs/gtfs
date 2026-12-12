@@ -1,8 +1,21 @@
 import type { Departure, Direction, Stop } from './api'
 import { distance } from './geo'
 
-/** With fewer departures than this in the next hours, a line's list goes on with the next ones (see useDepartures) */
-export const AT_LEAST = 10
+/** With fewer departures than this in the next hours, a line's list goes on with the next ones (see useDepartures; iOS: RouteDetailsView `atLeast: 20`) */
+export const AT_LEAST = 20
+/** A sparse line shows this many rows, and as many again for each "Show more" */
+export const LINE_ROWS = 5
+/** Each "Show more" adds this many minutes to the window */
+const LINE_WINDOW_MIN = 90
+/** The widest window: the schedule answers for 6 hours at most */
+const LINE_WINDOW_MAX_MIN = 360
+
+/** What a line's page asks for after `more` taps of "Show more": enough rows and hours for its window (as iOS) */
+export const lineRequest = (more: number) => ({
+  limit: 60 * (1 + more),
+  hours: Math.min(6, Math.ceil((LINE_WINDOW_MIN * (1 + more)) / 60)),
+  atLeast: AT_LEAST,
+})
 
 /** A stop further than this doesn't count as "near you". */
 export const NEAR_M = 1000
@@ -55,17 +68,30 @@ export function chooseStop(
 }
 
 /**
- * A line's departures from the chosen stop: this line's, in this direction, within 90 minutes of `from`; a sparse line's
- * next AT_LEAST instead (the rest of the day, or tomorrow morning's).
+ * A line's departures from the chosen stop: this line's, in this direction, within 90 minutes of `from` (now, or the chosen
+ * time; 90 more for each "Show more"); a sparse line's next LINE_ROWS instead (the rest of the day, or tomorrow morning's).
+ * Rows before `from` (brought back by "Earlier") come on top of the count. `hasMore`: whether "Show more" has anything to
+ * add (a wider window, or rows already at hand). As iOS's RouteDetailsView.
  *
  * At a stop both directions call at (a loop, a shared terminus, trains, Volán) a departure is hidden only when its headsign
  * is one of the other direction's and not one of this direction's. An unknown headsign stays.
  */
-export function lineDepartures(all: Departure[], routeId: string, directions: Direction[], direction: Direction | undefined, from: number): Departure[] {
+export function lineDepartures(
+  all: Departure[],
+  routeId: string,
+  directions: Direction[],
+  direction: Direction | undefined,
+  from: number,
+  more = 0,
+): { departures: Departure[]; hasMore: boolean } {
   const mine = new Set(direction?.headsigns ?? [])
   const others = new Set(directions.filter((d) => d !== direction).flatMap((d) => d.headsigns ?? []))
   const ofLine = all.filter((d) => d.route?.routeId === routeId && !(d.headsign != null && others.has(d.headsign) && !mine.has(d.headsign)))
-  const windowEnd = from + 90 * 60_000
-  const soon = ofLine.filter((d) => new Date(d.departure).getTime() <= windowEnd)
-  return soon.length >= AT_LEAST ? soon : ofLine.slice(0, AT_LEAST)
+  const minutes = LINE_WINDOW_MIN * (1 + more)
+  const windowEnd = from + minutes * 60_000
+  const times = ofLine.map((d) => new Date(d.departure).getTime())
+  const soon = times.filter((at) => at <= windowEnd).length
+  const before = times.filter((at) => at < from).length
+  const departures = ofLine.slice(0, Math.max(soon, LINE_ROWS * (1 + more) + before))
+  return { departures, hasMore: minutes < LINE_WINDOW_MAX_MIN || ofLine.length > departures.length }
 }

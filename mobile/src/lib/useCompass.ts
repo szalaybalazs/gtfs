@@ -1,4 +1,5 @@
 import { angleDiff } from '@gone/shared/aim'
+import { storage } from '@gone/shared/platform'
 import * as Location from 'expo-location'
 import { useIsFocused } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
@@ -66,4 +67,55 @@ export function useCompass() {
   }, [on, active, focused])
 
   return { heading, failure, start, stop }
+}
+
+/** Set once a heading has been read on this phone: the sensor doesn't go away */
+const HAS_COMPASS = 'has-compass'
+/** A phone with a compass answers at once; one lying still and pointing north may take until it is moved */
+const PROBE_MS = 5000
+
+/**
+ * Whether the compass button is worth showing (web: `hasCompass`). Android doesn't tell an app without a sensor library
+ * which sensors it has, so the heading itself is tried: a phone without a magnetometer never sends one. Without the
+ * location permission the heading can't be tried (expo-location sends nothing), so the button shows and reports it when
+ * tapped. Call on the page that has the button: only tried while that page is in front.
+ */
+export function useHasCompass(): boolean {
+  const [has, setHas] = useState<boolean | null>(() => (storage.getItem(HAS_COMPASS) === '1' ? true : null))
+  const focused = useIsFocused()
+  useEffect(() => {
+    if (has != null || !focused) return
+    let gone = false
+    let sub: Location.LocationSubscription | null = null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const done = (found: boolean | null) => {
+      if (gone) return
+      gone = true
+      // The app has one heading watch: this one must be over before the button can start its own
+      sub?.remove()
+      sub = null
+      clearTimeout(timer)
+      if (found) storage.setItem(HAS_COMPASS, '1')
+      // null: not known, so nothing is hidden. false isn't stored: tried again the next time the page opens
+      setHas(found ?? true)
+    }
+    Location.getForegroundPermissionsAsync()
+      .then(({ status }) => {
+        if (gone) return
+        if (status !== 'granted') return done(null)
+        timer = setTimeout(() => done(false), PROBE_MS)
+        return Location.watchHeadingAsync((h) => (h.trueHeading >= 0 || h.magHeading >= 0) && done(true)).then((s) => {
+          // Answered (or left) before the watch was handed over
+          if (gone) s.remove()
+          else sub = s
+        })
+      })
+      .catch(() => done(null))
+    return () => {
+      gone = true
+      clearTimeout(timer)
+      sub?.remove()
+    }
+  }, [has, focused])
+  return has === true
 }

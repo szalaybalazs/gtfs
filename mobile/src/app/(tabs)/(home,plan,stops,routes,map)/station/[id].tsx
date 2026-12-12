@@ -2,6 +2,7 @@ import type { Departure, StationDetails } from '@gone/shared/api'
 import { useDeparturesView } from '@gone/shared/departuresView'
 import { favoriteId, useFavorites } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
+import { stationHasMore, stationHours, stationRows } from '@gone/shared/lookAhead'
 import { fetchStation, findCachedStation, stationKey } from '@gone/shared/prefetch'
 import { shownStationDepartures, stationModel } from '@gone/shared/stationPage'
 import { recordVisit } from '@gone/shared/usage'
@@ -70,11 +71,11 @@ export default function StationPage() {
 
   const { after, picked, raw } = useAfter()
   const arrivedOn = params.trip || null
-  // Show 20 for a whole stop group, 10 for one platform; each "Show more" adds 20
+  // Show 20 for a whole stop group, 10 for one platform; each "Show more" adds 20 and looks an hour further ahead (as iOS)
   const [more, setMore] = useState(0)
   // Another stop or time in the same page: back to the first rows
   useEffect(() => setMore(0), [stationId, from, params.after])
-  const limit = (from ? 10 : 20) + more * 20
+  const limit = stationRows(!!from, more)
   const [fetched, setFetched] = useState<Departure[] | undefined>()
   const fetchLimit = useSteadyLimit(limit, fetched, !!after)
   // Arrivals too: always on a terminus platform (nothing departs there), otherwise via the switch
@@ -95,6 +96,7 @@ export default function StationPage() {
     arrivals: arrivals || !!from,
     // Sparse lines (trains): the next ones even when they are tomorrow's
     atLeast: 10,
+    hours: stationHours(more),
   })
   const lastOne = useLastDeparture(ids, multi ? lineIds : null, !after)
   const shown = useMemo(() => shownStationDepartures(departures.data?.departures ?? [], arrivals), [departures.data, arrivals])
@@ -205,7 +207,7 @@ export default function StationPage() {
                 }
                 board={board ? <LineBoard departures={shown} stationId={station.stationId} reference={picked} carry={raw} /> : undefined}
                 show={limit}
-                footer={!board && (departures.data?.departures.length ?? 0) >= fetchLimit ? <MoreButton onPress={() => setMore((m) => m + 1)} /> : null}
+                footer={!board && stationHasMore(departures.data?.departures.length ?? 0, fetchLimit, more) ? <MoreButton onPress={() => setMore((m) => m + 1)} /> : null}
                 includePast={!!after}
                 highlightTrip={arrivedOn}
                 last={lastOne}

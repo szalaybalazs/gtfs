@@ -6,7 +6,8 @@ import { buildStopsSnapshot } from "../common/stopsSnapshot.ts";
 import { logEvent } from "../common/log.ts";
 import { buildRouteLines } from "../common/routeLines.ts";
 import { lineIndex } from "../common/routeVariants.ts";
-import { encodeWalks, stopWalks, type WalkGraph, type WalkStop } from "../common/walks.ts";
+import { encodeWalks, stopWalks, type OsmEntrance, type StopWalks, type WalkGraph, type WalkStop } from "../common/walks.ts";
+import { encodeExits, exitAccess, mergeOsmEntrances, readExits } from "../common/exits.ts";
 
 // Builds the offline schedule and publishes it to S3 under schedule/ (served by CloudFront at /schedule/…):
 //   schedule/p/<hash>.br        one pack each: bkk (BKK + HÉV), rail (trains), volan (around Budapest); immutable, content-addressed
@@ -14,9 +15,10 @@ import { encodeWalks, stopWalks, type WalkGraph, type WalkStop } from "../common
 //   schedule/lines/<hash>.br    line shapes for the map (GeoJSON, common/routeLines.ts): BKK, HÉV, trains
 //   schedule/regional/<hash>.br the same for Volán buses (the whole country; clients load it when that layer is on)
 //   schedule/walks/<hash>.br    walking metres between nearby stops, from OpenStreetMap (common/walks.ts), for the planner
+//   schedule/exits/<hash>.br    metro exits: where, which letter, seconds to each platform and between lines (JSON, common/exits.ts)
 //   schedule/manifest.json      what the current version is made of (short cache): clients fetch this, then only what changed
-//   schedule/manifests/<version>.json   every manifest kept, to diff versions later
 //   history/<time>.json, history/latest.json   one summary per import (what changed), the data to analyse update frequency
+//   history/manifests/<time>-<version>.json    every manifest kept, to diff versions later (history/ never expires)
 // Every file is re-uploaded on each import, which also refreshes its age: the lifecycle rule expires old objects, and a
 // file that has not changed would otherwise expire while the manifest still points at it.
 
@@ -44,9 +46,16 @@ type Manifest = {
   regionalLines: { key: string; bytes: number };
   /** Absent when the walking graph could not be had: clients then estimate every walk */
   walks?: { key: string; bytes: number; pairs: number };
+  /** Absent when the feed has no entrances and pathways: clients then treat a metro platform as a point */
+  exits?: { key: string; bytes: number; exits: number; platforms: number };
 };
 
 export type PublishResult = { manifest: Manifest; summary: Record<string, unknown> };
+
+/** A pack may lose this share of its trips against the published one (imports so far moved within 5%) */
+const MAX_TRIP_FALL = 0.3;
+/** Nothing was published: a pack lost so many trips that the feed is more likely broken than changed. The same sources give the same answer. */
+export class ScheduleRefused extends Error {}
 
 const getJson = async (s3: S3Client, Bucket: string, Key: string, brotliEncoded = false) => {
   try {
@@ -70,6 +79,10 @@ export const publishSchedule = async (opts: {
   dryRun?: boolean;
   /** The walking graph (jobs/walkGraph.ts); without it no walks file is published */
   walkGraph?: WalkGraph | null;
+  /** OpenStreetMap's metro entrances, instead of the walking graph's own (development: a graph stored without them) */
+  osmEntrances?: OsmEntrance[];
+  /** Publish even when a pack lost more than MAX_TRIP_FALL of its trips */
+  allowTripFall?: boolean;
 }): Promise<PublishResult> => {
   const { s3, bucket, db, feed, dryRun } = opts;
   const prevManifest: Partial<Manifest> | undefined = dryRun ? undefined : await getJson(s3!, bucket, "schedule/manifest.json");
@@ -111,25 +124,60 @@ export const publishSchedule = async (opts: {
   const lines = linesFile("lines", features.filter((f) => !isRegional(f)));
   const regionalLines = linesFile("regional", features.filter(isRegional));
 
-  // Walks between the stops the planner uses (those of the packs), at the positions clients read from the snapshot
+  // The stops the planner uses (those of the packs), at the positions clients read from the snapshot
+  const inPacks = new Set(built.packs.flatMap((p) => p.stopIds));
+  const stops: WalkStop[] = [];
+  const stationOf = new Map<string, string>(), linesOf = new Map<string, string[]>();
+  for (const [stationId, , lat, lon, , list] of snapshot.stations as any[])
+    for (const [stopId, , dLat, dLon, , routeNumbers] of list) {
+      stationOf.set(stopId, stationId);
+      linesOf.set(stopId, (routeNumbers ?? []).map((n: number) => String(snapshot.routes[n]?.[0])));
+      if (dLat != null && dLon != null && inPacks.has(stopId)) stops.push({ id: stopId, lat: lat + dLat / 1e5, lon: lon + dLon / 1e5 });
+    }
+
+  // Metro exits: BKK's entrances and pathways, with OpenStreetMap's entrances when the walking graph has them. A feed that
+  // breaks them costs the exits file, never the schedule.
+  let metro: ReturnType<typeof readExits> = null;
+  let osmStats: Record<string, number> | null = null;
+  try {
+    metro = readExits(db.all, (stopId) => linesOf.get(stopId) ?? []);
+    const osm = opts.osmEntrances ?? opts.walkGraph?.entrances;
+    if (metro && osm) osmStats = mergeOsmEntrances(metro, osm);
+  } catch (err) {
+    metro = null;
+    logEvent("ExitsFailed", { error: String(err) });
+  }
+
+  // Walks between those stops; a metro platform's from the exit that makes the way shortest
   let walks: Manifest["walks"];
   let walksStats: Record<string, number> | null = null;
+  let walkPairs: StopWalks | undefined;
   if (opts.walkGraph) {
     const t0 = Date.now();
-    const inPacks = new Set(built.packs.flatMap((p) => p.stopIds));
-    const stops: WalkStop[] = [];
-    for (const [, , lat, lon, , list] of snapshot.stations as any[])
-      for (const [stopId, , dLat, dLon] of list)
-        if (dLat != null && dLon != null && inPacks.has(stopId)) stops.push({ id: stopId, lat: lat + dLat / 1e5, lon: lon + dLon / 1e5 });
-    const { pairs, placed } = stopWalks(opts.walkGraph, stops);
+    const { pairs, placed, doors } = stopWalks(opts.walkGraph, stops, metro ? exitAccess(metro, stops) : undefined);
+    walkPairs = pairs;
     const body = brotli(Buffer.from(encodeWalks(stops, pairs)));
     const key = `schedule/walks/${hashOf(body)}.br`;
     files.push({ key, body, type: "application/octet-stream", cache: IMMUTABLE });
     walks = { key, bytes: body.length, pairs: pairs.length };
-    walksStats = { stops: stops.length, placed, pairs: pairs.length, noWalk: pairs.filter((p) => !p.m).length, seconds: (Date.now() - t0) / 1000 };
+    walksStats = { stops: stops.length, placed, pairs: pairs.length, noWalk: pairs.filter((p) => !p.m).length, fromExit: pairs.filter((p) => p.di !== undefined || p.dj !== undefined).length, exitsPlaced: doors.placed, exitsOnNode: doors.onNode, seconds: (Date.now() - t0) / 1000 };
   }
 
-  const version = hashOf(Buffer.from(Object.values(packs).map((p) => p.key).join(",") + stationsKey + lines.key + regionalLines.key + (walks?.key ?? "")));
+  let exits: Manifest["exits"];
+  let exitsStats: Record<string, unknown> | null = null;
+  if (metro) {
+    const { doc, counts } = encodeExits(metro, { keep: (stopId) => inPacks.has(stopId), stationOf: (stopId) => stationOf.get(stopId), stops, walks: walkPairs });
+    if (counts.platforms) {
+      const raw = Buffer.from(JSON.stringify(doc));
+      const body = brotli(raw);
+      const key = `schedule/exits/${hashOf(body)}.br`;
+      files.push({ key, body, type: "application/json", cache: IMMUTABLE });
+      exits = { key, bytes: body.length, exits: counts.exits, platforms: counts.platforms };
+      exitsStats = { ...counts, rawBytes: raw.length, osm: osmStats };
+    }
+  }
+
+  const version = hashOf(Buffer.from(Object.values(packs).map((p) => p.key).join(",") + stationsKey + lines.key + regionalLines.key + (walks?.key ?? "") + (exits?.key ?? "")));
   const manifest: Manifest = {
     format: FORMAT,
     version,
@@ -142,6 +190,7 @@ export const publishSchedule = async (opts: {
     lines,
     regionalLines,
     ...(walks ? { walks } : {}),
+    ...(exits ? { exits } : {}),
   };
 
   // What changed since the last import (the analysis data): per route a hash of its timetable, whatever the numbering
@@ -171,6 +220,9 @@ export const publishSchedule = async (opts: {
     walksBytes: walks?.bytes ?? null,
     walks: walksStats,
     walksChanged: prevManifest?.walks?.key !== walks?.key,
+    exitsBytes: exits?.bytes ?? null,
+    exits: exitsStats,
+    exitsChanged: prevManifest?.exits?.key !== exits?.key,
     // What a client that has the previous version downloads: every pack whose content changed, whole
     changedPacks,
     bytesChanged: changedPacks.reduce((n, name) => n + packs[name].bytes, 0),
@@ -187,6 +239,18 @@ export const publishSchedule = async (opts: {
 
   if (dryRun) return { manifest, summary };
 
+  // A feed cut short still imports; the apps would swap a full timetable for it. Keep what is published instead.
+  const fallen = Object.keys(packs)
+    .filter((name) => prevPacks[name]?.trips > 0 && packs[name].trips < prevPacks[name].trips * (1 - MAX_TRIP_FALL))
+    .map((name) => ({ pack: name, trips: packs[name].trips, published: prevPacks[name].trips }));
+  if (fallen.length) {
+    logEvent("ScheduleTripFall", { fallen, published: !!opts.allowTripFall });
+    if (!opts.allowTripFall)
+      throw new ScheduleRefused(
+        `not published: ${fallen.map((f) => `${f.pack} has ${f.trips} trips, ${f.published} are published`).join("; ")} (ALLOW_TRIP_FALL=1 publishes anyway)`
+      );
+  }
+
   for (const f of files) {
     await s3!.send(
       new PutObjectCommand({
@@ -201,7 +265,7 @@ export const publishSchedule = async (opts: {
   }
   const json = JSON.stringify(manifest);
   // Archive first, current pointer last: a client never sees a manifest whose files are not uploaded
-  await s3!.send(new PutObjectCommand({ Bucket: bucket, Key: `schedule/manifests/${manifest.builtAt}-${version}.json`, Body: json, ContentType: "application/json" }));
+  await s3!.send(new PutObjectCommand({ Bucket: bucket, Key: `history/manifests/${manifest.builtAt}-${version}.json`, Body: json, ContentType: "application/json" }));
   await s3!.send(new PutObjectCommand({ Bucket: bucket, Key: "schedule/manifest.json", Body: json, ContentType: "application/json", CacheControl: "public, max-age=30" }));
   // The dated copy skips the per-route hashes that only the next run needs
   await s3!.send(new PutObjectCommand({ Bucket: bucket, Key: "history/latest.json", Body: JSON.stringify({ ...summary, routes: nowRoutes }), ContentType: "application/json" }));

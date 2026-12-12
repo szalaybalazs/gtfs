@@ -41,6 +41,7 @@ struct ContentView: View {
         }
         .brandTint()
         .environment(\.tabReselect, reselect)
+        .environment(\.tabSwitch, TabSwitch { tab = $0 })
         .environment(settings)
         .preferredColorScheme(settings.appearance.scheme)
         .environment(\.locale, settings.language == .auto ? Locale.current : L10n.locale)

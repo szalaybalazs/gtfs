@@ -199,13 +199,15 @@ struct TripPhase {
     let timedNext: Int
     var nextIndex: Int { fix?.next ?? timedNext }
 
-    init(_ stops: [TripStop], vehicle: TripVehicle?, now: Date) {
+    /// `steady` (the page's model) keeps the marker from stepping back on a noisy fix
+    @MainActor init(_ stops: [TripStop], vehicle: TripVehicle?, now: Date, steady: TripViewModel? = nil) {
         timedNext = stops.firstIndex { $0.departure > now } ?? -1
         finished = timedNext == -1 && !stops.isEmpty
         // A live fix already past the first leg means it has left, even if the timetable says it hasn't yet
         let early = timedNext == 0 && !finished ? TripView.snap(vehicle, stops, near: 1).flatMap { $0.next > 1 || $0.progress > 0.05 ? $0 : nil } : nil
         started = (timedNext != 0 || early != nil) && !stops.isEmpty
-        fix = started && !finished ? (early ?? TripView.snap(vehicle, stops, near: timedNext)) : nil
+        let raw = started && !finished ? (early ?? TripView.snap(vehicle, stops, near: timedNext)) : nil
+        fix = raw.map { steady?.steady($0) ?? $0 }
     }
 }
 
@@ -225,7 +227,7 @@ struct TripHeader: View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let trip = model.trip
             let stops = trip?.stops ?? []
-            let phase = TripPhase(stops, vehicle: model.vehicle, now: ctx.date)
+            let phase = TripPhase(stops, vehicle: model.vehicle, now: ctx.date, steady: model)
             let v = model.vehicle
             let running = trip == nil || (phase.started && !phase.finished)
             VehicleHeader(

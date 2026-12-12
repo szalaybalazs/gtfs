@@ -1,12 +1,15 @@
 import type { Station } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { stationStopsList } from '@gone/shared/stationPage'
-import { Pressable, Text, View } from 'react-native'
+import { useState } from 'react'
+import { Modal, Pressable, Text, View } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SPACE, useColors } from '../theme'
 import MiniMap from './MiniMap'
 import RouteBadge from './RouteBadge'
 import { Section } from './Screen'
 import Chevron from './Chevron'
+import TransitMap from './TransitMap'
 
 type Platform = NonNullable<Station['stops']>[number]
 
@@ -71,7 +74,7 @@ export function StopDetailsCard({ stop }: { stop: { stopId: string; code?: strin
 
 /**
  * "Stops here" + map for a stop group (web's StationStops). `current` is highlighted; tapping a platform calls
- * `onSelect` with it (or null for "Show all").
+ * `onSelect` with it (or null for "Show all"). Tapping the map opens the transit map around these stops, full screen.
  */
 export default function StationStops({
   station,
@@ -89,10 +92,21 @@ export default function StationStops({
 }) {
   const t = useT()
   const c = useColors()
+  // The full-screen map's box while it is open: these stops with some room around them, so a single stop isn't zoomed in to
+  // the pavement (as web). Worked out at the tap, so the map gets one box and stays where the user moves it
+  const [mapBox, setMapBox] = useState<[[number, number], [number, number]] | null>(null)
   const stops = stationStopsList(station, current, lines, showTerminus)
-  if (stops.length === 0) return null
   const selected = stops.find((s) => s.stopId === current)
   const placed = stops.filter((s) => s.lat != null && s.lon != null).map((s) => ({ stopId: s.stopId, lat: s.lat!, lon: s.lon!, name: s.name }))
+  const openMap = () => {
+    const lons = placed.map((s) => s.lon)
+    const lats = placed.map((s) => s.lat)
+    setMapBox([
+      [Math.min(...lons) - 0.001, Math.min(...lats) - 0.001],
+      [Math.max(...lons) + 0.001, Math.max(...lats) + 0.001],
+    ])
+  }
+  if (stops.length === 0) return null
   return (
     <>
       <Section
@@ -113,8 +127,16 @@ export default function StationStops({
       {placed.length > 0 && (
         <Section title={t('common.map')}>
           {/* No key: one native map that refits. Making a new one on every change crashed MapLibre (quick direction swaps) */}
-          <MiniMap stops={placed} current={current} height={220} />
+          <MiniMap stops={placed} current={current} height={220} onPress={openMap} hint={t('map.tapToExplore')} />
         </Section>
+      )}
+      {/* Only made when asked for: a second map costs memory. A modal is its own window: the card's drag needs a gesture root */}
+      {mapBox && (
+        <Modal animationType="slide" onRequestClose={() => setMapBox(null)} statusBarTranslucent navigationBarTranslucent>
+          <GestureHandlerRootView style={{ flex: 1 }}>
+            <TransitMap bounds={mapBox} onClose={() => setMapBox(null)} />
+          </GestureHandlerRootView>
+        </Modal>
       )}
     </>
   )

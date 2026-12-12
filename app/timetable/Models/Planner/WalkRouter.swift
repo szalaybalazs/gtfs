@@ -5,7 +5,8 @@
 //  The walks at a planned journey's ends (to the first stop, from the last one, walking all the way), measured along Apple
 //  Maps' walking routes. A plan is made with what is known, the walks it uses are measured, and it is planned again with
 //  them (PlannerViewModel). Between stops the schedule's walks file is used (PlannerNetwork.applyWalks). Web: the same with
-//  an OpenStreetMap router (shared/src/planner/walks.ts).
+//  an OpenStreetMap router (shared/src/planner/walks.ts). The routes' lines are kept for the journey's map (`path`), which
+//  asks for the walks between stops too.
 //
 
 import CoreLocation
@@ -17,6 +18,8 @@ actor WalkRouter {
 
     /// Metres by "from>to" (a stop as `s:<id>`, a point to ~10 m); NaN: Apple Maps found no route (estimated then)
     private var metres: [String: Double] = [:]
+    /// The routes' lines by the same key, for the map
+    private var lines: [String: [CLLocationCoordinate2D]] = [:]
     /// Throttled or offline: no request until then
     private var pausedUntil = Date.distantPast
     private static let maxKept = 1000
@@ -51,41 +54,65 @@ actor WalkRouter {
             }
         }
         guard !wanted.isEmpty else { return false }
-        if metres.count + wanted.count > Self.maxKept { metres = [:] }
+        if metres.count + wanted.count > Self.maxKept { metres = [:]; lines = [:] }
         var learnt = false
         // Three at a time
-        await withTaskGroup(of: (String, Double?, Bool).self) { group in
+        await withTaskGroup(of: (String, Found).self) { group in
             var next = wanted.prefix(Self.perRound).makeIterator()
             func add() {
                 guard let (k, a, b) = next.next() else { return }
-                group.addTask { await Self.walk(a, b).map { (k, $0.metres, $0.failed) } ?? (k, nil, true) }
+                group.addTask { (k, await Self.walk(a, b)) }
             }
             for _ in 0..<3 { add() }
-            for await (k, m, failed) in group {
-                if failed { pausedUntil = Date().addingTimeInterval(120) }
+            for await (k, found) in group {
+                if found.failed { pausedUntil = Date().addingTimeInterval(120) }
                 else {
-                    metres[k] = m ?? .nan
-                    if m != nil { learnt = true }
+                    metres[k] = found.metres ?? .nan
+                    lines[k] = found.line
+                    if found.metres != nil { learnt = true }
                 }
-                if !failed { add() }
+                if !found.failed { add() }
             }
         }
         return learnt
     }
 
-    /// Apple's walking route: metres, nil when there is none; failed when it couldn't be asked (throttled, offline)
-    private static func walk(_ a: JourneyPoint, _ b: JourneyPoint) async -> (metres: Double?, failed: Bool)? {
+    /// The line of a walk for the map, from one end to the other: Apple Maps' walking route, asked for now unless it was
+    /// measured before. Nil when there is no route or it can't be asked (throttled, offline): the map draws a straight line.
+    func path(from a: JourneyPoint, to b: JourneyPoint) async -> [CLLocationCoordinate2D]? {
+        let k = Self.key(a, b)
+        var line = lines[k]
+        if line == nil {
+            guard metres[k]?.isNaN != true, Date() >= pausedUntil else { return nil }
+            let found = await Self.walk(a, b)
+            if found.failed { pausedUntil = Date().addingTimeInterval(120) }
+            guard let l = found.line else { return nil }
+            if lines.count >= Self.maxKept { lines = [:] }
+            lines[k] = l
+            line = l
+        }
+        guard let line, line.count > 1 else { return nil }
+        // The route starts and ends on the nearest street: the ends themselves close the gap to the markers
+        return [CLLocationCoordinate2D(latitude: a.lat, longitude: a.lon)] + line + [CLLocationCoordinate2D(latitude: b.lat, longitude: b.lon)]
+    }
+
+    private typealias Found = (metres: Double?, line: [CLLocationCoordinate2D]?, failed: Bool)
+
+    /// Apple's walking route: metres and its line, nil when there is none; failed when it couldn't be asked (throttled, offline)
+    private static func walk(_ a: JourneyPoint, _ b: JourneyPoint) async -> Found {
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: a.lat, longitude: a.lon)))
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: b.lat, longitude: b.lon)))
         request.transportType = .walking
         do {
-            let route = try await MKDirections(request: request).calculate().routes.first
-            return (route.map(\.distance), false)
+            guard let route = try await MKDirections(request: request).calculate().routes.first else { return (nil, nil, false) }
+            var line = [CLLocationCoordinate2D](repeating: kCLLocationCoordinate2DInvalid, count: route.polyline.pointCount)
+            route.polyline.getCoordinates(&line, range: NSRange(location: 0, length: line.count))
+            return (route.distance, line, false)
         } catch let e as MKError where e.code == .directionsNotFound {
-            return (nil, false)
+            return (nil, nil, false)
         } catch {
-            return (nil, true)
+            return (nil, nil, true)
         }
     }
 }

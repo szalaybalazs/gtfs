@@ -1,8 +1,8 @@
 import zlib from "node:zlib";
 
-// A minimal OpenStreetMap PBF reader (https://wiki.openstreetmap.org/wiki/PBF_Format): node positions and ways with tags,
-// enough for the walking graph (common/walks.ts). No relations, no metadata. Ids pass 2^32, so numbers are read as
-// doubles (exact below 2^53), never with 32-bit bit operations.
+// A minimal OpenStreetMap PBF reader (https://wiki.openstreetmap.org/wiki/PBF_Format): node positions, the tags of nodes
+// that have any (only when asked for) and ways with tags, enough for the walking graph (common/walks.ts). No relations, no
+// metadata. Ids pass 2^32, so numbers are read as doubles (exact below 2^53), never with 32-bit bit operations.
 
 class Reader {
   buf: Uint8Array;
@@ -62,6 +62,8 @@ function packed(buf: Uint8Array, [s, e]: [number, number], signed: boolean, delt
 export type OsmVisitor = {
   /** a node: id, latitude and longitude in 1e-7 degrees */
   node(id: number, lat7: number, lon7: number): void;
+  /** a node that has tags, after its `node` call (leave it out and node tags are never decoded) */
+  taggedNode?(id: number, lat7: number, lon7: number, tag: (key: string) => string | undefined): void;
   /** a way: id, tag lookup, node refs */
   way(id: number, tag: (key: string) => string | undefined, refs: number[]): void;
 };
@@ -130,26 +132,48 @@ function block(buf: Uint8Array, v: OsmVisitor, dec: { decode(b: Uint8Array): str
       if (f === 2) {
         // dense nodes
         const d = new Reader(buf, ...g.bytes());
-        let ids: number[] = [], lats: number[] = [], lons: number[] = [];
+        let ids: number[] = [], lats: number[] = [], lons: number[] = [], kv: number[] = [];
         while (d.more()) {
           const k = d.varint(), ff = k >> 3;
           if (ff === 1) ids = packed(buf, d.bytes(), true, true);
           else if (ff === 8) lats = packed(buf, d.bytes(), true, true);
           else if (ff === 9) lons = packed(buf, d.bytes(), true, true);
+          else if (ff === 10 && v.taggedNode) kv = packed(buf, d.bytes(), false, false);
           else d.skip(k & 7);
         }
-        for (let i = 0; i < ids.length; i++) v.node(ids[i], deg7(latOff, lats[i]), deg7(lonOff, lons[i]));
+        // keys_vals: per node its (key, value) string numbers, then a 0; empty when no node of the group has a tag
+        let at = 0;
+        for (let i = 0; i < ids.length; i++) {
+          const la = deg7(latOff, lats[i]), lo = deg7(lonOff, lons[i]);
+          v.node(ids[i], la, lo);
+          if (at >= kv.length) continue;
+          const from = at;
+          while (at < kv.length && kv[at] !== 0) at += 2;
+          const to = at++;
+          if (to > from)
+            v.taggedNode!(ids[i], la, lo, (name) => {
+              for (let k = from; k < to; k += 2) if (strings[kv[k]] === name) return strings[kv[k + 1]];
+              return undefined;
+            });
+        }
       } else if (f === 1) {
         const n = new Reader(buf, ...g.bytes());
-        let id = 0, lat = 0, lon = 0;
+        let id = 0, lat = 0, lon = 0, keys: number[] = [], vals: number[] = [];
         while (n.more()) {
           const k = n.varint(), ff = k >> 3;
           if (ff === 1) id = n.svarint();
+          else if (ff === 2 && v.taggedNode) keys = packed(buf, n.bytes(), false, false);
+          else if (ff === 3 && v.taggedNode) vals = packed(buf, n.bytes(), false, false);
           else if (ff === 8) lat = n.svarint();
           else if (ff === 9) lon = n.svarint();
           else n.skip(k & 7);
         }
         v.node(id, deg7(latOff, lat), deg7(lonOff, lon));
+        if (keys.length)
+          v.taggedNode!(id, deg7(latOff, lat), deg7(lonOff, lon), (name) => {
+            for (let i = 0; i < keys.length; i++) if (strings[keys[i]] === name) return strings[vals[i]];
+            return undefined;
+          });
       } else if (f === 3) {
         const w = new Reader(buf, ...g.bytes());
         let id = 0, keys: number[] = [], vals: number[] = [], refs: number[] = [];

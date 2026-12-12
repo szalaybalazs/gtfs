@@ -40,6 +40,8 @@ final class RouteDetailsViewModel {
     private var chosenAutomatically = false
     /// Choosing again on a later visit (the model is cached): away from the line the page goes back to the first stop
     private var again = false
+    /// Counts the choices made by hand: a position that arrives after one doesn't move the page
+    private var choices = 0
 
     private let client: GraphQLClient
 
@@ -62,9 +64,25 @@ final class RouteDetailsViewModel {
         directionId = target.directionId
         stopId = match?.stopId
         hint = ""
+        choices += 1
     }
 
-    func pick(_ stopId: String) { self.stopId = stopId; hint = "" }
+    func pick(_ stopId: String) { self.stopId = stopId; hint = ""; choices += 1 }
+
+    /// The page was opened at a stop (a saved line-from-stop): that stop, no nearest one looked for. Where one direction ends
+    /// and the other starts at the same stop, the one leaving from it; a stop the line no longer has: its first stop
+    /// (web: `chooseStop` with a stop given).
+    func open(at stop: String) {
+        guard let route else { return }
+        func has(_ stops: some Sequence<RouteDirection.StopRef>) -> Bool { stops.contains { $0.stopId == stop } }
+        let d = route.directions.first { has($0.stops.dropLast()) } ?? route.directions.first { has($0.stops) } ?? route.directions.first
+        directionId = d?.directionId ?? 0
+        stopId = d.flatMap { has($0.stops) ? stop : $0.stops.first?.stopId }
+        hint = ""
+        // Coming back to the page keeps it (see `chooseNearest`)
+        chosenAutomatically = true
+        choices += 1
+    }
 
     /// Nearest stop on the line within 1 km (skipping each direction's last stop), else the end stop closest to you, else the first stop.
     func chooseNearest() async {
@@ -72,8 +90,11 @@ final class RouteDetailsViewModel {
         chosenAutomatically = true
         locating = true
         hint = tr("Finding your location…")
+        let asked = choices
         let here = await LocationManager.shared.currentLocation()
         locating = false
+        // A stop or direction picked while the position was looked for stays
+        guard asked == choices else { return }
         guard let here else {
             hint = ""
             if stopId == nil { stopId = route.directions.first?.stops.first?.stopId; directionId = route.directions.first?.directionId ?? 0 }

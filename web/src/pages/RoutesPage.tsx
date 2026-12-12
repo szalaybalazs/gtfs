@@ -1,18 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import NavBar from '../components/NavBar'
 import CategoryIcon from '../components/CategoryIcon'
 import CategoryChips from '../components/CategoryChips'
 import SearchInput from '../components/SearchInput'
 import { type RouteSummary } from '@gone/shared/api'
-import { useAllRoutes } from '@gone/shared/useAllRoutes'
 import RouteBadge from '../components/RouteBadge'
-import { linesUrl } from './LinesPage'
-import { CATEGORIES, categoryOf, replacesCategory } from '@gone/shared/categories'
+import { CATEGORIES } from '@gone/shared/categories'
+import { BEST_MATCHES, linesUrl, useRoutesList } from '@gone/shared/routesList'
 import RouteTile from '../components/RouteTile'
 import { useT } from '@gone/shared/i18n'
-import { score } from '@gone/shared/search'
-import { rank } from '@gone/shared/usage'
 
 
 export default function RoutesPage() {
@@ -41,32 +38,8 @@ export default function RoutesPage() {
       { replace: true },
     )
 
-  // Every line in one request (a few hundred small rows), so the page renders once instead of growing page by page
-  // Offline schedule's lines at once, merged with the API's when they come
-  const { routes: allRoutes, query, pending, error } = useAllRoutes()
-
-
-  // Replacement buses count as part of the tram / metro they replace
-  const groupOf = (r: (typeof allRoutes)[number]) => replacesCategory(r) ?? categoryOf(r).key
-  const routes = useMemo(() => {
-    const inCategory = allRoutes.filter((r) => !category || groupOf(r) === category.key)
-    if (!search.trim()) return inCategory
-    // Accent-insensitive, fuzzy, and lines you open often rank first
-    return rank(inCategory, search, (r) => [r.shortName ?? '', r.desc ?? '', r.longName ?? ''], (r) => `route:${r.routeId}`, score)
-  }, [allRoutes, search, category])
-
-  // Grouped in BKK's order: metro, tram, trolleybus, bus, night, boat, HÉV, train, Volán, other
-  const groups = useMemo(
-    () =>
-      CATEGORIES.map((c) => ({
-        category: c,
-        routes: routes.filter((r) => categoryOf(r).key === c.key && !replacesCategory(r)),
-        replacements: routes.filter((r) => replacesCategory(r) === c.key),
-      })).filter((g) => g.routes.length + g.replacements.length > 0),
-    [routes],
-  )
-
-
+  // Every line, cut to the chosen type and the search, and grouped in BKK's order: shared routesList.ts
+  const { all: allRoutes, query, pending, error, routes, groups, searching } = useRoutesList(search, category?.key ?? null)
 
   return (
     <div className="min-h-dvh">
@@ -90,17 +63,17 @@ export default function RoutesPage() {
           </p>
         )}
 
-        {search.trim() && (
+        {searching && (
           <section className="px-gutter pt-section">
             <h2 className="pb-2 text-xl font-bold">{t('routes.bestMatches')}</h2>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2">
-              {routes.slice(0, 40).map((route) => (
+              {routes.slice(0, BEST_MATCHES).map((route) => (
                 <li key={route.routeId}>{tile(route)}</li>
               ))}
             </ul>
           </section>
         )}
-        {!search.trim() && groups.map(({ category: c, routes: list, replacements }) => (
+        {!searching && groups.map(({ category: c, routes: list, replacements }) => (
           <section key={c.key} className="px-gutter pt-section">
             <h2 className="flex items-center gap-2 pb-2 text-xl font-bold">
               <CategoryIcon category={c} className="h-7 w-7" />

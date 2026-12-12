@@ -30,13 +30,16 @@ export function Screen({ title, trailing, children, refreshing, onRefresh, back 
 }
 
 /** A titled group of rows on a rounded card */
-export function Section({ title, trailing, children, style }: { title?: string; trailing?: ReactNode; children: ReactNode; style?: ViewStyle }) {
+/** `beside` sits right after the title, `trailing` at the row's far end */
+export function Section({ title, beside, trailing, children, style }: { title?: string; beside?: ReactNode; trailing?: ReactNode; children: ReactNode; style?: ViewStyle }) {
   const c = useColors()
   return (
     <View style={style}>
       {(title || trailing) && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 8 }}>
-          <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{title}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, paddingBottom: 8 }}>
+          <Text style={{ flexShrink: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{title}</Text>
+          {beside}
+          <View style={{ flex: 1 }} />
           {trailing}
         </View>
       )}

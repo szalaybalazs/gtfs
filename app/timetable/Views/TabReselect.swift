@@ -35,6 +35,18 @@ private struct ScrollToTopOnReselect: ViewModifier {
     }
 }
 
+/// Goes to another tab (Home's "Browse lines" and "See all"), as a tap on the tab bar would.
+struct TabSwitch { var to: (Int) -> Void = { _ in } }
+
+private struct TabSwitchKey: EnvironmentKey { static let defaultValue = TabSwitch() }
+
+extension EnvironmentValues {
+    var tabSwitch: TabSwitch {
+        get { self[TabSwitchKey.self] }
+        set { self[TabSwitchKey.self] = newValue }
+    }
+}
+
 extension View {
     /// Put on a tab's root ScrollView / Form.
     func scrollsToTopOnReselect(tab: Int) -> some View { modifier(ScrollToTopOnReselect(tab: tab)) }
