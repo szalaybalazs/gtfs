@@ -20,7 +20,7 @@ import MapCard from './MapCard'
 import { SelectionCard } from './TransitMap'
 
 const LAYERS = [
-  { id: 'journey-walk', type: 'line' as const, filter: ['==', ['get', 'kind'], 'walk'], layout: { 'line-cap': 'round' as const }, paint: { 'line-color': '#8e8e93', 'line-width': 3, 'line-dasharray': [0.5, 2] } },
+  { id: 'journey-walk', type: 'line' as const, filter: ['==', ['get', 'kind'], 'walk'], layout: { 'line-cap': 'round' as const }, paint: { 'line-color': '#8e8e93', 'line-width': 4, 'line-dasharray': [0, 2] } },
   { id: 'journey-ride-edge', type: 'line' as const, filter: ['==', ['get', 'kind'], 'ride'], layout: { 'line-cap': 'round' as const, 'line-join': 'round' as const }, paint: { 'line-color': '#ffffff', 'line-width': 7 } },
   { id: 'journey-ride', type: 'line' as const, filter: ['==', ['get', 'kind'], 'ride'], layout: { 'line-cap': 'round' as const, 'line-join': 'round' as const }, paint: { 'line-color': ['get', 'color'], 'line-width': 4.5 } },
   { id: 'journey-via', type: 'circle' as const, filter: ['==', ['get', 'kind'], 'via'], minzoom: 12.5, paint: { 'circle-radius': 2, 'circle-color': '#ffffff' } },

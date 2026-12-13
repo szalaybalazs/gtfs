@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useT } from '@gone/shared/i18n'
 import { PICKER_STOPS } from '@gone/shared/lookAhead'
 import { addRecentPlace, useRecentPlaces, type PlanEnd, type PlanPlace } from '@gone/shared/planner/places'
-import { usePlaceSearch } from '@gone/shared/planner/placeSearch'
+import { pickerLayout, usePlaceSearch } from '@gone/shared/planner/placeSearch'
 import type { Coords } from '@gone/shared/platform'
 import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
 import { ClockIcon, LocationIcon, PinIcon, SearchIcon } from './Icons'
@@ -26,11 +26,57 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
   )
   // Debounced in the hook; never asked for an empty field
   const { places, pending } = usePlaceSearch(text)
+  // Fewer stops while there are addresses, after them for a house number (see pickerLayout)
+  const layout = pickerLayout(query, query ? places.length : 0)
+  const shownStations = stations.slice(0, layout.stops)
   const heading = 'px-1 pb-2 text-[13px] font-semibold text-secondary uppercase'
   const pick = (p: PlanPlace) => {
     addRecentPlace(p)
     onPick(p)
   }
+  const stopList = shownStations.length > 0 && (
+    <section>
+      {query && <h3 className={heading}>{t('tab.stops')}</h3>}
+      <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
+        {shownStations.map((s) => (
+          <li key={s.stationId}>
+            <button type="button" className={ROW} onClick={() => pick({ name: s.name, lat: s.lat, lon: s.lon, stationId: s.stationId })}>
+              <PinIcon className="h-5 w-5 shrink-0 text-secondary" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[17px] font-medium">{s.name}</span>
+                <span className="mt-1 flex h-6 flex-wrap gap-1 overflow-hidden">
+                  {s.routes.filter(Boolean).map((r) => (
+                    <RouteBadge key={r.routeId} route={r} />
+                  ))}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+  const addresses = query && places.length > 0 && (
+    <section>
+      <h3 className={`${heading} flex items-baseline justify-between`}>
+        {t('plan.addresses')}
+        <span className="font-normal normal-case">© OpenStreetMap</span>
+      </h3>
+      <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
+        {places.map((p) => (
+          <li key={`${p.name}|${p.detail ?? ''}`}>
+            <button type="button" className={ROW} onClick={() => pick(p)}>
+              <PinIcon className="h-5 w-5 shrink-0 text-accent" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[17px]">{p.name}</span>
+                {p.detail && <span className="block truncate text-[13px] text-secondary">{p.detail}</span>}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
   return createPortal(
     <div className="fixed inset-0 left-[var(--sidebar)] z-[1150] flex flex-col bg-canvas pt-[env(safe-area-inset-top)]" role="dialog" aria-label={title}>
       <div className="mx-auto w-full max-w-2xl px-gutter pb-2">
@@ -76,49 +122,7 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
               ))}
             </ul>
           )}
-          {stations.length > 0 && (
-            <section>
-              {query && <h3 className={heading}>{t('tab.stops')}</h3>}
-              <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
-                {stations.map((s) => (
-                  <li key={s.stationId}>
-                    <button type="button" className={ROW} onClick={() => pick({ name: s.name, lat: s.lat, lon: s.lon, stationId: s.stationId })}>
-                      <PinIcon className="h-5 w-5 shrink-0 text-secondary" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[17px] font-medium">{s.name}</span>
-                        <span className="mt-1 flex h-6 flex-wrap gap-1 overflow-hidden">
-                          {s.routes.filter(Boolean).map((r) => (
-                            <RouteBadge key={r.routeId} route={r} />
-                          ))}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {query && places.length > 0 && (
-            <section>
-              <h3 className={`${heading} flex items-baseline justify-between`}>
-                {t('plan.addresses')}
-                <span className="font-normal normal-case">© OpenStreetMap</span>
-              </h3>
-              <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
-                {places.map((p) => (
-                  <li key={`${p.name}|${p.detail ?? ''}`}>
-                    <button type="button" className={ROW} onClick={() => pick(p)}>
-                      <PinIcon className="h-5 w-5 shrink-0 text-accent" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[17px]">{p.name}</span>
-                        {p.detail && <span className="block truncate text-[13px] text-secondary">{p.detail}</span>}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          {layout.addressesFirst ? <>{addresses}{stopList}</> : <>{stopList}{addresses}</>}
           {/* Not while the places are still being asked for: they may yet match */}
           {query && stations.length === 0 && places.length === 0 && !pending && <p className="p-6 text-center text-secondary">{t('plan.noMatch', { q: query })}</p>}
         </div>

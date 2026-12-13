@@ -18,6 +18,8 @@ export const PLACE_MIN_CHARS = 3
 /** As many as iOS lists; a few more are asked for, since the same street comes once per postcode */
 const SHOWN = 8
 const ASKED = 12
+/** Answers near the centre of Budapest come first (Photon's location bias), before same-named streets in the towns around */
+const CENTRE = 'lat=47.4979&lon=19.0402'
 const DEBOUNCE_MS = 350
 const CACHE_MAX = 60
 
@@ -36,9 +38,10 @@ function toPlace(f: Feature): PlanPlace | null {
   const p = f.properties ?? {}
   // Hungarian order: the number after the street
   const address = p.street ? [p.street, p.housenumber].filter(Boolean).join(' ') : null
-  const name = p.name || address
+  // A house number makes it an address: its street and number are the name, a building's own name goes under it
+  const name = (p.housenumber && address) || p.name || address
   if (!name || typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) return null
-  const detail = [address !== name ? address : null, p.district, p.city !== p.district ? p.city : null].filter((x) => x && x !== name).join(', ')
+  const detail = [address !== name ? address : p.name, p.district, p.city !== p.district ? p.city : null].filter((x) => x && x !== name).join(', ')
   return detail ? { name, detail, lat, lon } : { name, lat, lon }
 }
 
@@ -50,7 +53,7 @@ export async function searchPlaces(text: string, signal?: AbortSignal): Promise<
   const hit = cache.get(key)
   if (hit) return hit
   const lang = photonLang()
-  const query = [`q=${encodeURIComponent(q)}`, `limit=${ASKED}`, `bbox=${BOX}`, ...(lang ? [`lang=${lang}`] : []), ...SKIP.map((tag) => `osm_tag=${encodeURIComponent(tag)}`)]
+  const query = [`q=${encodeURIComponent(q)}`, `limit=${ASKED}`, `bbox=${BOX}`, CENTRE, ...(lang ? [`lang=${lang}`] : []), ...SKIP.map((tag) => `osm_tag=${encodeURIComponent(tag)}`)]
   const res = await fetch(`${ENDPOINT}?${query.join('&')}`, { signal })
   if (!res.ok) throw new Error(`photon ${res.status}`)
   const data = (await res.json()) as { features?: Feature[] } | null
@@ -98,4 +101,21 @@ export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: bo
   const known = cached ?? (found.q === q ? found.places : undefined)
   // While the next answer is out, the last one that came stays listed
   return { places: !wanted ? [] : (known ?? found.places), pending: wanted && !known }
+}
+
+/** Street words (Hungarian, with their usual short forms) that make a text look like an address rather than a stop's name */
+const STREET_WORD = /(^|\s)(utca|u\.|út|útja|tér|tere|körút|krt\.?|körtér|sor|köz|fasor|sétány|rakpart|rkp\.?|lakótelep|ltp\.?|dűlő|lépcső|sugárút|határút|street|road|square|avenue)(\s|$|\d)/i
+
+/**
+ * How the planner's pickers list stops and addresses for what is typed, so stops don't crowd the addresses out:
+ * - a house number (any digit): addresses first, then a few stops;
+ * - a street word ("utca", "út", "tér", "körút"…; many stops are named so too): stops first, but only a few;
+ * - anything else: stops first, a few more of them.
+ * `places`: how many addresses are listed; with none, every stop found is shown.
+ */
+export function pickerLayout(text: string, places: number): { addressesFirst: boolean; stops: number } {
+  const q = text.trim()
+  if (/\d/.test(q)) return { addressesFirst: true, stops: places ? 3 : Infinity }
+  if (STREET_WORD.test(q)) return { addressesFirst: false, stops: places ? 3 : Infinity }
+  return { addressesFirst: false, stops: places ? 5 : Infinity }
 }

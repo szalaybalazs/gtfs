@@ -203,9 +203,8 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
                     <Text style={{ color: ot, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{clock(baseMs, o.dep)}</Text>
                     {o.live && <LiveIcon size={12} color={ot} />}
                   </View>
-                  <Text style={{ color: c.secondary, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>→ {clock(baseMs, o.arr)}</Text>
-                  {optionArrival(o, baseMs) != null && (
-                    <Text style={{ flex: 1, textAlign: 'right', color: c.label, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{t('plan.optionArrives', { time: clock(baseMs, optionArrival(o, baseMs)!) })}</Text>
+                  {optionArrival(o) != null && (
+                    <Text style={{ flex: 1, textAlign: 'right', color: c.label, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })}</Text>
                   )}
                 </Pressable>
               )

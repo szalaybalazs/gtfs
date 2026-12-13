@@ -182,8 +182,7 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
                   {clock(baseMs, o.dep)}
                   {o.live && <LiveIcon className="h-3 w-3" aria-hidden />}
                 </span>
-                <span className="text-secondary">→ {clock(baseMs, o.arr)}</span>
-                {optionArrival(o, baseMs) != null && <span className="ml-auto pl-2 text-right">{t('plan.optionArrives', { time: clock(baseMs, optionArrival(o, baseMs)!) })}</span>}
+                {optionArrival(o) != null && <span className="ml-auto pl-2 text-right">{t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })}</span>}
               </Link>
             ))}
           </div>

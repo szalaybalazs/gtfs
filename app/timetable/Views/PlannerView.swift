@@ -448,12 +448,19 @@ private struct PlacePicker: View {
         }
     }
 
+    private var layout: (addressesFirst: Bool, stops: Int) { AddressSearch.layout(text, places: addresses.results.count) }
+
     @ViewBuilder private var found: some View {
+        if layout.addressesFirst { addressList; stopList } else { stopList; addressList }
+        if stops.isEmpty && addresses.results.isEmpty { ContentUnavailableView.search(text: text) }
+    }
+
+    @ViewBuilder private var stopList: some View {
         if !stops.isEmpty {
             VStack(spacing: 0) {
                 SectionTitle("Stops")
                 Card {
-                    RowList(data: stops, id: \.stationId) { st in
+                    RowList(data: Array(stops.prefix(layout.stops)), id: \.stationId) { st in
                         Button { pick(.place(PlanPlace(name: st.name, lat: st.lat, lon: st.lon, stationId: st.stationId))) } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(st.name).font(.system(size: 17, weight: .medium)).lineLimit(1)
@@ -466,6 +473,9 @@ private struct PlacePicker: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private var addressList: some View {
         if !addresses.results.isEmpty {
             VStack(spacing: 0) {
                 SectionTitle("Addresses and places")
@@ -476,7 +486,6 @@ private struct PlacePicker: View {
                 }
             }
         }
-        if stops.isEmpty && addresses.results.isEmpty { ContentUnavailableView.search(text: text) }
     }
 
     private func row(symbol: String, name: String, detail: String? = nil, action: @escaping () -> Void) -> some View {

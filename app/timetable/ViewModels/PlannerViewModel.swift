@@ -246,7 +246,23 @@ final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
 
     func place(_ c: MKLocalSearchCompletion) async -> PlanPlace? {
         guard let item = try? await MKLocalSearch(request: .init(completion: c)).start().mapItems.first else { return nil }
-        let at = item.placemark.coordinate
+        let at = item.placemark.coordinate, pm = item.placemark
+        // An address is named by its street and house number (Hungarian order), never only by its town as Apple's title can be
+        if item.pointOfInterestCategory == nil, let street = pm.thoroughfare {
+            let name = [street, pm.subThoroughfare].compactMap { $0 }.joined(separator: " ")
+            let detail = [pm.subLocality, pm.locality].compactMap { $0 }.filter { $0 != name }.joined(separator: ", ")
+            return PlanPlace(name: name, detail: detail.isEmpty ? nil : detail, lat: at.latitude, lon: at.longitude)
+        }
         return PlanPlace(name: c.title, detail: c.subtitle.isEmpty ? nil : c.subtitle, lat: at.latitude, lon: at.longitude)
+    }
+
+    /// As `pickerLayout` in shared/src/planner/placeSearch.ts: a house number lists addresses first; with addresses, only a
+    /// few stops (3 for a house number or a street word, 5 otherwise).
+    static func layout(_ text: String, places: Int) -> (addressesFirst: Bool, stops: Int) {
+        let q = text.trimmingCharacters(in: .whitespaces)
+        if q.rangeOfCharacter(from: .decimalDigits) != nil { return (true, places > 0 ? 3 : .max) }
+        let street = #"(^|\s)(utca|u\.|út|útja|tér|tere|körút|krt\.?|körtér|sor|köz|fasor|sétány|rakpart|rkp\.?|lakótelep|ltp\.?|dűlő|lépcső|sugárút|határút|street|road|square|avenue)(\s|$|\d)"#
+        if q.range(of: street, options: [.regularExpression, .caseInsensitive]) != nil { return (false, places > 0 ? 3 : .max) }
+        return (false, places > 0 ? 5 : .max)
     }
 }

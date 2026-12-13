@@ -36,7 +36,12 @@ private struct ScrollToTopOnReselect: ViewModifier {
 }
 
 /// Goes to another tab (Home's "Browse lines" and "See all"), as a tap on the tab bar would.
-struct TabSwitch { var to: (Int) -> Void = { _ in } }
+/// Equal whatever its closure: ContentView makes a new one on every tab change, and a value that differs each time would
+/// redraw every reader (all of Home) before the tapped tab could show.
+struct TabSwitch: Equatable {
+    var to: (Int) -> Void = { _ in }
+    static func == (_: TabSwitch, _: TabSwitch) -> Bool { true }
+}
 
 private struct TabSwitchKey: EnvironmentKey { static let defaultValue = TabSwitch() }
 

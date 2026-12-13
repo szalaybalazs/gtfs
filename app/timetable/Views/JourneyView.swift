@@ -435,12 +435,11 @@ private struct RideRows: View {
                         HStack(spacing: 3) {
                             Text(TimeFormat.clock(o.departure)).foregroundStyle(Theme.color(o.status))
                             if o.live { LiveIcon(size: 11).foregroundStyle(Theme.color(o.status)) }
-                            Text("→ \(TimeFormat.clock(o.arrival))").foregroundStyle(Theme.secondary)
                         }
                         .font(.system(size: 15, weight: .medium)).monospacedDigit()
                         Spacer(minLength: 0)
-                        // When this one gets you to the destination (unless the clock shows the same as at this ride's last stop)
-                        if let there = o.destinationArrival, TimeFormat.clock(there) != TimeFormat.clock(o.arrival) {
+                        // When this one gets you to the destination; not when it reaches this ride's last stop (a change, not where you go)
+                        if let there = o.destinationArrival {
                             Text(tr("arrive \(TimeFormat.clock(there))")).font(.system(size: 15, weight: .medium)).monospacedDigit().lineLimit(1)
                         }
                     }

@@ -1,6 +1,6 @@
 import { useT } from '@gone/shared/i18n'
 import { PICKER_STOPS } from '@gone/shared/lookAhead'
-import { usePlaceSearch } from '@gone/shared/planner/placeSearch'
+import { pickerLayout, usePlaceSearch } from '@gone/shared/planner/placeSearch'
 import { addRecentPlace, useRecentPlaces, type PlanEnd, type PlanPlace } from '@gone/shared/planner/places'
 import type { Coords } from '@gone/shared/platform'
 import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
@@ -28,6 +28,9 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
     () => (query ? searchStations(query) : here ? stationsNear(here.lat, here.lon, 1000).map((x) => x.station) : []).slice(0, PICKER_STOPS),
     [query, here],
   )
+  // Fewer stops while there are addresses, after them for a house number (see pickerLayout)
+  const layout = pickerLayout(query, query ? places.length : 0)
+  const shownStations = stations.slice(0, layout.stops)
   const pick = (p: PlanPlace) => {
     addRecentPlace(p)
     onPick(p)
@@ -61,6 +64,36 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
     </>
   )
   const card = { backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' } as const
+  const stopList = shownStations.length > 0 && (
+    <View style={card}>
+      {shownStations.map((s, i) =>
+        row(
+          s.stationId,
+          i,
+          <PinIcon size={20} color={c.secondary} />,
+          () => pick({ name: s.name, lat: s.lat, lon: s.lon, stationId: s.stationId }),
+          <>
+            {name(s.name, true)}
+            {/* One row of lines, enough to tell stops of the same name apart */}
+            <View style={{ marginTop: 4, height: 24, flexDirection: 'row', flexWrap: 'wrap', gap: 4, overflow: 'hidden' }}>
+              {s.routes.filter(Boolean).slice(0, 8).map((r) => (
+                <RouteBadge key={r.routeId} route={r} />
+              ))}
+            </View>
+          </>,
+        ),
+      )}
+    </View>
+  )
+  const addresses = !!query && places.length > 0 && (
+    <View>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 4, paddingBottom: 6 }}>
+        <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '600', textTransform: 'uppercase' }}>{t('plan.addresses')}</Text>
+        <Text style={{ color: c.secondary, fontSize: 13 }}>© OpenStreetMap</Text>
+      </View>
+      <View style={card}>{places.map((p, i) => row(`${p.name}|${p.detail ?? ''}`, i, <PinIcon size={20} color={c.accent} />, () => pick(p), place(p)))}</View>
+    </View>
+  )
   return (
     <Modal animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }}>
@@ -92,36 +125,7 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
               {recent.map((p, i) => row(`${p.stationId ?? ''}|${p.name}|${p.lat}|${p.lon}`, i + 1, <ClockIcon size={20} color={c.secondary} label={t('plan.recent')} />, () => pick(p), place(p)))}
             </View>
           )}
-          {stations.length > 0 && (
-            <View style={card}>
-              {stations.map((s, i) =>
-                row(
-                  s.stationId,
-                  i,
-                  <PinIcon size={20} color={c.secondary} />,
-                  () => pick({ name: s.name, lat: s.lat, lon: s.lon, stationId: s.stationId }),
-                  <>
-                    {name(s.name, true)}
-                    {/* One row of lines, enough to tell stops of the same name apart */}
-                    <View style={{ marginTop: 4, height: 24, flexDirection: 'row', flexWrap: 'wrap', gap: 4, overflow: 'hidden' }}>
-                      {s.routes.filter(Boolean).slice(0, 8).map((r) => (
-                        <RouteBadge key={r.routeId} route={r} />
-                      ))}
-                    </View>
-                  </>,
-                ),
-              )}
-            </View>
-          )}
-          {!!query && places.length > 0 && (
-            <View>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 4, paddingBottom: 6 }}>
-                <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '600', textTransform: 'uppercase' }}>{t('plan.addresses')}</Text>
-                <Text style={{ color: c.secondary, fontSize: 13 }}>© OpenStreetMap</Text>
-              </View>
-              <View style={card}>{places.map((p, i) => row(`${p.name}|${p.detail ?? ''}`, i, <PinIcon size={20} color={c.accent} />, () => pick(p), place(p)))}</View>
-            </View>
-          )}
+          {layout.addressesFirst ? <>{addresses}{stopList}</> : <>{stopList}{addresses}</>}
           {/* Not while the places are still being asked for: they may yet match */}
           {!!query && stations.length === 0 && places.length === 0 && !pending && (
             <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>{t('plan.noMatch', { q: query })}</Text>

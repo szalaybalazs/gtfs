@@ -138,7 +138,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           <Camera initialViewState={{ bounds: wide, padding: big ? { top: insets.top + 64, right: 72, bottom: 250 + insets.bottom, left: 40 } : { top: 32, right: 32, bottom: 32, left: 32 } }} />
           <Images images={MAP_IMAGES} />
           <GeoJSONSource id="journey" data={data as GeoJSON.FeatureCollection}>
-            <Layer id="journey-walk" type="line" filter={['==', ['get', 'kind'], 'walk']} layout={{ 'line-cap': 'round' }} paint={{ 'line-color': '#8e8e93', 'line-width': 3, 'line-dasharray': [0.5, 2] }} />
+            <Layer id="journey-walk" type="line" filter={['==', ['get', 'kind'], 'walk']} layout={{ 'line-cap': 'round' }} paint={{ 'line-color': '#8e8e93', 'line-width': 4, 'line-dasharray': [0, 2] }} />
             <Layer id="journey-ride-edge" type="line" filter={['==', ['get', 'kind'], 'ride']} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': '#ffffff', 'line-width': 7 }} />
             <Layer id="journey-ride" type="line" filter={['==', ['get', 'kind'], 'ride']} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5 }} />
             <Layer id="journey-via" type="circle" minzoom={12.5} filter={['==', ['get', 'kind'], 'via']} paint={{ 'circle-radius': 2, 'circle-color': '#ffffff' }} />

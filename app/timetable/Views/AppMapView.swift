@@ -307,21 +307,33 @@ struct AppMapView: UIViewRepresentable {
         private var lastStep: Int?
         func mapViewDidChangeVisibleRegion(_ map: MKMapView) {
             turnArrows(map)
+            respaceDots(map)
             guard let parent else { return }
             let span = map.region.span.latitudeDelta
             let step = parent.spanSteps.filter { span >= $0 }.count
             if step != lastStep { lastStep = step; parent.onSpan?(span) }
         }
 
+        /// Dotted lines are drawn again while the zoom changes (by a tenth or more), not only once it settles: MapKit
+        /// stretches the tiles it has meanwhile, which pulls the dots apart or squeezes them together.
+        private let dotted = NSHashTable<DottedLinesRenderer>.weakObjects()
+        private func respaceDots(_ map: MKMapView) {
+            let w = map.visibleMapRect.size.width
+            for r in dotted.allObjects where r.drawnAt > 0 && abs(w / r.drawnAt - 1) >= 0.1 {
+                r.drawnAt = w
+                r.setNeedsDisplay()
+            }
+        }
+
         // MARK: Views
 
         func mapView(_ map: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             guard let p = overlay as? StyledLines else { return MKOverlayRenderer(overlay: overlay) }
-            let r = MKMultiPolylineRenderer(multiPolyline: p)
+            let r = p.dotted ? DottedLinesRenderer(multiPolyline: p) : MKMultiPolylineRenderer(multiPolyline: p)
             r.strokeColor = p.color
             r.lineWidth = p.width
             r.lineJoin = .round; r.lineCap = .round
-            if p.dotted { r.lineDashPattern = [0.1, NSNumber(value: Double(p.width) * 2)] }
+            if let d = r as? DottedLinesRenderer { dotted.add(d); d.drawnAt = map.visibleMapRect.size.width }
             return r
         }
 
@@ -373,6 +385,19 @@ final class SizedMapView: MKMapView {
     override func layoutSubviews() {
         super.layoutSubviews()
         if pending != nil, bounds.width > 0, bounds.height > 0 { flush() }
+    }
+}
+
+/// A walk's line as Google Maps draws it: round dots a line's width apart, the same on screen at every zoom.
+final class DottedLinesRenderer: MKMultiPolylineRenderer {
+    /// The visible map width at the last redraw (see `Coordinator.respaceDots`)
+    var drawnAt: Double = 0
+
+    override func applyStrokeProperties(to context: CGContext, atZoomScale zoomScale: MKZoomScale) {
+        super.applyStrokeProperties(to: context, atZoomScale: zoomScale)
+        // In map points, as the context is: zero-length dashes with round caps are dots, one every 1.8 line widths
+        let width = lineWidth / zoomScale
+        context.setLineDash(phase: 0, lengths: [0, width * 1.8])
     }
 }
 

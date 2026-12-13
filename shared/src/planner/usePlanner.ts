@@ -305,10 +305,12 @@ export function hurryText(t: TFunction, { journey: j, baseMs }: Pick<PlannedJour
 export function goneText(t: TFunction, w: JourneyWarning, clock: (seconds: number) => string) {
   return [t('plan.gone', { stop: stopPhrase(t.locale, w.stop) }), w.ifMissed != null && t('plan.instead', { time: clock(w.ifMissed) })].filter(Boolean).map((s) => `${s}.`).join(' ')
 }
-/** When one of a ride's other vehicles gets you to the destination, where that says more than its arrival at the ride's last stop (another minute on the clock) */
-export function optionArrival(o: RideLeg, baseMs: number) {
-  const minute = (s: number) => Math.floor((baseMs + s * 1000) / 60_000)
-  return o.destinationArrival != null && minute(o.destinationArrival) !== minute(o.arr) ? o.destinationArrival : null
+/**
+ * When one of a ride's other vehicles gets you to the destination (null: not known). Only this is shown beside its departure,
+ * not when it reaches the ride's last stop: at a change that time is not where you are going.
+ */
+export function optionArrival(o: RideLeg) {
+  return o.destinationArrival ?? null
 }
 
 /**
