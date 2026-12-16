@@ -45,6 +45,8 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - Type-check: `npx tsc --noEmit` (also covers the shared files it imports).
 - Local servers (Metro only, ignored in release builds): `EXPO_PUBLIC_API_URL=http://127.0.0.1:4010` and/or
   `EXPO_PUBLIC_ORIGIN=http://127.0.0.1:4002` (schedule files) before `npx expo start`, with `adb reverse` for each port.
+- `INSTALL_FAILED_USER_RESTRICTED` on the Xiaomi: MIUI's window (`AdbInstallActivity`) was refused, covered (Home pressed) or closed
+  itself; `adb logcat -b events | grep AdbInstall` tells which. Its "Install via USB" list (Security app) has a switch per app.
 - A phone with the released app can't take a debug build over it (other signing key); don't uninstall it (favourites).
 
 ## Release (signed APK at budapestgone.com/apk)

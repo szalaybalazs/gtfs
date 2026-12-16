@@ -930,6 +930,9 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **The whole journey is an ordinary sheet on iOS (owner, 2026-12-16):** growing out of the bar was hard to close by touch and didn't feel native. A tap
   or a pull up on the bar opens it; a sheet can't follow the finger on the way up. From iOS 26.1 the sheet grows out of the bar and
   shrinks back into it (the system's zoom, on an ordinary sheet: swiping down works from its inner pages too).
+- **End journey, opening (owner, 2026-12-16):** "End journey" stands under the journey on all three (at the top it was taken for the way back).
+  The lock screen and the island open the app, then its sheet; already open, it goes back to its first page. On Android the started
+  journey is a page like any other (`active-journey.tsx`, the tab bar stays), no bottom sheet; its notification opens it. Not tried on the phone yet.
 - **Left on iOS:** a notification when a change turns risky or missed, once per change of state, with "Other ways on" on it.
 - **The hard part of that:** a sleeping app hears nothing. Two ways:
   - The app stays awake with background location while a journey runs (as navigation apps do): no server and no AWS cost, and it
