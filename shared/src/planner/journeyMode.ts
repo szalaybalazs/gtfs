@@ -119,6 +119,12 @@ export function withRest(j: Journey, baseMs: number, at: number, rest: Pick<Plan
       : { ...l, start: l.start + shift, connection: l.connection && { ...l.connection, ifMissedArrival: later(l.connection.ifMissedArrival) } },
   )
   const old = walkBefore(j, at), prev = rideAt(j, at - 2)
+  // On a vehicle that left before the ride to it came in: you got there some other way, and the journey starts at its stop
+  const on = moved.find((l) => l.kind === 'ride')
+  if (prev && on && on.dep < prev.arr) {
+    const journey: Journey = { ...rest.journey, labels: [], departure: rest.journey.departure + shift, arrival: rest.journey.arrival + shift, legs: moved }
+    return { key: journeyKey(journey), baseMs, journey }
+  }
   const head = j.legs.slice(0, old ? at - 1 : at)
   const first = moved[0], ride = moved[1]
   let departure = j.departure

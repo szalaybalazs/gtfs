@@ -94,6 +94,11 @@ extension Journey {
     func with(rest: Journey, at: Int, _ now: Date) -> Journey {
         var tail = rest.legs, leave = departure
         let old = walk(before: at), prev = ride(at: at - 2)
+        // On a vehicle that left before the ride to it came in: you got there some other way, and the journey starts at its stop
+        if let prev, let on = rest.rides.first, on.departure < prev.arrival {
+            return Journey(hurry: rest.hurry, labels: [], departure: rest.departure, arrival: rest.arrival,
+                           walkM: rest.walkM, walkS: rest.walkS, effortS: rest.effortS, gainS: rest.gainS, legs: rest.legs)
+        }
         var head = Array(legs[..<(old == nil ? at : at - 1)])
         if let old, case .walk(let first)? = tail.first, first.role == .access, let ride = rest.ride(at: 1) {
             // Still at the start: a later vehicle lets you leave later

@@ -22,6 +22,7 @@ extension View {
 
 private struct JourneyMode: ViewModifier {
     @State private var active = ActiveJourney.shared
+    @Namespace private var space
 
     func body(content: Content) -> some View {
         accessory(content)
@@ -29,14 +30,19 @@ private struct JourneyMode: ViewModifier {
             .onChange(of: active.model?.journey) { active.keep(); active.show() }
             // The system's own sheet: it closes as every sheet does, also from the pages opened inside it
             .sheet(isPresented: $active.open) {
-                if let m = active.model { WholeJourney(model: m).presentationDetents([.large]).presentationDragIndicator(.visible) }
+                if let m = active.model { grown(WholeJourney(model: m).presentationDetents([.large]).presentationDragIndicator(.visible)) }
             }
+    }
+
+    /// Out of the system's bar, and back into it
+    @ViewBuilder private func grown(_ sheet: some View) -> some View {
+        if #available(iOS 26.1, *) { sheet.navigationTransition(.zoom(sourceID: "journey", in: space)) } else { sheet }
     }
 
     @ViewBuilder private func accessory(_ content: Content) -> some View {
         if #available(iOS 26.1, *) {
             content.tabViewBottomAccessory(isEnabled: active.model != nil) {
-                if let m = active.model { JourneyBar(model: m, floating: true).padding(.leading, 10).padding(.trailing, 16) }
+                if let m = active.model { JourneyBar(model: m, floating: true).padding(.leading, 10).padding(.trailing, 16).matchedTransitionSource(id: "journey", in: space) }
             }
         } else { content }
     }

@@ -32,8 +32,9 @@ export function earlierRides(net: Network, book: RouteBook, j: Journey, baseMs: 
   const found = new Map<string, RideLeg[]>()
   for (const way of ways.values())
     // (its own vehicle counts too, but not the one the journey has)
-    for (const r of otherRides(net, book, { ...way, tripId: '' }, baseMs, Math.max(now - BACK_MS, at > 1 ? there : 0), Math.max(now, departAt), rt)) {
+    for (const r of otherRides(net, book, { ...way, tripId: '' }, baseMs, now - BACK_MS, Math.max(now, departAt), rt)) {
       const leaves = baseMs + r.dep * 1000
+      // (one that has left counts even if the rides before would have come too late for it: you may have got there otherwise)
       if (id(r) !== id(ride) && (leaves <= now || (leaves >= there && r.dep < ride.dep))) found.set(id(r), [...(found.get(id(r)) ?? []), r])
     }
   const all = [...found.values()].sort((a, b) => a[0].dep - b[0].dep)
@@ -46,7 +47,8 @@ export function earlierRides(net: Network, book: RouteBook, j: Journey, baseMs: 
         const rest = onwardWith(net, book, r, baseMs, now, to)
         if (rest && (!best || rest.arrival < best.arrival || (rest.arrival === best.arrival && rest.rides < best.rides))) best = rest
       }
-      if (best) out.push({ rest: best, left: left(rides[0]) })
+      // (one that would be there by now is no journey to go on with)
+      if (best && baseMs + best.arrival * 1000 > now) out.push({ rest: best, left: left(rides[0]) })
     }
   return out
 }

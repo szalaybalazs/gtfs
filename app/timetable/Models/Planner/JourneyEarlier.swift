@@ -34,15 +34,16 @@ enum JourneyEarlier {
         }
         /// Per vehicle: where it can be left
         var found: [String: [Journey.Ride]] = [:]
-        let since = at > 1 ? max(now.addingTimeInterval(-back), start.there) : now.addingTimeInterval(-back)
         for way in to {
-            for r in JourneyLive.options(net, book: book, way.ride, from: since, until: max(now, start.departAt), look, cancelled: cancelled, own: true)
+            for r in JourneyLive.options(net, book: book, way.ride, from: now.addingTimeInterval(-back), until: max(now, start.departAt), look, cancelled: cancelled, own: true)
+            // (one that has left counts even if the rides before would have come too late for it: you may have got there otherwise)
             where id(r) != id(ride) && (r.departure <= now || (r.departure >= start.there && r.departure < ride.departure)) { found[id(r), default: []].append(r) }
         }
         let all = found.values.sorted { ($0[0].departure, $0[0].tripId) < ($1[0].departure, $1[0].tripId) }
         return [true, false].flatMap { left in
+            // (one that would be there by now is no journey to go on with)
             all.filter { ($0[0].departure <= now) == left }.suffix(each).compactMap { rides in
-                rides.compactMap { onward(net, book: book, $0, now: now, q, delays: delays) }
+                rides.compactMap { onward(net, book: book, $0, now: now, q, delays: delays) }.filter { $0.arrival > now }
                     .min { ($0.arrival, $0.rides.count) < ($1.arrival, $1.rides.count) }.map { Found(rest: $0, left: left) }
             }
         }
