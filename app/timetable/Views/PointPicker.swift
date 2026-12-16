@@ -28,12 +28,20 @@ struct PointPicker: View {
                     guard let center, let now = map.convert(tip, from: .global) else { return }
                     if abs(center.latitude - now.latitude) + abs(center.longitude - now.longitude) > 1e-6 { moving = true }
                 }
-                .onMapCameraChange(frequency: .onEnd) { _ in center = map.convert(tip, from: .global); moving = false }
+                .onMapCameraChange(frequency: .onEnd) { _ in read(map) }
+                // (the page slides in: the tip is where it belongs only after that)
+                .onChange(of: tip) { read(map) }
         }
         .overlay { pin }
         .safeAreaInset(edge: .bottom) { card }
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         .task(id: center.map { "\($0.latitude),\($0.longitude)" }) { await name() }
+    }
+
+    private func read(_ map: MapProxy) {
+        guard tip != .zero else { return }
+        center = map.convert(tip, from: .global)
+        moving = false
     }
 
     /// In the middle of the map; it lifts while the map moves
