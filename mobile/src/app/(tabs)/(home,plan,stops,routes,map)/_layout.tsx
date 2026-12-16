@@ -15,5 +15,10 @@ export const unstable_settings = {
 }
 
 export default function TabStack() {
-  return <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />
+  return (
+    <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+      {/* Up from its bar */}
+      <Stack.Screen name="active-journey" options={{ animation: 'slide_from_bottom' }} />
+    </Stack>
+  )
 }

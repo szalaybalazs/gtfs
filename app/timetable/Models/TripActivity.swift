@@ -21,6 +21,8 @@ struct TripActivityAttributes: ActivityAttributes {
         /// Not left your stop yet when this was sent. Nothing updates the activity while the app is asleep, but the system
         /// draws it again at its stale date, which is the time of the next change: leaving, then arriving.
         var waiting: Bool
+        /// When these times were asked for
+        var updated: Date
     }
 
     let line: LineRef
@@ -35,4 +37,32 @@ extension TripActivityAttributes.ContentState {
     func phase(stale: Bool) -> Phase { waiting ? (stale ? .riding : .waiting) : stale ? .arrived : .riding }
     /// When what is shown stops being true
     var changesAt: Date { waiting ? boardAt : alightAt }
+}
+
+/// The started journey (T-71) on the lock screen. Asleep, the app can't move it on from step to step; the system draws it again
+/// once, at the stale date, which is when the first step ends: then the second one shows.
+struct JourneyActivityAttributes: ActivityAttributes {
+    struct Step: Codable, Hashable {
+        enum Kind: String, Codable { case leave, board, ride, walk }
+        let kind: Kind
+        /// The vehicle to take or on; nil: only walking
+        let line: LineRef?
+        let headsign: String?
+        /// Where to be: the stop it leaves from, the one to get off at, the destination
+        let place: String
+        let until: Date
+        /// Seconds late; nil: nothing live is known
+        let delay: Int?
+    }
+    struct ContentState: Codable, Hashable {
+        /// What to do now, then what comes after it; empty: you are there
+        var steps: [Step]
+        /// The vehicles from the first step's on
+        var rides: [LineRef]
+        var arrival: Date
+        var destination: String
+        /// What is wrong further on, in words; `risky`: only tight
+        var trouble: String?
+        var risky: Bool
+    }
 }

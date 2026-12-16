@@ -4,8 +4,15 @@ import { gql, TRIP_QUERY, type TripDetails } from '@gone/shared/api'
 import { latestDelay } from '@gone/shared/delay'
 import { hex } from '@gone/shared/geo'
 import { getLocale, translate, type MessageKey } from '@gone/shared/i18n'
+import { activeJourney, lookAtActive } from '@gone/shared/planner/activeJourney'
+import { journeyStep, troubleText } from '@gone/shared/planner/journeyMode'
+import type { Journey, RideLeg } from '@gone/shared/planner/plan'
+import { walkKmhNow } from '@gone/shared/planner/places'
+import { clock } from '@gone/shared/planner/text'
+import { rideRoute } from '@gone/shared/planner/usePlanner'
 import { storage } from '@gone/shared/platform'
 import { formatTime } from '@gone/shared/time'
+import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import { requireOptionalNativeModule, type NativeModule } from 'expo'
 import { useSyncExternalStore } from 'react'
 import { PermissionsAndroid, Platform } from 'react-native'
@@ -37,9 +44,13 @@ function save(next: Followed | null) {
 /** As the app starts: goes on with a trip whose notification is still there */
 export function restoreFollowed() {
   if (!native) return
-  native.addListener('refresh', () => void refresh())
-  native.addListener('ended', () => save(null))
+  native.addListener('refresh', () => void (journeyShown ? lookAtJourney() : refresh()))
+  native.addListener('ended', () => {
+    if (journeyShown) journeyShown = false
+    else save(null)
+  })
   try {
+    journeyShown = !!activeJourney() && native.running() && !storage.getItem(KEY)
     const saved = JSON.parse(storage.getItem(KEY) ?? 'null') as Followed | null
     save(saved && native.running() ? saved : null)
   } catch {
@@ -71,7 +82,7 @@ function content(trip: Trip, f: Followed) {
   const delay = latestDelay(trip.stops, Date.now())
   const minutes = Math.round(Math.abs(delay ?? 0) / 60)
   const times = `${formatTime(new Date(boardAt))} – ${formatTime(new Date(alightAt))} · ${t('common.towards', { to: trip.headsign ?? name(trip.stops.at(-1)!) })}`
-  const status = delay == null ? t('trip.scheduled') : minutes === 0 ? t('trip.onTime') : t(delay > 0 ? 'trip.late' : 'trip.early', { n: minutes })
+  const status = delay == null ? t('trip.scheduled') : realtimeStatus(true, delay) === 'onTime' ? t('trip.onTime') : t(delay > 0 ? 'trip.late' : 'trip.early', { n: minutes })
   return {
     line: trip.route?.shortName ?? '',
     lineColor: hex(trip.route?.color, '#6b7280'),
@@ -132,6 +143,8 @@ export const tripFollow = {
     const f: Followed = { tripId: trip.tripId, serviceDate, from, to }
     const shown = content(trip, f)
     if (!shown) return 'over'
+    // One notification: a trip followed now takes it over from the started journey
+    journeyShown = false
     native.show(shown)
     save(f)
     return 'ok'
@@ -156,3 +169,118 @@ export const useFollowed = () =>
     },
     () => followed,
   )
+
+// ---- The started journey (T-71): the same notification, one vehicle after the other
+
+/** The notification is the started journey's, not a followed trip's */
+let journeyShown = false
+/** Started too early for a notification (AHEAD_MS): it comes when it is time, with the app open */
+let journeyWaits = false
+/** The vehicle it shows */
+let journeyRide: string | null = null
+const rideId = (r: RideLeg) => `${r.tripId}|${r.serviceDate}`
+/** The last thing that went wrong and when it was warned about: sent once, and shown for this long */
+let warned: { id: string; at: number } | null = null
+const WARNED_MS = 90_000
+
+/**
+ * The vehicle you are on or the next one to board; null: none left, or it is too early. A change that goes wrong uses the
+ * native warning ("get off at the next stop"): due at once, for a "stop" of its own, so it sounds one time.
+ */
+function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
+  const { step, trouble } = journeyStep(j, baseMs, now)
+  if (step.kind === 'walk' || step.kind === 'there' || !step.ride) return null
+  const ride: RideLeg = step.ride
+  const t = (key: MessageKey, vars?: Record<string, string | number>) => translate(getLocale(), key, vars)
+  const tf = Object.assign(t, { locale: getLocale() }) as Parameters<typeof troubleText>[0]
+  const boardAt = baseMs + ride.dep * 1000, alightAt = Math.max(baseMs + ride.arr * 1000, boardAt + 1000)
+  if (boardAt - now > AHEAD_MS) return null
+  const route = rideRoute(ride)
+  const next = step.kind === 'ride' ? step.next : null
+  const plan = [next && t('journey.then', { line: next.line, time: clock(baseMs, next.dep) }), t('plan.optionArrives', { time: clock(baseMs, j.arrival) })].filter(Boolean).join(' · ')
+  const wrong = trouble && troubleText(tf, trouble)
+  // About the last stop before yours (the plan has no times of the stops between)
+  const offAt = ride.stopsBetween > 0 ? alightAt - Math.max(45_000, Math.min(120_000, (alightAt - boardAt) / (ride.stopsBetween + 1))) : 0
+  if (trouble && warned?.id !== trouble.id) warned = { id: trouble.id, at: now }
+  if (!trouble) warned = null
+  const alarm = !!trouble && now - warned!.at < WARNED_MS
+  return {
+    line: ride.line,
+    lineColor: hex(route.color, '#6b7280'),
+    lineTextColor: hex(route.textColor, '#ffffff'),
+    detail: wrong ?? plan,
+    oldDetail: plan,
+    knownAt: now,
+    boardAt,
+    alightAt,
+    warnAt: alarm ? 1 : offAt,
+    alightId: alarm ? trouble.id : `${ride.tripId}|${ride.to.stopId}`,
+    alight: alarm ? t('journey.others') : ride.to.name,
+    waiting: t('follow.leaves', { stop: ride.from.name }),
+    riding: t('follow.getOff', { stop: ride.to.name }),
+    arrived: t('follow.there', { stop: ride.to.name }),
+    warning: alarm ? wrong! : t('follow.next'),
+    stop: t('follow.stop'),
+    channel: t('follow.channel'),
+    warningChannel: t('follow.warningChannel'),
+    url: 'budapestgone://active-journey',
+  }
+}
+
+/** The vehicle you are on or the next one to board */
+function rideOf(j: Journey, baseMs: number) {
+  const { step } = journeyStep(j, baseMs, Date.now())
+  return step.kind === 'walk' || step.kind === 'there' || !step.ride ? null : rideId(step.ride)
+}
+
+/** In the background: the notification's clock asks every 30 s, JavaScript's own timers sleep */
+async function lookAtJourney() {
+  const now = await lookAtActive(walkKmhNow()).catch(() => null)
+  if (now) journeyFollow.update(now.journey, now.baseMs)
+  else if (!activeJourney()) journeyFollow.stop()
+}
+
+export const journeyFollow = {
+  /** With the app in front, after "Start journey". What is already tight then is on the screen: no warning for it */
+  async start() {
+    const a = activeJourney()
+    if (!native || !a) return
+    const { trouble } = journeyStep(a.planned.journey, a.planned.baseMs, Date.now())
+    warned = trouble && { id: trouble.id, at: 0 }
+    if (Number(Platform.Version) >= 33) await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS')
+    if (!native.allowed() || activeJourney() !== a) return
+    const shown = journeyContent(a.planned.journey, a.planned.baseMs)
+    journeyWaits = !shown
+    if (!shown) return
+    save(null)
+    journeyShown = true
+    journeyRide = rideOf(a.planned.journey, a.planned.baseMs)
+    native.show(shown)
+  },
+  /** New times. Nothing if its notification was stopped or a trip is followed instead */
+  update(j: Journey, baseMs: number) {
+    if (!native) return
+    if (journeyWaits) {
+      if (journeyContent(j, baseMs)) void journeyFollow.start()
+      return
+    }
+    if (!journeyShown) return
+    const next = journeyContent(j, baseMs), ride = rideOf(j, baseMs)
+    if (next) {
+      journeyRide = ride
+      return native.update(next)
+    }
+    // Another way on without the vehicle it shows: on foot, or with one much later (then it comes back in time). After the last
+    // vehicle it ends by itself.
+    if (ride || !j.legs.some((l) => l.kind === 'ride' && rideId(l) === journeyRide)) {
+      journeyFollow.stop()
+      journeyWaits = !!ride
+    }
+  },
+  stop() {
+    journeyWaits = false
+    if (!journeyShown) return
+    journeyShown = false
+    native?.stop()
+  },
+}

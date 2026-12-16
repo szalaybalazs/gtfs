@@ -1,9 +1,27 @@
 // A trip's path on the map, as the API's database keeps it: one row per shape in `shape_paths (shape_id, points)`, where
-// `points` is every point in order as its step from the one before (the first from 0), latitude then longitude, in 1e-6°
+// `points` is every point in order (without BKK's side steps at stops, `withoutJogs`) as its step from the one before (the first from 0), latitude then longitude, in 1e-6°
 // (0.1 m), as zigzag varints: about 4 bytes a point. The feeds' own `shapes` table (a row per point, with its index) was
 // 37% of the file the Lambda downloads; the import replaces it once everything that reads it has run (import.ts).
 
 const UNIT = 1e6;
+
+/**
+ * BKK's paths step aside from the road to each stop's point and straight back (a point, the stop, the same point again):
+ * thorns on the map, and at the stop itself the path runs across the road. Leaves out the steps up to `metres` long.
+ */
+export const withoutJogs = <P extends { lat: number; lon: number }>(points: P[], metres = 25): P[] => {
+  const far = (a: P, b: P) => Math.hypot((a.lon - b.lon) * 75_100, (a.lat - b.lat) * 111_200);
+  const out: P[] = [];
+  for (const p of points) {
+    out.push(p);
+    while (out.length >= 3) {
+      const [a, b, c] = out.slice(-3);
+      if (far(a, c) >= 1 || far(a, b) > metres) break;
+      out.length -= 2;
+    }
+  }
+  return out;
+};
 
 export const encodePath = (points: { lat: number; lon: number }[]): Uint8Array => {
   // Ten bytes hold any two steps
@@ -66,7 +84,11 @@ export const packShapes = (db: ShapeDb) => {
   const paths = new Map<string, Uint8Array>();
   let id: string | null = null, points: { lat: number; lon: number }[] = [], count = 0;
   const flush = () => {
-    if (id !== null && used.has(id)) (paths.set(id, encodePath(points)), (count += points.length));
+    if (id !== null && used.has(id)) {
+      const path = withoutJogs(points);
+      paths.set(id, encodePath(path));
+      count += path.length;
+    }
   };
   for (const r of db.iterate("SELECT shape_id, shape_pt_lat AS lat, shape_pt_lon AS lon FROM shapes ORDER BY shape_id, shape_pt_sequence")) {
     if (r.shape_id !== id) {

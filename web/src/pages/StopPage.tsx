@@ -42,7 +42,8 @@ export default function StopPage() {
   const { has } = useFavorites()
   const [sheet, setSheet] = useState(false)
   const favoriteOptions = stop ? stopFavoriteOptions(stop, stopId) : []
-  const favorite = favoriteOptions.some((o) => has(favoriteId(o)))
+  // Filled only when the page itself is saved (the first option), not when one line from here is
+  const favorite = favoriteOptions.length > 0 && has(favoriteId(favoriteOptions[0]))
 
   const [more, setMore] = useState(0)
   // One stop: show 10, fetch just enough spare (see useSteadyLimit)
@@ -90,6 +91,8 @@ export default function StopPage() {
                 name={stop.name ?? stopId}
                 headsigns={stop.headsigns}
                 routes={routes}
+                // None over the timetable view or a chosen time
+                updated={view === 'departures' && !picked ? departures.data?.updated : null}
               />
               <Link
                 to={`/stations/${encodeURIComponent(stopId)}?from=${encodeURIComponent(stopId)}`}

@@ -109,7 +109,7 @@ struct Station: Identifiable, Hashable {
     }
 }
 
-struct Departure: Identifiable, Hashable {
+struct Departure: Identifiable, Hashable, Codable {
     let tripId: String
     let serviceDate: String
     let stopId: String
@@ -188,7 +188,7 @@ struct TripTarget: Hashable {
     var headsign: String? = nil
 }
 
-struct TripStop: Identifiable, Hashable {
+struct TripStop: Identifiable, Hashable, Codable {
     let stopSequence: Int
     let stopId: String
     let stationId: String?
@@ -203,7 +203,7 @@ struct TripStop: Identifiable, Hashable {
     var id: Int { stopSequence }
 }
 
-struct Trip: Hashable {
+struct Trip: Hashable, Codable {
     let tripId: String
     let serviceDate: String
     let headsign: String?
@@ -212,7 +212,7 @@ struct Trip: Hashable {
     var vehicle: TripVehicle? = nil
 }
 
-struct TripVehicle: Hashable {
+struct TripVehicle: Hashable, Codable {
     let latitude: Double?
     let longitude: Double?
     let bearing: Double?

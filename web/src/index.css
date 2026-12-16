@@ -209,6 +209,24 @@ html, body { overflow-x: clip; }
   .row-in-top, .row-in-bottom { animation: none; }
 }
 
+/* A trip's earlier stops (EarlierStops): the list grows from the height of what was tapped, the stops slide in from above */
+@keyframes earlier-grow {
+  from { height: 2.75rem; }
+}
+@keyframes earlier-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes stop-in {
+  from { opacity: 0; transform: translateY(-20px); }
+}
+.earlier-grow { animation: earlier-grow 500ms cubic-bezier(0.3, 0.1, 0.1, 1); }
+.earlier-out { animation: earlier-out 150ms ease-out both; }
+.stop-in { animation: stop-in 400ms cubic-bezier(0.25, 1.2, 0.4, 1) var(--wait, 0ms) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .earlier-grow, .earlier-out, .stop-in { animation: none; }
+}
+
 /* Service-change cards (alerts and their "N more" summary): one flat amber */
 .alert-card {
   background-color: var(--color-alert);
@@ -216,4 +234,23 @@ html, body { overflow-x: clip; }
 }
 
 @theme {
+}
+
+/* The started journey's bar rises above the tabs, its sheet slides up from it */
+.journey-bar {
+  animation: journey-up 260ms ease-out;
+}
+.journey-sheet {
+  animation: journey-up 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes journey-up {
+  from {
+    translate: 0 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .journey-bar,
+  .journey-sheet {
+    animation: none;
+  }
 }

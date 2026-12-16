@@ -24,7 +24,8 @@ export function stationModel(station: Station | null | undefined, stationId: str
   )
 
   const favStop = fromPlatform ?? (platforms.length === 1 ? platforms[0] : undefined)
-  const favoriteOptions: FavoriteDraft[] = multi
+  // (a platform the stop no longer has: nothing to save, rather than the whole stop in its place)
+  const favoriteOptions: FavoriteDraft[] = from && !fromPlatform ? [] : multi
     ? station && selectedLines.length > 0
       ? [
           {

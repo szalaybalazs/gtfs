@@ -68,23 +68,12 @@ final class MapViewModel {
         let bbox = BboxInput(
             minLat: region.center.latitude - region.span.latitudeDelta / 2 * m, minLon: region.center.longitude - region.span.longitudeDelta / 2 * m,
             maxLat: region.center.latitude + region.span.latitudeDelta / 2 * m, maxLon: region.center.longitude + region.span.longitudeDelta / 2 * m)
-        guard let data = try? await client.fetch(VehiclesQuery(bbox: .some(bbox))), !Task.isCancelled else { return }
+        guard let fetched = try? await Self.fetchVehicles(bbox, client), !Task.isCancelled else { return }
         let held = Dictionary(vehicles.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var next: [Vehicle] = []
-        for v in data.vehiclePositions.compactMap({ $0 }) {
-            guard let lat = v.latitude, let lon = v.longitude else { continue }
-            let to = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-            let route = v.trip?.route.map { r in LineRef(routeId: r.routeId, shortName: r.shortName, color: r.color, textColor: r.textColor, type: r.type?.rawValue) }
-            var vehicle = Vehicle(id: v.id, coordinate: to, bearing: v.bearing, label: v.vehicleLabel, plate: formatPlate(v.vehicleLicensePlate), model: v.vehicleModel,
-                                  tripId: v.trip?.tripId, serviceDate: v.tripStartDate, headsign: v.trip?.headsign, route: route,
-                                  updated: v.timestamp.flatMap(APIDate.parse))
-            // A vehicle never goes back in time: an older fix than the one already held is ignored
-            if let old = held[v.id], let o = old.updated, let n = vehicle.updated, n < o {
-                vehicle = old
-                next.append(vehicle)
-                continue
-            }
-            next.append(vehicle)
+        // A vehicle never goes back in time: an older fix than the one already held is ignored
+        var next = fetched.map { v -> Vehicle in
+            if let old = held[v.id], let o = old.updated, let n = v.updated, n < o { return old }
+            return v
         }
         let now = Foundation.Date()
         for v in next { seen[v.id] = now }
@@ -99,6 +88,17 @@ final class MapViewModel {
         // The highlighted vehicle stays (and so does its card) even when this response doesn't have it, e.g. it left the fetched area
         if let p = pinnedVehicleId, !next.contains(where: { $0.id == p }), let old = vehicles.first(where: { $0.id == p }) { next.append(old) }
         vehicles = next
+    }
+
+    /// Off the main thread: a few hundred vehicles with a date each to parse, every 10 s
+    private nonisolated static func fetchVehicles(_ bbox: BboxInput, _ client: GraphQLClient) async throws -> [Vehicle] {
+        try await client.fetch(VehiclesQuery(bbox: .some(bbox))).vehiclePositions.compactMap { v in
+            guard let v, let lat = v.latitude, let lon = v.longitude else { return nil }
+            let route = v.trip?.route.map { r in LineRef(routeId: r.routeId, shortName: r.shortName, color: r.color, textColor: r.textColor, type: r.type?.rawValue) }
+            return Vehicle(id: v.id, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), bearing: v.bearing, label: v.vehicleLabel,
+                           plate: formatPlate(v.vehicleLicensePlate), model: v.vehicleModel, tripId: v.trip?.tripId, serviceDate: v.tripStartDate,
+                           headsign: v.trip?.headsign, route: route, updated: v.timestamp.flatMap(APIDate.parse))
+        }
     }
 
     private var seen: [String: Foundation.Date] = [:]

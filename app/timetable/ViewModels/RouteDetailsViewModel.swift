@@ -18,7 +18,7 @@ struct RouteDirection: Identifiable, Hashable {
     var id: Int { directionId }
 }
 
-struct RouteDetail {
+struct RouteDetail: Equatable {
     let line: LineRef
     let title: String
     let flags: [Marker]
@@ -142,9 +142,37 @@ final class RouteDetailsViewModel {
 
     private var loading: Task<Void, Never>?
 
-    /// Loaded, waiting for a load already under way (a prefetch) rather than skipping it.
+    /// The API's answer is in (the schedule's version of the line has no description and no marks but the kept ones)
+    private var answered = false
+
+    /// Something to show: the schedule's version of the line at once, the API's when it answers. Without the first, waits for the
+    /// second, also for a load already under way (a prefetch).
     func ensureLoaded() async {
-        if route == nil { await load() }
+        await showStored()
+        if route == nil { await load() } else if !answered { Task { await load() } }
+    }
+
+    /// What only the API knows of a line changes rarely: kept for the next time
+    private struct Extras: Codable { let title: String; let marks: [String] }
+    private static let extrasKey = "line-extras-v1"
+    private static func extras(_ id: String) -> Extras? {
+        (UserDefaults.standard.dictionary(forKey: extrasKey)?[id] as? Data).flatMap { try? JSONDecoder().decode(Extras.self, from: $0) }
+    }
+
+    /// As BKK writes its descriptions, "Jászai Mari tér / Keleti pályaudvar M": the way back's end first
+    private static func title(_ directions: [RouteDirection]) -> String {
+        let ends = directions.sorted { $0.directionId > $1.directionId }.map(\.headsign).filter { !$0.isEmpty }
+        if ends.count == 2 { return ends.joined(separator: " / ") }
+        return [directions.first?.stops.first?.name, directions.first?.stops.last?.name].compactMap { $0 }.joined(separator: " / ")
+    }
+
+    private func showStored() async {
+        guard route == nil, let stored = await ScheduleStore.shared.line(routeId), route == nil else { return }
+        let known = Self.extras(routeId), first = stored.directions[0]
+        route = RouteDetail(line: stored.line, title: known?.title ?? Self.title(stored.directions),
+                            flags: known?.marks.compactMap(Marker.init) ?? [], directions: stored.directions)
+        directionId = first.directionId
+        if !state.isLoading { state = .idle }
     }
 
     func load() async {
@@ -171,9 +199,17 @@ final class RouteDetailsViewModel {
                 RouteDirection(directionId: d.directionId, headsign: d.headsign, headsigns: d.headsigns,
                                stops: d.stops.map { RouteDirection.StopRef(stopId: $0.stopId, name: $0.name ?? $0.stopId, lat: $0.lat, lon: $0.lon) })
             }
-            route = RouteDetail(line: line, title: r.desc ?? r.longName ?? r.shortName ?? r.routeId, flags: marks, directions: directions)
-            directionId = directions.first?.directionId ?? 0
+            let fresh = RouteDetail(line: line, title: r.desc ?? r.longName ?? r.shortName ?? r.routeId, flags: marks, directions: directions)
+            // The direction and stop on screen stay, unless the line no longer has that direction
+            if route == nil || !directions.contains(where: { $0.directionId == directionId }) { directionId = directions.first?.directionId ?? 0 }
+            if fresh != route { route = fresh }
+            answered = true
             state = .idle
+            if let d = try? JSONEncoder().encode(Extras(title: fresh.title, marks: marks.map(\.rawValue))) {
+                var all = UserDefaults.standard.dictionary(forKey: Self.extrasKey) ?? [:]
+                all[routeId] = d
+                UserDefaults.standard.set(all, forKey: Self.extrasKey)
+            }
         } catch {
             state = .failure(error)
         }
@@ -197,6 +233,6 @@ enum RouteCache {
     static func prefetch(_ id: String) {
         let m = model(for: id)
         guard m.route == nil, !m.state.isLoading else { return }
-        Task { await m.load() }
+        Task { await m.ensureLoaded() }
     }
 }

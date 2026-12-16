@@ -20,7 +20,8 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     /// The last position this device had, kept between launches: where the map opens until a new fix comes.
     private static let lastKey = "last-position"
     var lastKnown: CLLocationCoordinate2D? {
-        if let here = last ?? manager.location { return here.coordinate }
+        // Not `manager.location`: that asks the location service and waits for it, on the main thread
+        if let last { return last.coordinate }
         guard let p = UserDefaults.standard.array(forKey: Self.lastKey) as? [Double], p.count == 2 else { return nil }
         return CLLocationCoordinate2D(latitude: p[1], longitude: p[0])
     }

@@ -44,11 +44,17 @@ struct TabSwitch: Equatable {
 }
 
 private struct TabSwitchKey: EnvironmentKey { static let defaultValue = TabSwitch() }
+private struct TabShownKey: EnvironmentKey { static let defaultValue = true }
 
 extension EnvironmentValues {
     var tabSwitch: TabSwitch {
         get { self[TabSwitchKey.self] }
         set { self[TabSwitchKey.self] = newValue }
+    }
+    /// The tab this view is in is the one on screen. A hidden tab's `.task`s go on running: one that polls checks this.
+    var tabShown: Bool {
+        get { self[TabShownKey.self] }
+        set { self[TabShownKey.self] = newValue }
     }
 }
 

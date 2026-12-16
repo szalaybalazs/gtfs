@@ -1,6 +1,7 @@
 import { useT } from '@gone/shared/i18n'
 import { clock } from '@gone/shared/planner/text'
-import { goneText, hurryText, journeyWarning, type PlannedJourney } from '@gone/shared/planner/usePlanner'
+import { isStarted, useActiveJourney } from '@gone/shared/planner/activeJourney'
+import { goneText, hurryText, hurryUntil, journeyWarning, type PlannedJourney } from '@gone/shared/planner/usePlanner'
 import { useNow } from '@gone/shared/useTimetable'
 import { Text, View } from 'react-native'
 import { useColors } from '../theme'
@@ -11,7 +12,10 @@ export default function HurryNow({ planned }: { planned: Pick<PlannedJourney, 'j
   const t = useT()
   const c = useColors()
   const now = useNow(10_000)
+  const active = useActiveJourney()
   const w = journeyWarning(planned.journey)
+  // Under way, its bar says what to do
+  if (isStarted(active, planned.journey)) return null
   // The first vehicle has left, or can't be reached even hurrying: said plainly, nothing to hurry for
   if (w?.kind === 'missed') {
     return (
@@ -20,7 +24,7 @@ export default function HurryNow({ planned }: { planned: Pick<PlannedJourney, 'j
       </View>
     )
   }
-  if (w?.kind !== 'hurry') return null
+  if (w?.kind !== 'hurry' || now.getTime() > hurryUntil(planned)) return null
   return (
     <View style={{ flexDirection: 'row', gap: 8, borderRadius: 12, backgroundColor: `${c.accent}1a`, paddingHorizontal: 12, paddingVertical: 8 }}>
       <WalkIcon size={20} color={c.accent} />

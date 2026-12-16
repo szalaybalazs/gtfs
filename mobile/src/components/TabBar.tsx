@@ -4,6 +4,7 @@ import { Pressable, Text, useWindowDimensions, View } from 'react-native'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useColors } from '../theme'
+import JourneyBar from './JourneyBar'
 
 type Props = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0]
 
@@ -29,6 +30,8 @@ export default function TabBar({ state, descriptors, emitter, navigateToTab }: P
   }, [at, left, right, reduced])
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: left.value }], width: Math.max(PILL.height, right.value - left.value) }))
   return (
+    <>
+    <JourneyBar />
     <View style={{ backgroundColor: c.surface, borderTopWidth: 0.5, borderTopColor: c.separator, paddingTop: 7, paddingBottom: insets.bottom + 7, paddingLeft: insets.left, paddingRight: insets.right }}>
       <View style={{ flexDirection: 'row' }} accessibilityRole="tablist">
         <Animated.View style={[{ position: 'absolute', top: 0, left: 0, height: PILL.height, borderRadius: PILL.height / 2, backgroundColor: `${c.accent}24` }, pill]} />
@@ -58,5 +61,6 @@ export default function TabBar({ state, descriptors, emitter, navigateToTab }: P
         })}
       </View>
     </View>
+    </>
   )
 }

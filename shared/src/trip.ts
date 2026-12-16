@@ -18,14 +18,14 @@ export function tripProgress(stops: TripStop[], now: number) {
 }
 
 /**
- * More than 10 greyed-out stops: keep the first and the last two before the vehicle, fold what is between. Returns the last
- * folded index (stops 1…end fold), or null.
+ * More than 10 greyed-out stops: all but the last two before the vehicle fold away, the first one too (as iOS). Returns the
+ * last folded index (stops 0…end fold), or null.
  */
 export const foldEndFor = (p: { started: boolean; finished: boolean; nextIndex: number }) =>
   p.started && !p.finished && p.nextIndex > 10 ? p.nextIndex - 3 : null
 
 /** Whether stop i is folded away (the stop you came from never is) */
-export const isFoldedAt = (end: number | null | undefined, i: number, fromIndex: number) => end != null && i >= 1 && i <= end && i !== fromIndex
+export const isFoldedAt = (end: number | null | undefined, i: number, fromIndex: number) => end != null && i >= 0 && i <= end && i !== fromIndex
 
 /** How many folded stops in a row start at i */
 export function foldedRunAt(end: number | null | undefined, i: number, fromIndex: number) {

@@ -28,6 +28,8 @@ final class DeparturesViewModel {
     private(set) var loaded = false
     /// The stops the current `departures` were fetched for (while a new request is in flight they are still the previous ones).
     private(set) var loadedStopIds: [String] = []
+    /// When the real times among them were sent; nil: none at hand
+    private(set) var updated: Foundation.Date?
 
     private let client: GraphQLClient
     /// The times refresh this often (the same 10 s as the vehicles).
@@ -62,6 +64,7 @@ final class DeparturesViewModel {
     @discardableResult
     private func showOffline(_ r: DeparturesRequest) async -> Bool {
         guard let offline = Self.offline, let part = await offline(r), !Task.isCancelled else { return false }
+        updated = part.updated
         var rest = r
         rest.stopIds = part.otherStopIds
         let kept = otherRows?.request == rest ? otherRows!.list
@@ -75,6 +78,7 @@ final class DeparturesViewModel {
     struct OfflinePart: Sendable {
         let departures: [Departure]
         let otherStopIds: [String]
+        var updated: Foundation.Date? = nil
     }
 
     /// The offline schedule (set at launch: ScheduleStore in the app, StoredDepartures in the widgets).
@@ -83,6 +87,28 @@ final class DeparturesViewModel {
     nonisolated(unsafe) static var offline: (@Sendable (DeparturesRequest) async -> OfflinePart?)?
     /// Newer realtime deltas for these stops, as they arrive (ScheduleStore.watch; set with `offline`).
     nonisolated(unsafe) static var updates: (@Sendable ([String]) async -> AsyncStream<Void>)?
+
+    /// The API's last answers, kept past the view (LastAnswers, set at launch; the widgets have none).
+    nonisolated(unsafe) static var lastAnswer: (@Sendable (String) async -> [Departure]?)?
+    nonisolated(unsafe) static var saveAnswer: (@Sendable ([Departure], String) async -> Void)?
+
+    /// Only "from now on" requests: what was asked for another time is the timetable's
+    private static func key(_ r: DeparturesRequest) -> String? {
+        guard r.after == nil else { return nil }
+        func n(_ x: Int?) -> String { x.map(String.init) ?? "" }
+        return "departures|\(r.stopIds.joined(separator: ","))|\(r.routeIds?.joined(separator: ",") ?? "")|\(r.limit)|\(r.arrivals)|\(n(r.perLine))|\(n(r.hours))|\(n(r.atLeast))"
+    }
+
+    /// What the API last said to this request, without the vehicles that have left since
+    private static func last(_ r: DeparturesRequest) async -> [Departure]? {
+        guard let lastAnswer, let key = key(r), let list = await lastAnswer(key) else { return nil }
+        let now = Foundation.Date()
+        return list.filter { $0.time >= now }
+    }
+
+    private static func save(_ list: [Departure], _ r: DeparturesRequest) async {
+        if let saveAnswer, let key = key(r) { await saveAnswer(list, key) }
+    }
 
     /// One departures request in one answer (the widgets, "Earlier"): the offline part plus the API part for other operators'
     /// stops (the offline part alone if that fails); the API for everything when the schedule can't answer.
@@ -143,22 +169,28 @@ final class DeparturesViewModel {
         // (mixed groups) are merged in when the API answers
         if let offline = Self.offline, let part = await offline(r) {
             guard !Task.isCancelled else { return }
+            updated = part.updated
             var rest = r
             rest.stopIds = part.otherStopIds
+            if !loaded, !rest.stopIds.isEmpty, let list = await Self.last(rest) { otherRows = (rest, list) }
+            guard !Task.isCancelled else { return }
             let kept = otherRows?.request == rest ? otherRows!.list
                 : (loadedStopIds == r.stopIds ? departures.filter { part.otherStopIds.contains($0.stopId) } : [])
             show(part.otherStopIds.isEmpty ? part.departures : Self.merge([part.departures, kept], r), for: r)
             guard !part.otherStopIds.isEmpty,
                   let list = try? await Self.fetchFromAPI(rest, client: client), !Task.isCancelled else { return }
             otherRows = (rest, list)
+            await Self.save(list, rest)
             // Again: newer deltas may have arrived meanwhile
             await showOffline(r)
             return
         }
+        if !loaded, let list = await Self.last(r), !list.isEmpty, !Task.isCancelled { show(list, for: r) }
         do {
             let list = try await Self.fetchFromAPI(r, client: client)
             guard !Task.isCancelled else { return }
             show(list, for: r)
+            await Self.save(list, r)
         } catch is CancellationError {
             return
         } catch {

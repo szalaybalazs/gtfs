@@ -71,6 +71,8 @@ for c in doc["cases"] as! [[String: Any]] {
         return JourneyPoint(name: p["name"] as? String, lat: (p["lat"] as! NSNumber).doubleValue, lon: (p["lon"] as! NSNumber).doubleValue)
     }
     var q = JourneyQuery(from: place("from"), to: place("to"))
+    q.fromStops = Set(c["fromStops"] as? [String] ?? [])
+    q.toStops = Set(c["toStops"] as? [String] ?? [])
     q.settings.walkKmh = (c["walkKmh"] as! NSNumber).doubleValue
     if let walks = c["walks"] as? [String: Any] {
         func metres(_ k: String) -> [String: Double] { (walks[k] as! [String: NSNumber]).mapValues(\.doubleValue) }
@@ -108,6 +110,26 @@ for c in doc["cases"] as! [[String: Any]] {
             let o = JourneyLive.options(w.net, book: w.book, j, now: now, look, cancelled: cancelled)
             got.append("# options \(k) \(o.stops.sorted().joined(separator: ","))")
             for leg in o.found.keys.sorted() { for r in o.found[leg]! { got.append("\(leg) \(line(r))|\(unix(r.destinationArrival))") } }
+        }
+    }
+    // Started (T-71): at each vehicle of the first journey the earlier ones and the plans from there, each put in its place
+    if let after = c["started"] as? NSNumber, let j = base.first(where: { !$0.rides.isEmpty }) {
+        let (look, cancelled) = JourneyLive.lookup((c["rt"] as? [String: Any]).flatMap { ScheduleRealtime(json: try! JSONSerialization.data(withJSONObject: $0)) } ?? ScheduleRealtime())
+        for at in j.legs.indices {
+            guard let ride = j.ride(at: at) else { continue }
+            let now = ride.departure.addingTimeInterval(after.doubleValue / 1000)
+            func put(_ title: String, _ rest: Journey) {
+                let whole = j.with(rest: rest, at: at, now), s = whole.step(now)
+                let kind = switch s.step { case .leave: "leave"; case .board: "board"; case .ride: "ride"; case .walk: "walk"; case .there: "there" }
+                say("\(title) \(at) \(kind) \(s.trouble?.kind.rawValue ?? "-")", [whole])
+            }
+            for e in JourneyEarlier.rides(w.net, book: w.book, j, at: at, now: now, firsts: [], q, delays: delays, look, cancelled: cancelled) { put(e.left ? "left" : "ahead", e.rest) }
+            let start = j.restFrom(at, now)!
+            var ask = q
+            ask.from = start.from
+            ask.fromStops = Set([start.from.stopId].compactMap { $0 })
+            ask.walks = KnownWalks()
+            for p in JourneyPlanner.plan(w.net, book: w.book, ask, departAt: start.departAt, delays: delays).prefix(3) { put("rest", p) }
         }
     }
     // "Later", as the list asks for it

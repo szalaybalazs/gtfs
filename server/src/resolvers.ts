@@ -788,7 +788,12 @@ export const resolvers = {
       return closestStop;
     },
     directions: async (parent: any) => {
-      if (regionalIndex().variants.has(canonicalRoute(parent.route_id))) return regionalDirections(routeVariants(parent.route_id));
+      // Every line but BKK's and the HÉV's: no direction_id in the feed (a line with nothing but one-stop runs goes on below)
+      const agency = (db.query("SELECT agency_id FROM routes WHERE route_id = ?").get(parent.route_id) as any)?.agency_id;
+      if (agency !== "BKK" && agency !== "HEV") {
+        const regional = regionalDirections(routeVariants(parent.route_id));
+        if (regional.length) return regional;
+      }
       // BKK lines use the variant running today
       const variants = [activeVariant(parent.route_id)];
       const marks = placeholders(variants);
@@ -800,7 +805,7 @@ export const resolvers = {
           FROM trips
           WHERE route_id IN (${marks})
           GROUP BY direction_id, trip_headsign
-          ORDER BY n DESC;
+          ORDER BY n DESC, direction_id, trip_headsign;
         `
         )
         .all(...variants) as any[];
@@ -811,6 +816,7 @@ export const resolvers = {
 
       return picked.map((r: any) => {
         // The stops of one real trip (the one with the most stops of that headsign), in running order.
+        // Of equals the first trip id, as the iOS app's own copy of this picks (ScheduleRoutes.swift).
         // (Merging every trip's stops and ordering by an arbitrary stop_sequence scrambled the order, so "the last stop" was wrong.)
         const tripOf = (d: any) =>
           db
@@ -820,7 +826,7 @@ export const resolvers = {
             FROM trips t JOIN stop_times st ON st.trip_id = t.trip_id
             WHERE t.route_id IN (${marks}) AND t.direction_id IS ? AND t.trip_headsign IS ?
             GROUP BY t.trip_id
-            ORDER BY COUNT(*) DESC
+            ORDER BY COUNT(*) DESC, t.trip_id
             LIMIT 1;
           `
             )

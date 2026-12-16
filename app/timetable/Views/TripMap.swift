@@ -75,7 +75,7 @@ private struct TripFullMap: View {
     @State private var selection: MapSelection?
 
     var body: some View {
-        TripKitMap(trip: trip, vehicle: vehicle, path: path, color: color, big: true, region: region, interactive: true, selection: selection) { selection = $0 }
+        TripKitMap(trip: trip, vehicle: vehicle, path: path, color: color, big: true, region: region, covered: initial == nil ? 0 : MapCardHeight.low, interactive: true, selection: selection) { selection = $0 }
             .ignoresSafeArea(edges: .bottom)
             .onAppear { selection = initial }
             .mapCardSheet(selection: $selection) { card($0) }

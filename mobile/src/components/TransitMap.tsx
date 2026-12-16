@@ -43,6 +43,7 @@ import {
   NativeUserLocation,
   type CameraRef,
   type LngLatBounds,
+  type MapRef,
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native'
 import { stationsNear, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
@@ -54,6 +55,7 @@ import { BackHandler, Pressable, Text, View, type NativeSyntheticEvent } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
 import { tripStopFeatures } from '../lib/mapFeatures'
+import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
 import { useStable } from '../lib/useStable'
 import { SPACE, useColors, type Colors } from '../theme'
@@ -134,6 +136,7 @@ export default function TransitMap({
   const qc = useQueryClient()
   const mapStyle = useBasemapStyle()
   const camera = useRef<CameraRef>(null)
+  const map = useRef<MapRef>(null)
   const geo = useGeolocation()
   const [view, setView] = useState<MapView | null>(null)
   // Which zoom thresholds the map is past, followed live during a gesture (each state changes only when one is crossed)
@@ -151,6 +154,7 @@ export default function TransitMap({
   const [selected, setSelected] = useState<string | null>(null)
   const [selectedStop, setSelectedStop] = useState<string | null>(null)
   const [cardHeight, setCardHeight] = useState(0)
+  const size = useRef({ width: 0, height: 0 })
 
   // ---- Your location: the main map opens there (the app asks as it starts; until that answers, where you were last) and
   // moves to the first fix unless you have moved the map since; the button asks again
@@ -282,6 +286,8 @@ export default function TransitMap({
     [selectedStop, shownGroups, groups, trip],
   )
 
+  const tapped = useClearCard(map, camera, size, selected ?? selectedStop, cardHeight)
+
   // Open only while a card is really drawn (a selected stop can leave the loaded area, or its layer be turned off)
   const cardOpen = !!(selectedVehicle || stopInfo)
   // The card's button into the selection's page
@@ -309,6 +315,7 @@ export default function TransitMap({
   const idOf = (e: NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>) => {
     e.stopPropagation()
     const id = e.nativeEvent.features[0]?.properties?.id
+    tapped(e.nativeEvent.features[0])
     return typeof id === 'string' ? id : null
   }
   const tapStop = (e: NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>) => {
@@ -376,9 +383,10 @@ export default function TransitMap({
     : { center: geo.coords ? ([geo.coords.lon, geo.coords.lat] as [number, number]) : startCenter(), zoom: START_ZOOM }
 
   return (
-    <View style={{ flex: 1, backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
+    <View onLayout={(e) => (size.current = e.nativeEvent.layout)} style={{ flex: 1, backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
       {mapStyle && (
         <Map
+          ref={map}
           style={{ flex: 1 }}
           mapStyle={mapStyle}
           logo={false}

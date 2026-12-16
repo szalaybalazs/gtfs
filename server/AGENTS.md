@@ -6,9 +6,10 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
 ## Pieces and how they connect
 - **Import** (`src/jobs/import.ts`): a Fargate task (needs better-sqlite3; can run longer than Lambda allows). Started by the
   `CheckImport` Lambda (every 30 min it checks BKK/Volán/MÁV headers and runs the import when a new timetable is published;
-  `IMPORT_PAUSED` pauses), and a backup cron (Mon, Wed, Fri 07:00 Budapest). It builds `timetable.sqlite` (gtfs package), adds helper tables
+  `IMPORT_PAUSED` pauses), and a backup cron (Mon, Wed, Fri 07:00 Budapest). It builds `timetable.sqlite` (gtfs package), makes every Volán stop within 6 m
+  of a BKK bus stop that stop (`common/mergeStops.ts`), adds helper tables
   (`route_flags`, `stop_routes`, `stop_headsigns` via `common/stopsSnapshot.ts#stopTablesSql`, `route_lines`), then
-  `publishSchedule` builds and uploads the offline files, then packs the feeds' `shapes` (a row per point, 37% of the file)
+  `publishSchedule` builds and uploads the offline files, then packs the feeds' `shapes` (a row per point, 37% of the file; BKK's side steps to each stop's pin left out, `withoutJogs`)
   into `shape_paths` (a value per shape, `common/shapePath.ts`; ~35 MB instead of ~670), then uploads the zstd-compressed
   sqlite for the API. A failed publish doesn't stop the sqlite upload; the task exits non-zero afterwards and marks the
   database (`publish-failed` metadata beside `source-sig`, `common/sources.ts`), so the check starts the import again for the
@@ -88,6 +89,8 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
 - `npx tsx scripts/dump-engine-cases.ts <folder> [sqlite]`: the packs, a set of engine questions and the shared engine's
   answers (~15 s, 15 MB). For a speed-only change, dump before and after: `full.txt` and `expected.txt` must not change.
   `app/parity/engine/run.sh` runs the iOS engine on the same cases.
+- `npx tsx scripts/dump-route-cases.ts <folder>`: lines' directions and trips as the resolvers give them, for
+  `app/parity/routes/run.sh` (run that after changing `directions`, `trip` or `common/directions.ts`).
 - Deploy: `AWS_PROFILE=akos pnpm run deploy` (runs `check:schema` then `sst deploy --stage production`), Docker (Colima) must be
   running for the import image, `ALERT_EMAIL` exported (the address already subscribed can be read with
   `aws sns list-subscriptions --query "Subscriptions[?Protocol=='email' && contains(TopicArn,'Alerts')].Endpoint" --output text`;

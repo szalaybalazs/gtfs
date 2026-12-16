@@ -130,6 +130,8 @@ export function missingWalks(journeys: Journey[]): [Point, Point][] {
       if (l.kind !== 'walk' || l.role === 'transfer') continue
       // (to and from a metro platform's exit, where the walk uses one)
       const a: Point = l.fromExit ? exitPoint(l.fromExit) : (l.from as Place | StopRef), b: Point = l.toExit ? exitPoint(l.toExit) : (l.to as Place | StopRef)
+      // (a stop picked as the end: its platform is the end, nothing to walk)
+      if (at(a) === at(b)) continue
       const k = keyOf(a, b)
       if (!cache.has(k)) out.set(k, [a, b])
     }

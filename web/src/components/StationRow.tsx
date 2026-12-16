@@ -7,7 +7,7 @@ import { formatDistance } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { ChevronsRight } from '@mynaui/icons-react'
 import { ChevronIcon } from './Icons'
-import RouteBadge from './RouteBadge'
+import LineBadges from './LineBadges'
 import CategoryIcon from './CategoryIcon'
 import { CATEGORIES, categoryOf } from '@gone/shared/categories'
 
@@ -50,10 +50,8 @@ export default function StationRow({
               <span className="ml-0.5 text-[13px] text-secondary">{t('stations.summary', { dirs: stops.length, lines: station.routes.filter(Boolean).length })}</span>
             </div>
           ) : (
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {station.routes.filter(Boolean).map((route) => (
-                <RouteBadge key={route.routeId} route={route} />
-              ))}
+            <div className="mt-1.5">
+              <LineBadges routes={station.routes.filter(Boolean)} />
             </div>
           )}
         </div>
@@ -75,10 +73,8 @@ export default function StationRow({
                   <p className="truncate text-[15px] font-medium">
                     {(stop.headsigns ?? []).length > 0 ? t('common.towards', { to: stop.headsigns!.join(' / ') }) : t('stop.terminus')}
                   </p>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {(stop.routes ?? []).filter((r) => r != null).map((route) => (
-                      <RouteBadge key={route.routeId} route={route} />
-                    ))}
+                  <div className="mt-1">
+                    <LineBadges routes={(stop.routes ?? []).filter((r) => r != null)} />
                   </div>
                 </div>
                 <ChevronIcon className={CHEVRON} />

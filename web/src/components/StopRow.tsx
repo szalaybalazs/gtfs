@@ -3,7 +3,7 @@ import type { StopSummary } from '@gone/shared/api'
 import { formatDistance } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { ChevronIcon } from './Icons'
-import RouteBadge from './RouteBadge'
+import LineBadges from './LineBadges'
 
 /** One stop in a list: name, optional distance, and the routes that serve it. */
 export default function StopRow({
@@ -37,10 +37,8 @@ export default function StopRow({
             routes.length > 0 && <p className="truncate text-[15px] text-secondary">{t('stop.terminus')}</p>
           )}
           {routes.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {routes.map((route) => (
-                <RouteBadge key={route.routeId} route={route} />
-              ))}
+            <div className="mt-1.5">
+              <LineBadges routes={routes} />
             </div>
           )}
         </div>
@@ -61,10 +59,8 @@ export default function StopRow({
             routes.length > 0 && <p className="truncate text-[15px] text-secondary">{t('stop.terminus')}</p>
           )}
           {routes.length > 0 && (
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {routes.map((route) => (
-                <RouteBadge key={route.routeId} route={route} />
-              ))}
+            <div className="mt-1.5">
+              <LineBadges routes={routes} />
             </div>
           )}
         </div>

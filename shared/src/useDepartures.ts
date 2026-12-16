@@ -85,7 +85,7 @@ export function useDepartures(
     const restSet = new Set(rest)
     const kept = shown.current?.settings === settings ? shown.current.rows.filter((d) => restSet.has(d.stopId)) : []
     const restRows = restQuery.data?.departures ?? kept
-    return { departures: mergeDepartures([query.data.departures, restRows], vars) }
+    return { departures: mergeDepartures([query.data.departures, restRows], vars), updated: query.data.updated }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.data, restQuery.data, rest?.join(','), settings, limit])
   useEffect(() => {

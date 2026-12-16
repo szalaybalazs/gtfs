@@ -3,9 +3,13 @@ import { CATEGORIES, categoryOf } from '@gone/shared/categories'
 import CategoryIcon from './CategoryIcon'
 import type { RouteRef } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
-import RouteBadge from './RouteBadge'
+import LineBadges from './LineBadges'
+import { AgeSince } from './RefreshedAge'
 import { variantPaint } from '@gone/shared/lineVariants'
 import { useTimetableColours } from '@gone/shared/timetableView'
+
+/** Room the last row leaves for the age. Always kept, so the badges stay put when it comes */
+const CORNER = 72
 
 /**
  * Header card for a stop or stop group: name, direction, lines. The map's bottom card shows the same content (`bare`).
@@ -19,6 +23,7 @@ export default function StopInfoCard({
   note,
   compact,
   bare,
+  updated,
   children,
 }: {
   name: string
@@ -29,6 +34,8 @@ export default function StopInfoCard({
   compact?: boolean
   /** Inside another card (the map's bottom card): no surface of its own, room for the close button */
   bare?: boolean
+  /** When the real times under it were sent (ms): their age in the corner, as on a trip's card */
+  updated?: number | null
   children?: ReactNode
 }) {
   const t = useT()
@@ -49,18 +56,23 @@ export default function StopInfoCard({
       {headsigns && headsigns.length === 0 && routes.length > 0 && <p className="mt-1 text-[15px] text-secondary">{t('stop.terminus')}</p>}
       {note && <p className="mt-1 text-[13px] text-secondary">{note}</p>}
       </div>
-      {compact && routes.length > 0 ? (
-        <div className="mt-3 flex items-center gap-1.5">
-          {CATEGORIES.filter((c) => routes.some((r) => categoryOf(r).key === c.key)).map((c) => (
-            <CategoryIcon key={c.key} category={c} className="h-6 w-6" />
-          ))}
-          <span className="ml-1 text-[15px] text-secondary">{t('stop.lineCount', { n: routes.length })}</span>
-        </div>
-      ) : routes.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {routes.map((r) => (
-            <RouteBadge key={r.routeId} route={r} paint={paint(r)} />
-          ))}
+      {routes.length > 0 && (
+        <div className="relative mt-3">
+          {compact ? (
+            <div className="flex items-center gap-1.5" style={{ paddingRight: CORNER }}>
+              {CATEGORIES.filter((c) => routes.some((r) => categoryOf(r).key === c.key)).map((c) => (
+                <CategoryIcon key={c.key} category={c} className="h-6 w-6" />
+              ))}
+              <span className="ml-1 text-[15px] text-secondary">{t('stop.lineCount', { n: routes.length })}</span>
+            </div>
+          ) : (
+            <LineBadges key={routes.map((r) => r.routeId).join()} routes={routes} paint={paint} expands corner={CORNER} />
+          )}
+          {updated != null && (
+            <span className="absolute right-0 bottom-0 flex h-6 items-center text-[15px]">
+              <AgeSince at={updated} />
+            </span>
+          )}
         </div>
       )}
       {children}

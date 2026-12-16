@@ -7,6 +7,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Header from '../../../components/Header'
+import LineBadges from '../../../components/LineBadges'
 import RouteBadge from '../../../components/RouteBadge'
 import { Message, Section } from '../../../components/Screen'
 import { useGeolocation } from '../../../lib/useGeolocation'
@@ -58,7 +59,7 @@ export default function Lines() {
         <Section>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: SPACE.gutter }}>
             {routes.map((r) => (
-              <RouteBadge key={r.routeId} route={r} fit />
+              <RouteBadge key={r.routeId} route={r} />
             ))}
             {routes.length === 0 && <Text style={{ color: c.secondary }}>…</Text>}
           </View>
@@ -117,10 +118,8 @@ function Shared({ title, items, showLines }: { title: string; items: SharedStati
               {platformNote(station.stops ?? [], routes, t)}
             </Text>
             {showLines && (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-                {routes.map((r) => (
-                  <RouteBadge key={r.routeId} route={r} fit />
-                ))}
+              <View style={{ marginTop: 6 }}>
+                <LineBadges routes={routes} />
               </View>
             )}
           </View>

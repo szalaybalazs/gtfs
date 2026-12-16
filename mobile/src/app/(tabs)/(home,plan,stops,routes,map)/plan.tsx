@@ -1,6 +1,6 @@
 import { parseAfter } from '@gone/shared/afterTime'
 import { intlLocale, useT, type MessageKey, type TFunction } from '@gone/shared/i18n'
-import { setPlanForm, setWalkKmh, usePlanForm, useWalkKmh, WALK_SPEEDS, type PlanEnd, type PlanMode, type WalkKmh } from '@gone/shared/planner/places'
+import { setPlanForm, setWalkKmh, usePlanForm, useWalkKmh, WALK_SPEEDS, type PlanEnd, type PlanMode, type PlanPlace, type WalkKmh } from '@gone/shared/planner/places'
 import { selectJourney, usePlanner } from '@gone/shared/planner/usePlanner'
 import { useActive } from '@gone/shared/platform'
 import { formatTime, localParts, TIME_ZONE } from '@gone/shared/time'
@@ -158,7 +158,7 @@ export default function Plan() {
             <View key={`${p.baseMs}|${p.key}`} style={card}>
               <Pressable
                 onPress={() => {
-                  selectJourney(p)
+                  selectJourney(p, resolve(form.to)!)
                   router.push('/journey')
                 }}
                 android_ripple={{ color: c.fill }}
@@ -180,6 +180,7 @@ export default function Plan() {
         <PlacePicker
           title={t(picking === 'from' ? 'plan.from' : 'plan.to')}
           here={here}
+          chosen={form[picking] === 'here' ? null : (form[picking] as PlanPlace | null)}
           onClose={() => setPicking(null)}
           onPick={(end) => {
             // Picking what the other end already is swaps them

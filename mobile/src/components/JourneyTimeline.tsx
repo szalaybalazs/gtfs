@@ -4,22 +4,22 @@ import { missesChange } from '@gone/shared/planner/live'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
 import { clock, durationText } from '@gone/shared/planner/text'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
-import { exitText, isRisky, minutes, optionArrival, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
+import { exitText, isRisky, minutes, optionArrival, othersFolded, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
 import { hex } from '@gone/shared/geo'
 import { formatDelay } from '@gone/shared/time'
-import { useNow } from '@gone/shared/useTimetable'
 import { router } from 'expo-router'
 import { useState, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text, useWindowDimensions, View } from 'react-native'
 import { breakable } from '../lib/breakable'
 import { toneOf } from '../lib/status'
 import { useColors } from '../theme'
 import Chevron from './Chevron'
 import HurryNow from './HurryNow'
-import { ChevronIcon, WalkIcon } from './Icons'
+import { ArrowRightIcon, ChevronIcon, WalkIcon } from './Icons'
 import LiveIcon from './LiveIcon'
 import RouteBadge from './RouteBadge'
-import { RefreshedAge } from './VehicleInfoCard'
+import { AgeSince } from './VehicleInfoCard'
+import Struck from './Struck'
 
 const openTrip = (r: RideLeg) => {
   const { tripId, date, from, to } = rideTrip(r)
@@ -27,11 +27,13 @@ const openTrip = (r: RideLeg) => {
 }
 
 /** What to do now, how fresh the times are, then every leg in order (web's JourneyTimeline) */
-export default function JourneyTimeline({ live }: { live: LiveJourney }) {
+export default function JourneyTimeline({ live, swaps, onSwap }: { live: LiveJourney; /** A started journey: whether the rest can be changed from a ride on (journeyMode.ts) */ swaps?: (at: number) => boolean; onSwap?: (at: number) => void }) {
   const t = useT()
   const c = useColors()
   const { journey: j, baseMs, options, updated } = live
   const first = j.legs[0], last = j.legs[j.legs.length - 1]
+  // None at a platform of the stop picked: the ride's own first or last row is the end
+  const there = (l: typeof first) => l.kind === 'walk' && l.role !== 'transfer' && l.distanceM === 0 && l.durationS === 0
   const hasLive = j.legs.some((l) => l.kind === 'ride' && l.live)
   const end = <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.accent }} />
   const name = (text: string) => <Text style={{ paddingVertical: 8, color: c.label, fontSize: 17, fontWeight: '600' }}>{breakable(text)}</Text>
@@ -40,27 +42,25 @@ export default function JourneyTimeline({ live }: { live: LiveJourney }) {
       <HurryNow planned={live} />
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 }}>
         <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('plan.details')}</Text>
-        {hasLive && updated != null && <Age at={updated} />}
+        {hasLive && updated != null && (
+          <View accessibilityLabel={t('plan.liveTimes')}>
+            <AgeSince at={updated} />
+          </View>
+        )}
       </View>
       <View style={{ backgroundColor: c.surface, borderRadius: 16, paddingVertical: 8, overflow: 'hidden' }}>
-        <Row time={clock(baseMs, j.departure)} mark={end}>
-          {name(first.from.name ?? t('plan.myLocation'))}
-        </Row>
-        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} />))}
-        <Row time={clock(baseMs, j.arrival)} mark={end}>
-          {name(last.to.name ?? t('plan.destination'))}
-        </Row>
+        {!there(first) && (
+          <Row time={clock(baseMs, j.departure)} mark={end}>
+            {name(first.from.name ?? t('plan.myLocation'))}
+          </Row>
+        )}
+        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} swap={swaps?.(i)} onSwap={() => onSwap?.(i)} />))}
+        {!there(last) && (
+          <Row time={clock(baseMs, j.arrival)} mark={end}>
+            {name(last.to.name ?? t('plan.destination'))}
+          </Row>
+        )}
       </View>
-    </View>
-  )
-}
-
-function Age({ at }: { at: number }) {
-  const t = useT()
-  const now = useNow(1_000)
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={t('plan.liveTimes')}>
-      <RefreshedAge seconds={(now.getTime() - at) / 1000} />
     </View>
   )
 }
@@ -72,7 +72,7 @@ function Row({ time, tone, planned, mark, children }: { time?: string; tone?: st
     <View style={{ flexDirection: 'row', paddingRight: 16 }}>
       <View style={{ width: 64, alignItems: 'flex-end', justifyContent: 'center' }}>
         {time && <Text style={{ color: tone ?? c.label, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{time}</Text>}
-        {planned && <Text style={{ color: c.secondary, fontSize: 13, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>{planned}</Text>}
+        {planned && <Struck text={planned} color={c.secondary} />}
       </View>
       <View style={{ width: 32, alignItems: 'center', justifyContent: 'center' }}>{mark}</View>
       <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>{children}</View>
@@ -98,9 +98,9 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
   return (
     <Row
       mark={
-        <View style={{ gap: 4 }}>
-          {[0, 1, 2, 3].map((i) => (
-            <View key={i} style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: c.secondary, opacity: 0.6 }} />
+        <View style={{ gap: 5 }}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <View key={i} style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: c.secondary, opacity: 0.5 }} />
           ))}
         </View>
       }
@@ -122,10 +122,12 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
   )
 }
 
-function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: RideLeg[] }) {
+function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; onSwap: () => void; leg: RideLeg; baseMs: number; others: RideLeg[]; /** The other vehicles in one line */ folded: boolean }) {
   const t = useT()
+  const narrow = useWindowDimensions().width < 400
   const c = useColors()
   const [open, setOpen] = useState(false)
+  const [othersOpen, setOthersOpen] = useState(false)
   const route = rideRoute(leg)
   const color = hex(route.color, '#6b7280')
   const status = rideStatus(leg)
@@ -168,6 +170,15 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
           <Chevron />
         </Pressable>
       </Row>
+      {swap && (
+        <Row mark={<Bar color={color} />}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 6 }}>
+            <Pressable onPress={onSwap} accessibilityRole="button" hitSlop={6} style={({ pressed }) => ({ borderRadius: 999, backgroundColor: `${c.accent}1a`, paddingHorizontal: 12, paddingVertical: 7, opacity: pressed ? 0.6 : 1 })}>
+              <Text style={{ color: c.accent, fontSize: 13, fontWeight: '600' }}>{t('journey.others')}</Text>
+            </Pressable>
+          </View>
+        </Row>
+      )}
       <Row mark={<Bar color={color} />}>
         <Pressable
           disabled={!leg.via.length}
@@ -193,8 +204,18 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
         <Row mark={<Bar color={color} />}>
           {/* You may be at the stop sooner than planned, or miss this one */}
           <View style={{ paddingVertical: 6 }}>
-            <Text style={{ color: c.secondary, fontSize: 13 }}>{t('plan.others')}</Text>
-            {others.map((o) => {
+            <Pressable
+              disabled={!folded}
+              onPress={() => setOthersOpen(!othersOpen)}
+              accessibilityRole={folded ? 'button' : undefined}
+              accessibilityState={folded ? { expanded: othersOpen } : undefined}
+              hitSlop={{ top: 6, bottom: 6, right: 40 }}
+              style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
+            >
+              <Text style={{ color: c.secondary, fontSize: 13 }}>{folded ? `${t('plan.others')} · ${others.length}` : t('plan.others')}</Text>
+              {folded && <ChevronIcon size={12} color={c.secondary} style={{ transform: [{ rotate: othersOpen ? '-90deg' : '90deg' }] }} />}
+            </Pressable>
+            {(!folded || othersOpen) && others.map((o) => {
               const ot = toneOf(c, rideStatus(o))
               return (
                 <Pressable key={`${o.tripId}|${o.serviceDate}`} onPress={() => openTrip(o)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, opacity: pressed ? 0.6 : 1 })}>
@@ -204,7 +225,13 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
                     {o.live && <LiveIcon size={12} color={ot} />}
                   </View>
                   {optionArrival(o) != null && (
-                    <Text style={{ flex: 1, textAlign: 'right', color: c.label, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })}</Text>
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
+                      <ArrowRightIcon size={14} color={c.secondary} />
+                      {/* (on a narrow screen the arrow says it: the word would push the time out) */}
+                      <Text numberOfLines={1} accessibilityLabel={t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })} style={{ flexShrink: 1, color: c.label, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>
+                        {narrow ? clock(baseMs, optionArrival(o)!) : t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })}
+                      </Text>
+                    </View>
                   )}
                 </Pressable>
               )

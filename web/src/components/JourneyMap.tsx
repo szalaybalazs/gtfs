@@ -10,7 +10,7 @@ import { useRegionalLines, useScheduleLines } from '@gone/shared/schedule/store'
 import { LIVE_ICON_HTML, statusCss } from '@gone/shared/realtimeStatus'
 import { useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { formatTime } from '@gone/shared/time'
-import { tappedMarker, useGeoJson, useGlMap, useMarkers, VEHICLES_FULL_ZOOM, type HtmlMarker, type LngLat } from '../lib/glmap'
+import { clearCard, tappedMarker, useGeoJson, useGlMap, useMarkers, VEHICLES_FULL_ZOOM, type HtmlMarker, type LngLat } from '../lib/glmap'
 import { vehicleIcon } from '../lib/mapIcons'
 import { useLatestFix } from '../lib/useGeolocation'
 import { CloseIcon } from './Icons'
@@ -20,12 +20,35 @@ import MapCard from './MapCard'
 import { SelectionCard } from './TransitMap'
 
 const LAYERS = [
-  { id: 'journey-walk', type: 'line' as const, filter: ['==', ['get', 'kind'], 'walk'], layout: { 'line-cap': 'round' as const }, paint: { 'line-color': '#8e8e93', 'line-width': 4, 'line-dasharray': [0, 2] } },
   { id: 'journey-ride-edge', type: 'line' as const, filter: ['==', ['get', 'kind'], 'ride'], layout: { 'line-cap': 'round' as const, 'line-join': 'round' as const }, paint: { 'line-color': '#ffffff', 'line-width': 7 } },
   { id: 'journey-ride', type: 'line' as const, filter: ['==', ['get', 'kind'], 'ride'], layout: { 'line-cap': 'round' as const, 'line-join': 'round' as const }, paint: { 'line-color': ['get', 'color'], 'line-width': 4.5 } },
   { id: 'journey-via', type: 'circle' as const, filter: ['==', ['get', 'kind'], 'via'], minzoom: 12.5, paint: { 'circle-radius': 2, 'circle-color': '#ffffff' } },
   { id: 'journey-end', type: 'circle' as const, filter: ['==', ['get', 'kind'], 'end'], paint: { 'circle-radius': 5.5, 'circle-color': ['get', 'color'], 'circle-stroke-width': 2.5, 'circle-stroke-color': '#ffffff' } },
 ]
+
+/** Walks: dots 5 px wide, this far apart (px, 2.6 widths) whatever the zoom. Placed here: MapLibre stretches a line's dashes between whole zooms */
+const DOT_GAP = 13
+const WALK_LAYER = [{ id: 'journey-walk', type: 'circle' as const, paint: { 'circle-radius': 2.5, 'circle-color': '#8e8e93' } }]
+
+/** The dots of the journey's walks at this zoom */
+function walkDots(features: ReturnType<typeof journeyShape>['data']['features'], zoom: number): GeoJSON.Feature {
+  const dots: LngLat[] = []
+  // (on the map's own plane: Mercator, in pixels)
+  const size = 512 * 2 ** Math.min(zoom, 20)
+  const flat = ([lon, lat]: LngLat) => [((lon + 180) / 360) * size, (0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI)) * size]
+  for (const f of features) {
+    if (f.properties.kind !== 'walk' || f.geometry.type !== 'LineString') continue
+    const line = f.geometry.coordinates
+    let next = 0
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i], [ax, ay] = flat(a), [bx, by] = flat(b)
+      const length = Math.hypot(bx - ax, by - ay)
+      for (; next < length; next += DOT_GAP) dots.push([a[0] + ((b[0] - a[0]) * next) / length, a[1] + ((b[1] - a[1]) * next) / length])
+      next -= length
+    }
+  }
+  return { type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: dots } }
+}
 
 const vehicleOf = (id: string | null) => (id?.startsWith('veh:') ? id.slice(4) : null)
 
@@ -51,6 +74,10 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
   // With the vehicles coming to where you board (those known as the map opens)
   const [wide] = useState(() => boxWith(bounds, vehicles.map((v): LngLat => [v.longitude, v.latitude])))
   const map = useGlMap(container, { bounds: wide, padding: onClose ? { top: 70, right: 70, bottom: 250, left: 40 } : 36, interactive: !!onClose })
+  // Dots are placed again as the zoom changes by a tenth or more, and at rest
+  const [zoom, setZoom] = useState<number | null>(null)
+  const dots = useMemo(() => (zoom == null ? null : walkDots(data.features, zoom)), [data, zoom])
+  useGeoJson(map, 'journey-walk', dots, WALK_LAYER)
   useGeoJson(map, 'journey', data, LAYERS)
   useEffect(() => {
     if (!map) return
@@ -59,13 +86,17 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
       const full = !!onClose && map.getZoom() >= VEHICLES_FULL_ZOOM - 3
       map.getContainer().style.setProperty('--vd', full ? '28' : '14')
       map.getContainer().style.setProperty('--vl', full ? '1' : '0')
+      setZoom((z) => (z != null && Math.abs(2 ** (map.getZoom() - z) - 1) < 0.1 ? z : map.getZoom()))
     }
+    const rest = () => setZoom(map.getZoom())
     const onClick = () => !tappedMarker() && setSelected('journey')
     size()
     map.on('zoom', size)
+    map.on('zoomend', rest)
     map.on('click', onClick)
     return () => {
       map.off('zoom', size)
+      map.off('zoomend', rest)
       map.off('click', onClick)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -100,6 +131,13 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
     return out
   }, [stops, vehicles, selected, fix, onClose])
   useMarkers(map, markers)
+
+  // A tapped stop or vehicle the card covers slides up into view
+  useEffect(() => {
+    const at = markers.find((m) => m.key === selected || m.key === `stop:${selected}`)?.at
+    if (map && at) clearCard(map, at)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, selected])
 
   const { stations } = useStopsSnapshot()
   const picked = vehicleOf(selected)

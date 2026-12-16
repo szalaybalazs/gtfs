@@ -21,13 +21,16 @@ the `.ts` sources). pnpm workspace at the repo root.
   departure row everywhere: it ends with the scheduled time, so a loop line's two calls differ; kept, leaving and new rows;
   the reading rows are compared by before they redraw), `favoriteCard.ts` (a favourite's request, title and link; page
   names differ per app, so links are built with roots: `favoritePath(link, roots)`), `timetableView.ts`, `routesList.ts`
-  (`stationLinesUrl(root, …)`), `nearbyDepartures.ts`, `useAllAlerts.ts` (the alerts page without a line or stop).
+  (`stationLinesUrl(root, …)`), `nearbyDepartures.ts`, `alerts.ts` (one list of every current alert, stored, filtered by line or stop).
 - `favoriteActions.moveTab(id, to)` takes a step (-1 / 1) or `{ before }`. Favourites that couldn't be read (storage failed,
   text that isn't JSON) are not replaced by an empty list: the next change joins what the device holds, damaged text is kept
   under `<key>-damaged` (`web/scripts/check-favorites-read.ts`).
 - Start: the stored packs become usable first, the stops snapshot ~60 ms later (`schedule/store.ts`, `STOPS_AFTER_MS`);
   `useStopsSnapshot().pending` tells lists to wait for it instead of asking the API; code outside React that needs the
   stops awaits `storedStopsLoaded()` (the Android widget).
+- Journey mode (T-71): `src/planner/journeyMode.ts` (rules, no state: where you are, what is wrong ahead, putting another way on in
+  the place of the rest) and `activeJourney.ts` (the one started journey, kept in storage with its last times; `useRest` plans the
+  other ways on). Each app's `JourneyBar.tsx` draws it.
 - `src/planner/placeSearch.ts`: addresses for the planner's ends from Photon (photon.komoot.io; only the typed text and, for
   English, `lang=en` leave the device; `lang` accepts en/de/fr only). `src/planner/osmFootRouter.ts`: walking metres at a
   journey's ends and the walks' lines for its map from the OpenStreetMap foot router (web and Android; iOS: Apple Maps).

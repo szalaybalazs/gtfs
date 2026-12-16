@@ -12,6 +12,17 @@ export function normalise(s: string) {
     .trim();
 }
 
+/** Names as they were normalised: the same few thousand are asked again at every key, and it is slow on a phone */
+const known = new Map<string, string>();
+function normalised(s: string) {
+  let n = known.get(s);
+  if (n === undefined) {
+    if (known.size > 40_000) known.clear();
+    known.set(s, (n = normalise(s)));
+  }
+  return n;
+}
+
 /** Every character of `needle` appears in order in `hay`. */
 function subsequence(needle: string, hay: string) {
   let i = 0;
@@ -21,8 +32,8 @@ function subsequence(needle: string, hay: string) {
 
 /** 0 = no match; higher is better. */
 export function score(query: string, text: string): number {
-  const q = normalise(query);
-  const t = normalise(text);
+  const q = normalised(query);
+  const t = normalised(text);
   if (!q) return 1;
   if (t === q) return 100;
   if (t.startsWith(q)) return 80;

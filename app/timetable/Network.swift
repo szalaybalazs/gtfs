@@ -50,10 +50,22 @@ final class Network: GraphQLClient, @unchecked Sendable {
     private let freshApollo: ApolloClient
 
     init(url: URL = Network.apiURL) {
-        apollo = ApolloClient(url: url)
+        apollo = Self.client(url)
         var c = URLComponents(url: url, resolvingAgainstBaseURL: false)!
         c.queryItems = (c.queryItems ?? []) + [URLQueryItem(name: "fresh", value: "1")]
-        freshApollo = ApolloClient(url: c.url ?? url)
+        freshApollo = Self.client(c.url ?? url)
+    }
+
+    /// Answers are parsed on a queue of their own. Apollo's default is the main one: the map's few hundred vehicles every 10 s,
+    /// or a page's alerts, then held up whatever was moving on screen.
+    private static func client(_ url: URL) -> ApolloClient {
+        let answers = OperationQueue()
+        // In turn: a URL session's delegate needs its calls in order
+        answers.maxConcurrentOperationCount = 1
+        answers.qualityOfService = .userInitiated
+        let store = ApolloStore()
+        let provider = DefaultInterceptorProvider(client: URLSessionClient(callbackQueue: answers), store: store)
+        return ApolloClient(networkTransport: RequestChainNetworkTransport(interceptorProvider: provider, endpointURL: url), store: store)
     }
 
     /// A cancelled task stops its request too (a view gone or its request replaced no longer downloads the answer) and
@@ -64,7 +76,7 @@ final class Network: GraphQLClient, @unchecked Sendable {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 request.start(continuation) {
-                    apollo.fetch(query: query, cachePolicy: .fetchIgnoringCacheData) { result in
+                    apollo.fetch(query: query, cachePolicy: .fetchIgnoringCacheData, queue: .global(qos: .userInitiated)) { result in
                         switch result {
                         case .success(let response):
                             if let errors = response.errors, !errors.isEmpty {

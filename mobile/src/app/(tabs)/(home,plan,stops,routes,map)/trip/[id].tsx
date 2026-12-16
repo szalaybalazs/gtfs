@@ -1,12 +1,13 @@
 import LiveIcon from '../../../../components/LiveIcon'
-import { gql, TRIP_PATH_QUERY, TRIP_QUERY, type TripDetails, type TripPath, type TripStop } from '@gone/shared/api'
+import type { TripStop } from '@gone/shared/api'
 import { CATEGORIES, categoryOf, type Category } from '@gone/shared/categories'
 import { latestDelay } from '@gone/shared/delay'
 import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
+import { useTrip, useTripPath } from '@gone/shared/linesAndTrips'
 import { stationQuery } from '@gone/shared/mapData'
-import { track, useActive } from '@gone/shared/platform'
-import { tripKey, type TripPreview } from '@gone/shared/prefetch'
+import { track } from '@gone/shared/platform'
+import type { TripPreview } from '@gone/shared/prefetch'
 import { statusLabel, type RealtimeStatus } from '@gone/shared/realtimeStatus'
 import { useScheduleVia } from '@gone/shared/schedule/store'
 import { formatTime, formatTimeParts } from '@gone/shared/time'
@@ -28,14 +29,14 @@ import {
   tripStopLink,
   vehicleMark,
 } from '@gone/shared/trip'
-import { TRIP_REFRESH_MS, useNow } from '@gone/shared/useTimetable'
-import { useQuery } from '@tanstack/react-query'
+import { useNow } from '@gone/shared/useTimetable'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AlertsBanner } from '../../../../components/Alerts'
+import EarlierStops, { Arriving } from '../../../../components/EarlierStops'
 import CategoryIcon from '../../../../components/CategoryIcon'
 import FollowButton from '../../../../components/FollowButton'
 import Header from '../../../../components/Header'
@@ -46,6 +47,7 @@ import RouteBadge from '../../../../components/RouteBadge'
 import { tripPreview } from '../../../../lib/tripPreview'
 import { markFresh } from '../../../../platform'
 import { SPACE, useColors, type Colors } from '../../../../theme'
+import Struck from '../../../../components/Struck'
 
 /** Each stop row's height; the line and the vehicle's place are worked out in it */
 const ROW = 48
@@ -64,7 +66,7 @@ export default function TripScreen() {
   const to = one(params.to) ?? null
   const now = useNow(1_000)
   useEffect(() => track('view_trip', { id: tripId }), [tripId])
-  // Stops 1…foldEnd are folded away. Decided once, when the trip first loads; one tap opens them for good. Kept per trip:
+  // Stops 0…foldEnd are folded away. Decided once, when the trip first loads; a tap opens them for good (EarlierStops). Kept per trip:
   // another trip shown by this same page (its params changed) decides for itself
   const foldKey = `${tripId}|${date ?? ''}`
   const [fold, setFold] = useState<{ trip: string; end: number | null } | null>(null)
@@ -73,21 +75,11 @@ export default function TripScreen() {
   const [mapOpen, setMapOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
-  const active = useActive()
-  const query = useQuery({
-    subscribed: active,
-    queryKey: tripKey(tripId, date),
-    queryFn: () => gql<TripDetails>(TRIP_QUERY, { id: tripId, serviceDate: date }),
-    refetchInterval: TRIP_REFRESH_MS,
-  })
-  // The shape doesn't change while you watch, so it's fetched once, outside the refresh
-  const pathQuery = useQuery({
-    queryKey: ['tripPath', tripId, date],
-    queryFn: () => gql<TripPath>(TRIP_PATH_QUERY, { id: tripId, serviceDate: date }),
-    staleTime: Infinity,
-  })
-  const tripPath = pathQuery.data?.trip?.path ?? null
-  const trip = query.data?.trip
+  // The tapped row's line also finds the trip in the stored schedule at once (kept: the preview itself may be dropped later)
+  const preview = useMemo(() => tripPreview(tripId), [tripId])
+  // From the stored schedule at once (offline too), the API's answer when it comes
+  const { query, trip } = useTrip({ tripId, date, routeId: preview?.route?.routeId, stopId: from })
+  const { path } = useTripPath(trip, tripId, date)
   const route = trip?.route
   const color = hex(route?.color, '#6b7280')
   const stops = useMemo(() => trip?.stops ?? [], [trip])
@@ -125,17 +117,38 @@ export default function TripScreen() {
 
   // Built once per data change, not on every 1 s tick: the maps re-upload whatever they're given
   const overlay = useMemo<TripOverlay | null>(
-    () => (trip ? { tripId, color, headsign: trip.headsign, path: tripPath?.coordinates ?? [], stops: tripMapStops(stops, nextIndex, from) } : null),
-    [trip, tripPath, color, nextIndex, from, tripId, stops],
+    () => (trip ? { tripId, color, headsign: trip.headsign, path, stops: tripMapStops(stops, nextIndex, from) } : null),
+    [trip, path, color, nextIndex, from, tripId, stops],
   )
   const bounds = useMemo(() => tripBounds(stops), [stops])
-  const stats = trip ? tripStats(trip, tripPath, t) : null
+  const stats = trip ? tripStats(trip, { coordinates: path }, t) : null
 
   const refresh = () => {
     markFresh()
     setRefreshing(true)
     void query.refetch().finally(() => setRefreshing(false))
   }
+
+  /** `order`: set on a row that was folded away, when it slides in */
+  const row = (i: number, order?: number) => (
+    <TripStopRow
+      // (by place: the API numbers the stops otherwise than the stored schedule, and the rows must stay the same ones)
+      key={i}
+      stop={stops[i]}
+      first={i === 0}
+      last={i === stops.length - 1}
+      passed={finished || (live && i < mark.index)}
+      greyTo={greyToAt(i, progress, mark, ROW)}
+      vehicleProgress={live && i === mark.index ? mark.progress : null}
+      highlighted={stops[i].stop.stopId === from}
+      color={color}
+      category={route ? categoryOf(route) : CATEGORIES[CATEGORIES.length - 1]}
+      referenceTime={referenceTime}
+      tripId={tripId}
+      showSeconds={showSeconds}
+      order={order}
+    />
+  )
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
@@ -144,7 +157,7 @@ export default function TripScreen() {
         contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 32, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
-        {query.isPending && <TripSkeleton c={c} preview={tripPreview(tripId)} />}
+        {query.isPending && !trip && <TripSkeleton c={c} preview={preview} />}
         {query.isError && !trip && (
           <Pressable onPress={() => query.refetch()} style={{ padding: 24 }}>
             <Text style={{ textAlign: 'center', color: c.secondary, fontSize: 15 }}>
@@ -183,42 +196,17 @@ export default function TripScreen() {
             <View>
               <Text style={{ paddingHorizontal: 4, paddingBottom: 8, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('common.stops')}</Text>
               <View style={{ backgroundColor: c.surface, borderRadius: 16, paddingVertical: 8 }}>
-                {stops.map((s, i) =>
-                  isFoldedAt(end, i, fromIndex) ? (
-                    !isFoldedAt(end, i - 1, fromIndex) ? (
-                      <Pressable
-                        key={`fold${i}`}
-                        onPress={() => setFoldEnd(null)}
-                        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: 44, paddingLeft: referenceTime != null ? 8 : 12, paddingRight: 12, backgroundColor: pressed ? c.fill : undefined })}
-                      >
-                        {referenceTime != null && <View style={{ width: 30 }} />}
-                        {/* The line, dashed where stops are folded away */}
-                        <View style={{ width: 28, height: 44, marginRight: 6, alignItems: 'center', justifyContent: 'space-evenly', opacity: 0.45 }}>
-                          {[0, 1, 2, 3].map((k) => (
-                            <View key={k} style={{ width: 8, height: 6, backgroundColor: color }} />
-                          ))}
-                        </View>
-                        <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{t('trip.earlierStops', { n: foldedRunAt(end, i, fromIndex) })}</Text>
-                      </Pressable>
-                    ) : null
-                  ) : (
-                    <TripStopRow
-                      key={`${s.stopSequence}`}
-                      stop={s}
-                      first={i === 0}
-                      last={i === stops.length - 1}
-                      passed={finished || (live && i < mark.index)}
-                      greyTo={greyToAt(i, progress, mark, ROW)}
-                      vehicleProgress={live && i === mark.index ? mark.progress : null}
-                      highlighted={s.stop.stopId === from}
-                      color={color}
-                      category={route ? categoryOf(route) : CATEGORIES[CATEGORIES.length - 1]}
-                      referenceTime={referenceTime}
-                      tripId={tripId}
-                      showSeconds={showSeconds}
-                    />
-                  ),
-                )}
+                {stops.map((_, i) => {
+                  if (!isFoldedAt(end, i, fromIndex)) return row(i)
+                  if (isFoldedAt(end, i - 1, fromIndex)) return null
+                  const n = foldedRunAt(end, i, fromIndex)
+                  return (
+                    <EarlierStops key={`fold|${foldKey}|${i}`} count={n} rowHeight={ROW} color={color} indented={referenceTime != null} atTop={i === 0}>
+                      {/* The one nearest the vehicle comes first */}
+                      {() => Array.from({ length: n }, (_, k) => row(i + k, n - 1 - k))}
+                    </EarlierStops>
+                  )
+                })}
               </View>
             </View>
 
@@ -266,6 +254,7 @@ function TripStopRow({
   referenceTime,
   tripId,
   showSeconds,
+  order,
 }: {
   stop: TripStop
   first: boolean
@@ -281,6 +270,8 @@ function TripStopRow({
   referenceTime: number | null
   tripId: string
   showSeconds: boolean
+  /** The row was folded away: its line is there at once, the rest slides in, 0 first */
+  order?: number
 }) {
   const t = useT()
   const c = useColors()
@@ -299,27 +290,31 @@ function TripStopRow({
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: ROW, paddingLeft: referenceTime != null ? 8 : 12, paddingRight: 12, backgroundColor: pressed ? c.fill : undefined })}
     >
       {referenceTime != null && (
-        <Text
-          style={{ width: 30, textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: c.secondary, opacity: dim }}
-          accessibilityLabel={relative != null ? t('trip.minutes', { n: relative }) : undefined}
-        >
-          {relative == null ? '' : `${relative}'`}
-        </Text>
+        <Arriving order={order} style={{ width: 30 }}>
+          <Text
+            style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: c.secondary, opacity: dim }}
+            accessibilityLabel={relative != null ? t('trip.minutes', { n: relative }) : undefined}
+          >
+            {relative == null ? '' : `${relative}'`}
+          </Text>
+        </Arriving>
       )}
       <View style={{ width: 28, height: ROW, marginRight: 6, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ position: 'absolute', top: lineTop, height: cut - lineTop, width: 8, backgroundColor: color, opacity: 0.45 }} />
         <View style={{ position: 'absolute', top: cut, height: lineBottom - cut, width: 8, backgroundColor: color }} />
-        <View
-          style={{
-            width: highlighted ? 16 : 10,
-            height: highlighted ? 16 : 10,
-            borderRadius: 8,
-            borderWidth: 2,
-            borderColor: highlighted ? c.label : color,
-            backgroundColor: c.surface,
-            opacity: dim,
-          }}
-        />
+        <Arriving order={order}>
+          <View
+            style={{
+              width: highlighted ? 16 : 10,
+              height: highlighted ? 16 : 10,
+              borderRadius: 8,
+              borderWidth: 2,
+              borderColor: highlighted ? c.label : color,
+              backgroundColor: c.surface,
+              opacity: dim,
+            }}
+          />
+        </Arriving>
         {vehicleProgress != null && (
           // The vehicle: its type's pictogram in the line's colour on a white disc, centred on its spot between the two stops
           <View
@@ -341,20 +336,22 @@ function TripStopRow({
           </View>
         )}
       </View>
-      <Text numberOfLines={1} style={{ flex: 1, marginRight: 8, color: c.label, fontSize: 17, fontWeight: highlighted ? '700' : '400', opacity: dim }}>
-        {s.stop.name ?? s.stop.stopId}
-      </Text>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, opacity: dim }} accessibilityLabel={t(statusLabel[status])}>
-        {scheduled && <Text style={{ fontSize: 12, color: c.secondary, textDecorationLine: 'line-through' }}>{formatTime(scheduled)}</Text>}
-        {waits && <Text style={{ fontSize: 12, color: tone, opacity: 0.75 }}>{formatTime(arrival)}</Text>}
-        <Text style={{ fontSize: 16, color: tone, fontWeight: status !== 'scheduled' ? '600' : '400', fontVariant: ['tabular-nums'] }}>
-          {parts.hm}
-          {showSeconds && <Text style={{ fontSize: 11, opacity: 0.7 }}>:{parts.s}</Text>}
+      <Arriving order={order} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+        <Text numberOfLines={1} style={{ flex: 1, marginRight: 8, color: c.label, fontSize: 17, fontWeight: highlighted ? '700' : '400', opacity: dim }}>
+          {s.stop.name ?? s.stop.stopId}
         </Text>
-        {status !== 'scheduled' && <LiveIcon size={14} color={tone} label={t('trip.realtime')} />}
-      </View>
-      {/* web: h-4 w-4 text-secondary/60, opacity-45 once passed */}
-      <ChevronIcon size={16} color={c.secondary} style={{ marginLeft: 2, opacity: passed ? 0.27 : 0.6 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, opacity: dim }} accessibilityLabel={t(statusLabel[status])}>
+          {scheduled && <Struck text={formatTime(scheduled)} color={c.secondary} size={12} />}
+          {waits && <Text style={{ fontSize: 12, color: tone, opacity: 0.75 }}>{formatTime(arrival)}</Text>}
+          <Text style={{ fontSize: 16, color: tone, fontWeight: status !== 'scheduled' ? '600' : '400', fontVariant: ['tabular-nums'] }}>
+            {parts.hm}
+            {showSeconds && <Text style={{ fontSize: 11, opacity: 0.7 }}>:{parts.s}</Text>}
+          </Text>
+          {status !== 'scheduled' && <LiveIcon size={14} color={tone} label={t('trip.realtime')} />}
+        </View>
+        {/* web: h-4 w-4 text-secondary/60, opacity-45 once passed */}
+        <ChevronIcon size={16} color={c.secondary} style={{ marginLeft: 2, opacity: passed ? 0.27 : 0.6 }} />
+      </Arriving>
     </Pressable>
   )
 }

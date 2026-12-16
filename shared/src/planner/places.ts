@@ -59,6 +59,7 @@ export function setWalkKmh(v: WalkKmh) {
   walk.set(v)
 }
 export const useWalkKmh = () => walk.use()
+export const walkKmhNow = () => walk.get()
 
 // ---- Places picked lately (`plan-recent`, newest first)
 

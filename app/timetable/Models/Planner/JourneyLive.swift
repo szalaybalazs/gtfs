@@ -115,8 +115,8 @@ enum JourneyLive {
     }
 
     /// The other vehicles from a ride's stop group to the one it ends at, leaving in this time: soonest first.
-    /// `same`: only those between the ride's own two stops (the same platforms), so the walks around it stay true.
-    static func options(_ net: PlannerNetwork, book: RouteBook, _ ride: Journey.Ride, from: Date, until: Date, _ look: Lookup, cancelled: Cancelled, same: Bool = false) -> [Journey.Ride] {
+    /// `same`: only those between the ride's own two stops (the same platforms), so the walks around it stay true. `own`: the ride itself too.
+    static func options(_ net: PlannerNetwork, book: RouteBook, _ ride: Journey.Ride, from: Date, until: Date, _ look: Lookup, cancelled: Cancelled, same: Bool = false, own: Bool = false) -> [Journey.Ride] {
         guard let a = ride.from.stopId.flatMap({ net.data.stopNumber[$0] }).map(Int.init), let b = ride.to.stopId.flatMap({ net.data.stopNumber[$0] }).map(Int.init),
               a < net.n, b < net.n, net.station[a] != net.station[b], until > from else { return [] }
         func at(_ s: Int32, _ end: Int) -> Bool { same ? Int(s) == end : net.station[Int(s)] == net.station[end] }
@@ -138,7 +138,7 @@ enum JourneyLive {
                 defer { t += 1 }
                 guard line.trip[t] < ids.count else { continue }
                 let id = ids[line.trip[t]], date = ServiceTime.isoDate(day + line.day[t])
-                if id == ride.tripId && date == ride.serviceDate { continue }
+                if !own, id == ride.tripId && date == ride.serviceDate { continue }
                 let r = updated(Journey.Ride(
                     line: book.meta[route.routeId] ?? LineRef(routeId: book.canonical(route.routeId), shortName: route.routeId, color: nil, textColor: nil, type: nil),
                     headsign: ScheduleEngine.cleanHeadsign(route.string(Int(pattern.stopHeadsigns[i])) ?? route.string(pattern.headsign)), tripId: id, serviceDate: date,

@@ -3,6 +3,27 @@
 The project's task list. One section per task, newest at the bottom. IDs are never reused.
 Status: `todo`, `doing`, `done`. When a task is done, change its status and leave it here.
 
+## Where things stand (2026-12-17)
+
+**Done 2026-12-16/17** (T-3, T-54 to T-71; merged into `main`, not deployed, no APK released): journey mode on all three apps, line and trip
+pages from the stored timetable, live times kept 10 min with their age, calmer planner, finer line shapes, Volán's stops merged into
+BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
+
+**Decided by the owner:**
+- Journey: native sheet on iOS (grows out of the bar from 26.1, plain on 18), an ordinary page on Android, a sheet on the web. The web's
+  journey mode stays for now, may go later.
+- One button, "Other ways on"; "End journey" under the journey; the lock screen shows whole minutes, no age of the times.
+- The hurry notice goes once it can't help, and is never on a started journey.
+- One delay rule everywhere (under a minute is on time). Each fact is stored once. Live times are not kept after a swipe away.
+- The map doesn't move when a sheet opens. A place on the map is picked with OK in the title bar, no panel.
+
+**Next:**
+1. Try the Android build by hand (MIUI refuses installs over USB; the APK of 2026-12-17 is in the phone's Downloads): journey page, its
+   notification, earlier departures, the hurry notice. The web's journey changes haven't been seen on screen either.
+2. Ride a real journey with a change.
+3. Deploy and import: the shapes (T-63) and merged stops (T-64) wait for it. Favourites on merged Volán stops must be saved again.
+4. T-72 (text size), then T-71's iOS warnings while the app sleeps, T-74, T-73.
+
 ## T-1: Share the offline schedule with the iOS widgets
 
 - **Status:** done (2026-12-11): the schedule lives in the App Group container, the widgets decode the lines they need from it
@@ -29,7 +50,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-3: Line pages, trips and the timetable offline
 
-- **Status:** doing: iOS stop timetable done (2026-11-29, T-19); line pages, trips, web and Android todo
+- **Status:** doing: iOS done (stop timetable 2026-11-29, T-19; line and trip pages 2026-12-16, `ScheduleRoutes.swift`,
+  compared with the resolvers by `app/parity/routes/run.sh`); web and Android 2026-12-16 (T-58), not tried in airplane mode
 - **Added:** 2026-11-26
 - **Area:** `app/` (`RouteDetailsViewModel`, `TripViewModel`, `StopTimetable`), `web/`
 - **Problem:** these screens call the API, so they fail offline and can hit a Lambda cold start. Check the web app too.
@@ -520,7 +542,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-39: Try the December Android build on the phone
 
-- **Status:** doing: built (2026-12-11), waits for the phone to be connected
+- **Status:** doing: a newer build ran on the Redmi 9A on 2026-12-16 (T-58); the checks below are not gone through
 - **Added:** 2026-12-11
 - **Area:** `mobile/`
 - **Do:** `npx expo prebuild -p android` (app.json changed), `scripts/release.sh build`, install over the released app (same key, no
@@ -721,7 +743,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-54: Widgets: Android catch-up and new kinds (iOS too)
 
-- **Status:** todo (ideas to pick from; the Android widget has not run on a phone yet, T-39)
+- **Status:** in progress: the small iOS one is written (2026-12-16); the rest are ideas to pick from (the Android widget has
+  not run on a phone yet, T-39)
 - **Added:** 2026-12-12 (owner: Android's widget needs to catch up, and both platforms could have more kinds)
 - **Area:** `mobile/src/widget/`, `mobile/app.json` (widget list); `app/BudapestGONEWidgets/`
 - **Today:** one widget each. iOS "Departures": medium only, two favourites picked in the widget's settings, countdowns that
@@ -736,6 +759,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   - One layout: no small size.
 - **New kinds, most useful first:**
   1. **One favourite, small** (iOS small, Android 2×1): the next departure large, the two after it small.
+     iOS done 2026-12-16 ("Favourite", a widget of its own so that its settings ask for one favourite): one line as above,
+     several lines a row each with their next times, three or four rows. Seen in the simulator only. Android's left.
   2. **iOS lock screen and StandBy** (accessory rectangular / inline / circular): the next departure of one favourite.
   3. **The right favourite by itself**: the widget follows Home's "tab for where you are" (T-40) or the time of day (morning:
      towards work), instead of a fixed pick; iOS Smart Stack relevance for the same.
@@ -749,3 +774,238 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
      opens Plan or Nearby.
 - **Watch for:** widgets read the stored schedule themselves (iOS `StoredDepartures`, Android `taskHandler.tsx`): every new
   kind must work with no network, and must not ask `/realtime` more often than the app does.
+
+## T-55: iOS: the map's bottom sheet is the system's own
+
+- **Status:** done 2026-12-16 (checked in the iOS 26.5 simulator; not yet on the owner's iPhone, iOS 18.6)
+- **Added:** 2026-12-16 (owner: the "Departures" / "Stops" / "Details" buttons don't feel native)
+- **Area:** `app/` (`MapCards.swift`, `AppMapView.swift`, `TripView.swift`)
+- **Done:** no expand buttons: low (42%) with the next rows readable, or pulled up, by the system's own drag and scroll. The map
+  stays where it is when the sheet opens, even if it covers what was tapped (owner, 2026-12-16: the slide was a sudden jump).
+
+## T-56: iOS: last known live times stay while new ones load
+
+- **Status:** done 2026-12-16
+- **Added:** 2026-12-16 (owner: back in the app after a short walk, a stop showed the timetable instead of the live times)
+- **Area:** `app/` (`ScheduleStore`, `LastAnswers`, `TripViewModel`, `DeparturesViewModel`)
+- **Done:** live times, cancellations, a trip and other operators' departures are kept for 10 minutes and replaced quietly. In
+  memory only: swiping the app away clears them (owner, same day). The planner still plans with deltas of at most 90 s.
+
+## T-57: iOS: taps and sheets sometimes take seconds
+
+- **Status:** doing: causes found and removed 2026-12-16; the multi-second freeze itself was never reproduced, so wait for the phone
+- **Added:** 2026-12-16 (owner: sometimes seconds pass before a tab appears, most after the app was away)
+- **Area:** `app/`
+- **Done:** rolling numbers are the system's again (owner, 2026-12-16: the native look is worth it), drawn only where seen, on one clock;
+  Settings > Number test measures them on the phone; API answers are read off
+  the main thread; the hidden Map tab no longer asks for vehicles; a tab tap no longer rebuilds all five pages; no location call on
+  the main thread; the trip page redraws only when something moved.
+- **Next:** use it on the iPhone for some days. If it still freezes, `HangReports` has the stacks (the app's Application
+  Support/hangs, last 10): read them through Xcode's Devices window.
+
+## T-58: Web and Android: what iOS got on 2026-12-16
+
+- **Status:** done 2026-12-16 (web tried in the browser, Android on the Redmi 9A; neither released)
+- **Added:** 2026-12-16 (owner: iOS first, the others later)
+- **Area:** `shared/`, `web/`, `mobile/`
+- **Done:** line and trip pages from the stored schedule (T-3); live times kept 10 min with their age, red from 2 min (T-56, T-67); alerts
+  stored once (T-62); earlier stops fold (T-66); badges in two rows (T-68); planner tags; an end picked on the map, and no walk from
+  a picked stop's platform (T-69); walk dots (T-60); the star on a platform (T-61); a tapped stop slides clear of the card (T-55).
+- **Found on the phone and fixed:** crossed-out times without their line (too thin for the screen; `Struck`), the arrival of a ride's other
+  vehicles cut off, the journey's map hidden in part by a tall card, stop search slow to follow typing.
+- **Left:** airplane mode, reduced motion, an address under the map pin (Photon was down). Web keeps the map card's "Departures" / "Details" buttons.
+
+## T-59: Stop names lose BKK's " M" / " H" when built from the stored files
+
+- **Status:** todo
+- **Added:** 2026-12-16
+- **Area:** `server/src/common/stopsSnapshot.ts`, the clients' decoders
+- **Problem:** the stops snapshot has one name per stop group, so a line or trip page first reads "Fővám tér" and becomes
+  "Fővám tér M" when the API answers (offline it stays short).
+- **Idea:** a platform's own name in the snapshot where it differs from the group's. Measure the size first (~960 KB now).
+
+## T-60: iOS: calmer walks, standard badges and arrows in the planner
+
+- **Status:** done 2026-12-16
+- **Added:** 2026-12-16 (owner: too many dots on a walk, badges of other sizes, an arrow before the arrival)
+- **Done:** dots keep their distance on the screen at every zoom (2.6 widths apart, 5 pt); the planner's badges have the standard
+  size; "These go there too" has an arrow before the arrival; the age counter moves its stopwatch smoothly from 9 s to 10 s.
+  A map that stood still kept showing replaced lines (two paths, twice the dots): fixed.
+
+## T-61: A platform looked saved when only one of its lines was
+
+- **Status:** done 2026-12-16 (web and Android with T-58)
+- **Added:** 2026-12-16 (owner: Hűvösvölgy's platforms)
+- **Done:** on a stop's page the star is filled only when that platform, or that whole stop, is saved; the sheet says "This
+  platform" or "The whole stop, all platforms" instead of "The whole stop" for both.
+
+## T-62: iOS: alerts stored once, shown at once
+
+- **Status:** done 2026-12-16
+- **Added:** 2026-12-16 (owner: the page must not move when the app comes back; store each fact once)
+- **Done:** every current alert in one file, filtered by line or stop; a new answer replaces it.
+
+## T-63: Vehicle paths cut corners
+
+- **Status:** done 2026-12-16, live after the next deploy and import
+- **Added:** 2026-12-16 (owner: the tram's turn at Szent János Kórház was two straight lines)
+- **Done:** lines are kept to 1 m instead of 8 (the city's and trains' file 95 -> 155 KB, Volán's, loaded when needed, 230 -> 394 KB);
+  simplifying no longer drops loops and dead ends; BKK's side steps to each stop's pin are left out. Curves instead of points were
+  tried: three times the bytes for the same error.
+
+## T-64: Volán's stops on top of BKK's
+
+- **Status:** done 2026-12-16, live after the next deploy and import
+- **Added:** 2026-12-16 (owner: two stops overlap, the lower can't be tapped)
+- **Done:** a Volán stop within 6 m of a BKK bus stop becomes that stop at import (468 on the November file; only a stop BKK's buses call at counts). Favourites saved on one
+  of those Volán stops have to be saved again.
+
+## T-65: iOS: the followed trip's card
+
+- **Status:** done 2026-12-16; its look on iOS 18 is not checked
+- **Added:** 2026-12-16 (owner: native background, normal text colours, how old the times are)
+- **Done:** see-through background with the phone's light or dark text; a stopwatch with the age of the times; asked every 60 s, then
+  30, 20 and 10 as departure nears. Only while the app is awake: iOS lets no app run when the screen goes on.
+
+## T-66: Earlier stops on a trip's page
+
+- **Status:** done 2026-12-16 on all three (web and Android with T-58)
+- **Added:** 2026-12-16
+- **Area:** `app/` (`TripView`, `EarlierStops`)
+- **What:** the owner picked the faded line of five sketches: the line fades in from above, "16 earlier stops" in the brand colour with
+  a chevron, the first stop folded away too. A tap makes the rows (they are in memory already), the list grows downwards with
+  its line and the stops slide in one after another, the one nearest the vehicle first.
+
+## T-67: iOS: old live times in red, planner tags that fit the journey
+
+- **Status:** done 2026-12-16 on all three (web and Android with T-58)
+- **Added:** 2026-12-16
+- **Area:** `app/` (`RefreshedAge`, `StationDetailView`, `PlannerView`, `TripActivityWidget`)
+- **What:** the age counter is red from 2 minutes on, and a stop's top card has it too. A journey with one vehicle
+  says "No changes" instead of "Fewest changes" / "Safe changes"; one you have to hurry for has a "Hurry" tag. The word is
+  "change" everywhere, never "transfer". The followed trip's card has the standard badge (compact Dynamic Island: still narrow).
+
+## T-68: iOS: every line of a stop, two rows at first
+
+- **Status:** done 2026-12-16 on all three (web and Android with T-58). Trains' long names: later
+- **Added:** 2026-12-16
+- **Area:** `app/` (`LineBadges`)
+- **What:** a stop's badges fill two rows, then "+8" with a chevron; a tap opens all of them.
+
+## T-69: Planner: ends on the map, and at a stop itself
+
+- **Status:** done 2026-12-16 on all three (web and Android with T-58: `fromStops` / `toStops` in `shared/src/planner/plan.ts`)
+- **Added:** 2026-12-16
+- **Area:** `app/` (`PointPicker`, `PlannerView`, `JourneyPlanner`)
+- **What:** "Choose on the map" beside "My location": the place under the pin is the title, OK at the top right takes it (no panel over
+  the map: owner, 2026-12-16). A stop picked as an end is reached at any of its platforms: no walk to its middle.
+
+## T-70: Planner: off the bus a stop early, to walk where it goes anyway
+
+- **Status:** done 2026-12-16 (not deployed)
+- **Added:** 2026-12-16 (owner's screenshot: bus 64 left at Bátori László utca 09:45, 164 m on foot to tram 56A 09:50 at Hűvösvölgy, where
+  the 64 ends)
+- **Area:** `shared/src/planner/`, `app/timetable/Models/Planner/`
+- **Cause:** the search keeps one number per stop, how soon you can board there. Off the 64 at 09:45 and on foot you are ready for
+  the tram some seconds before the 64's own arrival at 09:47 plus the few steps there, so the walk won, though both catch the 09:50.
+  The tidying afterwards only looked again at where a vehicle is boarded, never at where the one before it is left. Arrivals
+  were right, the choice of stops was not. "Risky" is the rule of under 3 min to spare: 09:45 to 09:50 less the walk is 3:01 at 5 km/h, so a
+  bus some seconds late is enough.
+- **Fix:** `finish` (plan.ts, JourneyPlanner.swift) chooses each change again among all the stops the same two vehicles call at: a
+  second less to walk is worth a second to spare, nothing over 5 min to spare counts. The last ride is left where the walk is
+  shortest for the same arrival.
+- **Numbers** (1 500 random plans, estimated walks): journeys that could ride on with no more walking and no less to spare 402 of 5 024,
+  now 0 (11 changes to the same boarding stop, the others with the next vehicle boarded further along too); last rides left
+  early for nothing 9, now 0. No arrival later, no departure earlier, less walking in 597 journeys (67 s each), more in none. 10.2 ms a
+  plan before and after. Parity 368/368 (four new cases: this morning on the 64).
+- **Left:** the change at Hűvösvölgy itself stays "risky" (about 2:30 to spare, under the 3 min).
+
+## T-71: Journey mode: start a journey and be guided through it
+
+- **Status:** web, Android and iOS built 2026-12-16 (not ridden yet); left: warnings on iOS while the app sleeps
+- **Added:** 2026-12-16 (owner, after DB Navigator's)
+- **Area:** `shared/`, `web/`, `mobile/` first (owner, 2026-12-16: easier to work on), then `app/`
+- **What the owner described:** "Start" on a journey puts a bar above the tab bar, on every tab. It slides up into the whole journey:
+  vehicles with live times, changes, walks. A notification comes when an update puts a change at risk. "I missed it" or "look for
+  alternatives" at any change, also before it goes wrong, swaps the rest of the journey for another one.
+- **Already there:** the journey page with live times, risky and missed changes and the arrival they cost (`JourneyLive`,
+  `planner/live.ts`); the planner, offline; the followed trip (Live Activity on iOS, T-35, a foreground service on Android, T-41).
+- **Built (web, Android):** rules in `shared/src/planner/journeyMode.ts`, the stored journey and the planning of the rest in
+  `activeJourney.ts`, bar and sheet in each app's `JourneyBar.tsx`. Android's notification is the followed trip's, one vehicle after
+  the other, and sounds when a change turns tight, impossible or cancelled (`journeyFollow` in `tripFollow.ts`; no native change).
+  The web warns by notification only while its page is still open in the background.
+- **Left there:** ride a real journey with a change; alternatives from the stops still ahead while on a vehicle (now: from where you
+  get off); it goes by the clock, not by where you are; walking inside a metro station is only estimated when the rest is planned from a platform.
+- **Built (iOS, 2026-12-16):** the same rules in `Models/Planner/JourneyMode.swift`, the stored journey in `ViewModels/ActiveJourney.swift`,
+  bar and whole journey in `Views/JourneyBar.swift`. From iOS 26.1 the system's floating bar above the tabs, on iOS 18 an ordinary
+  one joined to them. Lock screen and Dynamic Island: `JourneyActivity.swift` and the widgets'
+  `JourneyActivityWidget.swift`. Asleep, its countdown (whole minutes) runs and it moves on one step by itself; delays come only when iOS wakes the app.
+- **One button, "Other ways on" (owner, 2026-12-16; it was two, with "I missed it"):** plans from the vehicle's stop, at the time it leaves, or
+  now once it has left. On all three apps.
+- **Earlier departures (owner, 2026-12-16):** a button on top of that list: "Already left" (last 20 min, at most 4: you may be on one) and
+  "Not left yet" (sooner than the one chosen, the next 4), each planned on from where it is left. `shared/src/planner/earlier.ts`, iOS
+  `Models/Planner/JourneyEarlier.swift`. One that left before the ride to it would have come in is listed too (owner: you caught an earlier
+  train); choosing it drops the part before, and the journey starts at its stop. One not left yet that you can't reach isn't listed. Tried on the iOS simulator; on web and Android not seen on screen yet.
+- **One delay everywhere (owner, 2026-12-16: the lock screen said 1 min late, the app on time):** the lock screen is told the moment the
+  app's journey changes, and every label goes by `RealtimeStatus` (under a minute is on time; some rounded 30 s up to "1 min late").
+- **The whole journey is an ordinary sheet on iOS (owner, 2026-12-16):** growing out of the bar was hard to close by touch and didn't feel native. A tap
+  or a pull up on the bar opens it; a sheet can't follow the finger on the way up. From iOS 26.1 the sheet grows out of the bar and
+  shrinks back into it (the system's zoom, on an ordinary sheet: swiping down works from its inner pages too).
+- **End journey, opening (owner, 2026-12-16):** "End journey" stands under the journey on all three (at the top it was taken for the way back).
+  The lock screen and the island open the app, then its sheet; already open, it goes back to its first page. On Android the started
+  journey is a page like any other (`active-journey.tsx`, the tab bar stays), no bottom sheet; its notification opens it. Not tried on the phone yet.
+- **Review (Gemini, 2026-12-17), fixed:** a vehicle chosen that left before you could have walked over counted as missed; "Not left yet" named
+  the latest four; a swapped change could say "hurry" with time to spare; Android: journey pages of several tabs lost each other, one
+  stayed after the end, the notification kept a vehicle swapped away; iOS: the lock screen's starts and updates now wait for each other;
+  web and Android keep a journey's live times 10 min, as iOS. Journey mode is now part of `app/parity/planner/run.sh`.
+- **Hurry notice (owner, 2026-12-17), all three:** "Reach the stop within 3 min" goes once even a fast walk from where you start can't catch
+  the vehicle (it counted down to 0), and is never on a started journey or its other ways on. Not seen on web or Android yet.
+- **Left on iOS:** a notification when a change turns risky or missed, once per change of state, with "Other ways on" on it.
+- **The hard part of that:** a sleeping app hears nothing. Two ways:
+  - The app stays awake with background location while a journey runs (as navigation apps do): no server and no AWS cost, and it
+    knows when you are at a stop; costs battery, shows iOS's location mark, needs the `location` background mode. Try this first.
+  - The server watches the journey and sends a push: no battery, but a journey has to be stored on the server and checked every minute, and
+    it needs Apple's push key. Must fit the free tier.
+- **Done when:** a real journey with a change is ridden with the app closed, the warning comes in time, and a swapped rest is followed.
+
+## T-72: Text size and other accessibility settings on iOS and Android
+
+- **Status:** todo, planned for 2026-12-17
+- **Added:** 2026-12-16 (owner: text size is very important; iOS doesn't break but many texts keep their size; on Android most
+  grow, but line badges look bad, their text is no longer in the middle)
+- **Area:** `app/timetable/Views/` (and the widgets), `mobile/src/components/`
+- **iOS, cause:** 185 places ask for a fixed size (`.font(.system(size: 17))`), which ignores the phone's text size. One helper in
+  `Theme.swift` that scales with it (`UIFontMetrics` / `@ScaledMetric`), used everywhere; then rows that must wrap or stack at the
+  largest sizes, and the fixed widths beside them (`JourneyColumns`, badges, icons).
+- **Android, cause:** React Native scales every text, but the box around it has a fixed height: `RouteBadge` is 24 or 32 high, its
+  text outgrows it. Scale the badge with the text up to a limit (`LineBadges` already reckons with `fontScale`), and go through the other
+  38 fixed heights. Check also that Android's extra font padding is off in badges (`includeFontPadding`).
+- **Also:** bold text, higher contrast and reduced motion settings; VoiceOver and TalkBack names for icons, badges and the map's
+  stops; live and late times not told apart by colour alone; touch areas of at least 44 pt / 48 dp.
+- **Done when:** at the largest ordinary size nothing is cut off or overlaps on Home, a stop, a trip, the planner and a journey on both
+  phones; at the largest accessibility size everything can still be read; line badges keep their text in the middle.
+
+## T-73: Our own address search, instead of Photon
+
+- **Status:** idea
+- **Added:** 2026-12-16
+- **Area:** `server/src/jobs/`, `shared/src/planner/placeSearch.ts`
+- **Why:** photon.komoot.io refused connections twice on 2026-12-16, with minutes of answering in between. The web then has no
+  addresses at all; Android falls back to the phone's own lookup (`mobile/src/lib/deviceGeocoder.ts`: whole addresses only, one answer).
+- **Idea:** the import already reads OpenStreetMap's Budapest extract about once a month for the walks. Take the streets, house numbers
+  and named places from it too and publish them as one more schedule file: searched on the device, offline, as fast as stops, no AWS cost.
+  Measure the size first (a guess: under 1 MB for streets and house numbers).
+- **Done when:** "Hajós utca 12" is found on web and Android in airplane mode, and Photon is gone or only a fallback.
+
+## T-74: Following one trip becomes part of the plan
+
+- **Status:** todo
+- **Added:** 2026-12-16 (owner)
+- **Area:** `app/timetable/TripFollower.swift`, `TripView.swift`, the widgets; `mobile/src/lib/tripFollow.ts`, `mobile/modules/trip-follow/`
+- **What:** no "Follow" as a feature of its own any more. A single trip is followed as a started journey (T-71): the same bar, the same
+  lock screen view, one thing to learn.
+- **To carry over first:** "Get off at the next stop" as a notification (a followed trip has it, a journey on iOS doesn't yet), and choosing
+  the stop to get off at on the trip page. Android's journey notification is built on the followed trip's: keep that part.
+- **To decide:** whether the trip page keeps a button that starts a journey with just that vehicle (from your stop to the one chosen),
+  or only the planner starts one.
+- **Done when:** `TripActivityAttributes` and the follow buttons are gone on iOS and Android, and nothing a followed trip could do is lost.

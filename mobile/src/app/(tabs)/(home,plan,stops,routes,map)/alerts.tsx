@@ -1,5 +1,4 @@
-import { splitAlerts, useAlerts } from '@gone/shared/alerts'
-import { useAllAlerts } from '@gone/shared/useAllAlerts'
+import { splitAlerts, useAlerts, useAllAlerts } from '@gone/shared/alerts'
 import type { Alert } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { useQueryClient } from '@tanstack/react-query'

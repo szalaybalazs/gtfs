@@ -1,8 +1,11 @@
 import {
   ArrowLeftRight,
+  ArrowRight,
   ArrowUpDown,
   Check,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   ClockCircle,
   Cog,
   Grid,
@@ -61,6 +64,9 @@ export const WalkIcon = (props: P) => (
 )
 export const SearchIcon = (props: P) => <Search {...a(props)} />
 export const ChevronIcon = (props: P) => <ChevronRight {...a(props)} />
+export const ChevronUpIcon = (props: P) => <ChevronUp {...a(props)} />
+export const ChevronDownIcon = (props: P) => <ChevronDown {...a(props)} />
+export const ArrowRightIcon = (props: P) => <ArrowRight {...a(props)} />
 export const UpDownIcon = (props: P) => <ArrowUpDown {...a(props)} />
 export const RefreshIcon = (props: P) => <Refresh {...a(props)} />
 export const WheelchairIcon = (props: P) => <Wheelchair {...a(props)} />

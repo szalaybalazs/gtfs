@@ -3,6 +3,8 @@ import { useT } from '@gone/shared/i18n'
 import { formatPlate } from '@gone/shared/plate'
 import { useShownMarks } from '@gone/shared/shownMarks'
 import { vehicleName } from '@gone/shared/vehicle'
+import { useNow } from '@gone/shared/useTimetable'
+import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
@@ -88,17 +90,27 @@ export default function VehicleInfoCard({
 const AGE_CLOCK =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
 
+/** Older than this (seconds) it is red: the times may no longer be right (as iOS) */
+const OLD_S = 120
+
 /** How old a live position is: a stopwatch and the age ("40s", "3'"), right aligned */
 export function RefreshedAge({ seconds }: { seconds: number }) {
   const t = useT()
   const c = useColors()
   const s = Math.max(0, Math.floor(seconds))
+  const color = s >= OLD_S ? c.late : c.secondary
   return (
     <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <SvgXml xml={AGE_CLOCK} width={14} height={14} color={c.secondary} />
-      <RollingNumber value={s < 60 ? t('short.seconds', { n: s }) : t('short.minutes', { n: Math.floor(s / 60) })} style={{ color: c.secondary, fontSize: 15 }} />
+      <SvgXml xml={AGE_CLOCK} width={14} height={14} color={color} />
+      <RollingNumber value={s < 60 ? t('short.seconds', { n: s }) : t('short.minutes', { n: Math.floor(s / 60) })} style={{ color, fontSize: 15 }} />
     </View>
   )
+}
+
+/** The same, counting by itself from when the times were sent (ms) */
+export function AgeSince({ at }: { at: number }) {
+  const now = useNow(1_000)
+  return <RefreshedAge seconds={(now.getTime() - at) / 1000} />
 }
 
 /** Coloured delay: "3 min late" red, "2 min early" purple, on time green; "scheduled" without realtime */
@@ -112,7 +124,7 @@ export function DelayStatus({ delay }: { delay: number | null }) {
       </View>
     )
   const minutes = Math.round(Math.abs(delay) / 60)
-  if (minutes === 0) return <Text style={{ color: c.live, fontSize: 15, fontWeight: '600' }}>{t('trip.onTime')}</Text>
+  if (realtimeStatus(true, delay) === 'onTime') return <Text style={{ color: c.live, fontSize: 15, fontWeight: '600' }}>{t('trip.onTime')}</Text>
   const late = delay > 0
   return <Text style={{ color: late ? c.late : c.early, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{t(late ? 'trip.late' : 'trip.early', { n: minutes })}</Text>
 }

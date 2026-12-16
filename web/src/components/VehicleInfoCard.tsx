@@ -4,6 +4,7 @@ import { useT } from '@gone/shared/i18n'
 import { formatPlate } from '@gone/shared/plate'
 import { useShownMarks } from '@gone/shared/shownMarks'
 import { vehicleName } from '@gone/shared/vehicle'
+import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import { MarkIcon } from './LineMarks'
 import { RefreshedAge } from './RefreshedAge'
 import RouteBadge from './RouteBadge'
@@ -86,7 +87,7 @@ export function DelayStatus({ delay }: { delay: number | null }) {
   const t = useT()
   if (delay == null) return <span className="rounded-full bg-fill px-2.5 py-0.5 text-[13px] font-medium text-secondary">{t('trip.scheduled')}</span>
   const minutes = Math.round(Math.abs(delay) / 60)
-  if (minutes === 0)
+  if (realtimeStatus(true, delay) === 'onTime')
     return <span className="font-semibold text-live">{t('trip.onTime')}</span>
   const late = delay > 0
   return <span className={`font-semibold tabular-nums ${late ? 'text-late' : 'text-early'}`}>{t(late ? 'trip.late' : 'trip.early', { n: minutes })}</span>

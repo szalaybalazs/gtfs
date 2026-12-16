@@ -11,6 +11,7 @@ import { gql, STATION_QUERY, TRIP_PATH_QUERY, TRIP_QUERY, type RouteRef, type St
  */
 
 export const tripKey = (tripId: string, date?: string | null) => ['trip', tripId, date || undefined] as const
+export const tripPathKey = (tripId: string, date?: string) => ['tripPath', tripId, date] as const
 export const stationKey = (id: string) => ['station', id] as const
 
 /** A stop group some list already loaded (nearby, all stops, map, search), if any. */
@@ -60,7 +61,7 @@ export function prefetchTrip(qc: QueryClient, tripId: string, date?: string | nu
 
 export function prefetchTripPath(qc: QueryClient, tripId: string, date?: string) {
   return qc.prefetchQuery({
-    queryKey: ['tripPath', tripId, date],
+    queryKey: tripPathKey(tripId, date),
     queryFn: () => gql<TripPath>(TRIP_PATH_QUERY, { id: tripId, serviceDate: date }),
     staleTime: Infinity,
   })

@@ -13,7 +13,12 @@ const FRESH_MS = 8_000
 const REFRESH_AFTER_MS = 4_000
 const ACTIVE_MS = 30_000
 const MAX_STOPS = 60
-/** Deltas this old still apply while a newer answer is out or /realtime fails; older ones are dropped (schedule only). */
+/**
+ * Deltas this old still apply while a newer answer is out or /realtime fails; older ones are dropped (schedule only). Pages
+ * keep the last known for 10 min (it beats the timetable, and their age is shown); plans go by STALE_MS. As iOS. In memory
+ * only: closing the app clears live times.
+ */
+export const KEEP_MS = 600_000
 export const STALE_MS = 90_000
 /**
  * A request that hasn't answered by now is given up (a dead connection after a network change would otherwise hold its stops
@@ -81,7 +86,7 @@ async function fetchChunk(stops: string[]) {
   const feedAt = body.at
   for (const [s, updates] of fresh) {
     const held = byStop.get(s)
-    if (held && held.feedAt > feedAt && now - held.at <= STALE_MS) continue
+    if (held && held.feedAt > feedAt && now - held.at <= KEEP_MS) continue
     byStop.set(s, { at: now, feedAt, updates })
   }
   // Cancellations come whole with every response: the latest feed's win
@@ -106,13 +111,13 @@ function request(stops: string[]): Promise<void> {
       if (now - t > ACTIVE_MS) {
         lastAsked.delete(s)
         // Nobody shows it any more, and its deltas are too old to be used again
-        if (now - (byStop.get(s)?.at ?? 0) > STALE_MS) byStop.delete(s)
+        if (now - (byStop.get(s)?.at ?? 0) > KEEP_MS) byStop.delete(s)
       } else if (now - (byStop.get(s)?.at ?? 0) > REFRESH_AFTER_MS && !inFlight.has(s)) batch.stops.add(s)
     }
     const all = [...batch.stops].sort()
     const chunks: string[][] = []
     for (let i = 0; i < all.length; i += MAX_STOPS) chunks.push(all.slice(i, i + MAX_STOPS))
-    // A failed chunk leaves its stops' last deltas in place (used while younger than STALE_MS)
+    // A failed chunk leaves its stops' last deltas in place (used while younger than KEEP_MS)
     const done = Promise.allSettled(chunks.map(fetchChunk)).then(() => undefined)
     for (const s of all) inFlight.set(s, done)
     await done
@@ -124,11 +129,11 @@ function request(stops: string[]): Promise<void> {
 
 /**
  * Realtime deltas for these stops as they are now, without waiting: the last answer for each stop while it is younger than
- * STALE_MS (none for a stop never answered, or answered too long ago). When some stop's deltas are older than FRESH_MS a
+ * `keep` (none for a stop never answered, or answered too long ago). When some stop's deltas are older than FRESH_MS a
  * request goes out (shared and batched) unless `ask` is false; `pending` settles when it has answered or failed, and the
  * caller then reads again. Departures never wait for /realtime: the schedule shows first, deltas apply when they come.
  */
-export function realtimeNow(stopIds: string[], ask = true): { rt: Realtime; pending: Promise<void> | null; /** when the newest of these answers came (ms) */ at: number | null } {
+export function realtimeNow(stopIds: string[], ask = true, keep = STALE_MS): { rt: Realtime; pending: Promise<void> | null; /** when the newest of these answers came (ms) */ at: number | null; /** when the newest feed shown was sent (ms): what a page's age counts from */ updated: number | null } {
   const now = Date.now()
   const stops = known([...new Set(stopIds)])
   let pending: Promise<void> | null = null
@@ -144,10 +149,14 @@ export function realtimeNow(stopIds: string[], ask = true): { rt: Realtime; pend
   }
   const updates = stops.flatMap((s) => {
     const e = byStop.get(s)
-    return e && now - e.at <= STALE_MS ? e.updates : []
+    return e && now - e.at <= keep ? e.updates : []
   })
   const newest = Math.max(0, ...stops.map((s) => byStop.get(s)?.at ?? 0))
   const at = updates.length ? newest : null
+  const feeds = stops.flatMap((s) => {
+    const e = byStop.get(s)
+    return e && now - e.at <= keep ? [e.feedAt * 1000] : []
+  })
   const byTripStop = new Map<string, RtUpdate[]>()
   for (const u of updates) {
     const k = `${u.trip.tripId}|${u.stopId}`
@@ -156,7 +165,7 @@ export function realtimeNow(stopIds: string[], ask = true): { rt: Realtime; pend
     else byTripStop.set(k, [u])
   }
   // Cancellations age like the deltas: offline for a day, yesterday's cancelled trip isn't hidden today
-  return { rt: { updates, byTripStop, cancelled: now - cancelledAt <= STALE_MS ? cancelled : NONE, stops: new Set(stops) }, pending, at }
+  return { rt: { updates, byTripStop, cancelled: now - cancelledAt <= keep ? cancelled : NONE, stops: new Set(stops) }, pending, at, updated: feeds.length ? Math.max(...feeds) : null }
 }
 
 const NONE = new Map<string, (string | null)[]>()

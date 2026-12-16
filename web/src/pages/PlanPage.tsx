@@ -10,7 +10,7 @@ import { useGeolocation, useLatestFix } from '../lib/useGeolocation'
 import { useSheetHistory } from '../lib/useSheetHistory'
 import { intlLocale, useT, type MessageKey, type TFunction } from '@gone/shared/i18n'
 import { setPlanForm, setWalkKmh, usePlanForm, useWalkKmh, WALK_SPEEDS, type PlanEnd, type PlanMode, type WalkKmh } from '@gone/shared/planner/places'
-import { selectJourney, usePlanner, type PlannedJourney } from '@gone/shared/planner/usePlanner'
+import { selectJourney, usePlanner, type PlannedJourney, type Point } from '@gone/shared/planner/usePlanner'
 import { localDate, serviceBase } from '@gone/shared/schedule/engine'
 import { formatTime, localParts, TIME_ZONE } from '@gone/shared/time'
 
@@ -173,7 +173,7 @@ export default function PlanPage() {
           </div>
         )}
         {journeys.map((p) => (
-          <JourneyCard key={`${p.baseMs}|${p.key}`} planned={p} now={form.mode === 'now' ? now : null} />
+          <JourneyCard key={`${p.baseMs}|${p.key}`} planned={p} to={resolve(form.to)!} now={form.mode === 'now' ? now : null} />
         ))}
         {status === 'done' && planner.canLater && (
           <button type="button" onClick={planner.later} className="w-full rounded-full bg-fill py-3 text-[15px] font-semibold active:opacity-60">
@@ -184,6 +184,7 @@ export default function PlanPage() {
       {picking && (
         <PlacePicker
           title={t(picking === 'from' ? 'plan.from' : 'plan.to')}
+          value={form[picking]}
           here={here}
           onClose={() => setPicking(null)}
           onPick={(end) => {
@@ -199,9 +200,9 @@ export default function PlanPage() {
   )
 }
 
-function JourneyCard({ planned, now }: { planned: PlannedJourney; now: number | null }) {
+function JourneyCard({ planned, to, now }: { planned: PlannedJourney; to: Point; now: number | null }) {
   return (
-    <Link to="/plan/journey" onClick={() => selectJourney(planned)} className="block rounded-2xl bg-surface px-gutter py-row active:bg-fill">
+    <Link to="/plan/journey" onClick={() => selectJourney(planned, to)} className="block rounded-2xl bg-surface px-gutter py-row active:bg-fill">
       <JourneySummary planned={planned} now={now} />
     </Link>
   )

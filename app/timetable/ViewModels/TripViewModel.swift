@@ -33,8 +33,66 @@ final class TripViewModel {
         self.client = client
     }
 
-    /// Loads, then refreshes until the task is cancelled: the vehicle every 10 s, the whole trip every 30 s.
-    func run(tripId: String, serviceDate: String) async {
+    /// What was last known of the trip, or the schedule's version of it, is on screen at once. Then loads, and refreshes until
+    /// the task is cancelled: the vehicle every 10 s, the whole trip every 30 s.
+    func run(_ target: TripTarget) async {
+        await open(target)
+        guard !answered else { return await refresh(target.tripId, target.serviceDate) }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.followSchedule(target) }
+            await refresh(target.tripId, target.serviceDate)
+            group.cancelAll()
+        }
+    }
+
+    private struct Last { let trip: Trip; let vehicle: TripVehicle? }
+    private static func key(_ tripId: String, _ serviceDate: String) -> String { "trip|\(tripId)|\(serviceDate)" }
+    /// The API has answered for this trip
+    private var answered = false
+
+    private func open(_ target: TripTarget) async {
+        guard trip == nil else { return }
+        if let last: Last = await LastAnswers.shared.last(Self.key(target.tripId, target.serviceDate)) {
+            guard !Task.isCancelled, trip == nil else { return }
+            vehicle = last.vehicle
+            show(last.trip)
+        } else if let stored = await ScheduleStore.shared.trip(target) {
+            guard !Task.isCancelled, trip == nil else { return }
+            show(stored)
+        }
+        guard let shown = trip, path.isEmpty else { return }
+        let way = await ScheduleStore.shared.path(shown)
+        if !Task.isCancelled, !pathLoaded, way.count > 1 { show(path: way) }
+    }
+
+    /// While the API hasn't answered (its server may take 15 s to start) the stops' real times come from /realtime, as the
+    /// departures' do. Asked for only when the API is slow.
+    private func followSchedule(_ target: TripTarget) async {
+        try? await Task.sleep(for: .seconds(1.5))
+        guard !Task.isCancelled, !answered, let stops = trip?.stops.map(\.stopId) else { return }
+        for await _ in await ScheduleStore.shared.watch(stops) {
+            guard !Task.isCancelled, !answered else { return }
+            if let stored = await ScheduleStore.shared.trip(target), stored.stops.contains(where: \.realtime), !answered, !Task.isCancelled { show(stored) }
+        }
+    }
+
+    private func show(_ t: Trip) {
+        trip = t
+        measure()
+        loaded = true
+        state = .idle
+    }
+
+    private func show(path way: [CLLocationCoordinate2D]) {
+        path = way
+        if path.count > 1 {
+            pathMetres = zip(path, path.dropFirst()).reduce(0) { $0 + Geo.distance($1.0, $1.1) }
+            pathBox = path.dropFirst().reduce(GeoBox(path[0].latitude, path[0].longitude)) { $0.including($1.latitude, $1.longitude) }
+        }
+        measure()
+    }
+
+    private func refresh(_ tripId: String, _ serviceDate: String) async {
         var tick: UInt64 = 0
         while !Task.isCancelled {
             if tick % (Self.refreshSeconds / Self.vehicleSeconds) == 0 {
@@ -91,27 +149,21 @@ final class TripViewModel {
         do {
             let data = try await client.fetch(TripQuery(id: tripId, serviceDate: .some(serviceDate)))
             guard !Task.isCancelled else { return }
-            trip = data.trip.map(Trip.init)
-            measure()
-            loaded = true
-            state = .idle
+            answered = true
+            // (a trip the API no longer knows stays as the schedule has it)
+            if let t = data.trip.map(Trip.init) { show(t) } else if trip == nil { loaded = true; state = .idle }
             // Vehicle is separate and non-fatal: the trip shows even if this part fails
             vehicle = newer((try? await client.fetch(TripVehicleQuery(id: tripId, serviceDate: .some(serviceDate))))?.trip?.vehicle.map(TripVehicle.init))
+            if let trip, data.trip != nil { await LastAnswers.shared.save(Last(trip: trip, vehicle: vehicle), Self.key(tripId, serviceDate)) }
             // Asked again at the next refresh after a failure or a cancelled load (leaving the page mid-request):
             // only an answer settles it
             if !pathLoaded, let d = try? await client.fetch(TripPathQuery(id: tripId, serviceDate: .some(serviceDate))), !Task.isCancelled {
                 pathLoaded = true
-                if let cs = d.trip?.path?.coordinates {
-                    path = cs.compactMap { c in
-                        guard let c, c.count >= 2 else { return nil }
-                        return CLLocationCoordinate2D(latitude: c[1], longitude: c[0])
-                    }
-                    if path.count > 1 {
-                        pathMetres = zip(path, path.dropFirst()).reduce(0) { $0 + Geo.distance($1.0, $1.1) }
-                        pathBox = path.dropFirst().reduce(GeoBox(path[0].latitude, path[0].longitude)) { $0.including($1.latitude, $1.longitude) }
-                    }
-                    measure()
+                let way = (d.trip?.path?.coordinates ?? []).compactMap { c -> CLLocationCoordinate2D? in
+                    guard let c, c.count >= 2 else { return nil }
+                    return CLLocationCoordinate2D(latitude: c[1], longitude: c[0])
                 }
+                if way.count > 1 || path.isEmpty { show(path: way) }
             }
         } catch is CancellationError {
             return

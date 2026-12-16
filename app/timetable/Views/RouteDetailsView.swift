@@ -208,7 +208,7 @@ struct RouteDetailsView: View {
                 } else if let message = departures.state.errorMessage, departures.departures.isEmpty {
                     ErrorView(message: message) { if let r = request { await departures.load(r) } }
                 } else {
-                    TimelineView(.periodic(from: .now, by: reference != nil ? 3600 : 1)) { tick in
+                    TimelineView(.periodic(from: .wholeSecond, by: reference != nil ? 3600 : 1)) { tick in
                         let now = reference ?? tick.date
                         let end = now.addingTimeInterval(Double(90 * (1 + more)) * 60)
                         // Switching stop / direction: keep the previous rows up until the new ones answer (a moment later), so the card doesn't collapse and refill

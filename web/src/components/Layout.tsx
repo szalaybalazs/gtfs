@@ -5,7 +5,9 @@ import { CATEGORIES } from '@gone/shared/categories'
 import { useT, type MessageKey } from '@gone/shared/i18n'
 import { preloadMap } from '../lib/lazyPages'
 import { standalone, TAB_SWITCH, useTabLink } from '../lib/tabNav'
+import { useActiveJourney } from '@gone/shared/planner/activeJourney'
 import CategoryIcon from './CategoryIcon'
+import JourneyBar from './JourneyBar'
 import { BusIcon, GearIcon, HomeIcon, MapIcon, PinIcon, PlanIcon, RangeIcon } from './Icons'
 
 /** The side menu, in the order of the phone's tabs */
@@ -33,6 +35,7 @@ const TABS: { to: string; label: MessageKey; icon: ReactNode; also?: string[] }[
 export default function Layout() {
   const t = useT()
   const tabLink = useTabLink()
+  const journey = !!useActiveJourney()
   const location = useLocation()
   const activeType = location.pathname === '/routes' ? new URLSearchParams(location.search).get('type') : null
   // Pages slide in from the right when opened and from the left when going
@@ -63,8 +66,8 @@ export default function Layout() {
   }, [location.key])
 
   // Opening a map sheet, pulling it to full screen and back push history on the same page: not a new page, so nothing remounts
-  const state = location.state as { sheet?: boolean; card?: boolean } | null
-  const sheet = !!(state?.sheet || state?.card)
+  const state = location.state as { sheet?: boolean; card?: boolean; journey?: boolean } | null
+  const sheet = !!(state?.sheet || state?.card || state?.journey)
   const here = { seen: location.key, path: location.pathname, sheet, tab: !!(location.state as { tab?: boolean } | null)?.tab, idx: historyIdx() }
   const [page, setPage] = useState({ ...here, key: location.key, dir: 'none' as 'none' | 'forward' | 'back', top: false })
   if ((navType !== 'REPLACE' || here.tab) && page.seen !== location.key) {
@@ -118,18 +121,20 @@ export default function Layout() {
 
   return (
     <>
-      {/* On phones the tab bar sits after the page and sticks to the bottom of the screen; --tabbar-total is its height (0 on wide screens).
+      {/* On phones the tab bar sits after the page and sticks to the bottom of the screen; --tabbar-total is its height (0 on wide screens), with the started journey's bar over it.
           Pages that fill the screen use it, and --sidebar (index.css): the side menu's width, 0 on phones. */}
-      <div className="flex min-h-dvh flex-col pl-[var(--sidebar)] [--tabbar-total:calc(3.25rem+1px+env(safe-area-inset-bottom))] md:[--tabbar-total:0px]">
+      <div className={`flex min-h-dvh flex-col pl-[var(--sidebar)] ${journey ? '[--tabbar-total:calc(7rem+1px+env(safe-area-inset-bottom))] md:[--tabbar-total:3.75rem]' : '[--tabbar-total:calc(3.25rem+1px+env(safe-area-inset-bottom))] md:[--tabbar-total:0px]'}`}>
       {/* Slide transitions only in the installed app: a browser tab already animates its own back swipe */}
       <div key={page.key} className={`flex-1 ${!slides ? '' : page.dir === 'forward' ? 'page-forward' : page.dir === 'back' ? 'page-back' : ''}`}>
         <Suspense fallback={<div className="min-h-dvh bg-canvas" />}>
           <Outlet />
         </Suspense>
       </div>
+      <div className="sticky bottom-0 z-[1000]">
+      <JourneyBar />
       <nav
         aria-label={t('nav.mainMenu')}
-        className="sticky bottom-0 z-[1000] border-t border-separator bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+        className="border-t border-separator bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
       >
         <ul className="mx-auto flex max-w-2xl">
           {TABS.map((tab) => (
@@ -153,6 +158,7 @@ export default function Layout() {
           ))}
         </ul>
       </nav>
+      </div>
       </div>
       <nav
         aria-label={t('nav.mainMenu')}

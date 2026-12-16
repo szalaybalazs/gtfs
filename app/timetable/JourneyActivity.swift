@@ -1,0 +1,95 @@
+//
+//  JourneyActivity.swift
+//  timetable
+//
+//  The started journey's Live Activity (T-71; its looks: BudapestGONEWidgets/JourneyActivityWidget.swift). Brought up to date
+//  while the app is awake, and in the background as often as iOS allows, as the followed trip's (TripFollower).
+//
+
+import ActivityKit
+import Foundation
+
+@MainActor
+enum JourneyActivity {
+    private typealias Live = Activity<JourneyActivityAttributes>
+    private static var current: Live? { Live.activities.first { $0.activityState == .active || $0.activityState == .stale } }
+
+    /// One after the other: started, changed and ended from several places, they must not overtake each other. Each takes the
+    /// journey as it is when its turn comes; ended by then, nothing comes back.
+    private static var last: Task<Void, Never>?
+    private static func inTurn(_ work: @escaping @MainActor () async -> Void) async {
+        let before = last
+        let mine = Task {
+            await before?.value
+            await work()
+        }
+        last = mine
+        await mine.value
+    }
+
+    static func start() async { await inTurn { if let j = ActiveJourney.shared.model?.journey { await begin(j) } } }
+    static func update() async { await inTurn { if let j = ActiveJourney.shared.model?.journey { await change(j) } } }
+    static func end() async { await inTurn { await clear() } }
+
+    private static func begin(_ j: Journey) async {
+        await clear()
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        // One thing to follow at a time
+        await TripFollower.shared.stop()
+        if (try? Live.request(attributes: .init(), content: content(j))) != nil { UserDefaults.standard.set(install, forKey: "journey-activity-install") }
+    }
+
+    /// Where this build is installed: another place after every install
+    private static var install: String { Bundle.main.bundlePath }
+
+    /// Swiped away, it stays away. iOS also ends it when a new build is installed: then it comes back
+    private static func change(_ j: Journey) async {
+        guard let a = current else {
+            if UserDefaults.standard.string(forKey: "journey-activity-install") != install { await begin(j) }
+            return
+        }
+        let new = content(j)
+        if a.content.state != new.state { await a.update(new) }
+    }
+
+    private static func clear() async { for a in Live.activities { await a.end(nil, dismissalPolicy: .immediate) } }
+
+    private static func content(_ j: Journey) -> ActivityContent<JourneyActivityAttributes.ContentState> {
+        let state = state(j, now: Date())
+        // (a vehicle you won't catch: nothing follows by itself)
+        return .init(state: state, staleDate: state.steps.count == 1 && state.trouble != nil && !state.risky ? nil : state.steps.first?.until)
+    }
+
+    private static func state(_ j: Journey, now: Date) -> JourneyActivityAttributes.ContentState {
+        let at = j.step(now), end = j.destination
+        func step(_ kind: JourneyActivityAttributes.Step.Kind, _ r: Journey.Ride?, _ place: String, _ until: Date) -> JourneyActivityAttributes.Step {
+            .init(kind: kind, line: r?.line, headsign: r?.headsign, place: place, until: until, delay: r.flatMap { $0.live ? $0.delay : nil })
+        }
+        var steps: [JourneyActivityAttributes.Step] = []
+        func ahead(from i: Int, boarded: Bool) {
+            for (k, leg) in j.legs.enumerated() where k >= i {
+                guard case .ride(let r) = leg else { continue }
+                if k > i || !boarded {
+                    steps.append(step(.board, r, r.from.name ?? "", r.departure))
+                }
+                steps.append(step(.ride, r, r.to.name ?? "", r.arrival))
+            }
+            if j.arrival > steps.last?.until ?? now { steps.append(step(.walk, nil, end, j.arrival)) }
+        }
+        switch at.step {
+        case .leave(let i, let r, let until):
+            steps.append(step(.leave, r, r?.from.name ?? end, until))
+            if r == nil { steps.append(step(.walk, nil, end, j.arrival)) } else { ahead(from: i, boarded: false) }
+        case .board(let i, let r, _):
+            ahead(from: i, boarded: false)
+            if let t = at.trouble, t.at == i, t.kind != .risky { steps = [step(.board, r, r.from.name ?? "", r.departure)] }
+        case .ride(let i, _, _): ahead(from: i, boarded: true)
+        case .walk(let until): steps.append(step(.walk, nil, end, until))
+        case .there: break
+        }
+        let now = at.step.ride, rides = j.rides.filter { r in now.map { r.departure >= $0.departure } ?? false }.map(\.line)
+        // (an activity holds 4 KB: the first two steps are all that is ever drawn)
+        return .init(steps: Array(steps.prefix(2)), rides: Array(rides.prefix(5)), arrival: j.arrival, destination: end,
+                     trouble: at.trouble?.text, risky: at.trouble?.kind == .risky)
+    }
+}

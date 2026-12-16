@@ -4,11 +4,13 @@ import type { PlanPlace } from './places'
 
 /**
  * Addresses and places by name for the journey planner's ends, from Photon (photon.komoot.io: OpenStreetMap data, no key,
- * search as you type allowed within fair use; Nominatim forbids it). Only the typed text and the language leave the device.
+ * search as you type allowed within fair use; Nominatim forbids it). Only the typed text (or the point picked on the map) and
+ * the language leave the device.
  * For apps without a geocoder of their own (the web); iOS asks Apple Maps (`AddressSearch` in PlannerViewModel.swift).
  */
 
 const ENDPOINT = 'https://photon.komoot.io/api/'
+const REVERSE = 'https://photon.komoot.io/reverse'
 /** Budapest and the towns around it (west, south, east, north): nothing outside is asked for */
 const BOX = '18.6,47.1,19.7,47.9'
 /** Stops and stations are left out: the stop list has them, with their lines */
@@ -21,7 +23,16 @@ const ASKED = 12
 /** Answers near the centre of Budapest come first (Photon's location bias), before same-named streets in the towns around */
 const CENTRE = 'lat=47.4979&lon=19.0402'
 const DEBOUNCE_MS = 350
+const RETRY_MS = 1_500
+/** Addresses listed before the stops; as many empty rows keep their place until the first answer, so the stops don't jump */
+export const PLACE_ROWS = 5
 const CACHE_MAX = 60
+
+/** The device's own address lookup, where there is one (Android: src/lib/deviceGeocoder.ts): asked when Photon can't be reached */
+type DeviceGeocoder = { search(text: string): Promise<PlanPlace[]>; at(lat: number, lon: number): Promise<PlanPlace | null> }
+let device: DeviceGeocoder | null = null
+const fromDevice = new WeakSet<PlanPlace[]>()
+export const installDeviceGeocoder = (g: DeviceGeocoder) => void (device = g)
 
 type Feature = {
   geometry?: { coordinates?: unknown[] }
@@ -45,8 +56,20 @@ function toPlace(f: Feature): PlanPlace | null {
   return detail ? { name, detail, lat, lon } : { name, lat, lon }
 }
 
-/** Places matching `text`, best first; none for a text under PLACE_MIN_CHARS. Rejects when the request fails or is aborted. */
+/** Places matching `text`, best first; none for a text under PLACE_MIN_CHARS. Rejects when no one could be asked, or when aborted. */
 export async function searchPlaces(text: string, signal?: AbortSignal): Promise<PlanPlace[]> {
+  try {
+    return await photon(text, signal)
+  } catch (e) {
+    if (!device || signal?.aborted) throw e
+    // (not kept in the cache: Photon knows more, next time)
+    const places = await device.search(text.trim())
+    fromDevice.add(places)
+    return places
+  }
+}
+
+async function photon(text: string, signal?: AbortSignal): Promise<PlanPlace[]> {
   const q = text.trim()
   if (q.length < PLACE_MIN_CHARS) return []
   const key = cacheKey(q)
@@ -74,25 +97,57 @@ export async function searchPlaces(text: string, signal?: AbortSignal): Promise<
   return places
 }
 
+/** A point picked on the map before its address is known (or offline): its coordinates */
+export const mapPoint = (name: string, lat: number, lon: number): PlanPlace => ({ name, detail: `${lat.toFixed(5)}, ${lon.toFixed(5)}`, lat, lon })
+
+/** The address at a point picked on the map; null when there is none near. Rejects when no one could be asked, or when aborted. */
+export async function placeAt(lat: number, lon: number, signal?: AbortSignal): Promise<PlanPlace | null> {
+  try {
+    return await photonAt(lat, lon, signal)
+  } catch (e) {
+    if (!device || signal?.aborted) throw e
+    return device.at(lat, lon)
+  }
+}
+
+async function photonAt(lat: number, lon: number, signal?: AbortSignal): Promise<PlanPlace | null> {
+  const lang = photonLang()
+  const res = await fetch(`${REVERSE}?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}${lang ? `&lang=${lang}` : ''}`, { signal })
+  if (!res.ok) throw new Error(`photon ${res.status}`)
+  const data = (await res.json()) as { features?: Feature[] } | null
+  const place = data?.features?.[0] && toPlace(data.features[0])
+  // (the point itself, not the middle of the house it belongs to)
+  return place ? { ...place, lat, lon } : null
+}
+
 /**
  * Places for what is being typed: asked DEBOUNCE_MS after the last key, one request at a time (the next text cancels the one
- * that is out), an answer already had is reused. The last answer stays while the next is out. A failure gives none, so a
- * list that also has stops just shows those. `pending`: nothing is known for this text yet.
+ * that is out), an answer already had is reused. The last answer stays while the next is out. A request that fails is sent
+ * once more after RETRY_MS, then `failed` says so (offline, or Photon refuses connections, as on and off on 2026-12-16, and the device can't look it up itself): the stops are still there.
+ * `pending`: nothing is known for this text yet. `first`: nor is an older answer listed meanwhile (empty rows keep the place).
  */
-export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: boolean } {
+export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: boolean; failed: boolean; first: boolean; /** they are OpenStreetMap's, which has to be said */ osm: boolean } {
   const q = text.trim()
   const wanted = q.length >= PLACE_MIN_CHARS
   const cached = wanted ? cache.get(cacheKey(q)) : undefined
-  const [found, setFound] = useState<{ q: string; places: PlanPlace[] }>({ q: '', places: [] })
+  const [found, setFound] = useState<{ q: string; places: PlanPlace[]; failed: boolean }>({ q: '', places: [], failed: false })
   useEffect(() => {
     if (!wanted || cached) return
     const control = new AbortController()
-    const timer = setTimeout(() => {
-      searchPlaces(q, control.signal).then(
-        (places) => !control.signal.aborted && setFound({ q, places }),
-        () => !control.signal.aborted && setFound({ q, places: [] }),
-      )
-    }, DEBOUNCE_MS)
+    let timer: ReturnType<typeof setTimeout>
+    const ask = (after: number, again: boolean) => {
+      timer = setTimeout(() => {
+        searchPlaces(q, control.signal).then(
+          (places) => !control.signal.aborted && setFound({ q, places, failed: false }),
+          () => {
+            if (control.signal.aborted) return
+            setFound({ q, places: [], failed: true })
+            if (again) ask(RETRY_MS, false)
+          },
+        )
+      }, after)
+    }
+    ask(DEBOUNCE_MS, true)
     return () => {
       clearTimeout(timer)
       control.abort()
@@ -100,22 +155,19 @@ export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: bo
   }, [q, wanted, cached])
   const known = cached ?? (found.q === q ? found.places : undefined)
   // While the next answer is out, the last one that came stays listed
-  return { places: !wanted ? [] : (known ?? found.places), pending: wanted && !known }
+  const places = !wanted ? [] : (known ?? found.places), pending = wanted && !known
+  return { places, pending, failed: wanted && !cached && found.failed, first: pending && !places.length && !found.failed, osm: !fromDevice.has(places) }
 }
 
 /** Street words (Hungarian, with their usual short forms) that make a text look like an address rather than a stop's name */
 const STREET_WORD = /(^|\s)(utca|u\.|út|útja|tér|tere|körút|krt\.?|körtér|sor|köz|fasor|sétány|rakpart|rkp\.?|lakótelep|ltp\.?|dűlő|lépcső|sugárút|határút|street|road|square|avenue)(\s|$|\d)/i
 
 /**
- * How the planner's pickers list stops and addresses for what is typed, so stops don't crowd the addresses out:
- * - a house number (any digit): addresses first, then a few stops;
- * - a street word ("utca", "út", "tér", "körút"…; many stops are named so too): stops first, but only a few;
- * - anything else: stops first, a few more of them.
- * `places`: how many addresses are listed; with none, every stop found is shown.
+ * How many of each the planner's pickers list for what is typed: addresses come first, then stops (owner, 2026-12-16). Not so
+ * many addresses that the stops are out of reach, but all of them for a house number; fewer stops where the text looks like an
+ * address. `places`: how many addresses were found; with none, every stop is shown.
  */
-export function pickerLayout(text: string, places: number): { addressesFirst: boolean; stops: number } {
-  const q = text.trim()
-  if (/\d/.test(q)) return { addressesFirst: true, stops: places ? 3 : Infinity }
-  if (STREET_WORD.test(q)) return { addressesFirst: false, stops: places ? 3 : Infinity }
-  return { addressesFirst: false, stops: places ? 5 : Infinity }
+export function pickerLayout(text: string, places: number): { addresses: number; stops: number } {
+  const q = text.trim(), number = /\d/.test(q)
+  return { addresses: number ? SHOWN : PLACE_ROWS, stops: !places ? Infinity : number || STREET_WORD.test(q) ? 3 : 5 }
 }

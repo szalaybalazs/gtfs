@@ -3,6 +3,26 @@ import type { RouteSummary } from '@gone/shared/api'
 import { hex } from '@gone/shared/geo'
 import { hasSnow, SNOW_PATH, withoutSnow } from '@gone/shared/snow'
 
+const widths = new Map<string, number>()
+/** How wide a line's standard badge is (px): 2 × its height, long names (133E❄) as they measure, once each */
+export function badgeWidth(route: Pick<RouteSummary, 'shortName' | 'routeId'>) {
+  const full = route.shortName ?? route.routeId
+  const snow = hasSnow(full), label = snow ? withoutSnow(full) : full
+  if (label.length + (snow ? 1 : 0) < 5) return SIZES.sm * 2
+  let width = widths.get(full)
+  if (width === undefined) {
+    const s = SIZES.sm, probe = document.createElement('span')
+    probe.textContent = label
+    probe.className = 'font-sans whitespace-nowrap tabular-nums'
+    probe.style.cssText = `position:absolute;visibility:hidden;font-size:${s * 0.58}px;font-weight:700;letter-spacing:${label.length > 3 ? '-0.02em' : 'normal'}`
+    document.body.appendChild(probe)
+    width = Math.max(s * 2, Math.ceil(probe.getBoundingClientRect().width + (snow ? s * 0.58 * 1.05 : 0) + s * 0.5))
+    probe.remove()
+    widths.set(full, width)
+  }
+  return width
+}
+
 /** Badge height in px; BKK's "vh-size". */
 const SIZES = { sm: 24, lg: 32 } as const
 

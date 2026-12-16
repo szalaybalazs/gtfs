@@ -15,16 +15,19 @@ struct TripActivityWidget: Widget {
         ActivityConfiguration(for: TripActivityAttributes.self) { context in
             LockScreen(trip: context.attributes, state: context.state, phase: context.state.phase(stale: context.isStale))
                 .padding(16)
+                // See-through like the system's own player, light or dark with the phone; the text is the matching black or white
+                .activityBackgroundTint(Color(.systemBackground).opacity(0.35))
+                .activitySystemActionForegroundColor(.primary)
                 .widgetURL(url(context.attributes))
         } dynamicIsland: { context in
             let trip = context.attributes, state = context.state, phase = state.phase(stale: context.isStale)
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { LineBadge(line: trip.line, fit: true).padding(.leading, 4).padding(.top, 4) }
+                DynamicIslandExpandedRegion(.leading) { LineBadge(line: trip.line).padding(.leading, 4).padding(.top, 4) }
                 DynamicIslandExpandedRegion(.trailing) { Delay(delay: state.delay).padding(.trailing, 4).padding(.top, 6) }
                 DynamicIslandExpandedRegion(.center) { Text(trip.headsign).font(.system(size: 15, weight: .medium)).lineLimit(1) }
                 DynamicIslandExpandedRegion(.bottom) { Progress(state: state, phase: phase).padding(.horizontal, 4) }
             } compactLeading: {
-                LineBadge(line: trip.line, fit: true).scaleEffect(0.9)
+                LineBadge(line: trip.line, fit: true, pill: true).scaleEffect(0.9)
             } compactTrailing: {
                 ClockDown(state: state, phase: phase).font(.system(size: 14, weight: .semibold)).frame(width: 46)
             } minimal: {
@@ -50,16 +53,30 @@ private struct ClockDown: View {
     }
 }
 
-private struct Delay: View {
+struct Delay: View {
     let delay: Int?
     var body: some View {
         let minutes = Int((Double(abs(delay ?? 0)) / 60).rounded())
         Group {
             if delay == nil { Text(tr("Scheduled")).foregroundStyle(.secondary) }
-            else if minutes == 0 { Text(tr("On time")).foregroundStyle(.green) }
+            // (the app's own rule: under a minute is on time)
+            else if RealtimeStatus(realtime: true, delay: delay) == .onTime { Text(tr("On time")).foregroundStyle(.green) }
             else { Text((delay ?? 0) > 0 ? tr("\(minutes) min late") : tr("\(minutes) min early")).foregroundStyle((delay ?? 0) > 0 ? .red : .purple) }
         }
         .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+    }
+}
+
+/// How old the times are: a stopwatch and a clock the system runs by itself
+struct Updated: View {
+    let at: Date
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "stopwatch").font(.system(size: 11, weight: .medium))
+            // A running clock takes all the width it can get: as wide as "00:00" here
+            Text("00:00").hidden().overlay(alignment: .leading) { Text(at, style: .timer).lineLimit(1) }
+        }
+        .font(.system(size: 13)).monospacedDigit().foregroundStyle(.secondary)
     }
 }
 
@@ -70,9 +87,10 @@ private struct LockScreen: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                LineBadge(line: trip.line, fit: true)
+                LineBadge(line: trip.line)
                 Text(trip.headsign).font(.system(size: 15, weight: .medium)).lineLimit(1)
                 Spacer(minLength: 8)
+                if phase != .arrived { Updated(at: state.updated) }
                 Delay(delay: state.delay)
             }
             Progress(state: state, phase: phase)

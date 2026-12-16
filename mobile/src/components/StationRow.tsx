@@ -8,7 +8,7 @@ import { router } from 'expo-router'
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { SPACE, useColors } from '../theme'
-import RouteBadge from './RouteBadge'
+import LineBadges from './LineBadges'
 import { categoriesOf, CategoryPictogram } from './StopInfoCard'
 import Chevron from './Chevron'
 
@@ -49,10 +49,8 @@ function StationRow({ station, distance, last }: { station: Station; distance?: 
               <Text style={{ color: c.secondary, fontSize: 13, marginLeft: 2 }}>{t('stations.summary', { dirs: stops.length, lines: routes.length })}</Text>
             </View>
           ) : (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-              {routes.map((route) => (
-                <RouteBadge key={route.routeId} route={route} />
-              ))}
+            <View style={{ marginTop: 6 }}>
+              <LineBadges routes={routes} />
             </View>
           )}
         </View>
@@ -82,12 +80,8 @@ function StationRow({ station, distance, last }: { station: Station; distance?: 
                 <Text numberOfLines={1} style={{ color: c.label, fontSize: 15, fontWeight: '500' }}>
                   {(stop.headsigns ?? []).length > 0 ? t('common.towards', { to: stop.headsigns!.join(' / ') }) : t('stop.terminus')}
                 </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
-                  {(stop.routes ?? [])
-                    .filter((r) => r != null)
-                    .map((route) => (
-                      <RouteBadge key={route.routeId} route={route} />
-                    ))}
+                <View style={{ marginTop: 4 }}>
+                  <LineBadges routes={(stop.routes ?? []).filter((r) => r != null)} />
                 </View>
               </View>
               <Chevron />

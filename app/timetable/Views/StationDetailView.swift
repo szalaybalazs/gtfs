@@ -17,7 +17,6 @@ struct StationDetailView: View {
     var embedded = false
 
     @Environment(AppSettings.self) private var settings
-    @Environment(\.cardPageHidden) private var pageHidden
     @State private var stationModel = StationViewModel()
     @State private var departuresModel = DeparturesViewModel()
     @State private var tracker = DepartureTracker()
@@ -96,7 +95,7 @@ struct StationDetailView: View {
                     .toolbar { 
                         ToolbarItemGroup(placement: .topBarTrailing) {
                             ReminderButton(options: reminderOptions)
-                            FavoriteButton(options: favoriteOptions)
+                            FavoriteButton(options: favoriteOptions, whole: true)
                         }
                     }
                     .refreshable { await FreshRequest.$on.withValue(true) { await departuresModel.load(request) } }
@@ -108,9 +107,9 @@ struct StationDetailView: View {
             guard station != nil || target.from != nil else { return }
             await departuresModel.run(request)
         }
-        // Stops you open come first in search (web: recordVisit); a page still hidden under a map card isn't opened yet
-        .onChange(of: pageHidden ? nil : station?.stationId, initial: true) { _, id in
-            if let id { Usage.recordVisit("station:\(id)") }
+        // Stops you open come first in search (web: recordVisit); the map's sheet records its own when it is raised
+        .onChange(of: station?.stationId, initial: true) { _, id in
+            if let id, !embedded { Usage.recordVisit("station:\(id)") }
         }
     }
 
@@ -127,11 +126,12 @@ struct StationDetailView: View {
                 ErrorView(message: message) { retry += 1 }
             } else if let station {
                 if !embedded { header(station) }
+                // In the map's sheet what leaves next comes first: alerts above it would fill the low sheet
+                if embedded { departuresSection }
                 VStack(spacing: 0) {
                     AlertsSection(routeIds: multi ? target.lines : (fromPlatform?.routes ?? station.routes).map(\.routeId),
-                                  stopIds: fromPlatform.map { [$0.stopId] } ?? platforms.map(\.stopId), gapBelow: 24)
-                        .modifier(CardReveal())
-                    departuresSection
+                                  stopIds: fromPlatform.map { [$0.stopId] } ?? platforms.map(\.stopId), gapBelow: embedded ? nil : 24)
+                    if !embedded { departuresSection }
                 }
                 platformsSection
                 if let p = fromPlatform { StopDetailsSection(platform: p) }
@@ -142,17 +142,19 @@ struct StationDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(16) }.skeleton()
                 }
                 VStack(spacing: 0) {
-                    SectionTitle("Departures", cardTitle: true)
+                    SectionTitle("Departures")
                     Card { SkeletonDepartureRows(count: 6) }
                 }
             }
         }
         .preference(key: TimetableShownKey.self, value: timetableOn)
+        .preference(key: UpdatedKey.self, value: updated)
     }
 
     /// What the star can save here (web: StationPage favoriteOptions).
     private var favoriteOptions: [Favorite] {
-        guard let station else { return [] }
+        // (a platform the stop no longer has: nothing to save, rather than the whole stop in its place)
+        guard let station, target.from == nil || fromPlatform != nil else { return [] }
         if multi {
             let selected = station.routes.filter { target.lines.contains($0.routeId) }
             guard !selected.isEmpty else { return [] }
@@ -173,23 +175,26 @@ struct StationDetailView: View {
 
     // MARK: Sections
 
+    /// The age its header shows: none over the timetable or at a chosen time, which are the timetable's
+    private var updated: Foundation.Date? { timetableOn || reference != nil ? nil : departuresModel.updated }
+
     private func header(_ station: Station) -> some View {
         Group {
             if let platform = fromPlatform {
                 StopHeader(name: platform.name ?? station.name, headsigns: platform.headsigns,
-                           routes: platform.routes.filter { !multi || target.lines.contains($0.routeId) }, recolor: timetableOn)
+                           routes: platform.routes.filter { !multi || target.lines.contains($0.routeId) }, recolor: timetableOn, updated: updated)
             } else if multi {
                 StopHeader(name: station.name, note: tr("Selected lines"),
-                           routes: station.routes.filter { target.lines.contains($0.routeId) }, recolor: timetableOn)
+                           routes: station.routes.filter { target.lines.contains($0.routeId) }, recolor: timetableOn, updated: updated)
             } else {
-                StopHeader(name: station.name, note: tr("\(platforms.count) stops here"), routes: station.routes, compact: true)
+                StopHeader(name: station.name, note: tr("\(platforms.count) stops here"), routes: station.routes, compact: true, updated: updated)
             }
         }
     }
 
     private var departuresSection: some View {
         VStack(spacing: 0) {
-            SectionTitle(title: "Departures", timetableNote: timetableOn, cardTitle: true) {
+            SectionTitle(title: "Departures", timetableNote: timetableOn) {
                 if canBoard || canTimetable { viewSwitch }
             }
             Card {
@@ -204,7 +209,7 @@ struct StationDetailView: View {
                     ErrorView(message: message) { await departuresModel.load(request) }
                 } else {
                     // A second-resolution clock drives the countdowns; a chosen time stays fixed
-                    TimelineView(.periodic(from: .now, by: pageHidden || reference != nil ? 3600 : 1)) { context in
+                    TimelineView(.periodic(from: .wholeSecond, by: reference != nil ? 3600 : 1)) { context in
                         departureRows(now: reference ?? context.date, clock: context.date)
                     }
                 }

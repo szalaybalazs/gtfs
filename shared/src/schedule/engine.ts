@@ -278,13 +278,13 @@ type Row = {
   realtime: boolean
 }
 
-const withRealtime = (scheduled: number, delay: number | null, time: number | null) =>
+export const withRealtime = (scheduled: number, delay: number | null, time: number | null) =>
   time != null
     ? { at: time * 1000, delay: Math.round((time * 1000 - scheduled) / 1000) }
     : { at: scheduled + (delay ?? 0) * 1000, delay }
 
 const tripIdSets = new WeakMap<ScheduleRoute, Set<string>>()
-const hasTrip = (route: ScheduleRoute | undefined, tripId: string) => {
+export const hasTrip = (route: ScheduleRoute | undefined, tripId: string) => {
   if (!route) return false
   let set = tripIdSets.get(route)
   if (!set) tripIdSets.set(route, (set = new Set(routeTripIds(route))))

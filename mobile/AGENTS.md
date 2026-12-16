@@ -19,6 +19,10 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - `src/polyfills.ts`: a UTF-8 `TextDecoder` if Hermes lacks one.
 - `_layout.tsx` installs the OpenStreetMap foot router (`shared/src/planner/osmFootRouter.ts`): real walks at a journey's
   ends and the walks' lines on its map, online only. The planner's place picker asks Photon for addresses from 3 characters.
+- Line and trip pages open from the stored schedule (shared `linesAndTrips.ts`): an API error shows only when nothing is known.
+- `LineBadges` (a stop's lines, two rows then "+8") measures long names in a layout effect, before the first frame; needs the
+  New Architecture's synchronous layout.
+- `PointPicker` (a planned journey's end on the map): its map must have no padding, the pin's tip is the view's middle.
 - `src/lib/tripPreview.ts`: the tapped row's line and destination for the trip page while it loads (web uses router state).
 - `src/lib/useCompass.ts` `useHasCompass`: no sensor list without a sensor library, so it listens for a heading for 5 s and
   remembers the answer (`has-compass`); expo-location keeps one heading watch per app, so the probe ends before the button
@@ -41,6 +45,8 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - Type-check: `npx tsc --noEmit` (also covers the shared files it imports).
 - Local servers (Metro only, ignored in release builds): `EXPO_PUBLIC_API_URL=http://127.0.0.1:4010` and/or
   `EXPO_PUBLIC_ORIGIN=http://127.0.0.1:4002` (schedule files) before `npx expo start`, with `adb reverse` for each port.
+- `INSTALL_FAILED_USER_RESTRICTED` on the Xiaomi: MIUI's window (`AdbInstallActivity`) was refused, covered (Home pressed) or closed
+  itself; `adb logcat -b events | grep AdbInstall` tells which. Its "Install via USB" list (Security app) has a switch per app.
 - A phone with the released app can't take a debug build over it (other signing key); don't uninstall it (favourites).
 
 ## Release (signed APK at budapestgone.com/apk)

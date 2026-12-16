@@ -63,6 +63,12 @@ final class JourneyViewModel {
         return now.stops
     }
 
+    /// One look at the newest times, for a moment awake in the background
+    func refresh(walkKmh: Double) async {
+        await ScheduleStore.shared.fetchFresh(await look(walkKmh).sorted(), fresh: false)
+        _ = await look(walkKmh)
+    }
+
     /// The vehicles around the rides still ahead
     func follow() async {
         while !Task.isCancelled {
@@ -104,6 +110,7 @@ extension JourneyPoint {
 struct JourneyView: View {
     @State private var model: JourneyViewModel
     @State private var full = false
+    private let active = ActiveJourney.shared
     @Environment(AppSettings.self) private var settings
 
     init(journey: Journey) { _model = State(initialValue: JourneyViewModel(journey)) }
@@ -116,6 +123,14 @@ struct JourneyView: View {
                     .frame(height: 220)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .accessibilityAddTraits(.isButton)
+                if active.model?.journey.id != journey.id, journey.arrival > Date(), let goal = PlannerViewModel.shared.goal(of: journey) {
+                    Button { withAnimation { active.start(journey, to: goal) } } label: {
+                        Text("Start journey").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .background(Color(hex: "#b5179e"), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
                 JourneyTimeline(model: model)
             }
             .padding(16)
@@ -131,12 +146,19 @@ struct JourneyView: View {
         .task { await model.run(walkKmh: settings.walkKmh) }
         .task { await model.follow() }
         .task { await model.walks() }
-        .sheet(isPresented: $full) {
+        .journeyFullMap(model, isPresented: $full)
+    }
+}
+
+extension View {
+    /// The journey's map over the whole screen
+    func journeyFullMap(_ model: JourneyViewModel, isPresented: Binding<Bool>) -> some View {
+        sheet(isPresented: isPresented) {
             NavigationStack {
                 JourneyFullMap(model: model)
                     .transitDestinations()
                     .toolbar(.hidden, for: .navigationBar)
-                    .fullMapClose { full = false }
+                    .fullMapClose { isPresented.wrappedValue = false }
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -144,16 +166,21 @@ struct JourneyView: View {
     }
 }
 
+/// In a started journey: whether the rest can be changed from a ride on, and doing it
+struct JourneySwaps {
+    let at: (Int) -> Bool
+    let pick: (Int) -> Void
+}
+
 /// What to do now, how fresh the times are, then every leg in order.
-private struct JourneyTimeline: View {
+struct JourneyTimeline: View {
     let model: JourneyViewModel
-    /// In the map's sheet
-    var card = false
+    var swaps: JourneySwaps?
 
     var body: some View {
         let journey = model.journey
         VStack(spacing: 12) {
-            SectionTitle(title: "Details", cardTitle: card) {
+            SectionTitle(title: "Details") {
                 if let updated = model.updated, journey.rides.contains(where: \.live) {
                     RefreshedAge(updated: updated)
                         .accessibilityElement(children: .combine).accessibilityLabel("Live times")
@@ -166,7 +193,7 @@ private struct JourneyTimeline: View {
                     ForEach(Array(journey.legs.enumerated()), id: \.offset) { i, leg in
                         switch leg {
                         case .walk(let w): WalkRow(walk: w, first: i == 0, last: i == journey.legs.count - 1, arrival: journey.arrival)
-                        case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [])
+                        case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey), at: i, swaps: swaps)
                         }
                     }
                 }
@@ -176,8 +203,17 @@ private struct JourneyTimeline: View {
     }
 }
 
+/// Only the next vehicle to board lists the others that go there; later ones fold theirs into a line, unless theirs is the
+/// one needed now: the change to it is missed, or it is cancelled. (shared/src/planner/usePlanner.ts `othersFolded`)
+private func brief(_ i: Int, _ j: Journey) -> Bool {
+    guard case .ride(let r) = j.legs[i], !r.cancelled else { return false }
+    if i > 0, case .walk(let w) = j.legs[i - 1], let c = w.connection, c.missed { return false }
+    let now = Date()
+    return j.legs[..<i].contains { if case .ride(let b) = $0 { b.departure > now } else { false } }
+}
+
 /// Rides along their line's own path in its colour, walks dotted, and the vehicles you are about to take.
-private struct JourneyMap: View {
+struct JourneyMap: View {
     let model: JourneyViewModel
     let big: Bool
     var selection: MapSelection?
@@ -188,7 +224,7 @@ private struct JourneyMap: View {
 
     var body: some View {
         if let region = big ? model.wideRegion : model.region {
-            AppMapView(initialRegion: region, regionID: "\(model.paths.count)", lines: lines, stops: stops,
+            AppMapView(initialRegion: region, regionID: "\(model.paths.count)", covered: big ? MapCardHeight.low : 0, lines: lines, stops: stops,
                        vehicles: model.vehicles.map { MapVehicle(id: $0.id, coordinate: $0.coordinate, bearing: $0.bearing, line: $0.route) },
                        selectedVehicleId: { if case .vehicle(let id)? = selection { id } else { nil } }(),
                        interactive: big, showsUserLocation: true, showsCompass: big,
@@ -205,7 +241,7 @@ private struct JourneyMap: View {
             // Along the streets between the ends walked between: a metro platform's exit, not its point (a straight link joins them)
             case .walk(let w):
                 let way = model.walkPaths[i] ?? [w.fromExit?.coordinate ?? w.from.coordinate, w.toExit?.coordinate ?? w.to.coordinate]
-                return MapLine(id: "\(i)", coordinates: (w.fromExit == nil ? [] : [w.from.coordinate]) + way + (w.toExit == nil ? [] : [w.to.coordinate]), color: .secondary, width: 4, dotted: true)
+                return MapLine(id: "\(i)", coordinates: (w.fromExit == nil ? [] : [w.from.coordinate]) + way + (w.toExit == nil ? [] : [w.to.coordinate]), color: .secondary, width: 5, dotted: true)
             case .ride(let r): return MapLine(id: "\(i)", coordinates: model.paths[i] ?? ([r.from] + r.via + [r.to]).map(\.coordinate), color: color(r), width: 5)
             }
         }
@@ -256,21 +292,16 @@ private struct JourneyFullMap: View {
     }
 }
 
-/// The journey in the map's sheet: its summary; pulled up, every leg.
+/// The journey in the map's sheet: its summary, then every leg.
 private struct JourneyCardPage: View {
     let model: JourneyViewModel
-    @Environment(\.cardExpanded) private var expanded
 
     var body: some View {
-        VStack(spacing: 12) {
-            VStack(spacing: 8) {
-                JourneySummary(j: model.journey).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 8)
-                ExpandButton(title: "Details", hidden: expanded)
-            }
-            .cardSmallPart()
-            JourneyTimeline(model: model, card: true).cardPage(expanded).padding(.top, -50).zIndex(-1)
+        VStack(spacing: 16) {
+            // Clear of the sheet's X
+            JourneySummary(j: model.journey).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4).padding(.trailing, 40).padding(.vertical, 8)
+            JourneyTimeline(model: model)
         }
-        .preference(key: CardExpandableKey.self, value: true)
     }
 }
 
@@ -312,7 +343,9 @@ private struct WalkRow: View {
     let arrival: Date
 
     var body: some View {
-        if first { end(walk.start, walk.from.name ?? tr("My location")) }
+        // (none at a platform of the stop picked: the ride's own first or last row is the end)
+        let there = walk.role != .transfer && walk.metres == 0 && walk.seconds == 0
+        if first, !there { end(walk.start, walk.from.name ?? tr("My location")) }
         // A change on the same platform still says how much time there is
         if walk.seconds >= 30 || walk.role == .transfer {
             JourneyRow {
@@ -329,7 +362,7 @@ private struct WalkRow: View {
                 .padding(.vertical, 8)
             }
         }
-        if last { end(arrival, walk.to.name ?? tr("Destination")) }
+        if last, !there { end(arrival, walk.to.name ?? tr("Destination")) }
     }
 
     private func minutes(_ s: Int) -> Int { max(1, Int((Double(s) / 60).rounded())) }
@@ -366,7 +399,13 @@ private struct WalkRow: View {
 private struct RideRows: View {
     let ride: Journey.Ride
     let options: [Journey.Ride]
+    /// The other vehicles folded into one line
+    let brief: Bool
+    /// Its place in the legs
+    let at: Int
+    let swaps: JourneySwaps?
     @State private var open = false
+    @State private var othersOpen = false
 
     private var color: Color { Color(hex: ride.line.color ?? "#6b7280") }
 
@@ -375,7 +414,7 @@ private struct RideRows: View {
         JourneyRow { color.frame(width: 6) } content: {
             NavigationLink(value: target(ride)) {
                 HStack(spacing: 8) {
-                    LineBadge(line: ride.line, fit: true)
+                    LineBadge(line: ride.line)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ride.headsign ?? "").font(.system(size: 15, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
                         if ride.cancelled {
@@ -391,6 +430,16 @@ private struct RideRows: View {
                 .padding(.vertical, 6).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+        }
+        if let swaps, swaps.at(at) {
+            JourneyRow { color.frame(width: 6) } content: {
+                Button { swaps.pick(at) } label: {
+                    Text("Other ways on").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
+                        .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.fill, in: Capsule()).contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, 6)
+            }
         }
         JourneyRow { color.frame(width: 6) } content: {
             Button { withAnimation(.easeInOut(duration: 0.2)) { open.toggle() } } label: {
@@ -427,11 +476,22 @@ private struct RideRows: View {
     /// What else goes there: you may be at the stop sooner than planned, or miss this one
     private var others: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("These go there too").font(.system(size: 13)).foregroundStyle(Theme.secondary)
-            ForEach(options, id: \.self) { o in
+            if brief {
+                Button { withAnimation(.easeInOut(duration: 0.2)) { othersOpen.toggle() } } label: {
+                    HStack(spacing: 4) {
+                        Text(tr("These go there too") + " · \(options.count)")
+                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).rotationEffect(.degrees(othersOpen ? 180 : 0))
+                    }
+                    .font(.system(size: 13)).foregroundStyle(Theme.secondary).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("These go there too").font(.system(size: 13)).foregroundStyle(Theme.secondary)
+            }
+            ForEach(brief && !othersOpen ? [] : options, id: \.self) { o in
                 NavigationLink(value: target(o)) {
                     HStack(spacing: 8) {
-                        LineBadge(line: o.line, fit: true)
+                        LineBadge(line: o.line)
                         HStack(spacing: 3) {
                             Text(TimeFormat.clock(o.departure)).foregroundStyle(Theme.color(o.status))
                             if o.live { LiveIcon(size: 11).foregroundStyle(Theme.color(o.status)) }
@@ -440,6 +500,7 @@ private struct RideRows: View {
                         Spacer(minLength: 0)
                         // When this one gets you to the destination; not when it reaches this ride's last stop (a change, not where you go)
                         if let there = o.destinationArrival {
+                            Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary)
                             Text(tr("arrive \(TimeFormat.clock(there))")).font(.system(size: 15, weight: .medium)).monospacedDigit().lineLimit(1)
                         }
                     }
