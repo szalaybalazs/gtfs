@@ -376,7 +376,7 @@ export const pt: Record<MessageKey, Message> = {
   'plan.destination': 'Destino',
   'journey.start': 'Iniciar viagem',
   'journey.title': 'A sua viagem',
-  'journey.end': 'Terminar',
+  'journey.end': 'Terminar a viagem',
   'journey.departsIn': 'Parte em {n} min',
   'journey.departsNow': 'Parte agora',
   'journey.left': 'Já partiu',

@@ -108,11 +108,11 @@ private struct Swap: Hashable { let at: Int }
 private struct WholeJourney: View {
     let model: JourneyViewModel
     @State private var full = false
-    @State private var swap: Swap?
+    @State private var path = NavigationPath()
     private let active = ActiveJourney.shared
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             TimelineView(.periodic(from: .now, by: 10)) { context in
                 let j = model.journey
                 ScrollView {
@@ -122,7 +122,8 @@ private struct WholeJourney: View {
                             .frame(height: 180)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .accessibilityAddTraits(.isButton)
-                        JourneyTimeline(model: model, swaps: JourneySwaps(at: { j.canSwap(at: $0, context.date) }, pick: { swap = Swap(at: $0) }))
+                        JourneyTimeline(model: model, swaps: JourneySwaps(at: { j.canSwap(at: $0, context.date) }, pick: { path.append(Swap(at: $0)) }))
+                        end
                     }
                     .padding(16)
                 }
@@ -131,15 +132,25 @@ private struct WholeJourney: View {
             .background(Theme.canvas)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("End") { finish() }.tint(Theme.late) }
                 ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "chevron.down") { active.open = false } }
             }
-            .navigationDestination(item: $swap) { RestList(model: model, swap: $0) { swap = nil } }
+            .navigationDestination(for: Swap.self) { RestList(model: model, swap: $0) { if !path.isEmpty { path.removeLast() } } }
             .transitDestinations()
         }
         .task(id: ObjectIdentifier(model)) { await model.follow() }
         .task(id: ObjectIdentifier(model)) { await model.walks() }
         .journeyFullMap(model, isPresented: $full)
+        .onChange(of: active.home) { full = false; path = NavigationPath() }
+    }
+
+    /// Under the journey: at the top it was taken for the way back (owner, 2026-12-16)
+    private var end: some View {
+        Button { finish() } label: {
+            Text("End journey").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.late)
+                .frame(maxWidth: .infinity).padding(.vertical, 14)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     /// Back to the page first: without its journey there would be nothing to draw on the way
@@ -152,7 +163,7 @@ private struct WholeJourney: View {
     }
 
     private func warning(_ trouble: JourneyTrouble) -> some View {
-        Button { swap = Swap(at: trouble.at) } label: {
+        Button { path.append(Swap(at: trouble.at)) } label: {
             HStack(spacing: 12) {
                 Text(trouble.text).font(.system(size: 15, weight: .medium)).foregroundStyle(trouble.color)
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)

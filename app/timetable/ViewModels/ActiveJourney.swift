@@ -20,6 +20,18 @@ final class ActiveJourney {
     private(set) var model: JourneyViewModel?
     /// The whole journey is open over the page
     var open = false
+    /// Counts up to bring the open sheet back to its first page
+    private(set) var home = 0
+
+    /// From outside the app: the app first, as it was left, then the sheet (opened while the app still appears, it showed a frame
+    /// or two late). Already open, it stays and goes back to its first page.
+    func show(after wait: Duration) {
+        if open { home += 1; return }
+        Task {
+            try? await Task.sleep(for: wait)
+            if model != nil { open = true }
+        }
+    }
     /// Where it goes: for planning the rest again
     @ObservationIgnored private var to: PlanPlace?
     private static let key = "active-journey-v1"

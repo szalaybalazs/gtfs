@@ -96,9 +96,6 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
             <h2 className="text-[22px] leading-tight font-bold tabular-nums">
               {clock(baseMs, j.departure)} – {clock(baseMs, j.arrival)} <span className="ml-1 text-[17px] font-normal text-secondary">{durationText(t, j.arrival - j.departure)}</span>
             </h2>
-            <button type="button" onClick={endJourney} className="shrink-0 rounded-full bg-fill px-4 py-1.5 text-[15px] font-semibold text-late active:opacity-60">
-              {t('journey.end')}
-            </button>
           </div>
         </div>
         <div data-scroll className="min-h-0 flex-1 space-y-gutter overflow-y-auto overscroll-contain px-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
@@ -118,6 +115,9 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
                 </Suspense>
               </div>
               <JourneyTimeline live={live} swaps={(at) => canSwap(j, baseMs, at, now)} onSwap={setSwap} />
+              <button type="button" onClick={endJourney} className="w-full rounded-2xl bg-surface px-gutter py-3.5 text-[17px] font-semibold text-late active:bg-fill">
+                {t('journey.end')}
+              </button>
             </>
           )}
         </div>

@@ -46,12 +46,8 @@ struct ContentView: View {
         .environment(\.locale, settings.language == .auto ? Locale.current : L10n.locale)
         .id(settings.language)
         .onOpenURL { url in
-            // The journey on the lock screen or in the Dynamic Island: there at once, without the sheet sliding up
-            if url.host == "journey" {
-                var still = Transaction(); still.disablesAnimations = true
-                withTransaction(still) { ActiveJourney.shared.open = ActiveJourney.shared.model != nil }
-                return
-            }
+            // The journey on the lock screen or in the Dynamic Island
+            if url.host == "journey" { ActiveJourney.shared.show(after: .milliseconds(400)); return }
             // A widget, the followed trip or a notification tapped: its page on the Home tab
             let station = StationTarget(url: url), trip = TripTarget(url: url)
             guard station != nil || trip != nil else { return }

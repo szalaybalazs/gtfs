@@ -1,19 +1,19 @@
 // First: the shared code's storage (this file can run before the app's layout)
 import '../platform'
-import { openJourneySheet } from '@gone/shared/planner/activeJourney'
+import { activeJourney } from '@gone/shared/planner/activeJourney'
+import { openJourney } from '../lib/openJourney'
 
 /**
  * Rewrites incoming links before Expo Router sees them (https://docs.expo.dev/router/advanced/native-intent/).
  * The widget's link, as on iOS: budapestgone://station?id=<stationId>&from=<stopId>&lines=a,b → /station/<id>?from=…&lines=…
  * Everything else passes through unchanged.
  */
-export function redirectSystemPath({ path }: { path: string; initial: boolean }): string {
+export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }): string | null {
   try {
-    // The started journey's notification: its sheet, over the home page
+    // The started journey's notification: the app as it was left, then the journey's page on top (at a cold start: over Home)
     if (/^(?:[a-z][\w+.-]*:\/\/)?\/?active-journey\b/i.test(path)) {
-      // (after the page has changed: the sheet makes way for any new page)
-      setTimeout(() => openJourneySheet(true), 500)
-      return '/'
+      setTimeout(() => activeJourney() && openJourney(), initial ? 500 : 0)
+      return initial ? '/' : null
     }
     // `path` may be the whole URL (scheme included) or just the path part
     const m = /^(?:[a-z][\w+.-]*:\/\/)?\/?station\/?\?(.*)$/i.exec(path)
