@@ -260,7 +260,7 @@ actor ScheduleStore {
         // A live-only trip's destination is named from the stops snapshot
         let names = await StopsSnapshotStore.shared.stopNames()
         let local = ScheduleEngine.departures(data, book: book, rt: currentRealtime(covered), request: req) { names[$0] }
-        return DeparturesViewModel.OfflinePart(departures: local, otherStopIds: r.stopIds.filter { !covered.contains($0) })
+        return DeparturesViewModel.OfflinePart(departures: local, otherStopIds: r.stopIds.filter { !covered.contains($0) }, updated: updated(covered))
     }
 
     /// The day's last departure of these lines (any when nil) from these stops, when it leaves within two hours; nil also when
@@ -428,8 +428,14 @@ actor ScheduleStore {
         let j = JourneyLive.updated(journey, settings: settings(walkKmh), look, cancelled: cancelled, world: world)
         var stops = Set(j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 }), options: [Int: [Journey.Ride]] = [:]
         if let network, let book, network.data === data { (options, stops) = JourneyLive.options(network, book: book, j, now: now, look, cancelled: cancelled) }
-        let at = j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0.flatMap { rtByStop[$0] } }.filter { now.timeIntervalSince($0.received) <= Self.keepSeconds }.map(\.at).max()
-        return JourneyNow(journey: j, options: options, updated: at.map { Foundation.Date(timeIntervalSince1970: TimeInterval($0)) }, stops: stops)
+        return JourneyNow(journey: j, options: options, updated: updated(j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 }), stops: stops)
+    }
+
+    /// When the newest real times shown for these stops were sent; nil: none
+    private func updated(_ stops: [String]) -> Foundation.Date? {
+        let now = Foundation.Date()
+        return stops.compactMap { rtByStop[$0] }.filter { now.timeIntervalSince($0.received) <= Self.keepSeconds }.map(\.at).max()
+            .map { Foundation.Date(timeIntervalSince1970: TimeInterval($0)) }
     }
 
     private var ridePaths: (key: String, regional: Bool, paths: RidePath)?

@@ -22,7 +22,7 @@ struct TripActivityWidget: Widget {
         } dynamicIsland: { context in
             let trip = context.attributes, state = context.state, phase = state.phase(stale: context.isStale)
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { LineBadge(line: trip.line, fit: true).padding(.leading, 4).padding(.top, 4) }
+                DynamicIslandExpandedRegion(.leading) { LineBadge(line: trip.line).padding(.leading, 4).padding(.top, 4) }
                 DynamicIslandExpandedRegion(.trailing) { Delay(delay: state.delay).padding(.trailing, 4).padding(.top, 6) }
                 DynamicIslandExpandedRegion(.center) { Text(trip.headsign).font(.system(size: 15, weight: .medium)).lineLimit(1) }
                 DynamicIslandExpandedRegion(.bottom) { Progress(state: state, phase: phase).padding(.horizontal, 4) }
@@ -86,7 +86,7 @@ private struct LockScreen: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                LineBadge(line: trip.line, fit: true)
+                LineBadge(line: trip.line)
                 Text(trip.headsign).font(.system(size: 15, weight: .medium)).lineLimit(1)
                 Spacer(minLength: 8)
                 if phase != .arrived { Updated(at: state.updated) }

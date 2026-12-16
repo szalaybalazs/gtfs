@@ -175,6 +175,21 @@ extension Journey.Label {
     }
 }
 
+extension Journey {
+    /// What its card says about it, "Hurry" first. With one vehicle there is nothing to change: "No changes" instead of
+    /// how few or how safe they are.
+    var tags: [String] {
+        let direct = rides.count == 1
+        var out: [String] = []
+        if labels.contains(.hurry) { out.append(Label.hurry.title) }
+        for l in labels where l != .hurry {
+            let title = direct && (l == .fewestTransfers || l == .robust) ? tr("No changes") : l.title
+            if !out.contains(title) { out.append(title) }
+        }
+        return out
+    }
+}
+
 /// When and where the first vehicle leaves: its real time once it reports, the timetable's crossed out when it differs.
 private struct FirstRide: View {
     let ride: Journey.Ride
@@ -214,19 +229,22 @@ struct JourneyCard: View {
                 Spacer(minLength: 8)
                 if !bare { duration }
             }
-            let labels = j.labels.filter { $0 != .hurry }
+            let tags = j.tags
             if bare {
                 // No caption here: the labels go beside the lines instead of on a row of their own
-                HStack(alignment: .top, spacing: 6) { legs; Spacer(minLength: 4); chips(labels) }
+                HStack(alignment: .top, spacing: 6) { legs; Spacer(minLength: 4); chips(tags) }
             } else {
                 legs
             }
             if let r = j.rides.first { FirstRide(ride: r) }
-            if !bare, caption != nil || !labels.isEmpty { HStack(spacing: 6) {
-                if let caption { Text(caption).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
-                Spacer(minLength: 4)
-                chips(labels)
-            } }
+            if !bare, caption != nil || !tags.isEmpty {
+                let text = caption.map { Text($0).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
+                // Side by side, or the tags under the caption rather than cutting it off
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { text; Spacer(minLength: 4); chips(tags) }
+                    VStack(alignment: .leading, spacing: 8) { text; HStack(spacing: 6) { chips(tags) } }
+                }
+            }
             if !bare { switch j.warning {
             case .hurry, .gone: HurryNow(journey: j)
             case .risky(let stop):
@@ -244,9 +262,9 @@ struct JourneyCard: View {
         Text(journeyMinutes(journey.arrival.timeIntervalSince(journey.departure))).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
     }
 
-    private func chips(_ labels: [Journey.Label]) -> some View {
-        ForEach(labels, id: \.self) { l in
-            Text(l.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
+    private func chips(_ tags: [String]) -> some View {
+        ForEach(tags, id: \.self) { t in
+            Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
                 .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accent.opacity(0.12), in: Capsule())
         }
     }

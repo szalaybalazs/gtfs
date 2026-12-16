@@ -28,6 +28,8 @@ final class DeparturesViewModel {
     private(set) var loaded = false
     /// The stops the current `departures` were fetched for (while a new request is in flight they are still the previous ones).
     private(set) var loadedStopIds: [String] = []
+    /// When the real times among them were sent; nil: none at hand
+    private(set) var updated: Foundation.Date?
 
     private let client: GraphQLClient
     /// The times refresh this often (the same 10 s as the vehicles).
@@ -62,6 +64,7 @@ final class DeparturesViewModel {
     @discardableResult
     private func showOffline(_ r: DeparturesRequest) async -> Bool {
         guard let offline = Self.offline, let part = await offline(r), !Task.isCancelled else { return false }
+        updated = part.updated
         var rest = r
         rest.stopIds = part.otherStopIds
         let kept = otherRows?.request == rest ? otherRows!.list
@@ -75,6 +78,7 @@ final class DeparturesViewModel {
     struct OfflinePart: Sendable {
         let departures: [Departure]
         let otherStopIds: [String]
+        var updated: Foundation.Date? = nil
     }
 
     /// The offline schedule (set at launch: ScheduleStore in the app, StoredDepartures in the widgets).
@@ -165,6 +169,7 @@ final class DeparturesViewModel {
         // (mixed groups) are merged in when the API answers
         if let offline = Self.offline, let part = await offline(r) {
             guard !Task.isCancelled else { return }
+            updated = part.updated
             var rest = r
             rest.stopIds = part.otherStopIds
             if !loaded, !rest.stopIds.isEmpty, let list = await Self.last(rest) { otherRows = (rest, list) }

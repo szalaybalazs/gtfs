@@ -2242,7 +2242,21 @@
       }
     },
     "Hurry" : {
-
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siess"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apresse-se"
+          }
+        }
+      }
     },
     "Its favourites move to the “%@” tab." : {
       "extractionState" : "manual",
@@ -3021,6 +3035,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noturno"
+          }
+        }
+      }
+    },
+    "No changes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Átszállás nélkül"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem transbordos"
           }
         }
       }

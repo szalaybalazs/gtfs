@@ -191,6 +191,8 @@ struct StationDetailView: View {
     private var departuresSection: some View {
         VStack(spacing: 0) {
             SectionTitle(title: "Departures", timetableNote: timetableOn) {
+                // (a chosen time shows the timetable's)
+                if !timetableOn, reference == nil, let updated = departuresModel.updated { RefreshedAge(updated: updated) }
                 if canBoard || canTimetable { viewSwitch }
             }
             Card {

@@ -785,7 +785,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Area:** `shared/`, `web/`, `mobile/`
 - **What:** line and trip pages from the stored schedule (T-3: port `ScheduleRoutes.swift`); last known live times kept 10 min
   (T-56; their rule is 90 s, `shared/src/schedule/realtime.ts`); the native feel of the sheet (T-55); the star on a platform (T-61);
-  alerts stored once (T-62); walk dots and badges on the journey's page (T-60). Their rolling numbers: measure before changing.
+  alerts stored once (T-62); walk dots and badges on the journey's page (T-60). Red age and the planner's tags (T-67). Their rolling numbers: measure before changing.
 
 ## T-59: Stop names lose BKK's " M" / " H" when built from the stored files
 
@@ -843,3 +843,12 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 - **Status:** todo: five sketches shown 2026-12-16, the owner picks
 - **Added:** 2026-12-16 (owner: the dashed line looks brutal next to the rest; should the first stop show?)
+
+## T-67: iOS: old live times in red, planner tags that fit the journey
+
+- **Status:** done on iOS 2026-12-16 (web and Android: T-58)
+- **Added:** 2026-12-16
+- **Area:** `app/` (`RefreshedAge`, `StationDetailView`, `PlannerView`, `TripActivityWidget`)
+- **What:** the age counter is red from 2 minutes on, and the stop page has it too (by "Departures"). A journey with one vehicle
+  says "No changes" instead of "Fewest changes" / "Safe changes"; one you have to hurry for has a "Hurry" tag. The word is
+  "change" everywhere, never "transfer". The followed trip's card has the standard badge (compact Dynamic Island: still narrow).
