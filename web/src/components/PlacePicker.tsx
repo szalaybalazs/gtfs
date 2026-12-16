@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { useT } from '@gone/shared/i18n'
 import { PICKER_STOPS } from '@gone/shared/lookAhead'
 import { addRecentPlace, useRecentPlaces, type PlanEnd, type PlanPlace } from '@gone/shared/planner/places'
-import { pickerLayout, usePlaceSearch } from '@gone/shared/planner/placeSearch'
+import { PLACE_ROWS, pickerLayout, usePlaceSearch } from '@gone/shared/planner/placeSearch'
 import type { Coords } from '@gone/shared/platform'
 import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
 import { ClockIcon, LocationIcon, MapIcon, PinIcon, SearchIcon } from './Icons'
@@ -27,8 +27,8 @@ function useMapPage() {
 }
 
 /**
- * Full-height choice of one end of a journey: the device's position, places picked lately, stop groups by name, and under
- * them addresses and places (OpenStreetMap's, see placeSearch.ts).
+ * Full-height choice of one end of a journey: the device's position, places picked lately, stop addresses and places
+ * (OpenStreetMap's, see placeSearch.ts), and stop groups by name under them.
  */
 export default function PlacePicker({ title, value, here, onPick, onClose }: { title: string; /** The end as it is: the map starts there */ value: PlanEnd; here: Coords | null; onPick: (end: PlanEnd) => void; onClose: () => void }) {
   const t = useT()
@@ -41,9 +41,8 @@ export default function PlacePicker({ title, value, here, onPick, onClose }: { t
     [query, here],
   )
   // Debounced in the hook; never asked for an empty field
-  const { places, pending } = usePlaceSearch(text)
-  // Fewer stops while there are addresses, after them for a house number (see pickerLayout)
-  const layout = pickerLayout(query, query ? places.length : 0)
+  const { places, pending, failed, first } = usePlaceSearch(text)
+  const layout = pickerLayout(query, query ? places.length || (first ? PLACE_ROWS : 0) : 0)
   const shownStations = stations.slice(0, layout.stops)
   const heading = 'px-1 pb-2 text-[13px] font-semibold text-secondary uppercase'
   const pick = (p: PlanPlace) => {
@@ -70,14 +69,20 @@ export default function PlacePicker({ title, value, here, onPick, onClose }: { t
       </ul>
     </section>
   )
-  const addresses = query && places.length > 0 && (
+  const addresses = query && (places.length > 0 || first) && (
     <section>
       <h3 className={`${heading} flex items-baseline justify-between`}>
         {t('plan.addresses')}
         <span className="font-normal normal-case">© OpenStreetMap</span>
       </h3>
       <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
-        {places.map((p) => (
+        {first &&
+          Array.from({ length: PLACE_ROWS }, (_, i) => (
+            <li key={i} aria-hidden className="flex h-[70px] items-center px-gutter">
+              <span className="h-4 w-2/3 animate-pulse rounded-md bg-fill" />
+            </li>
+          ))}
+        {places.slice(0, layout.addresses).map((p) => (
           <li key={`${p.name}|${p.detail ?? ''}`}>
             <button type="button" className={ROW} onClick={() => pick(p)}>
               <PinIcon className="h-5 w-5 shrink-0 text-accent" />
@@ -150,9 +155,11 @@ export default function PlacePicker({ title, value, here, onPick, onClose }: { t
               ))}
             </ul>
           )}
-          {layout.addressesFirst ? <>{addresses}{stopList}</> : <>{stopList}{addresses}</>}
+          {addresses}
+          {stopList}
+          {query && failed && <p className="px-1 text-center text-[13px] text-secondary">{t('plan.addressesFailed')}</p>}
           {/* Not while the places are still being asked for: they may yet match */}
-          {query && stations.length === 0 && places.length === 0 && !pending && <p className="p-6 text-center text-secondary">{t('plan.noMatch', { q: query })}</p>}
+          {query && stations.length === 0 && places.length === 0 && !pending && !failed && <p className="p-6 text-center text-secondary">{t('plan.noMatch', { q: query })}</p>}
         </div>
       </div>
       {map.shown && (

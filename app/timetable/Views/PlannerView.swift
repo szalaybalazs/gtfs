@@ -474,11 +474,13 @@ private struct PlacePicker: View {
         }
     }
 
-    private var layout: (addressesFirst: Bool, stops: Int) { AddressSearch.layout(text, places: addresses.results.count) }
+    private var layout: (addresses: Int, stops: Int) { AddressSearch.layout(text, places: addresses.waiting ? AddressSearch.rows : addresses.results.count) }
 
     @ViewBuilder private var found: some View {
-        if layout.addressesFirst { addressList; stopList } else { stopList; addressList }
-        if stops.isEmpty && addresses.results.isEmpty { ContentUnavailableView.search(text: text) }
+        addressList
+        stopList
+        if addresses.failed { Text("Addresses can’t be searched right now.").font(.system(size: 13)).foregroundStyle(Theme.secondary) }
+        else if stops.isEmpty && addresses.results.isEmpty && !addresses.waiting { ContentUnavailableView.search(text: text) }
     }
 
     @ViewBuilder private var stopList: some View {
@@ -502,11 +504,17 @@ private struct PlacePicker: View {
     }
 
     @ViewBuilder private var addressList: some View {
-        if !addresses.results.isEmpty {
+        if addresses.waiting || !addresses.results.isEmpty {
             VStack(spacing: 0) {
                 SectionTitle("Addresses and places")
                 Card {
-                    RowList(data: addresses.results, id: \.self) { c in
+                    if addresses.waiting {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(0..<AddressSearch.rows, id: \.self) { _ in SkeletonBar(width: 200).frame(maxWidth: .infinity, minHeight: 62, alignment: .leading).padding(.horizontal, 16) }
+                        }
+                        .accessibilityHidden(true)
+                    }
+                    RowList(data: Array(addresses.results.prefix(layout.addresses)), id: \.self) { c in
                         row(symbol: "mappin", name: c.title, detail: c.subtitle) { Task { if let p = await addresses.place(c) { pick(.place(p)) } } }
                     }
                 }

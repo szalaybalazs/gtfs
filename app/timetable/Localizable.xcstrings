@@ -667,6 +667,7 @@
       }
     },
     "+%lld" : {
+      "extractionState" : "stale",
       "localizations" : {
         "hu" : {
           "stringUnit" : {
@@ -700,6 +701,9 @@
       }
     },
     "00" : {
+
+    },
+    "00:00" : {
 
     },
     "1 km" : {
@@ -878,6 +882,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moradas e locais"
+          }
+        }
+      }
+    },
+    "Addresses can’t be searched right now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most nem lehet címet keresni."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De momento não é possível pesquisar moradas."
           }
         }
       }
@@ -4478,6 +4499,23 @@
         }
       }
     },
+    "Show all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Összes mutatása"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar tudo"
+          }
+        }
+      }
+    },
     "Show departures from" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4508,23 +4546,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar o dia inteiro"
-          }
-        }
-      }
-    },
-    "Show all" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Összes mutatása"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar tudo"
           }
         }
       }

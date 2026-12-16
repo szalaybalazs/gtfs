@@ -23,6 +23,9 @@ const ASKED = 12
 /** Answers near the centre of Budapest come first (Photon's location bias), before same-named streets in the towns around */
 const CENTRE = 'lat=47.4979&lon=19.0402'
 const DEBOUNCE_MS = 350
+const RETRY_MS = 1_500
+/** Addresses listed before the stops; as many empty rows keep their place until the first answer, so the stops don't jump */
+export const PLACE_ROWS = 5
 const CACHE_MAX = 60
 
 type Feature = {
@@ -92,23 +95,32 @@ export async function placeAt(lat: number, lon: number, signal?: AbortSignal): P
 
 /**
  * Places for what is being typed: asked DEBOUNCE_MS after the last key, one request at a time (the next text cancels the one
- * that is out), an answer already had is reused. The last answer stays while the next is out. A failure gives none, so a
- * list that also has stops just shows those. `pending`: nothing is known for this text yet.
+ * that is out), an answer already had is reused. The last answer stays while the next is out. A request that fails is sent
+ * once more after RETRY_MS, then `failed` says so (offline, or Photon is down, as on 2026-12-16): the stops are still there.
+ * `pending`: nothing is known for this text yet. `first`: nor is an older answer listed meanwhile (empty rows keep the place).
  */
-export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: boolean } {
+export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: boolean; failed: boolean; first: boolean } {
   const q = text.trim()
   const wanted = q.length >= PLACE_MIN_CHARS
   const cached = wanted ? cache.get(cacheKey(q)) : undefined
-  const [found, setFound] = useState<{ q: string; places: PlanPlace[] }>({ q: '', places: [] })
+  const [found, setFound] = useState<{ q: string; places: PlanPlace[]; failed: boolean }>({ q: '', places: [], failed: false })
   useEffect(() => {
     if (!wanted || cached) return
     const control = new AbortController()
-    const timer = setTimeout(() => {
-      searchPlaces(q, control.signal).then(
-        (places) => !control.signal.aborted && setFound({ q, places }),
-        () => !control.signal.aborted && setFound({ q, places: [] }),
-      )
-    }, DEBOUNCE_MS)
+    let timer: ReturnType<typeof setTimeout>
+    const ask = (after: number, again: boolean) => {
+      timer = setTimeout(() => {
+        searchPlaces(q, control.signal).then(
+          (places) => !control.signal.aborted && setFound({ q, places, failed: false }),
+          () => {
+            if (control.signal.aborted) return
+            setFound({ q, places: [], failed: true })
+            if (again) ask(RETRY_MS, false)
+          },
+        )
+      }, after)
+    }
+    ask(DEBOUNCE_MS, true)
     return () => {
       clearTimeout(timer)
       control.abort()
@@ -116,22 +128,19 @@ export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: bo
   }, [q, wanted, cached])
   const known = cached ?? (found.q === q ? found.places : undefined)
   // While the next answer is out, the last one that came stays listed
-  return { places: !wanted ? [] : (known ?? found.places), pending: wanted && !known }
+  const places = !wanted ? [] : (known ?? found.places), pending = wanted && !known
+  return { places, pending, failed: wanted && !cached && found.failed, first: pending && !places.length && !found.failed }
 }
 
 /** Street words (Hungarian, with their usual short forms) that make a text look like an address rather than a stop's name */
 const STREET_WORD = /(^|\s)(utca|u\.|út|útja|tér|tere|körút|krt\.?|körtér|sor|köz|fasor|sétány|rakpart|rkp\.?|lakótelep|ltp\.?|dűlő|lépcső|sugárút|határút|street|road|square|avenue)(\s|$|\d)/i
 
 /**
- * How the planner's pickers list stops and addresses for what is typed, so stops don't crowd the addresses out:
- * - a house number (any digit): addresses first, then a few stops;
- * - a street word ("utca", "út", "tér", "körút"…; many stops are named so too): stops first, but only a few;
- * - anything else: stops first, a few more of them.
- * `places`: how many addresses are listed; with none, every stop found is shown.
+ * How many of each the planner's pickers list for what is typed: addresses come first, then stops (owner, 2026-12-16). Not so
+ * many addresses that the stops are out of reach, but all of them for a house number; fewer stops where the text looks like an
+ * address. `places`: how many addresses were found; with none, every stop is shown.
  */
-export function pickerLayout(text: string, places: number): { addressesFirst: boolean; stops: number } {
-  const q = text.trim()
-  if (/\d/.test(q)) return { addressesFirst: true, stops: places ? 3 : Infinity }
-  if (STREET_WORD.test(q)) return { addressesFirst: false, stops: places ? 3 : Infinity }
-  return { addressesFirst: false, stops: places ? 5 : Infinity }
+export function pickerLayout(text: string, places: number): { addresses: number; stops: number } {
+  const q = text.trim(), number = /\d/.test(q)
+  return { addresses: number ? SHOWN : PLACE_ROWS, stops: !places ? Infinity : number || STREET_WORD.test(q) ? 3 : 5 }
 }

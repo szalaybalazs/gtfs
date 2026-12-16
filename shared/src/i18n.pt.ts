@@ -319,6 +319,7 @@ export const pt: Record<MessageKey, Message> = {
   'plan.recent': 'Recentes',
   'plan.search': 'Paragem ou morada',
   'plan.addresses': 'Moradas e locais',
+  'plan.addressesFailed': 'De momento não é possível pesquisar moradas.',
   'plan.noMatch': 'Nenhuma paragem ou local corresponde a “{q}”.',
   'plan.leaveNow': 'Partir agora',
   'plan.leaveAt': 'Partir às',

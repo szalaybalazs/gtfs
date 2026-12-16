@@ -229,6 +229,11 @@ final class PlannerViewModel {
 @Observable
 final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
     private(set) var results: [MKLocalSearchCompletion] = []
+    /// Asked, with no answer listed yet: empty rows keep the place, so the stops under them don't jump
+    private(set) var waiting = false
+    /// Apple couldn't be asked (offline)
+    private(set) var failed = false
+    static let rows = 5
     private let completer = MKLocalSearchCompleter()
 
     override init() {
@@ -242,14 +247,19 @@ final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
 
     func search(_ text: String) {
         let q = text.trimmingCharacters(in: .whitespaces)
-        if q.count < 3 { completer.cancel(); results = [] } else { completer.queryFragment = q }
+        if q.count < 3 { completer.cancel(); results = []; waiting = false; failed = false } else if completer.queryFragment != q {
+            completer.queryFragment = q
+            waiting = results.isEmpty && !failed
+        }
     }
 
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
-        MainActor.assumeIsolated { results = Array(completer.results.prefix(8)) }
+        MainActor.assumeIsolated { results = Array(completer.results.prefix(8)); waiting = false; failed = false }
     }
     nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
-        MainActor.assumeIsolated { results = [] }
+        // (nothing found is an error too, not a failure)
+        let offline = (error as? MKError)?.code != .placemarkNotFound
+        MainActor.assumeIsolated { results = []; waiting = false; failed = offline }
     }
 
     func place(_ c: MKLocalSearchCompletion) async -> PlanPlace? {
@@ -267,13 +277,12 @@ final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
         return PlanPlace(name: name, detail: detail.isEmpty ? nil : detail, lat: at.latitude, lon: at.longitude)
     }
 
-    /// As `pickerLayout` in shared/src/planner/placeSearch.ts: a house number lists addresses first; with addresses, only a
-    /// few stops (3 for a house number or a street word, 5 otherwise).
-    static func layout(_ text: String, places: Int) -> (addressesFirst: Bool, stops: Int) {
-        let q = text.trimmingCharacters(in: .whitespaces)
-        if q.rangeOfCharacter(from: .decimalDigits) != nil { return (true, places > 0 ? 3 : .max) }
+    /// As `pickerLayout` in shared/src/planner/placeSearch.ts: addresses come first (five, or all for a house number), then a
+    /// few stops (3 for a house number or a street word, 5 otherwise); with no address, every stop.
+    static func layout(_ text: String, places: Int) -> (addresses: Int, stops: Int) {
+        let q = text.trimmingCharacters(in: .whitespaces), number = q.rangeOfCharacter(from: .decimalDigits) != nil
         let street = #"(^|\s)(utca|u\.|út|útja|tér|tere|körút|krt\.?|körtér|sor|köz|fasor|sétány|rakpart|rkp\.?|lakótelep|ltp\.?|dűlő|lépcső|sugárút|határút|street|road|square|avenue)(\s|$|\d)"#
-        if q.range(of: street, options: [.regularExpression, .caseInsensitive]) != nil { return (false, places > 0 ? 3 : .max) }
-        return (false, places > 0 ? 5 : .max)
+        let few = number || q.range(of: street, options: [.regularExpression, .caseInsensitive]) != nil
+        return (number ? 8 : rows, places == 0 ? .max : few ? 3 : 5)
     }
 }
