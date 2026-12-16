@@ -1,7 +1,7 @@
 # Planner parity (iOS against shared)
 
-The iOS journey planner (`app/timetable/Models/Planner/{PlannerNetwork,PlannerSearch,JourneyPlanner,JourneyLive,PlannerExits}.swift`) must
-answer exactly as its TypeScript twin (`shared/src/planner/{network,bounds,raptor,plan,live,exits,walks}.ts`). There is no test target;
+The iOS journey planner (`app/timetable/Models/Planner/{PlannerNetwork,PlannerSearch,JourneyPlanner,JourneyLive,PlannerExits,JourneyMode,JourneyEarlier}.swift`) must
+answer exactly as its TypeScript twin (`shared/src/planner/{network,bounds,raptor,plan,live,exits,walks,journeyMode,earlier}.ts`). There is no test target;
 this runs both on the same questions on macOS:
 
 ```sh
@@ -9,7 +9,7 @@ WALK_GRAPH=<stored walk graph or .osm.pbf> app/parity/planner/run.sh --time
 ```
 
 It dumps the cases from `server/timetable.sqlite` (`server/scripts/dump-planner-cases.ts`: the three packs, the stops, the
-walks file when `WALK_GRAPH` is set, the metro exits file, the questions and the shared planner's answers as text lines), compiles the five Swift
+walks file when `WALK_GRAPH` is set, the metro exits file, the questions and the shared planner's answers as text lines), compiles the seven Swift
 files with the schedule decoder and engine, `Stubs.swift` and `main.swift` (`swiftc`, no Xcode build), and compares line by
 line. About a minute, nothing downloaded, the folder is removed afterwards. It must end with `N/N cases identical`;
 `--time` adds the Swift planner's ms per plan. Without `WALK_GRAPH` every walk is estimated, which is a different run of the
@@ -38,6 +38,9 @@ What a case holds (376 on 2026-12-16; `CASES=n` changes the 320 random ones):
   Keleti pályaudvar, Újpest-központ (exits one way only), Bajza utca (side platforms), Lehel tér (OpenStreetMap's exits),
   half of them with a router's metres to stops and exits. The dump stops when a walk through an exit is shorter than the
   exit's seconds, when a change inside a station takes less than its published seconds, or when none of either was found.
+
+- every third case as a started journey (T-71; 1,228 swaps): at each vehicle the earlier departures and the plans from there, each
+  put in the place of the rest, with the step and the trouble it is then in. The dump stops if a vehicle chosen counts as missed.
 
 - A line is `J|…` (a journey), `W|…` (a walk and its connection, then its seconds inside stations, a change's own
   seconds and its two exits as `station.index.letter`, `*` for a lift), `R|…` (a ride); the two sides print them in

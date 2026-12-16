@@ -40,9 +40,11 @@ enum JourneyEarlier {
             where id(r) != id(ride) && (r.departure <= now || (r.departure >= start.there && r.departure < ride.departure)) { found[id(r), default: []].append(r) }
         }
         let all = found.values.sorted { ($0[0].departure, $0[0].tripId) < ($1[0].departure, $1[0].tripId) }
-        return [true, false].flatMap { left in
-            // (one that would be there by now is no journey to go on with)
-            all.filter { ($0[0].departure <= now) == left }.suffix(each).compactMap { rides in
+        return [true, false].flatMap { left -> [Found] in
+            let these = all.filter { ($0[0].departure <= now) == left }
+            // Of those that left the last ones, of those still to leave the next ones
+            return (left ? these.suffix(each) : these.prefix(each)).compactMap { rides in
+                // (one that would be there by now is no journey to go on with)
                 rides.compactMap { onward(net, book: book, $0, now: now, q, delays: delays) }.filter { $0.arrival > now }
                     .min { ($0.arrival, $0.rides.count) < ($1.arrival, $1.rides.count) }.map { Found(rest: $0, left: left) }
             }

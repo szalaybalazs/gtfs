@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { storage } from '../platform'
-import { realtimeNow } from '../schedule/realtime'
+import { KEEP_MS, realtimeNow } from '../schedule/realtime'
 import { useSchedule } from '../schedule/store'
 import { useStopsSnapshot } from '../stopsSnapshot'
 import { earlierRides } from './earlier'
@@ -80,7 +80,7 @@ export async function lookAtActive(walkKmh: number): Promise<{ baseMs: number; j
   const stops = stopsOf([{ ...a.planned, journey: now() }])
   await realtimeNow(stops).pending
   if (active !== a) return null
-  keepProgress(a.planned, updatedJourney(now(), a.planned.baseMs, walkKmh, realtimeNow(stops, false).rt))
+  keepProgress(a.planned, updatedJourney(now(), a.planned.baseMs, walkKmh, realtimeNow(stops, false, KEEP_MS).rt))
   return { baseMs: a.planned.baseMs, journey: now() }
 }
 

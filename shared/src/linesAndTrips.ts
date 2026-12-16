@@ -75,7 +75,8 @@ export function useLine(routeId: string) {
   const query = useQuery({ queryKey: lineKey(routeId), queryFn: () => fetchLine(routeId), staleTime: 60 * 60_000 })
   const { version } = useSchedule()
   const { ready } = useStopsSnapshot()
-  const answered = query.data !== undefined
+  // (a line the API doesn't know stays as the schedule has it, as a trip does)
+  const answered = !!query.data?.route
   // (the stops' names come with the snapshot: without it the stops would be ids)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const local = useMemo(() => (answered || !ready ? null : storedLine(routeId)), [answered, routeId, version, ready])

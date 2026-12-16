@@ -176,6 +176,9 @@ export const useFollowed = () =>
 let journeyShown = false
 /** Started too early for a notification (AHEAD_MS): it comes when it is time, with the app open */
 let journeyWaits = false
+/** The vehicle it shows */
+let journeyRide: string | null = null
+const rideId = (r: RideLeg) => `${r.tripId}|${r.serviceDate}`
 /** The last thing that went wrong and when it was warned about: sent once, and shown for this long */
 let warned: { id: string; at: number } | null = null
 const WARNED_MS = 90_000
@@ -224,6 +227,12 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
   }
 }
 
+/** The vehicle you are on or the next one to board */
+function rideOf(j: Journey, baseMs: number) {
+  const { step } = journeyStep(j, baseMs, Date.now())
+  return step.kind === 'walk' || step.kind === 'there' || !step.ride ? null : rideId(step.ride)
+}
+
 /** In the background: the notification's clock asks every 30 s, JavaScript's own timers sleep */
 async function lookAtJourney() {
   const now = await lookAtActive(walkKmhNow()).catch(() => null)
@@ -245,15 +254,28 @@ export const journeyFollow = {
     if (!shown) return
     save(null)
     journeyShown = true
+    journeyRide = rideOf(a.planned.journey, a.planned.baseMs)
     native.show(shown)
   },
   /** New times. Nothing if its notification was stopped or a trip is followed instead */
   update(j: Journey, baseMs: number) {
     if (!native) return
-    if (journeyWaits && baseMs + j.departure * 1000 - Date.now() < AHEAD_MS) return void journeyFollow.start()
+    if (journeyWaits) {
+      if (journeyContent(j, baseMs)) void journeyFollow.start()
+      return
+    }
     if (!journeyShown) return
-    const next = journeyContent(j, baseMs)
-    if (next) native.update(next)
+    const next = journeyContent(j, baseMs), ride = rideOf(j, baseMs)
+    if (next) {
+      journeyRide = ride
+      return native.update(next)
+    }
+    // Another way on without the vehicle it shows: on foot, or with one much later (then it comes back in time). After the last
+    // vehicle it ends by itself.
+    if (ride || !j.legs.some((l) => l.kind === 'ride' && rideId(l) === journeyRide)) {
+      journeyFollow.stop()
+      journeyWaits = !!ride
+    }
   },
   stop() {
     journeyWaits = false

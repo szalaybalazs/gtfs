@@ -19,6 +19,8 @@ const { RouteBook, indexSchedule, parseRealtime }: Record<string, any> = await i
 const { buildNetwork, stopsFromSnapshot, stopsNear }: Record<string, any> = await import(shared + "planner/network.ts");
 const { planJourneys, planArriveBy, planLater, liveDelays }: Record<string, any> = await import(shared + "planner/plan.ts");
 const { updatedJourney, journeyOptions, listed, missesFirst }: Record<string, any> = await import(shared + "planner/live.ts");
+const { earlierRides }: Record<string, any> = await import(shared + "planner/earlier.ts");
+const { journeyStep, restFrom, withRest }: Record<string, any> = await import(shared + "planner/journeyMode.ts");
 const { applyWalks, decodeWalks }: Record<string, any> = await import(shared + "planner/walks.ts");
 const { decodeExits }: Record<string, any> = await import(shared + "planner/exits.ts");
 
@@ -209,7 +211,7 @@ function madeEarly(w: any, baseMs: number, journeys: any[], atMs: number, how: "
   return { v: 1, at: Math.round(atMs / 1000), h: null, trips, u, c: [] };
 }
 
-type Case = { id: string; shift: number; from: any; to: any; walkKmh: number; walks: any; arrive: boolean; at: number; now: number; rt: any; routes: string[] | null; later: number; /** the platforms of a stop picked as an end */ fromStops?: string[]; toStops?: string[]; expect: string[] };
+type Case = { id: string; shift: number; from: any; to: any; walkKmh: number; walks: any; arrive: boolean; at: number; now: number; rt: any; routes: string[] | null; later: number; /** the platforms of a stop picked as an end */ fromStops?: string[]; toStops?: string[]; /** journey mode is tried on it: ms after each vehicle of its first journey leaves */ started?: number; expect: string[] };
 const cases: Case[] = [];
 let exitWalks = 0, exitLetters = 0, changesHeld = 0, farPairs = 0;
 /** Early first vehicles a fresh plan left for a journey as good without them */
@@ -235,6 +237,8 @@ function checkWalks(c: Case, journeys: any[]) {
       }
     }
 }
+/** Journeys put together by journey mode, and those of them that lost the rides before */
+let started = 0, dropped = 0;
 let journeysOut = 0, withDelays = 0, laterSteps = 0, loopRides = 0, onward = 0, onwardKnown = 0, missedUnknown = 0, missedMoved = 0, gone = 0, early = 0, unlike = 0, own = 0;
 const firstKey = (j: any) => { const r = j.legs.find((l: any) => l.kind === "ride"); return r ? `${r.tripId}@${r.serviceDate}:${r.from.stopId}` : "walk"; };
 
@@ -313,6 +317,37 @@ function run(c: Case) {
           expect.push(`${leg} ${rideLine(base.baseMs, r)}|${unix(base.baseMs, r.destinationArrival)}`);
           if (later(leg)) (onward++, r.destinationArrival != null && onwardKnown++);
         }
+    });
+  }
+  // Started (T-71): at each vehicle of the first journey the earlier ones and the plans from there, each put in its place
+  const j = base.journeys.find((j: any) => j.rides > 0);
+  if (j && cases.length % 3 === 0) {
+    c.started = [-240_000, 90_000][(cases.length / 3) % 2];
+    const rt = c.rt ? parseRealtime(c.rt, []) : { updates: [], byTripStop: new Map(), cancelled: new Map(), stops: new Set() };
+    const settings = q.settings, to = { to: q.to, settings, toStops: q.toStops, delays };
+    j.legs.forEach((ride: any, at: number) => {
+      if (ride.kind !== "ride") return;
+      const now = base.baseMs + ride.dep * 1000 + c.started!;
+      const put = (title: string, rest: any, baseMs: number) => {
+        const whole = withRest(j, base.baseMs, at, { journey: rest, baseMs }, now).journey, s = journeyStep(whole, base.baseMs, now);
+        // (not `say`: two walks put together are no change inside a station any more, which checkWalks would ask for)
+        expect.push(`# ${title} ${at} ${s.step.kind} ${s.trouble?.kind ?? "-"}`, ...lines(base.baseMs, whole));
+        started++;
+        if (at > 1 && firstKey(whole) !== firstKey(j)) dropped++;
+        for (const [i, l] of whole.legs.entries()) {
+          const next = whole.legs[i + 1];
+          if (next && l.kind === "walk" && l.connection && l.connection.availableS !== next.dep - l.start) throw new Error(`${c.id}: a swapped journey's times don't fit`);
+        }
+        return s;
+      };
+      for (const e of earlierRides(w.net, w.book, j, base.baseMs, at, now, [], to, rt)) {
+        const first = e.rest.legs.find((l: any) => l.kind === "ride"), s = put(e.left ? "left" : "ahead", e.rest, base.baseMs);
+        // The vehicle you say you are on is never one you can't have caught
+        if (s.trouble?.kind === "missed" && s.trouble.ride.tripId === first.tripId) throw new Error(`${c.id}: ${first.tripId} was chosen and counts as missed`);
+      }
+      const { from, departAt } = restFrom(j, base.baseMs, at, now);
+      const plan = planJourneys(w.net, w.book, { ...to, from, fromStops: new Set([from.stopId]), departAt });
+      for (const p of plan.journeys.slice(0, 3)) put("rest", p, plan.baseMs);
     });
   }
   // "Later", as the list asks for it
@@ -458,6 +493,7 @@ if (!atPlatform) throw new Error("no journey starts or ends at a platform of the
 const metroWalks = cases.slice(before, metroEnd).reduce((n, c) => n + c.expect.filter((l) => l.startsWith("W|") && !l.endsWith("|-|-")).length, 0);
 if (exitsTable && !metroWalks) throw new Error("no walk through a metro exit in the metro cases");
 if (exitsTable && !changesHeld) throw new Error("no change inside a metro station in any case");
+if (!started || !dropped) throw new Error("no started journey swapped, or none that lost the rides before");
 if (!gone || !early) throw new Error("no case with an early first vehicle");
 if (walksBytes && !onwardKnown) throw new Error("no option with a later ride got an arrival");
 writeFileSync(join(out, "cases.json"), JSON.stringify({ packs: packBytes.length, walks: !!walksBytes, exits: !!exitsText, cases }));
@@ -468,3 +504,4 @@ console.log(`${cases.length} cases in ${out}: ${journeysOut} journeys, ${withDel
 console.log(exitsTable ? `metro exits: ${net.exits.refs.length} exits, ${net.exits.platforms.length} platforms; ${exitWalks} walks through an exit (${exitLetters} exit letters, ${farPairs} changes between stops over 420 m apart), ${changesHeld} changes inside a station held to their seconds` : "no exits file: every stop is a point");
 console.log(`missed changes the plan had no way on for: ${missedUnknown}, journeys of theirs whose arrival moved with the next vehicle: ${missedMoved}`);
 console.log(`first vehicles made early: ${gone} gone (none offered), ${early} still in reach (all kept${replaced ? `, ${replaced} left for a journey as good without it` : ""}); options before a later ride: ${onward}, ${onwardKnown} with an arrival at the destination; journeys planned with realtime: ${own} rides whose two stops moved differently, ${unlike} whose page would move them again`);
+console.log(`started journeys with another way on in place of the rest: ${started}, ${dropped} without the rides before`);

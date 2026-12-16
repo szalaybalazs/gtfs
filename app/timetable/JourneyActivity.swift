@@ -14,8 +14,25 @@ enum JourneyActivity {
     private typealias Live = Activity<JourneyActivityAttributes>
     private static var current: Live? { Live.activities.first { $0.activityState == .active || $0.activityState == .stale } }
 
-    static func start(_ j: Journey) async {
-        await end()
+    /// One after the other: started, changed and ended from several places, they must not overtake each other. Each takes the
+    /// journey as it is when its turn comes; ended by then, nothing comes back.
+    private static var last: Task<Void, Never>?
+    private static func inTurn(_ work: @escaping @MainActor () async -> Void) async {
+        let before = last
+        let mine = Task {
+            await before?.value
+            await work()
+        }
+        last = mine
+        await mine.value
+    }
+
+    static func start() async { await inTurn { if let j = ActiveJourney.shared.model?.journey { await begin(j) } } }
+    static func update() async { await inTurn { if let j = ActiveJourney.shared.model?.journey { await change(j) } } }
+    static func end() async { await inTurn { await clear() } }
+
+    private static func begin(_ j: Journey) async {
+        await clear()
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         // One thing to follow at a time
         await TripFollower.shared.stop()
@@ -26,16 +43,16 @@ enum JourneyActivity {
     private static var install: String { Bundle.main.bundlePath }
 
     /// Swiped away, it stays away. iOS also ends it when a new build is installed: then it comes back
-    static func update(_ j: Journey) async {
+    private static func change(_ j: Journey) async {
         guard let a = current else {
-            if UserDefaults.standard.string(forKey: "journey-activity-install") != install { await start(j) }
+            if UserDefaults.standard.string(forKey: "journey-activity-install") != install { await begin(j) }
             return
         }
         let new = content(j)
         if a.content.state != new.state { await a.update(new) }
     }
 
-    static func end() async { for a in Live.activities { await a.end(nil, dismissalPolicy: .immediate) } }
+    private static func clear() async { for a in Live.activities { await a.end(nil, dismissalPolicy: .immediate) } }
 
     private static func content(_ j: Journey) -> ActivityContent<JourneyActivityAttributes.ContentState> {
         let state = state(j, now: Date())

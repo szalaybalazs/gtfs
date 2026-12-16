@@ -37,10 +37,11 @@ export function earlierRides(net: Network, book: RouteBook, j: Journey, baseMs: 
       // (one that has left counts even if the rides before would have come too late for it: you may have got there otherwise)
       if (id(r) !== id(ride) && (leaves <= now || (leaves >= there && r.dep < ride.dep))) found.set(id(r), [...(found.get(id(r)) ?? []), r])
     }
-  const all = [...found.values()].sort((a, b) => a[0].dep - b[0].dep)
+  const all = [...found.values()].sort((a, b) => a[0].dep - b[0].dep || (a[0].tripId < b[0].tripId ? -1 : a[0].tripId > b[0].tripId ? 1 : 0))
   const left = (r: RideLeg) => baseMs + r.dep * 1000 <= now
   const out: Earlier[] = []
-  for (const list of [all.filter((l) => left(l[0])).slice(-EACH), all.filter((l) => !left(l[0])).slice(-EACH)])
+  // Of those that left the last ones, of those still to leave the next ones
+  for (const list of [all.filter((l) => left(l[0])).slice(-EACH), all.filter((l) => !left(l[0])).slice(0, EACH)])
     for (const rides of list) {
       let best: Journey | null = null
       for (const r of rides) {

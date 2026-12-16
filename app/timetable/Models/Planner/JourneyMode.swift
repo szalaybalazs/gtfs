@@ -90,12 +90,24 @@ extension Journey {
         return (ride.from, max(now, ride.departure, prev == nil ? now : there), there, ride.departure <= now)
     }
 
+    /// What a walk leaves of the time before its vehicle, for this walk and this time, as `JourneyLive.updated` has it
+    private static func connect(_ w: Walk, _ departure: Date, change: Bool, ifMissed: Date?) -> Connection {
+        let S = PlannerSettings()
+        let available = Int(departure.timeIntervalSince(w.start)), margin = available - w.seconds
+        let needs = change && w.metres == 0 && w.stationS == 0 && w.minS == 0 ? 0 : max(0, w.seconds + S.slackS - available)
+        let own = w.metres > 0 && w.seconds > w.stationS ? Double(w.metres) * 3.6 / Double(w.seconds - w.stationS) : S.walkKmh
+        let kmh = needs > 0 && available - w.stationS > S.hurrySlackS ? max(own, Double(w.metres) * 3.6 / Double(available - w.stationS - S.hurrySlackS)) : own
+        return .init(availableS: available, marginS: margin, needS: needs, hurryKmh: (kmh * 10).rounded() / 10,
+                     fragile: change && needs == 0 && margin < S.fragileMarginS, missed: Double(available) < w.leastS(S.hurryFactor), ifMissed: ifMissed)
+    }
+
     /// The journey with everything from the ride at `at` on replaced by `rest` (planned from `restFrom`, or `JourneyEarlier`)
     func with(rest: Journey, at: Int, _ now: Date) -> Journey {
         var tail = rest.legs, leave = departure
         let old = walk(before: at), prev = ride(at: at - 2)
-        // On a vehicle that left before the ride to it came in: you got there some other way, and the journey starts at its stop
-        if let prev, let on = rest.rides.first, on.departure < prev.arrival {
+        // On a vehicle that left before the ride to it came in, or before you could have walked over even hurrying: you got there
+        // some other way, and the journey starts at its stop
+        if let prev, let on = rest.rides.first, on.departure < prev.arrival.addingTimeInterval(old?.leastS(PlannerSettings().hurryFactor) ?? 0) {
             return Journey(hurry: rest.hurry, labels: [], departure: rest.departure, arrival: rest.arrival,
                            walkM: rest.walkM, walkS: rest.walkS, effortS: rest.effortS, gainS: rest.gainS, legs: rest.legs)
         }
@@ -113,9 +125,8 @@ extension Journey {
                 leave = ride.departure <= now ? soonest : max(soonest, min(walk.start, now))
                 walk.start = leave
             }
-            let available = Int(ride.departure.timeIntervalSince(walk.start)), margin = available - walk.seconds, needs = first.connection?.needS ?? 0
-            walk.connection = .init(availableS: available, marginS: margin, needS: needs, hurryKmh: first.connection?.hurryKmh ?? PlannerSettings().walkKmh,
-                                    fragile: prev != nil && needs == 0 && margin < PlannerSettings().fragileMarginS, ifMissed: first.connection?.ifMissed)
+            // (the rest was planned from the old vehicle's time: whether you have to hurry is another matter from when you are really there)
+            walk.connection = Self.connect(walk, ride.departure, change: prev != nil, ifMissed: first.connection?.ifMissed)
             tail[0] = .walk(walk)
         } else if var old, case .walk? = tail.first {
             old.connection = nil
@@ -123,8 +134,9 @@ extension Journey {
         }
         let legs = head + tail
         let walks = legs.compactMap { if case .walk(let w) = $0 { w } else { nil } }
-        return Journey(hurry: rest.hurry, labels: [], departure: leave, arrival: rest.arrival,
-                       walkM: walks.reduce(0) { $0 + $1.metres }, walkS: walks.reduce(0) { $0 + $1.seconds }, effortS: rest.effortS, gainS: rest.gainS, legs: legs)
+        let effort = walks.reduce(0) { $0 + ($1.connection?.needS ?? 0) }
+        return Journey(hurry: effort > 0, labels: [], departure: leave, arrival: rest.arrival,
+                       walkM: walks.reduce(0) { $0 + $1.metres }, walkS: walks.reduce(0) { $0 + $1.seconds }, effortS: effort, gainS: effort > 0 ? rest.gainS : nil, legs: legs)
     }
 
     /// The vehicles from leg `at` on, as `id` names them: to leave out the way the journey already goes

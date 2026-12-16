@@ -25,11 +25,13 @@ export default function ActiveJourneyScreen() {
   const [last, setLast] = useState(a)
   if (a && a !== last) setLast(a)
   const shown = a ?? last
-  const navigation = useNavigation()
   const gone = !a && !!last
-  useEffect(() => {
-    if (gone && navigation.isFocused()) router.back()
-  }, [gone, navigation])
+  // (in another tab, or under a page opened from here: once it is in front again)
+  useFocusEffect(
+    useCallback(() => {
+      if (gone) router.back()
+    }, [gone]),
+  )
   return shown ? <Page a={shown} /> : <Redirect href="/" />
 }
 

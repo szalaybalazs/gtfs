@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { gql, VEHICLES_QUERY, type Vehicles } from '../api'
 import { newestFixes, serviceDateOf, VEHICLES_REFRESH_MS, vehiclesBox, type PlacedVehicle } from '../mapData'
 import { useActive } from '../platform'
-import { realtimeNow } from '../schedule/realtime'
+import { KEEP_MS, realtimeNow } from '../schedule/realtime'
 import { useSchedule } from '../schedule/store'
 import { useStopsSnapshot } from '../stopsSnapshot'
 import { journeyOptions, updatedJourney } from './live'
@@ -19,7 +19,7 @@ export type LiveJourney = {
   journey: Journey
   /** What else goes the way of a ride, by the ride's place in the legs */
   options: Map<number, RideLeg[]>
-  /** When the newest real times used came in (ms); null: none */
+  /** When the newest real times used were sent (ms); null: none */
   updated: number | null
   /** Where the vehicles of its rides and of the other ways on are */
   vehicles: PlacedVehicle[]
@@ -56,13 +56,14 @@ export function useLiveJourney(planned: PlannedJourney | null, walkKmh: number):
     const look = () => {
       const net = network(stations)
       const own = ridesOf(last.current!).flatMap((r) => [r.from.stopId, r.to.stopId])
-      const { rt, at } = realtimeNow([...own, ...stops.current], false)
+      // (the last known for 10 min, as a stop's page; only plans drop them sooner)
+      const { rt, updated } = realtimeNow([...own, ...stops.current], false, KEEP_MS)
       // (with the network: a missed change whose way on the plan didn't know takes the next vehicle's arrival)
       const journey = updatedJourney(last.current!, baseMs, walkKmh, rt, Date.now(), net ?? undefined)
       const { found, stops: wanted } = net ? journeyOptions(net.net, net.book, journey, baseMs, Date.now(), rt) : { found: new Map<number, RideLeg[]>(), stops: [...new Set(own)].sort() }
       last.current = journey
       stops.current = wanted
-      setNow((old) => ({ of: planned, journey, options: found, updated: at ?? old?.updated ?? null }))
+      setNow((old) => ({ of: planned, journey, options: found, updated: updated ?? old?.updated ?? null }))
       return wanted
     }
     const refresh = () => {

@@ -836,7 +836,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 - **Status:** done 2026-12-16, live after the next deploy and import
 - **Added:** 2026-12-16 (owner: two stops overlap, the lower can't be tapped)
-- **Done:** a Volán stop within 6 m of a BKK bus stop becomes that stop at import (471 on the November file). Favourites saved on one
+- **Done:** a Volán stop within 6 m of a BKK bus stop becomes that stop at import (468 on the November file; only a stop BKK's buses call at counts). Favourites saved on one
   of those Volán stops have to be saved again.
 
 ## T-65: iOS: the followed trip's card
@@ -922,7 +922,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **One button, "Other ways on" (owner, 2026-12-16; it was two, with "I missed it"):** plans from the vehicle's stop, at the time it leaves, or
   now once it has left. On all three apps.
 - **Earlier departures (owner, 2026-12-16):** a button on top of that list: "Already left" (last 20 min, at most 4: you may be on one) and
-  "Not left yet" (sooner than the one chosen, at most 4), each planned on from where it is left. `shared/src/planner/earlier.ts`, iOS
+  "Not left yet" (sooner than the one chosen, the next 4), each planned on from where it is left. `shared/src/planner/earlier.ts`, iOS
   `Models/Planner/JourneyEarlier.swift`. One that left before the ride to it would have come in is listed too (owner: you caught an earlier
   train); choosing it drops the part before, and the journey starts at its stop. One not left yet that you can't reach isn't listed. Tried on the iOS simulator; on web and Android not seen on screen yet.
 - **One delay everywhere (owner, 2026-12-16: the lock screen said 1 min late, the app on time):** the lock screen is told the moment the
@@ -933,6 +933,10 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **End journey, opening (owner, 2026-12-16):** "End journey" stands under the journey on all three (at the top it was taken for the way back).
   The lock screen and the island open the app, then its sheet; already open, it goes back to its first page. On Android the started
   journey is a page like any other (`active-journey.tsx`, the tab bar stays), no bottom sheet; its notification opens it. Not tried on the phone yet.
+- **Review (Gemini, 2026-12-17), fixed:** a vehicle chosen that left before you could have walked over counted as missed; "Not left yet" named
+  the latest four; a swapped change could say "hurry" with time to spare; Android: journey pages of several tabs lost each other, one
+  stayed after the end, the notification kept a vehicle swapped away; iOS: the lock screen's starts and updates now wait for each other;
+  web and Android keep a journey's live times 10 min, as iOS. Journey mode is now part of `app/parity/planner/run.sh`.
 - **Left on iOS:** a notification when a change turns risky or missed, once per change of state, with "Other ways on" on it.
 - **The hard part of that:** a sleeping app hears nothing. Two ways:
   - The app stays awake with background location while a journey runs (as navigation apps do): no server and no AWS cost, and it

@@ -214,7 +214,6 @@ export const pt: Record<MessageKey, Message> = {
   'fav.addShort': 'Adicionar',
   'fav.kind.line': 'Apenas a linha',
   'fav.kind.lineStop': 'Esta linha a partir desta paragem',
-  'fav.kind.stop': 'Toda a paragem',
   'fav.kind.platform': 'Este cais',
   'fav.kind.station': 'Toda a paragem, todos os cais',
   'fav.kind.lines': 'Estas linhas a partir daqui',

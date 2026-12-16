@@ -1,6 +1,6 @@
 import type { TFunction } from '../i18n'
 import { missesChange } from './live'
-import { DEFAULT_SETTINGS, journeyKey, type Journey, type Leg, type RideLeg, type WalkLeg } from './plan'
+import { DEFAULT_SETTINGS, journeyKey, leastS, type Connection, type Journey, type Leg, type RideLeg, type WalkLeg } from './plan'
 import { clock } from './text'
 import { minutes, stopPhrase, type PlannedJourney } from './usePlanner'
 
@@ -109,6 +109,16 @@ export function restFrom(j: Journey, baseMs: number, at: number, now: number): {
   return { from: ride.from, departAt: Math.max(now, leaves, prev ? there : 0), there, gone: leaves <= now }
 }
 
+/** What a walk leaves of the time before its vehicle, for this walk and this time, as `updatedJourney` (live.ts) has it */
+function connect(w: WalkLeg, dep: number, change: boolean, ifMissedArrival: number | null): Connection {
+  const S = DEFAULT_SETTINGS
+  const availableS = dep - w.start, marginS = availableS - w.durationS
+  const needS = change && !w.distanceM && !w.stationS && !w.minS ? 0 : Math.max(0, w.durationS + S.slackS - availableS)
+  const own = w.distanceM && w.durationS > w.stationS ? (w.distanceM * 3.6) / (w.durationS - w.stationS) : S.walkKmh
+  const kmh = needS && availableS - w.stationS > S.hurrySlackS ? Math.max(own, (w.distanceM * 3.6) / (availableS - w.stationS - S.hurrySlackS)) : own
+  return { availableS, marginS, hurry: needS ? { needS, kmh: Math.round(kmh * 10) / 10 } : null, fragile: change && !needS && marginS < S.fragileMarginS, missed: availableS < leastS(w), ifMissedArrival }
+}
+
 /** The journey with everything from the ride at `at` on replaced by `rest` (planned from `restFrom`, or earlier.ts); seconds count from `baseMs` */
 export function withRest(j: Journey, baseMs: number, at: number, rest: Pick<PlannedJourney, 'journey' | 'baseMs'>, now: number): PlannedJourney {
   const shift = (rest.baseMs - baseMs) / 1000
@@ -119,9 +129,10 @@ export function withRest(j: Journey, baseMs: number, at: number, rest: Pick<Plan
       : { ...l, start: l.start + shift, connection: l.connection && { ...l.connection, ifMissedArrival: later(l.connection.ifMissedArrival) } },
   )
   const old = walkBefore(j, at), prev = rideAt(j, at - 2)
-  // On a vehicle that left before the ride to it came in: you got there some other way, and the journey starts at its stop
+  // On a vehicle that left before the ride to it came in, or before you could have walked over even hurrying: you got there some
+  // other way, and the journey starts at its stop
   const on = moved.find((l) => l.kind === 'ride')
-  if (prev && on && on.dep < prev.arr) {
+  if (prev && on && on.dep < prev.arr + (old ? leastS(old) : 0)) {
     const journey: Journey = { ...rest.journey, labels: [], departure: rest.journey.departure + shift, arrival: rest.journey.arrival + shift, legs: moved }
     return { key: journeyKey(journey), baseMs, journey }
   }
@@ -147,15 +158,16 @@ export function withRest(j: Journey, baseMs: number, at: number, rest: Pick<Plan
     // A sooner vehicle: you leave sooner too, or left sooner if you are on it
     const soonest = ride.dep - walk.durationS - DEFAULT_SETTINGS.slackS, s = (now - baseMs) / 1000
     if (!prev && ride.dep < (rideAt(j, at)?.dep ?? 0) && soonest < walk.start) departure = walk.start = ride.dep <= s ? soonest : Math.max(soonest, Math.min(walk.start, s))
-    const availableS = ride.dep - walk.start, marginS = availableS - walk.durationS
-    walk.connection = { ...first.connection!, availableS, marginS, missed: false, fragile: !!prev && !first.connection?.hurry && marginS < DEFAULT_SETTINGS.fragileMarginS }
+    // (the rest was planned from the old vehicle's time: whether you have to hurry is another matter from when you are really there)
+    walk.connection = connect(walk, ride.dep, !!prev, first.connection?.ifMissedArrival ?? null)
     moved[0] = walk
   } else if (old && first?.kind === 'walk') head.push({ ...old, connection: null })
   const legs = [...head, ...moved]
   const walks = legs.filter((l): l is WalkLeg => l.kind === 'walk')
-  const r = rest.journey
+  const r = rest.journey, effortS = walks.reduce((n, l) => n + (l.connection?.hurry?.needS ?? 0), 0)
   const journey: Journey = {
     ...r,
+    kind: effortS ? 'hurry' : 'safe',
     labels: [],
     departure,
     arrival: r.arrival + shift,
@@ -163,7 +175,8 @@ export function withRest(j: Journey, baseMs: number, at: number, rest: Pick<Plan
     walkM: walks.reduce((n, l) => n + l.distanceM, 0),
     walkS: walks.reduce((n, l) => n + l.durationS, 0),
     fragile: walks.filter((l) => l.connection?.fragile).length,
-    hurry: r.hurry && { ...r.hurry, safeArrival: later(r.hurry.safeArrival) },
+    effortS,
+    hurry: effortS && r.hurry ? { ...r.hurry, safeArrival: later(r.hurry.safeArrival) } : null,
     legs,
   }
   return { key: journeyKey(journey), baseMs, journey }
