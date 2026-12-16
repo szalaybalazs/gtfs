@@ -272,25 +272,16 @@ struct AppMapView: UIViewRepresentable {
             }
             let onDisc = hits.filter { $0.discContains($0.convert(p, from: map)) }
             if let top = (onDisc.isEmpty ? hits : onDisc).max(by: drawnBelow), let a = top.annotation as? VehicleAnnotation {
-                parent?.onTapVehicle?(a.item); clearSheet(map, a.item.coordinate); return
+                parent?.onTapVehicle?(a.item); return
             }
             var v = map.hitTest(p, with: nil)
             while let cur = v {
-                if let s = (cur as? StopView)?.annotation as? StopAnnotation { parent?.onTapStop?(s.item); clearSheet(map, s.item.coordinate); return }
-                if let a = (cur as? VehicleView)?.annotation as? VehicleAnnotation { parent?.onTapVehicle?(a.item); clearSheet(map, a.item.coordinate); return }
+                if let s = (cur as? StopView)?.annotation as? StopAnnotation { parent?.onTapStop?(s.item); return }
+                if let a = (cur as? VehicleView)?.annotation as? VehicleAnnotation { parent?.onTapVehicle?(a.item); return }
                 if cur is MKAnnotationView { return } // the user's location
                 v = cur.superview
             }
             parent?.onTapMap?()
-        }
-
-        /// What was tapped opens a sheet over the lower part of the map: if it is there, the map slides up until it is in the
-        /// middle of what stays in view.
-        private func clearSheet(_ map: MKMapView, _ c: CLLocationCoordinate2D) {
-            guard parent?.interactive == true, parent?.onTapStop != nil else { return }
-            let p = map.convert(c, toPointTo: map), h = map.bounds.height, free = h * (1 - MapCardHeight.low)
-            guard p.y > free - 48 else { return }
-            map.setCenter(map.convert(CGPoint(x: map.bounds.midX, y: h / 2 + p.y - free / 2), toCoordinateFrom: map), animated: true)
         }
 
         /// Doesn't hold back MapKit's own gestures.

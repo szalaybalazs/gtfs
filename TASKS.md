@@ -759,8 +759,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Status:** done 2026-12-16 (checked in the iOS 26.5 simulator; not yet on the owner's iPhone, iOS 18.6)
 - **Added:** 2026-12-16 (owner: the "Departures" / "Stops" / "Details" buttons don't feel native)
 - **Area:** `app/` (`MapCards.swift`, `AppMapView.swift`, `TripView.swift`)
-- **Done:** no expand buttons: low (42%) with the next rows readable, or pulled up, by the system's own drag and scroll. A tapped
-  stop or vehicle that the sheet would cover slides up into view.
+- **Done:** no expand buttons: low (42%) with the next rows readable, or pulled up, by the system's own drag and scroll. The map
+  stays where it is when the sheet opens, even if it covers what was tapped (owner, 2026-12-16: the slide was a sudden jump).
 
 ## T-56: iOS: last known live times stay while new ones load
 
