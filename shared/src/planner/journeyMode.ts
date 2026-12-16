@@ -97,15 +97,19 @@ export function canSwap(j: Journey, baseMs: number, at: number, now: number): bo
   return !!rideAt(j, at) && (step.kind === 'board' || step.kind === 'ride' || step.kind === 'leave') && at >= step.at
 }
 
-/** Where the rest is planned from: the ride's stop, when it leaves, or now once it has left (`gone`: it can't be taken any more). Never before you can be there */
-export function restFrom(j: Journey, baseMs: number, at: number, now: number): { from: { lat: number; lon: number; name?: string; stopId?: string }; departAt: number; gone: boolean } {
+/**
+ * Where the rest is planned from: the ride's stop, when it leaves, or now once it has left (`gone`: it can't be taken any more).
+ * Never before you can be there (`there`)
+ */
+export function restFrom(j: Journey, baseMs: number, at: number, now: number): { from: { lat: number; lon: number; name?: string; stopId?: string }; departAt: number; there: number; gone: boolean } {
   const ride = rideAt(j, at)!, prev = rideAt(j, at - 2)
   const leaves = baseMs + ride.dep * 1000
-  const there = prev ? baseMs + (prev.arr + (walkBefore(j, at)?.durationS ?? 0)) * 1000 : 0
-  return { from: ride.from, departAt: Math.max(now, leaves, there), gone: leaves <= now }
+  // (before the first vehicle: setting off now, or on the way since you were to leave)
+  const there = (prev ? baseMs + prev.arr * 1000 : Math.min(now, baseMs + j.departure * 1000)) + (walkBefore(j, at)?.durationS ?? 0) * 1000
+  return { from: ride.from, departAt: Math.max(now, leaves, prev ? there : 0), there, gone: leaves <= now }
 }
 
-/** The journey with everything from the ride at `at` on replaced by `rest` (planned from `restFrom`); seconds count from `baseMs` */
+/** The journey with everything from the ride at `at` on replaced by `rest` (planned from `restFrom`, or earlier.ts); seconds count from `baseMs` */
 export function withRest(j: Journey, baseMs: number, at: number, rest: Pick<PlannedJourney, 'journey' | 'baseMs'>, now: number): PlannedJourney {
   const shift = (rest.baseMs - baseMs) / 1000
   const later = (s: number | null) => (s == null ? null : s + shift)
@@ -134,6 +138,9 @@ export function withRest(j: Journey, baseMs: number, at: number, rest: Pick<Plan
       stationS: old.stationS + first.stationS,
       minS: first.distanceM ? 0 : old.minS,
     }
+    // A sooner vehicle: you leave sooner too, or left sooner if you are on it
+    const soonest = ride.dep - walk.durationS - DEFAULT_SETTINGS.slackS, s = (now - baseMs) / 1000
+    if (!prev && ride.dep < (rideAt(j, at)?.dep ?? 0) && soonest < walk.start) departure = walk.start = ride.dep <= s ? soonest : Math.max(soonest, Math.min(walk.start, s))
     const availableS = ride.dep - walk.start, marginS = availableS - walk.durationS
     walk.connection = { ...first.connection!, availableS, marginS, missed: false, fragile: !!prev && !first.connection?.hurry && marginS < DEFAULT_SETTINGS.fragileMarginS }
     moved[0] = walk

@@ -12,6 +12,7 @@ import { clock } from '@gone/shared/planner/text'
 import { rideRoute } from '@gone/shared/planner/usePlanner'
 import { storage } from '@gone/shared/platform'
 import { formatTime } from '@gone/shared/time'
+import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import { requireOptionalNativeModule, type NativeModule } from 'expo'
 import { useSyncExternalStore } from 'react'
 import { PermissionsAndroid, Platform } from 'react-native'
@@ -81,7 +82,7 @@ function content(trip: Trip, f: Followed) {
   const delay = latestDelay(trip.stops, Date.now())
   const minutes = Math.round(Math.abs(delay ?? 0) / 60)
   const times = `${formatTime(new Date(boardAt))} – ${formatTime(new Date(alightAt))} · ${t('common.towards', { to: trip.headsign ?? name(trip.stops.at(-1)!) })}`
-  const status = delay == null ? t('trip.scheduled') : minutes === 0 ? t('trip.onTime') : t(delay > 0 ? 'trip.late' : 'trip.early', { n: minutes })
+  const status = delay == null ? t('trip.scheduled') : realtimeStatus(true, delay) === 'onTime' ? t('trip.onTime') : t(delay > 0 ? 'trip.late' : 'trip.early', { n: minutes })
   return {
     line: trip.route?.shortName ?? '',
     lineColor: hex(trip.route?.color, '#6b7280'),

@@ -18,7 +18,7 @@ final class ActiveJourney {
     private struct Stored: Codable { let journey: Journey; let to: PlanPlace }
     /// The journey with its live times; nil: none is under way. Another one takes its place when the rest is swapped
     private(set) var model: JourneyViewModel?
-    /// The whole journey is open over the page (grown out of the bar)
+    /// The whole journey is open over the page
     var open = false
     /// Where it goes: for planning the rest again
     @ObservationIgnored private var to: PlanPlace?
@@ -63,6 +63,12 @@ final class ActiveJourney {
         UserDefaults.standard.set(d, forKey: Self.key)
     }
 
+    /// On the lock screen too, the moment the app knows better
+    func show() {
+        guard let model else { return }
+        Task { await JourneyActivity.update(model.journey) }
+    }
+
     /// Its live times while the bar is there; ends it a while after you have arrived
     func run(_ model: JourneyViewModel) async {
         await ScheduleStore.shared.loadPlanner()
@@ -100,19 +106,10 @@ final class ActiveJourney {
     /// Other ways on from the ride at `at` (`Journey.restFrom`), each with the whole journey it would make: with the times
     /// known at once, then with those of the stops it found. nil: no timetable on the device.
     func ways(_ model: JourneyViewModel, at: Int, found: ([Way]) -> Void) async {
-        guard let to else { return }
-        let goal = JourneyPoint(name: to.name, lat: to.lat, lon: to.lon), walkKmh = AppSettings.shared.walkKmh
-        var platforms = Set<String>()
-        if let id = to.stationId { platforms = Set(await StopsSnapshotStore.shared.station(id)?.platforms.map(\.stopId) ?? []) }
         var seen = [model.journey]
         for ask in [false, true] {
             let j = model.journey
-            guard let start = j.restFrom(at, Date()) else { return }
-            var q = JourneyQuery(from: start.from, to: goal)
-            q.settings.walkKmh = walkKmh
-            q.fromStops = Set([start.from.stopId].compactMap { $0 })
-            q.toStops = platforms
-            q.walks = await WalkRouter.shared.known(from: start.from, to: goal)
+            guard let start = j.restFrom(at, Date()), let q = await query(from: start.from) else { return }
             let list = await ScheduleStore.shared.rest(q, departAt: start.departAt, without: start.gone ? j.ride(at: at) : nil, seen: seen, ask: ask)
             guard !Task.isCancelled else { return }
             // (the way it already goes may be among them, and isn't listed)
@@ -120,6 +117,32 @@ final class ActiveJourney {
             found(list.filter { $0.id != same }.map { Way(rest: $0, whole: j.with(rest: $0, at: at, Date())) })
             seen += list
         }
+    }
+
+    /// The vehicles before the one at `at`, those that have left and those that haven't yet, as `ways`
+    func earlier(_ model: JourneyViewModel, at: Int, others: [Way], found: (_ left: [Way], _ ahead: [Way]) -> Void) async {
+        var seen = [model.journey] + others.map(\.rest)
+        for ask in [false, true] {
+            let j = model.journey
+            guard let from = j.ride(at: at)?.from, let q = await query(from: from) else { return }
+            let list = await ScheduleStore.shared.earlier(q, j, at: at, others: others.map(\.rest), seen: seen, ask: ask)
+            guard !Task.isCancelled else { return }
+            func ways(_ left: Bool) -> [Way] { list.filter { $0.left == left }.map { Way(rest: $0.rest, whole: j.with(rest: $0.rest, at: at, Date())) } }
+            found(ways(true), ways(false))
+            seen += list.map(\.rest)
+        }
+    }
+
+    /// The question a plan from here to the destination is
+    private func query(from: JourneyPoint) async -> JourneyQuery? {
+        guard let to else { return nil }
+        let goal = JourneyPoint(name: to.name, lat: to.lat, lon: to.lon)
+        var q = JourneyQuery(from: from, to: goal)
+        q.settings.walkKmh = AppSettings.shared.walkKmh
+        q.fromStops = Set([from.stopId].compactMap { $0 })
+        if let id = to.stationId { q.toStops = Set(await StopsSnapshotStore.shared.station(id)?.platforms.map(\.stopId) ?? []) }
+        q.walks = await WalkRouter.shared.known(from: from, to: goal)
+        return q
     }
 
     func take(_ way: Way, for old: JourneyViewModel) {

@@ -460,6 +460,12 @@ const en = {
   'journey.others': 'Other ways on',
   'journey.othersFrom': 'Other ways from {stop}',
   'journey.noOthers': 'No other way found.',
+  'journey.earlier': 'Earlier departures',
+  'journey.alreadyLeft': 'Already left',
+  'journey.alreadyLeftHint': 'On one of these? Choose it and your journey goes on from there.',
+  'journey.ahead': 'Not left yet',
+  'journey.noEarlier': 'No earlier departures.',
+  'journey.later': 'Later',
 } satisfies Record<string, Message>
 
 export type MessageKey = keyof typeof en
@@ -875,6 +881,12 @@ const hu: Record<MessageKey, Message> = {
   'journey.others': 'Más lehetőségek',
   'journey.othersFrom': 'Más út innen: {stop}',
   'journey.noOthers': 'Nincs más lehetőség.',
+  'journey.earlier': 'Korábbi indulások',
+  'journey.alreadyLeft': 'Már elment',
+  'journey.alreadyLeftHint': 'Ezek egyikén utazol? Válaszd ki, és onnan tervezzük tovább az utat.',
+  'journey.ahead': 'Még nem ment el',
+  'journey.noEarlier': 'Nincs korábbi indulás.',
+  'journey.later': 'Később',
 }
 
 const CATALOGS: Record<Locale, Record<MessageKey, Message>> = { en, hu, pt }

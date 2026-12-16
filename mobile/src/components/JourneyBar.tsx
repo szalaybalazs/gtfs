@@ -1,5 +1,5 @@
 import { useT } from '@gone/shared/i18n'
-import { activeJourney, changeJourney, endJourney, keepProgress, openJourneySheet, OVER_MS, useActiveJourney, useJourneySheet, useRest, type ActiveJourney } from '@gone/shared/planner/activeJourney'
+import { activeJourney, changeJourney, endJourney, keepProgress, openJourneySheet, OVER_MS, useActiveJourney, useJourneySheet, useEarlier, useRest, type ActiveJourney, type Way } from '@gone/shared/planner/activeJourney'
 import { canSwap, journeyStep, stepText, troubleText } from '@gone/shared/planner/journeyMode'
 import { useWalkKmh } from '@gone/shared/planner/places'
 import { clock, durationText } from '@gone/shared/planner/text'
@@ -145,6 +145,22 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
   const c = useColors()
   const { status, list } = useRest(a, live.journey, at)
   const from = live.journey.legs[at]?.from
+  const [asked, setAsked] = useState(false)
+  const earlier = useEarlier(a, live.journey, at, list, asked)
+  const way = ({ rest, whole }: Way) => (
+    <Pressable
+      key={`${rest.baseMs}|${rest.key}`}
+      onPress={() => {
+        if (activeJourney() === a) changeJourney(whole)
+        onDone()
+      }}
+      accessibilityRole="button"
+      style={({ pressed }) => ({ borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row })}
+    >
+      <JourneySummary planned={rest} now={null} />
+    </Pressable>
+  )
+  const heading = (text: string) => <Text style={{ color: c.label, fontSize: 17, fontWeight: '600', paddingHorizontal: 4, paddingTop: 4 }}>{text}</Text>
   return (
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingHorizontal: 4 }}>
@@ -153,21 +169,33 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
           <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
         </Pressable>
       </View>
+      {!asked && status === 'done' && (
+        <Pressable onPress={() => setAsked(true)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row })}>
+          <ChevronIcon size={14} color={c.accent} style={{ transform: [{ rotate: '-90deg' }] }} />
+          <Text style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>{t('journey.earlier')}</Text>
+        </Pressable>
+      )}
+      {asked && !earlier && <View style={{ height: 112, borderRadius: 16, backgroundColor: c.surface }} />}
+      {earlier && !earlier.left.length && !earlier.ahead.length && <Text style={{ color: c.secondary, fontSize: 15, paddingHorizontal: 4 }}>{t('journey.noEarlier')}</Text>}
+      {!!earlier?.left.length && (
+        <>
+          <View>
+            {heading(t('journey.alreadyLeft'))}
+            <Text style={{ color: c.secondary, fontSize: 13, paddingHorizontal: 4 }}>{t('journey.alreadyLeftHint')}</Text>
+          </View>
+          {earlier.left.map(way)}
+        </>
+      )}
+      {!!earlier?.ahead.length && (
+        <>
+          {heading(t('journey.ahead'))}
+          {earlier.ahead.map(way)}
+        </>
+      )}
+      {asked && earlier && !!list.length && heading(t('journey.later'))}
       {status === 'loading' && [0, 1].map((i) => <View key={i} style={{ height: 112, borderRadius: 16, backgroundColor: c.surface }} />)}
       {status === 'done' && !list.length && <Text style={{ color: c.secondary, fontSize: 15, paddingHorizontal: 4 }}>{t('journey.noOthers')}</Text>}
-      {list.map(({ rest, whole }) => (
-        <Pressable
-          key={`${rest.baseMs}|${rest.key}`}
-          onPress={() => {
-            if (activeJourney() === a) changeJourney(whole)
-            onDone()
-          }}
-          accessibilityRole="button"
-          style={({ pressed }) => ({ borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row })}
-        >
-          <JourneySummary planned={rest} now={null} />
-        </Pressable>
-      ))}
+      {list.map(way)}
     </View>
   )
 }

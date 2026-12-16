@@ -113,7 +113,7 @@ struct DelayStatus: View {
     var body: some View {
         if let delay {
             let minutes = Int((Double(abs(delay)) / 60).rounded())
-            if minutes == 0 {
+            if RealtimeStatus(realtime: true, delay: delay) == .onTime {
                 Text("On time").fontWeight(.semibold).foregroundStyle(Theme.live)
             } else {
                 Text(delay > 0 ? tr("\(minutes) min late") : tr("\(minutes) min early"))

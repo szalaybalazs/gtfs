@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '@gone/shared/i18n'
-import { activeJourney, changeJourney, endJourney, keepProgress, openJourneySheet, OVER_MS, useActiveJourney, useJourneySheet, useRest, type ActiveJourney } from '@gone/shared/planner/activeJourney'
+import { activeJourney, changeJourney, endJourney, keepProgress, openJourneySheet, OVER_MS, useActiveJourney, useEarlier, useJourneySheet, useRest, type ActiveJourney, type Way } from '@gone/shared/planner/activeJourney'
 import { canSwap, journeyStep, stepText, troubleText } from '@gone/shared/planner/journeyMode'
 import { useWalkKmh } from '@gone/shared/planner/places'
 import { clock, durationText } from '@gone/shared/planner/text'
@@ -132,6 +132,21 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
   const t = useT()
   const { status, list } = useRest(a, live.journey, at)
   const from = live.journey.legs[at]?.from
+  const [asked, setAsked] = useState(false)
+  const earlier = useEarlier(a, live.journey, at, list, asked)
+  const way = ({ rest, whole }: Way) => (
+    <button
+      key={`${rest.baseMs}|${rest.key}`}
+      type="button"
+      onClick={() => {
+        if (activeJourney() === a) changeJourney(whole)
+        onDone()
+      }}
+      className="block w-full rounded-2xl bg-surface px-gutter py-row text-left active:bg-fill"
+    >
+      <JourneySummary planned={rest} now={null} />
+    </button>
+  )
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3 px-1">
@@ -140,21 +155,33 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
           {t('common.cancel')}
         </button>
       </div>
+      {!asked && status === 'done' && (
+        <button type="button" onClick={() => setAsked(true)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface px-gutter py-row text-[15px] font-semibold text-accent active:bg-fill">
+          <ChevronUpIcon className="h-4 w-4" />
+          {t('journey.earlier')}
+        </button>
+      )}
+      {asked && !earlier && <div className="h-28 animate-pulse rounded-2xl bg-surface" />}
+      {earlier && !earlier.left.length && !earlier.ahead.length && <p className="px-1 text-[15px] text-secondary">{t('journey.noEarlier')}</p>}
+      {!!earlier?.left.length && (
+        <>
+          <div className="px-1 pt-1">
+            <h4 className="text-[17px] font-semibold">{t('journey.alreadyLeft')}</h4>
+            <p className="text-[13px] text-secondary">{t('journey.alreadyLeftHint')}</p>
+          </div>
+          {earlier.left.map(way)}
+        </>
+      )}
+      {!!earlier?.ahead.length && (
+        <>
+          <h4 className="px-1 pt-1 text-[17px] font-semibold">{t('journey.ahead')}</h4>
+          {earlier.ahead.map(way)}
+        </>
+      )}
+      {asked && earlier && !!list.length && <h4 className="px-1 pt-1 text-[17px] font-semibold">{t('journey.later')}</h4>}
       {status === 'loading' && [0, 1].map((i) => <div key={i} className="h-28 animate-pulse rounded-2xl bg-surface" />)}
       {status === 'done' && !list.length && <p className="rounded-2xl bg-surface p-gutter text-secondary">{t('journey.noOthers')}</p>}
-      {list.map(({ rest, whole }) => (
-        <button
-          key={`${rest.baseMs}|${rest.key}`}
-          type="button"
-          onClick={() => {
-            if (activeJourney() === a) changeJourney(whole)
-            onDone()
-          }}
-          className="block w-full rounded-2xl bg-surface px-gutter py-row text-left active:bg-fill"
-        >
-          <JourneySummary planned={rest} now={null} />
-        </button>
-      ))}
+      {list.map(way)}
     </div>
   )
 }

@@ -99,7 +99,7 @@ export function updatedJourney(j: Journey, baseMs: number, walkKmh: number, rt: 
  * The other vehicles from a ride's stop group to the one it ends at, leaving in this time (ms): soonest first. Times count
  * from `baseMs`. `same`: only those between the ride's own two stops (the same platforms), so the walks around it stay true.
  */
-function otherRides(net: Network, book: RouteBook, ride: RideLeg, baseMs: number, from: number, until: number, rt: Realtime, same = false): RideLeg[] {
+export function otherRides(net: Network, book: RouteBook, ride: RideLeg, baseMs: number, from: number, until: number, rt: Realtime, same = false): RideLeg[] {
   const a = net.data.stopNumber.get(ride.from.stopId), b = net.data.stopNumber.get(ride.to.stopId)
   if (a === undefined || b === undefined || net.station[a] === net.station[b] || until <= from) return []
   const at = (s: number, end: number) => (same ? s === end : net.station[s] === net.station[end])

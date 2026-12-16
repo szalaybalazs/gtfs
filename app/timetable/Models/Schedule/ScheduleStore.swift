@@ -428,6 +428,17 @@ actor ScheduleStore {
         return JourneyLive.listed(found, settings: q.settings, at: departAt, lookup())
     }
 
+    /// The vehicles before the one at `at` (`JourneyEarlier`). `others`: the ways on already listed, for where else is worth going.
+    func earlier(_ q: JourneyQuery, _ j: Journey, at: Int, others: [Journey], seen: [Journey], ask: Bool) async -> [JourneyEarlier.Found] {
+        let stops = Set(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 })
+        if ask, !stops.isEmpty { await fetchFresh(Array(stops), fresh: false) }
+        guard let network = await plannerNetwork(), let book, !Task.isCancelled else { return [] }
+        let now = Foundation.Date(), delays = delays(network, book, for: seen), (look, cancelled) = lookup()
+        // (what was best a while ago may go another way than what is best now)
+        let then = JourneyPlanner.plan(network, book: book, q, departAt: now.addingTimeInterval(-JourneyEarlier.back), delays: delays)
+        return JourneyEarlier.rides(network, book: book, j, at: at, now: now, firsts: (others + then).compactMap(\.rides.first), q, delays: delays, look, cancelled: cancelled)
+    }
+
     struct JourneyNow: Sendable {
         let journey: Journey
         let options: [Int: [Journey.Ride]]

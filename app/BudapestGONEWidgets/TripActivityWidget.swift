@@ -59,7 +59,8 @@ struct Delay: View {
         let minutes = Int((Double(abs(delay ?? 0)) / 60).rounded())
         Group {
             if delay == nil { Text(tr("Scheduled")).foregroundStyle(.secondary) }
-            else if minutes == 0 { Text(tr("On time")).foregroundStyle(.green) }
+            // (the app's own rule: under a minute is on time)
+            else if RealtimeStatus(realtime: true, delay: delay) == .onTime { Text(tr("On time")).foregroundStyle(.green) }
             else { Text((delay ?? 0) > 0 ? tr("\(minutes) min late") : tr("\(minutes) min early")).foregroundStyle((delay ?? 0) > 0 ? .red : .purple) }
         }
         .font(.system(size: 13, weight: .semibold)).lineLimit(1)

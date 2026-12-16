@@ -4,6 +4,7 @@ import { formatPlate } from '@gone/shared/plate'
 import { useShownMarks } from '@gone/shared/shownMarks'
 import { vehicleName } from '@gone/shared/vehicle'
 import { useNow } from '@gone/shared/useTimetable'
+import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
@@ -123,7 +124,7 @@ export function DelayStatus({ delay }: { delay: number | null }) {
       </View>
     )
   const minutes = Math.round(Math.abs(delay) / 60)
-  if (minutes === 0) return <Text style={{ color: c.live, fontSize: 15, fontWeight: '600' }}>{t('trip.onTime')}</Text>
+  if (realtimeStatus(true, delay) === 'onTime') return <Text style={{ color: c.live, fontSize: 15, fontWeight: '600' }}>{t('trip.onTime')}</Text>
   const late = delay > 0
   return <Text style={{ color: late ? c.late : c.early, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{t(late ? 'trip.late' : 'trip.early', { n: minutes })}</Text>
 }

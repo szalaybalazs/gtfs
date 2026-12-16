@@ -921,6 +921,11 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   `JourneyActivityWidget.swift`. Asleep, its countdown (whole minutes) runs and it moves on one step by itself; delays come only when iOS wakes the app.
 - **One button, "Other ways on" (owner, 2026-12-16; it was two, with "I missed it"):** plans from the vehicle's stop, at the time it leaves, or
   now once it has left. On all three apps.
+- **Earlier departures (owner, 2026-12-16):** a button on top of that list: "Already left" (last 20 min, at most 4: you may be on one) and
+  "Not left yet" (sooner than the one chosen, at most 4), each planned on from where it is left. `shared/src/planner/earlier.ts`, iOS
+  `Models/Planner/JourneyEarlier.swift`. Tried on the iOS simulator; on web and Android not seen on screen yet.
+- **One delay everywhere (owner, 2026-12-16: the lock screen said 1 min late, the app on time):** the lock screen is told the moment the
+  app's journey changes, and every label goes by `RealtimeStatus` (under a minute is on time; some rounded 30 s up to "1 min late").
 - **The whole journey is an ordinary sheet on iOS (owner, 2026-12-16):** growing out of the bar was hard to close by touch and didn't feel native. A tap
   or a pull up on the bar opens it; a sheet can't follow the finger on the way up.
 - **Left on iOS:** a notification when a change turns risky or missed, once per change of state, with "Other ways on" on it.

@@ -971,6 +971,23 @@
         }
       }
     },
+    "Already left" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Már elment"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Já partiram"
+          }
+        }
+      }
+    },
     "Animate changing numbers" : {
       "localizations" : {
         "hu" : {
@@ -1801,6 +1818,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anteriores"
+          }
+        }
+      }
+    },
+    "Earlier departures" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korábbi indulások"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partidas anteriores"
           }
         }
       }
@@ -3332,6 +3366,23 @@
         }
       }
     },
+    "No earlier departures." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nincs korábbi indulás."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não há partidas anteriores."
+          }
+        }
+      }
+    },
     "No events" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3533,6 +3584,23 @@
         }
       }
     },
+    "Not left yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Még nem ment el"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não partiram"
+          }
+        }
+      }
+    },
     "Nothing new: those favourites are already here." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3630,6 +3698,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OK"
+          }
+        }
+      }
+    },
+    "On one of these? Choose it and your journey goes on from there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezek egyikén utazol? Válaszd ki, és onnan tervezzük tovább az utat."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Está num destes? Escolha-o e a viagem continua a partir daí."
           }
         }
       }

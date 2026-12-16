@@ -81,14 +81,16 @@ extension Journey {
     }
 
     /// Where the rest is planned from: the ride's stop, when it leaves, or now once it has left (`gone`: it can't be taken any
-    /// more). Never before you can be there.
-    func restFrom(_ at: Int, _ now: Date) -> (from: JourneyPoint, departAt: Date, gone: Bool)? {
+    /// more). Never before you can be there (`there`).
+    func restFrom(_ at: Int, _ now: Date) -> (from: JourneyPoint, departAt: Date, there: Date, gone: Bool)? {
         guard let ride = ride(at: at) else { return nil }
-        let there = self.ride(at: at - 2).map { $0.arrival.addingTimeInterval(Double(walk(before: at)?.seconds ?? 0)) }
-        return (ride.from, max(now, ride.departure, there ?? now), ride.departure <= now)
+        let prev = self.ride(at: at - 2)
+        // (before the first vehicle: setting off now, or on the way since you were to leave)
+        let there = (prev?.arrival ?? min(now, departure)).addingTimeInterval(Double(walk(before: at)?.seconds ?? 0))
+        return (ride.from, max(now, ride.departure, prev == nil ? now : there), there, ride.departure <= now)
     }
 
-    /// The journey with everything from the ride at `at` on replaced by `rest` (planned from `restFrom`)
+    /// The journey with everything from the ride at `at` on replaced by `rest` (planned from `restFrom`, or `JourneyEarlier`)
     func with(rest: Journey, at: Int, _ now: Date) -> Journey {
         var tail = rest.legs, leave = departure
         let old = walk(before: at), prev = ride(at: at - 2)
@@ -100,6 +102,12 @@ extension Journey {
             var walk = Walk(role: old.role, from: old.from, to: first.to, metres: first.metres + old.metres, seconds: first.seconds + old.seconds,
                             start: prev?.arrival ?? max(old.start, leave), stationS: first.stationS + old.stationS,
                             minS: first.metres > 0 ? 0 : old.minS, fromExit: old.fromExit, toExit: first.metres > 0 ? first.toExit : old.toExit)
+            // A sooner vehicle: you leave sooner too, or left sooner if you are on it
+            let soonest = ride.departure.addingTimeInterval(-Double(walk.seconds + PlannerSettings().slackS))
+            if prev == nil, let was = self.ride(at: at), ride.departure < was.departure, soonest < walk.start {
+                leave = ride.departure <= now ? soonest : max(soonest, min(walk.start, now))
+                walk.start = leave
+            }
             let available = Int(ride.departure.timeIntervalSince(walk.start)), margin = available - walk.seconds, needs = first.connection?.needS ?? 0
             walk.connection = .init(availableS: available, marginS: margin, needS: needs, hurryKmh: first.connection?.hurryKmh ?? PlannerSettings().walkKmh,
                                     fragile: prev != nil && needs == 0 && margin < PlannerSettings().fragileMarginS, ifMissed: first.connection?.ifMissed)

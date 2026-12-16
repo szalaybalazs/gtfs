@@ -390,4 +390,10 @@ export const pt: Record<MessageKey, Message> = {
   'journey.others': 'Outras opções',
   'journey.othersFrom': 'Outras opções a partir de {stop}',
   'journey.noOthers': 'Não há outra opção.',
+  'journey.earlier': 'Partidas anteriores',
+  'journey.alreadyLeft': 'Já partiram',
+  'journey.alreadyLeftHint': 'Está num destes? Escolha-o e a viagem continua a partir daí.',
+  'journey.ahead': 'Ainda não partiram',
+  'journey.noEarlier': 'Não há partidas anteriores.',
+  'journey.later': 'Mais tarde',
 }
