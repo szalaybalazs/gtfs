@@ -68,6 +68,15 @@ struct SelectFavoriteIntent: WidgetConfigurationIntent {
     }
 }
 
+/// The small widget's: one favourite.
+struct SelectOneFavoriteIntent: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Favourite"
+    static let description = IntentDescription("Left empty, the first one in your list is used.")
+
+    @Parameter(title: "Favourite")
+    var favorite: FavoriteEntity?
+}
+
 extension FavoritesStore {
     /// Favourites that have departures to show (a bare line has none).
     nonisolated static func widgetFavorites() -> [Favorite] {

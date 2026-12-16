@@ -44,8 +44,7 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   sleeping app gets no `didDiscardSceneSessions`, keeps its scene id and its `SceneStorage`, just as when iOS ends it).
   `departures` never waits for `/realtime` (except pull to refresh).
   One log line per request: `log show --predicate 'subsystem == "BudapestGONE"'` (Console.app on a phone).
-  Cancellations age like the deltas. The web and Android follow the same rules since 2026-12-11 (`shared/src/schedule/realtime.ts`),
-  but drop deltas after 90 s (T-58).
+  Cancellations age like the deltas. The web and Android follow the same rules since 2026-12-11 (`shared/src/schedule/realtime.ts`).
 - The stop timetable shows scheduled times only (`ScheduleEngine.timetable`, shared: `schedule/timetable.ts`), refreshed
   daily. Trips that end at the stop are left out unless nothing else comes.
   A day menu (today and the next 6 days, any other day in a calendar behind "Other day") and an "Earlier" toggle (today) sit

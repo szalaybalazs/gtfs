@@ -26,8 +26,8 @@ React 19 + Vite 8 + TanStack Query + Tailwind 4 PWA, pnpm. No test runner; Story
   "A-B" combined services, from the route table file.
 - `shared/src/schedule/realtime.ts`: one batched `/realtime` request for all lists (8 s freshness, 40 ms batching, refreshes every
   stop asked for in the last 30 s, sorted chunks of 60; a request is given up after 5 s, 8 s with `fresh=1`; an answer from an
-  older feed than the one held is ignored; cancellations age like the deltas). `realtimeNow` never waits: the deltas at hand (last ones up to 90 s
-  old), plus a `pending` promise; `useDepartures` recomputes when it settles. Data-level test: `scripts/check-realtime-now.ts`
+  older feed than the one held is ignored; cancellations age like the deltas). `realtimeNow` never waits: the deltas at hand (last ones up to
+  10 min old), plus a `pending` promise; `useDepartures` recomputes when it settles. Data-level test: `scripts/check-realtime-now.ts`
   (slow, failing and recovering `/realtime`; how to run it is in its first line).
 - `shared/src/schedule/departures.ts` + `shared/src/useDepartures.ts`: offline part first; stops of other operators (Volán away from Budapest) from
   GraphQL in a second query, merged in when it arrives (kept on failure); whole request from GraphQL only while the schedule isn't

@@ -2479,6 +2479,23 @@
         }
       }
     },
+    "Left empty, the first one in your list is used." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Üresen hagyva a lista első kedvence jelenik meg."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se ficar vazio, é usado o primeiro da sua lista."
+          }
+        }
+      }
+    },
     "Light" : {
       "localizations" : {
         "hu" : {
@@ -3018,6 +3035,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notícias"
+          }
+        }
+      }
+    },
+    "Next departures of one favourite." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Egy kedvenc következő indulásai."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Próximas partidas de um favorito."
           }
         }
       }

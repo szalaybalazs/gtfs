@@ -36,13 +36,18 @@ struct FavoritesProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: SelectFavoriteIntent, in context: Context) async -> FavoritesEntry {
         if context.isPreview { return Self.sample(Date()) }
-        let entry = await load(configuration, family: context.family, at: Date())
+        let entry = await Self.load(configuration.picked, count: 2, at: Date())
         return entry.noFavorites ? Self.sample(Date()) : entry
     }
 
     func timeline(for configuration: SelectFavoriteIntent, in context: Context) async -> Timeline<FavoritesEntry> {
+        await Self.timeline(configuration.picked, count: 2)
+    }
+
+    /// `picked`: favourite ids; what is missing to `count` is filled from the start of the user's list
+    static func timeline(_ picked: [String], count: Int) async -> Timeline<FavoritesEntry> {
         let now = Date()
-        let base = await load(configuration, family: context.family, at: now)
+        let base = await load(picked, count: count, at: now)
         // Now, then every full minute
         let nextMinute = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60 + 60)
         // Not past what was fetched: the widget would claim "No departures"
@@ -60,13 +65,10 @@ struct FavoritesProvider: AppIntentTimelineProvider {
         return Timeline(entries: entries, policy: .after(refresh))
     }
 
-    private func load(_ configuration: SelectFavoriteIntent, family: WidgetFamily, at date: Date) async -> FavoritesEntry {
+    static func load(_ picked: [String], count: Int, at date: Date) async -> FavoritesEntry {
         let saved = FavoritesStore.widgetFavorites()
-        // The two picked favourites; whichever is left empty is filled from the start of the user's list
-        let first = configuration.favorite.flatMap { c in saved.first { $0.id == c.id } }
-        let second = configuration.secondFavorite.flatMap { c in saved.first { $0.id == c.id } }
-        var chosen = [first, second].compactMap { $0 }
-        for f in saved where chosen.count < 2 && !chosen.contains(where: { $0.id == f.id }) { chosen.append(f) }
+        var chosen = picked.compactMap { id in saved.first { $0.id == id } }
+        for f in saved where chosen.count < count && !chosen.contains(where: { $0.id == f.id }) { chosen.append(f) }
         guard !chosen.isEmpty else { return FavoritesEntry(date: date, favorites: [], noFavorites: true) }
         let data = await withTaskGroup(of: (Int, FavoriteData).self) { group in
             for (i, f) in chosen.enumerated() { group.addTask { (i, await Self.fetch(f, longer: true)) } }
@@ -110,5 +112,24 @@ struct FavoritesProvider: AppIntentTimelineProvider {
         let one = FavoriteData(id: "a", title: "Deák Ferenc tér", subtitle: nil, lines: [m2, t4, b9], departures: list, url: URL(string: "\(SharedDefaults.urlScheme)://")!)
         let two = FavoriteData(id: "b", title: "Blaha Lujza tér", subtitle: nil, lines: [t4, b9], departures: list.reversed(), url: one.url)
         return FavoritesEntry(date: now, favorites: [one, two], noFavorites: false)
+    }
+}
+
+private extension SelectFavoriteIntent {
+    var picked: [String] { [favorite, secondFavorite].compactMap { $0?.id } }
+}
+
+/// The small widget's: the same, for one favourite.
+struct FavoriteProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> FavoritesEntry { FavoritesProvider.sample(Date()) }
+
+    func snapshot(for configuration: SelectOneFavoriteIntent, in context: Context) async -> FavoritesEntry {
+        if context.isPreview { return FavoritesProvider.sample(Date()) }
+        let entry = await FavoritesProvider.load([configuration.favorite?.id].compactMap { $0 }, count: 1, at: Date())
+        return entry.noFavorites ? FavoritesProvider.sample(Date()) : entry
+    }
+
+    func timeline(for configuration: SelectOneFavoriteIntent, in context: Context) async -> Timeline<FavoritesEntry> {
+        await FavoritesProvider.timeline([configuration.favorite?.id].compactMap { $0 }, count: 1)
     }
 }

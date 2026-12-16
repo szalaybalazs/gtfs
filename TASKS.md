@@ -722,7 +722,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-54: Widgets: Android catch-up and new kinds (iOS too)
 
-- **Status:** todo (ideas to pick from; the Android widget has not run on a phone yet, T-39)
+- **Status:** in progress: the small iOS one is written (2026-12-16); the rest are ideas to pick from (the Android widget has
+  not run on a phone yet, T-39)
 - **Added:** 2026-12-12 (owner: Android's widget needs to catch up, and both platforms could have more kinds)
 - **Area:** `mobile/src/widget/`, `mobile/app.json` (widget list); `app/BudapestGONEWidgets/`
 - **Today:** one widget each. iOS "Departures": medium only, two favourites picked in the widget's settings, countdowns that
@@ -737,6 +738,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   - One layout: no small size.
 - **New kinds, most useful first:**
   1. **One favourite, small** (iOS small, Android 2×1): the next departure large, the two after it small.
+     iOS done 2026-12-16 ("Favourite", a widget of its own so that its settings ask for one favourite): one line as above,
+     several lines a row each with their next times, three or four rows. Seen in the simulator only. Android's left.
   2. **iOS lock screen and StandBy** (accessory rectangular / inline / circular): the next departure of one favourite.
   3. **The right favourite by itself**: the widget follows Home's "tab for where you are" (T-40) or the time of day (morning:
      towards work), instead of a fixed pick; iOS Smart Stack relevance for the same.

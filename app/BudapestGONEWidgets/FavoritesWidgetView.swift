@@ -2,9 +2,8 @@
 //  FavoritesWidgetView.swift
 //  BudapestGONEWidgets
 //
-//  Layouts per widget size. Departures are always in time order, times as minutes ("Now", "5'", a clock time past an hour).
-//  Small: the title, then each departure as a badge with its time. Medium / large: rows with the destination;
-//  two favourites share a medium widget side by side and a large one one above the other.
+//  Departures are always in time order, times as minutes ("Now", "5'", a clock time past an hour).
+//  Medium: two favourites, a row each. Small: one favourite, a row per line; a single line's next time large.
 //
 
 import SwiftUI
@@ -144,5 +143,84 @@ struct FavoritesWidgetView: View {
         }
         .widgetURL(entry.favorites.first?.url)
         .containerBackground(for: .widget) { Color(.systemBackground) }
+    }
+}
+
+/// The small widget: one favourite.
+struct FavoriteWidgetView: View {
+    let entry: FavoritesEntry
+
+    var body: some View {
+        Group {
+            if let fav = entry.favorites.first, !entry.noFavorites {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(fav.title).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                    if let subtitle = fav.subtitle {
+                        Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    departures(fav)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                EmptyState()
+            }
+        }
+        .widgetURL(entry.favorites.first?.url)
+        .containerBackground(for: .widget) { Color(.systemBackground) }
+    }
+
+    @ViewBuilder private func departures(_ fav: FavoriteData) -> some View {
+        let lines = byLine(fav)
+        if lines.isEmpty {
+            NoDepartures(fav: fav)
+            Spacer(minLength: 0)
+        } else if lines.count == 1, let line = lines.first {
+            VStack(alignment: .leading, spacing: 6) {
+                LineBadge(line: line.line, fit: true)
+                TimeText(departure: line.times[0], now: entry.date, size: 34)
+                times(Array(line.times.dropFirst()), size: 14).foregroundStyle(.secondary)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                // As many lines as the height has room for: fewer with larger text
+                ViewThatFits(in: .vertical) {
+                    rows(lines, 4)
+                    rows(lines, 3)
+                    rows(lines, 2)
+                }
+            }
+        }
+    }
+
+    private func rows(_ lines: [Run], _ count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(lines.prefix(count)) { run in
+                HStack(spacing: 8) {
+                    LineBadge(line: run.line, fit: true)
+                    times(run.times, size: 14)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    /// As many times as fit the width
+    private func times(_ list: [Departure], size: CGFloat) -> some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach([3, 2, 1], id: \.self) { n in
+                HStack(spacing: 8) { ForEach(list.prefix(n)) { TimeText(departure: $0, now: entry.date, size: size) } }
+            }
+        }
+    }
+
+    /// One row per line, the line that comes first on top
+    private func byLine(_ fav: FavoriteData) -> [Run] {
+        var out: [Run] = []
+        for d in upcoming(fav, now: entry.date, .max) {
+            if let i = out.firstIndex(where: { $0.line.routeId == d.route!.routeId }) { out[i].times.append(d) }
+            else { out.append(Run(line: d.route!, times: [d])) }
+        }
+        return out
     }
 }
