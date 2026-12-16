@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { formatDistance } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
@@ -10,8 +10,8 @@ import { statusColor } from '@gone/shared/realtimeStatus'
 import { formatDelay } from '@gone/shared/time'
 import { clock, durationText } from '@gone/shared/planner/text'
 import HurryNow from './HurryNow'
-import { ChevronIcon, LiveIcon, WalkIcon } from './Icons'
-import { RefreshedAge } from './RefreshedAge'
+import { ArrowRightIcon, ChevronIcon, LiveIcon, WalkIcon } from './Icons'
+import { AgeSince } from './RefreshedAge'
 import RouteBadge from './RouteBadge'
 
 /** What to do now, how fresh the times are, then every leg in order. */
@@ -19,37 +19,34 @@ export default function JourneyTimeline({ live }: { live: LiveJourney }) {
   const t = useT()
   const { journey: j, baseMs, options, updated } = live
   const first = j.legs[0], last = j.legs[j.legs.length - 1]
+  // None at a platform of the stop picked: the ride's own first or last row is the end
+  const there = (l: typeof first) => l.kind === 'walk' && l.role !== 'transfer' && l.distanceM === 0 && l.durationS === 0
   const hasLive = j.legs.some((l) => l.kind === 'ride' && l.live)
   return (
     <div className="space-y-3">
       <HurryNow planned={live} />
       <div className="flex items-center justify-between px-1">
         <h2 className="text-xl font-bold">{t('plan.details')}</h2>
-        {hasLive && updated != null && <Age at={updated} label={t('plan.liveTimes')} />}
+        {hasLive && updated != null && (
+          <span className="flex text-[15px]" role="status" aria-label={t('plan.liveTimes')}>
+            <AgeSince at={updated} />
+          </span>
+        )}
       </div>
       <ol className="overflow-hidden rounded-2xl bg-surface py-2">
-        <Row time={clock(baseMs, j.departure)} mark={<End />}>
-          <p className="py-2 text-[17px] font-semibold">{first.from.name ?? t('plan.myLocation')}</p>
-        </Row>
+        {!there(first) && (
+          <Row time={clock(baseMs, j.departure)} mark={<End />}>
+            <p className="py-2 text-[17px] font-semibold">{first.from.name ?? t('plan.myLocation')}</p>
+          </Row>
+        )}
         {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} />))}
-        <Row time={clock(baseMs, j.arrival)} mark={<End />}>
-          <p className="py-2 text-[17px] font-semibold">{last.to.name ?? t('plan.destination')}</p>
-        </Row>
+        {!there(last) && (
+          <Row time={clock(baseMs, j.arrival)} mark={<End />}>
+            <p className="py-2 text-[17px] font-semibold">{last.to.name ?? t('plan.destination')}</p>
+          </Row>
+        )}
       </ol>
     </div>
-  )
-}
-
-function Age({ at, label }: { at: number; label: string }) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [])
-  return (
-    <span className="flex items-center gap-1.5 text-[15px] text-secondary" role="status" aria-label={label}>
-      <RefreshedAge seconds={(now - at) / 1000} />
-    </span>
   )
 }
 
@@ -85,8 +82,8 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
   return (
     <Row
       mark={
-        <span className="flex flex-col gap-1">
-          {[0, 1, 2, 3].map((i) => (
+        <span className="flex flex-col gap-[5px]">
+          {[0, 1, 2, 3, 4].map((i) => (
             <span key={i} className="h-1 w-1 rounded-full bg-secondary/50" />
           ))}
         </span>
@@ -182,7 +179,12 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
                   {clock(baseMs, o.dep)}
                   {o.live && <LiveIcon className="h-3 w-3" aria-hidden />}
                 </span>
-                {optionArrival(o) != null && <span className="ml-auto pl-2 text-right">{t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })}</span>}
+                {optionArrival(o) != null && (
+                  <span className="ml-auto flex items-center gap-1 whitespace-nowrap">
+                    <ArrowRightIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
+                    {t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })}
+                  </span>
+                )}
               </Link>
             ))}
           </div>

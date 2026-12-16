@@ -1,5 +1,4 @@
 import { LineMarks } from '../components/LineMarks'
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import AfterFilter, { useAfter } from '../components/AfterFilter'
@@ -12,11 +11,11 @@ import StationStops from '../components/StationStops'
 import StopPicker from '../components/StopPicker'
 import Timetable from '../components/Timetable'
 import { useView, ViewSwitch } from '../components/ViewToggle'
-import { gql, ROUTE_QUERY, type RouteDetails } from '@gone/shared/api'
 import FavoriteSheet from '../components/FavoriteSheet'
 import { favoriteId, useFavorites, type FavoriteDraft } from '@gone/shared/favorites'
 import { formatDistance, hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
+import { useLine } from '@gone/shared/linesAndTrips'
 import { recordVisit } from '@gone/shared/usage'
 import { useDepartures } from '@gone/shared/useDepartures'
 import { chooseStop, lineDepartures, lineRequest } from '@gone/shared/routePage'
@@ -35,12 +34,8 @@ export default function RouteDetailsPage() {
   useEffect(() => recordVisit(`route:${routeId}`), [routeId])
   const [sheet, setSheet] = useState(false)
 
-  const routeQuery = useQuery({
-    queryKey: ['route', routeId],
-    queryFn: () => gql<RouteDetails>(ROUTE_QUERY, { routeId }),
-    staleTime: 60 * 60_000,
-  })
-  const route = routeQuery.data?.route
+  // From the stored schedule at once (also offline), then the API's answer
+  const { query: routeQuery, route } = useLine(routeId)
   const directions = useMemo(() => route?.directions ?? [], [route])
   const choice = chooseStop(directions, dirParam, stopParam, location.coords)
   const direction = choice?.direction
@@ -124,7 +119,7 @@ export default function RouteDetailsPage() {
       />
 
       <main className="mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        {routeQuery.isError && (
+        {!route && routeQuery.isError && (
           <p className="p-6 text-center text-secondary">
             {t('route.loadError')}{' '}
             <button type="button" className="font-medium text-accent" onClick={() => routeQuery.refetch()}>
@@ -132,7 +127,7 @@ export default function RouteDetailsPage() {
             </button>
           </p>
         )}
-        {routeQuery.isPending && <div className="h-32 animate-pulse rounded-2xl bg-surface" />}
+        {!route && routeQuery.isPending && <div className="h-32 animate-pulse rounded-2xl bg-surface" />}
 
         {route && <Alerts routeIds={[routeId]} />}
 

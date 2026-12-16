@@ -42,6 +42,8 @@ React 19 + Vite 8 + TanStack Query + Tailwind 4 PWA, pnpm. No test runner; Story
 - Settings shows the offline storage size and a "Delete and re-download" action (`resetSchedule`).
 - Departure rows are memoised (`memo(DepartureRow, sameRow)` in `components/Departures.tsx`): a new row prop must be added
   to `sameRow`, or the row won't redraw for it.
+- `components/LineBadges.tsx` works out its rows from `badgeWidth()` (RouteBadge.tsx): a change to the badge's size or font goes into both.
+- A walk's dots on the journey map are points placed per zoom (`walkDots`, JourneyMap.tsx): MapLibre stretches `line-dasharray` between whole zooms.
 - `components/ReorderRow.tsx`: wrapping drag-to-reorder row (Home's tab chips, pointer events); `ReorderList` is the vertical one.
 - The planner's picker asks photon.komoot.io for addresses, and the journey map asks routing.openstreetmap.de for the walks'
   lines, both straight from the browser (shared modules, see shared/AGENTS.md).

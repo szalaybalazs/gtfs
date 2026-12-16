@@ -5,21 +5,23 @@ import { addRecentPlace, useRecentPlaces, type PlanEnd, type PlanPlace } from '@
 import type { Coords } from '@gone/shared/platform'
 import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react'
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
-import { ClockIcon, LocationIcon, PinIcon, SearchIcon } from './Icons'
-import RouteBadge from './RouteBadge'
+import { ClockIcon, LocationIcon, MapIcon, PinIcon, SearchIcon } from './Icons'
+import LineBadges from './LineBadges'
+import PointPicker from './PointPicker'
 
 /**
  * Full-screen choice of one end of a journey: the device's position, places picked lately, stop groups by name, and under
  * them addresses and places (OpenStreetMap's, see shared placeSearch.ts). Web's PlacePicker.
  */
-export default function PlacePicker({ title, here, onPick, onClose }: { title: string; here: Coords | null; onPick: (end: PlanEnd) => void; onClose: () => void }) {
+export default function PlacePicker({ title, here, chosen, onPick, onClose }: { title: string; here: Coords | null; /** The place this end has now: the map opens there */ chosen: PlanPlace | null; onPick: (end: PlanEnd) => void; onClose: () => void }) {
   const t = useT()
   const c = useColors()
   const insets = useSafeAreaInsets()
   const [text, setText] = useState('')
+  const [onMap, setOnMap] = useState(false)
   const query = useDeferredValue(text.trim())
   const recent = useRecentPlaces()
   // From 3 characters, a moment after the typing stops
@@ -74,11 +76,9 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
           () => pick({ name: s.name, lat: s.lat, lon: s.lon, stationId: s.stationId }),
           <>
             {name(s.name, true)}
-            {/* One row of lines, enough to tell stops of the same name apart */}
-            <View style={{ marginTop: 4, height: 24, flexDirection: 'row', flexWrap: 'wrap', gap: 4, overflow: 'hidden' }}>
-              {s.routes.filter(Boolean).slice(0, 8).map((r) => (
-                <RouteBadge key={r.routeId} route={r} />
-              ))}
+            {/* Its lines tell stops of the same name apart */}
+            <View style={{ marginTop: 4 }}>
+              <LineBadges routes={s.routes.filter(Boolean)} />
             </View>
           </>,
         ),
@@ -122,7 +122,17 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
           {!query && (
             <View style={card}>
               {row('here', 0, <LocationIcon size={20} color={c.accent} />, () => onPick('here'), name(t('plan.myLocation'), true))}
-              {recent.map((p, i) => row(`${p.stationId ?? ''}|${p.name}|${p.lat}|${p.lon}`, i + 1, <ClockIcon size={20} color={c.secondary} label={t('plan.recent')} />, () => pick(p), place(p)))}
+              {row(
+                'map',
+                1,
+                <MapIcon size={20} color={c.accent} />,
+                () => {
+                  Keyboard.dismiss()
+                  setOnMap(true)
+                },
+                name(t('plan.onMap'), true),
+              )}
+              {recent.map((p, i) => row(`${p.stationId ?? ''}|${p.name}|${p.lat}|${p.lon}`, i + 2, <ClockIcon size={20} color={c.secondary} label={t('plan.recent')} />, () => pick(p), place(p)))}
             </View>
           )}
           {layout.addressesFirst ? <>{addresses}{stopList}</> : <>{stopList}{addresses}</>}
@@ -132,6 +142,7 @@ export default function PlacePicker({ title, here, onPick, onClose }: { title: s
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+      {onMap && <PointPicker title={title} start={chosen ?? here} onPick={pick} onClose={() => setOnMap(false)} />}
     </Modal>
   )
 }

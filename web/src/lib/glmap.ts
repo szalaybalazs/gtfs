@@ -76,6 +76,25 @@ export function useGlMap(container: RefObject<HTMLDivElement | null>, { center, 
   return map
 }
 
+/** A tapped marker that the bottom card (MapCard, beside the map) covers: the map slides up until it is in the middle of what stays in view (as iOS). Call once the card is there: it may still grow as its content comes, and is followed for a moment. */
+export function clearCard(map: GlMap, at: LngLat) {
+  const card = map.getContainer().parentElement?.parentElement?.querySelector<HTMLElement>('[data-map-card]')
+  if (!card) return
+  const clear = () => {
+    const p = map.project(at), free = card.offsetTop
+    if (p.y > free - 48 && p.x > card.offsetLeft - 24 && p.x < card.offsetLeft + card.offsetWidth + 24) map.panBy([0, p.y - free / 2], { duration: 300 })
+  }
+  const grown = new ResizeObserver(clear)
+  grown.observe(card)
+  const stop = () => {
+    clearTimeout(end)
+    grown.disconnect()
+    map.off('dragstart', stop)
+  }
+  const end = setTimeout(stop, 1500)
+  map.on('dragstart', stop)
+}
+
 /** A GeoJSON source with its layers, kept up to date and re-added after a style swap. */
 export function useGeoJson(map: GlMap | null, id: string, data: GeoJSON.GeoJSON | null, layers: Omit<LayerSpecification, 'source'>[], before?: string) {
   const latest = useRef({ data, layers })

@@ -6,7 +6,7 @@ import { Modal, Pressable, Text, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SPACE, useColors } from '../theme'
 import MiniMap from './MiniMap'
-import RouteBadge from './RouteBadge'
+import LineBadges from './LineBadges'
 import { Section } from './Screen'
 import Chevron from './Chevron'
 import TransitMap from './TransitMap'
@@ -49,10 +49,8 @@ function PlatformRow({ stop, highlighted, onPress, last }: { stop: Platform; hig
           routes.length > 0 && <Text style={{ color: c.secondary, fontSize: 15 }}>{t('stop.terminus')}</Text>
         )}
         {routes.length > 0 && (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-            {routes.map((r) => (
-              <RouteBadge key={r.routeId} route={r} />
-            ))}
+          <View style={{ marginTop: 6 }}>
+            <LineBadges routes={routes} />
           </View>
         )}
       </View>

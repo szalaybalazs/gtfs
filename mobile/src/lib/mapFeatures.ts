@@ -144,3 +144,34 @@ export function tripStopFeatures(stops: TripMapStop[], color: string, selected: 
     }),
   )
 }
+
+/** A walk's dots are 5 px wide and 2.6 widths apart */
+const DOT_GAP = 13
+
+/**
+ * The walks among a journey's lines as dots, DOT_GAP apart on the screen at this zoom. A dashed line would not do: MapLibre
+ * stretches its dashes up to twice as long between two whole zoom levels.
+ */
+export function walkDots(features: { properties: Record<string, string>; geometry: { type: string; coordinates: unknown } }[], zoom: number): Points {
+  // Web Mercator in points (512 px tiles)
+  const world = 512 * 2 ** zoom
+  const x = (lon: number) => (lon / 360) * world
+  const y = (lat: number) => (Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI)) * world
+  const dots: Point[] = []
+  for (const f of features) {
+    if (f.properties.kind !== 'walk' || f.geometry.type !== 'LineString') continue
+    const way = f.geometry.coordinates as [number, number][]
+    // How far into this stretch the next dot is
+    let next = 0
+    for (let i = 1; i < way.length; i++) {
+      const [a, b] = [way[i - 1], way[i]]
+      const length = Math.hypot(x(b[0]) - x(a[0]), y(b[1]) - y(a[1]))
+      for (; next < length; next += DOT_GAP) {
+        const k = next / length
+        dots.push(point(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, {}))
+      }
+      next -= length
+    }
+  }
+  return collection(dots)
+}

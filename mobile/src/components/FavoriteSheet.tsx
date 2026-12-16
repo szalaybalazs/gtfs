@@ -12,9 +12,9 @@ import RouteBadge from './RouteBadge'
 const TITLES: Record<FavoriteDraft['kind'], MessageKey> = {
   line: 'fav.kind.line',
   lineStop: 'fav.kind.lineStop',
-  stop: 'fav.kind.stop',
+  stop: 'fav.kind.platform',
   lines: 'fav.kind.lines',
-  station: 'fav.kind.stop',
+  station: 'fav.kind.station',
 }
 
 /** How a draft will look on Home: its live card (or a badge for a plain line) */

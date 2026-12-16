@@ -76,7 +76,8 @@ export default function StationPage({ sheet: embed }: {
 
   const { has } = useFavorites()
   const [sheet, setSheet] = useState(false)
-  const favorite = favoriteOptions.some((o) => has(favoriteId(o)))
+  // Filled only when the page itself is saved (the first option), not when one line from here is
+  const favorite = favoriteOptions.length > 0 && has(favoriteId(favoriteOptions[0]))
 
   // The selected stop (from ?from=) narrows the departures (`ids`); none selected = every stop in the group
   const { after, picked } = useAfter()
@@ -103,6 +104,8 @@ export default function StationPage({ sheet: embed }: {
   const departures = useDepartures(ids, { perLine: board ? 4 : null, limit: board ? 300 : fetchLimit, enabled: !!station || !!from, after, routeIds: multi ? lineIds : null, arrivals: arrivals || !!from, atLeast: 10, hours: stationHours(more) })
   // Said only for "now": with a chosen time the list isn't about today's end
   const last = useLastDeparture(ids, multi ? lineIds : null, !after && (!!station || !!from))
+  // Age of the real times: none over the timetable view or a chosen time
+  const updated = timetable || picked ? null : departures.data?.updated
   const shownDepartures = useMemo(() => shownStationDepartures(departures.data?.departures ?? [], arrivals), [departures.data, arrivals])
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
 
@@ -165,6 +168,7 @@ export default function StationPage({ sheet: embed }: {
           <>
             {embed ? null : multi && !fromPlatform ? (
               <StopInfoCard
+                updated={updated}
                 name={station.name}
                 note={
                   platforms.length > 1
@@ -175,12 +179,14 @@ export default function StationPage({ sheet: embed }: {
               />
             ) : fromPlatform ? (
               <StopInfoCard
+                updated={updated}
                 name={fromPlatform.name ?? station.name}
                 headsigns={fromPlatform.headsigns}
                 routes={(fromPlatform.routes ?? []).filter((r): r is NonNullable<typeof r> => r != null && servesLines({ routes: [r] }))}
               />
             ) : (
               <StopInfoCard
+                updated={updated}
                 name={station.name}
                 note={t('station.groupNote', { n: platforms.length })}
                 routes={station.routes}

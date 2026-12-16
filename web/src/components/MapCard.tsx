@@ -169,6 +169,7 @@ export default function MapCard({ restored, onClose, action, children }: { resto
   return (
     <div
       ref={card}
+      data-map-card
       onScroll={(e) => {
         if (open) scrolled = e.currentTarget.scrollTop
       }}

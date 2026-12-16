@@ -9,13 +9,15 @@ import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { useRegionalLines, useScheduleLines } from '@gone/shared/schedule/store'
 import { useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { formatTime } from '@gone/shared/time'
-import { Camera, GeoJSONSource, Images, Layer, Map, NativeUserLocation, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
+import { Camera, GeoJSONSource, Images, Layer, Map, NativeUserLocation, type CameraRef, type MapRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { View, type NativeSyntheticEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
+import { walkDots } from '../lib/mapFeatures'
+import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
 import { useStable } from '../lib/useStable'
 import { SPACE, useColors } from '../theme'
@@ -31,7 +33,7 @@ const MARKS = { scheduled: 'live-none', onTime: 'live-onTime', late: 'live-late'
 type Tap = NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>
 
 /**
- * A journey on the map (web's JourneyMap): rides along their line's own path in its colour, walks dashed, the stops with their
+ * A journey on the map (web's JourneyMap): rides along their line's own path in its colour, walks dotted, the stops with their
  * times, and the vehicles you are about to take or could take instead. Without `onClose`: the small preview, no gestures. Full
  * screen, the card at the bottom is the journey (its button leads back to the details), or the stop or vehicle tapped.
  */
@@ -58,7 +60,19 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
   // With the vehicles coming to where you board (those known as the map opens)
   const [wide] = useState(() => (big ? boxWith(bounds, vehicles.map((v) => [v.longitude, v.latitude])) : bounds))
   const [full, setFull] = useState(false)
-  const onZoom = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => setFull(e.nativeEvent.zoom >= VEHICLES_FULL_ZOOM - 3)
+  // The walks' dots are placed again at every tenth of a zoom level, so they keep their distance on the screen (as iOS)
+  const map = useRef<MapRef>(null)
+  const camera = useRef<CameraRef>(null)
+  const size = useRef({ width: 0, height: 0 })
+  const [cardHeight, setCardHeight] = useState(0)
+  const [dotZoom, setDotZoom] = useState(14)
+  // (no closer than zoom 18: a long walk would become thousands of dots)
+  const spaceDots = (zoom: number) => setDotZoom(Math.round(Math.min(18, zoom) * 10) / 10)
+  const dots = useMemo(() => walkDots(data.features, dotZoom), [data, dotZoom])
+  const onZoom = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
+    setFull(e.nativeEvent.zoom >= VEHICLES_FULL_ZOOM - 3)
+    spaceDots(e.nativeEvent.zoom)
+  }
 
   const stops = useMemo(() => journeyStops({ journey, baseMs }), [journey, baseMs])
   const stopData = useMemo<GeoJSON.FeatureCollection>(
@@ -82,8 +96,10 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
     }),
     [stops, selected],
   )
+  const tapped = useClearCard(map, camera, size, selected === 'journey' ? null : selected, cardHeight)
   const idOf = (e: Tap) => {
     e.stopPropagation()
+    tapped(e.nativeEvent.features[0])
     const id = e.nativeEvent.features[0]?.properties?.id
     return typeof id === 'string' ? id : null
   }
@@ -116,9 +132,10 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
   const closeCard = () => setSelected(vehicle || stop ? 'journey' : null)
 
   return (
-    <View style={{ flex: 1, backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
+    <View onLayout={(e) => (size.current = e.nativeEvent.layout)} style={{ flex: 1, backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
       {mapStyle && (
         <Map
+          ref={map}
           style={{ flex: 1 }}
           mapStyle={mapStyle}
           logo={false}
@@ -132,13 +149,17 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           touchRotate={big}
           androidView={big ? 'surface' : 'texture'}
           onPress={() => setSelected('journey')}
+          // (the preview reports no region until it moves)
+          onDidFinishLoadingMap={() => void map.current?.getZoom().then(spaceDots, () => {})}
           onRegionDidChange={onZoom}
           onRegionIsChanging={onZoom}
         >
-          <Camera initialViewState={{ bounds: wide, padding: big ? { top: insets.top + 64, right: 72, bottom: 250 + insets.bottom, left: 40 } : { top: 32, right: 32, bottom: 32, left: 32 } }} />
+          <Camera ref={camera} initialViewState={{ bounds: wide, padding: big ? { top: insets.top + 64, right: 72, bottom: 250 + insets.bottom, left: 40 } : { top: 32, right: 32, bottom: 32, left: 32 } }} />
           <Images images={MAP_IMAGES} />
+          <GeoJSONSource id="journey-walks" data={dots}>
+            <Layer id="journey-walk" type="circle" paint={{ 'circle-radius': 2.5, 'circle-color': '#8e8e93' }} />
+          </GeoJSONSource>
           <GeoJSONSource id="journey" data={data as GeoJSON.FeatureCollection}>
-            <Layer id="journey-walk" type="line" filter={['==', ['get', 'kind'], 'walk']} layout={{ 'line-cap': 'round' }} paint={{ 'line-color': '#8e8e93', 'line-width': 4, 'line-dasharray': [0, 2] }} />
             <Layer id="journey-ride-edge" type="line" filter={['==', ['get', 'kind'], 'ride']} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': '#ffffff', 'line-width': 7 }} />
             <Layer id="journey-ride" type="line" filter={['==', ['get', 'kind'], 'ride']} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5 }} />
             <Layer id="journey-via" type="circle" minzoom={12.5} filter={['==', ['get', 'kind'], 'via']} paint={{ 'circle-radius': 2, 'circle-color': '#ffffff' }} />
@@ -177,7 +198,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
         </RoundButton>
       )}
       {big && (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+        <View pointerEvents="box-none" onLayout={(e) => setCardHeight(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
           {(vehicle || stop || selected) && (
             <MapCard onClose={closeCard} bottom={insets.bottom} action={action}>
               {vehicle ? (

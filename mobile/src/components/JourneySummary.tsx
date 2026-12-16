@@ -1,5 +1,6 @@
 import { useT } from '@gone/shared/i18n'
 import type { RideLeg } from '@gone/shared/planner/plan'
+import { journeyTags } from '@gone/shared/planner/tags'
 import { clock, durationText } from '@gone/shared/planner/text'
 import { journeyWarning, minutes, plannedTime, rideRoute, rideStatus, stopPhrase, type PlannedJourney } from '@gone/shared/planner/usePlanner'
 import { Fragment } from 'react'
@@ -10,8 +11,7 @@ import HurryNow from './HurryNow'
 import { ChevronIcon, WalkIcon } from './Icons'
 import LiveIcon from './LiveIcon'
 import RouteBadge from './RouteBadge'
-
-const CHIPS = ['fastest', 'fewest-transfers', 'least-walking', 'robust', 'walk'] as const
+import Struck from './Struck'
 
 /** A journey in a few lines: its lines in order, the first departure, when to leave and the one warning (web's JourneySummary) */
 export default function JourneySummary({ planned, now, chosen }: { planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** ms, set when leaving now: "Leave in 5 min" */ now: number | null; /** The chosen journey (the map's card), not one of the options */ chosen?: boolean }) {
@@ -27,7 +27,7 @@ export default function JourneySummary({ planned, now, chosen }: { planned: Pick
     // The whole journey's walking, to compare options by; not on the chosen one, where it read as one walk
     !chosen && j.walkS >= 30 && j.rides > 0 ? t('plan.walkMin', { n: Math.max(1, minutes(j.walkS)) }) : null,
   ].filter(Boolean)
-  const chips = CHIPS.filter((x) => j.labels.includes(x))
+  const tags = journeyTags(j)
   const before = first && plannedTime(first, 'dep')
   const tone = first ? toneOf(c, rideStatus(first)) : c.label
   return (
@@ -59,18 +59,18 @@ export default function JourneySummary({ planned, now, chosen }: { planned: Pick
             <Text style={{ color: tone, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{clock(baseMs, first.dep)}</Text>
             {first.live && <LiveIcon size={12} color={tone} label={t('plan.liveTimes')} />}
           </View>
-          {before != null && <Text style={{ color: c.secondary, fontSize: 13, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>{clock(baseMs, before)}</Text>}
+          {before != null && <Struck text={clock(baseMs, before)} color={c.secondary} />}
           <Text numberOfLines={1} style={{ flex: 1, color: c.secondary, fontSize: 15 }}>
             {first.from.name}
           </Text>
         </View>
       )}
-      {(third.length > 0 || chips.length > 0) && (
+      {(third.length > 0 || tags.length > 0) && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 6 }}>
           <Text style={{ marginRight: 'auto', color: c.secondary, fontSize: 15 }}>{third.join(' · ')}</Text>
-          {chips.map((x) => (
-            <View key={x} style={{ borderRadius: 999, backgroundColor: `${c.accent}1a`, paddingHorizontal: 10, paddingVertical: 2 }}>
-              <Text style={{ color: c.accent, fontSize: 13, fontWeight: '500' }}>{t(`plan.label.${x}`)}</Text>
+          {tags.map((tag) => (
+            <View key={tag} style={{ borderRadius: 999, backgroundColor: `${c.accent}1a`, paddingHorizontal: 10, paddingVertical: 2 }}>
+              <Text style={{ color: c.accent, fontSize: 13, fontWeight: '500' }}>{t(tag)}</Text>
             </View>
           ))}
         </View>

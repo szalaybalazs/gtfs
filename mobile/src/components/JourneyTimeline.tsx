@@ -7,7 +7,6 @@ import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { exitText, isRisky, minutes, optionArrival, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
 import { hex } from '@gone/shared/geo'
 import { formatDelay } from '@gone/shared/time'
-import { useNow } from '@gone/shared/useTimetable'
 import { router } from 'expo-router'
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -16,10 +15,11 @@ import { toneOf } from '../lib/status'
 import { useColors } from '../theme'
 import Chevron from './Chevron'
 import HurryNow from './HurryNow'
-import { ChevronIcon, WalkIcon } from './Icons'
+import { ArrowRightIcon, ChevronIcon, WalkIcon } from './Icons'
 import LiveIcon from './LiveIcon'
 import RouteBadge from './RouteBadge'
-import { RefreshedAge } from './VehicleInfoCard'
+import { AgeSince } from './VehicleInfoCard'
+import Struck from './Struck'
 
 const openTrip = (r: RideLeg) => {
   const { tripId, date, from, to } = rideTrip(r)
@@ -32,6 +32,8 @@ export default function JourneyTimeline({ live }: { live: LiveJourney }) {
   const c = useColors()
   const { journey: j, baseMs, options, updated } = live
   const first = j.legs[0], last = j.legs[j.legs.length - 1]
+  // None at a platform of the stop picked: the ride's own first or last row is the end
+  const there = (l: typeof first) => l.kind === 'walk' && l.role !== 'transfer' && l.distanceM === 0 && l.durationS === 0
   const hasLive = j.legs.some((l) => l.kind === 'ride' && l.live)
   const end = <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.accent }} />
   const name = (text: string) => <Text style={{ paddingVertical: 8, color: c.label, fontSize: 17, fontWeight: '600' }}>{breakable(text)}</Text>
@@ -40,27 +42,25 @@ export default function JourneyTimeline({ live }: { live: LiveJourney }) {
       <HurryNow planned={live} />
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 }}>
         <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('plan.details')}</Text>
-        {hasLive && updated != null && <Age at={updated} />}
+        {hasLive && updated != null && (
+          <View accessibilityLabel={t('plan.liveTimes')}>
+            <AgeSince at={updated} />
+          </View>
+        )}
       </View>
       <View style={{ backgroundColor: c.surface, borderRadius: 16, paddingVertical: 8, overflow: 'hidden' }}>
-        <Row time={clock(baseMs, j.departure)} mark={end}>
-          {name(first.from.name ?? t('plan.myLocation'))}
-        </Row>
+        {!there(first) && (
+          <Row time={clock(baseMs, j.departure)} mark={end}>
+            {name(first.from.name ?? t('plan.myLocation'))}
+          </Row>
+        )}
         {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} />))}
-        <Row time={clock(baseMs, j.arrival)} mark={end}>
-          {name(last.to.name ?? t('plan.destination'))}
-        </Row>
+        {!there(last) && (
+          <Row time={clock(baseMs, j.arrival)} mark={end}>
+            {name(last.to.name ?? t('plan.destination'))}
+          </Row>
+        )}
       </View>
-    </View>
-  )
-}
-
-function Age({ at }: { at: number }) {
-  const t = useT()
-  const now = useNow(1_000)
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={t('plan.liveTimes')}>
-      <RefreshedAge seconds={(now.getTime() - at) / 1000} />
     </View>
   )
 }
@@ -72,7 +72,7 @@ function Row({ time, tone, planned, mark, children }: { time?: string; tone?: st
     <View style={{ flexDirection: 'row', paddingRight: 16 }}>
       <View style={{ width: 64, alignItems: 'flex-end', justifyContent: 'center' }}>
         {time && <Text style={{ color: tone ?? c.label, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{time}</Text>}
-        {planned && <Text style={{ color: c.secondary, fontSize: 13, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>{planned}</Text>}
+        {planned && <Struck text={planned} color={c.secondary} />}
       </View>
       <View style={{ width: 32, alignItems: 'center', justifyContent: 'center' }}>{mark}</View>
       <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>{children}</View>
@@ -98,9 +98,9 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
   return (
     <Row
       mark={
-        <View style={{ gap: 4 }}>
-          {[0, 1, 2, 3].map((i) => (
-            <View key={i} style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: c.secondary, opacity: 0.6 }} />
+        <View style={{ gap: 5 }}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <View key={i} style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: c.secondary, opacity: 0.5 }} />
           ))}
         </View>
       }
@@ -204,7 +204,10 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
                     {o.live && <LiveIcon size={12} color={ot} />}
                   </View>
                   {optionArrival(o) != null && (
-                    <Text style={{ flex: 1, textAlign: 'right', color: c.label, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })}</Text>
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
+                      <ArrowRightIcon size={14} color={c.secondary} />
+                      <Text numberOfLines={1} style={{ flexShrink: 1, color: c.label, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })}</Text>
+                    </View>
                   )}
                 </Pressable>
               )

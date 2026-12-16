@@ -67,7 +67,8 @@ export default function StationPage() {
   const timetable = canTimetable && params.view === 'timetable'
   const { has } = useFavorites()
   const [sheet, setSheet] = useState(false)
-  const favorite = favoriteOptions.some((o) => has(favoriteId(o)))
+  // Filled only when the page itself is saved (the first option), not when one line from this platform is
+  const favorite = favoriteOptions.length > 0 && has(favoriteId(favoriteOptions[0]))
 
   const { after, picked, raw } = useAfter()
   const arrivedOn = params.trip || null
@@ -101,6 +102,9 @@ export default function StationPage() {
   const lastOne = useLastDeparture(ids, multi ? lineIds : null, !after)
   const shown = useMemo(() => shownStationDepartures(departures.data?.departures ?? [], arrivals), [departures.data, arrivals])
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
+
+  // The real times' age: not over the timetable or a chosen time
+  const updated = timetable || picked ? null : departures.data?.updated
 
   const [refreshing, setRefreshing] = useState(false)
   const refresh = async () => {
@@ -164,16 +168,18 @@ export default function StationPage() {
                 name={station.name}
                 note={platforms.length > 1 ? t('station.platformsNote', { n: platforms.length }) : t('station.samePlatform')}
                 routes={selectedLines}
+                updated={updated}
               />
             ) : fromPlatform ? (
               <StopInfoCard
                 name={fromPlatform.name ?? station.name}
                 headsigns={fromPlatform.headsigns}
                 routes={(fromPlatform.routes ?? []).filter((r): r is NonNullable<typeof r> => r != null && servesLines({ routes: [r] }))}
+                updated={updated}
               />
             ) : (
               // Whole group: kinds of transport as pictograms, not dozens of badges
-              <StopInfoCard name={station.name} note={t('station.groupNote', { n: platforms.length })} routes={station.routes} compact />
+              <StopInfoCard name={station.name} note={t('station.groupNote', { n: platforms.length })} routes={station.routes} compact updated={updated} />
             )}
 
             <AlertsBanner routeIds={model.alertRouteIds} stopIds={model.alertStopIds} />

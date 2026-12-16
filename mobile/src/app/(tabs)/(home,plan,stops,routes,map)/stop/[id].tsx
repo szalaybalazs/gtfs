@@ -51,7 +51,8 @@ export default function StopPage() {
   const { has } = useFavorites()
   const [sheet, setSheet] = useState(false)
   const favoriteOptions = stop ? stopFavoriteOptions(stop, stopId) : []
-  const favorite = favoriteOptions.some((o) => has(favoriteId(o)))
+  // Filled only when the platform itself is saved (the first option), not when one line from it is
+  const favorite = favoriteOptions.length > 0 && has(favoriteId(favoriteOptions[0]))
 
   const [more, setMore] = useState(0)
   // Another stop or time in the same page: back to the first rows
@@ -65,6 +66,9 @@ export default function StopPage() {
   const departures = useDepartures([stopId], { limit: fetchLimit, after, atLeast: 10, hours: stationHours(more) })
   const lastOne = useLastDeparture([stopId], null, !after)
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
+
+  // The real times' age: not over the timetable or a chosen time
+  const updated = view === 'timetable' || picked ? null : departures.data?.updated
 
   const [refreshing, setRefreshing] = useState(false)
   const refresh = async () => {
@@ -105,7 +109,7 @@ export default function StopPage() {
         {stop && (
           <>
             <View style={{ gap: 12 }}>
-              <StopInfoCard name={stop.name ?? stopId} headsigns={stop.headsigns} routes={routes} />
+              <StopInfoCard name={stop.name ?? stopId} headsigns={stop.headsigns} routes={routes} updated={updated} />
               {/* The whole stop group, opened at this platform */}
               <Pressable
                 onPress={() => router.push(`/station/${encodeURIComponent(stopId)}?from=${encodeURIComponent(stopId)}`)}

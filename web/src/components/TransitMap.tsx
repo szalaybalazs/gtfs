@@ -44,7 +44,7 @@ import { formatTime } from '@gone/shared/time'
 import { LIVE_ICON_HTML, statusCss } from '@gone/shared/realtimeStatus'
 import { useMapLayers } from '@gone/shared/mapLayers'
 import LayersMenu from './LayersMenu'
-import { tappedMarker, useGeoJson, useGlMap, useMarkers, VEHICLES_MIN_ZOOM, VEHICLES_FULL_ZOOM, type GlMap, type HtmlMarker } from '../lib/glmap'
+import { clearCard, tappedMarker, useGeoJson, useGlMap, useMarkers, VEHICLES_MIN_ZOOM, VEHICLES_FULL_ZOOM, type GlMap, type HtmlMarker, type LngLat } from '../lib/glmap'
 import { useGeolocation, useLatestFix } from '../lib/useGeolocation'
 import { useT } from '@gone/shared/i18n'
 import { track } from '../lib/analytics'
@@ -126,6 +126,13 @@ export default function TransitMap({
   const [vehHtml, setVehHtml] = useState(false)
   const [selectedStop, setSelectedStop] = useState<string | null>(restored?.selectedStop ?? null)
   const [selected, setSelected] = useState<string | null>(restored?.selected ?? null)
+
+  // What was just tapped, if the card it opens covers it, slides up into view
+  const tapped = useRef<LngLat | null>(null)
+  useEffect(() => {
+    if (map && tapped.current) clearCard(map, tapped.current)
+    tapped.current = null
+  }, [map, selected, selectedStop])
 
   // The Map page's own sheet only (a full-screen map opened over a page closes with its ✕)
   const closeCard = () => {
@@ -311,7 +318,7 @@ export default function TransitMap({
             selected: sel,
             z: sel ? 1000 : 0,
             // The card only selects; the popup at the bottom is what opens the stop
-            onClick: () => (trackStop('stop', s.stopId, s.lat!, s.lon!), setSelectedStop(s.stopId), setSelected(null)),
+            onClick: () => (trackStop('stop', s.stopId, s.lat!, s.lon!), (tapped.current = [s.lon!, s.lat!]), setSelectedStop(s.stopId), setSelected(null)),
           })
         }
       } else {
@@ -324,7 +331,7 @@ export default function TransitMap({
           ...groupIcon(station, badgesZoom || sel, sel),
           selected: sel,
           z: sel ? 1000 : 0,
-          onClick: () => (trackStop('station', station.stationId, station.lat, station.lon), setSelectedStop(groupKey(station.stationId)), setSelected(null)),
+          onClick: () => (trackStop('station', station.stationId, station.lat, station.lon), (tapped.current = [station.lon, station.lat]), setSelectedStop(groupKey(station.stationId)), setSelected(null)),
         })
       }
     }
@@ -394,6 +401,7 @@ export default function TransitMap({
       lat: round5(v.latitude!),
       lon: round5(v.longitude!),
     })
+    tapped.current = [v.longitude!, v.latitude!]
     setSelected(v.id)
     setSelectedStop(null)
   }
@@ -461,7 +469,7 @@ export default function TransitMap({
         // Passed stops: the time label fades, the dot stays solid (a see-through dot over the line read as a hole)
         const faded = `opacity:${s.passed && !sel ? 0.5 : 1}`
         // Like any stop: the tap selects it, the card at the bottom opens it
-        const onClick = compact ? undefined : () => (setSelectedStop(s.stopId), setSelected(null))
+        const onClick = compact ? undefined : () => ((tapped.current = [s.lon, s.lat]), setSelectedStop(s.stopId), setSelected(null))
         // Same dot as the stops on the main map (in the line's colour; the stop you came from is dark), with the time instead of the platform's badges
         const dot =
           `<div style="position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%"></div>` +
@@ -654,7 +662,7 @@ export function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle
     )
   }
   return (
-    <MapCard restored={restored} onClose={onClose} action={linked && tripId ? { to: linked, label: t('card.openTrip'), page: <TripSheet key={tripId} sheet={{ tripId, date: serviceDate }} /> } : null}>
+    <MapCard restored={restored} onClose={onClose} action={linked && tripId ? { to: linked, label: t('card.openTrip'), page: <TripSheet key={tripId} sheet={{ tripId, date: serviceDate, routeId: v.trip?.route?.routeId }} /> } : null}>
       <VehicleInfoCard
         bare
         route={v.trip?.route}

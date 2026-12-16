@@ -31,6 +31,9 @@ const named = (name: IconName) => (p: IconProps) => <Icon name={name} {...p} />
 
 export const SearchIcon = named('Search')
 export const ChevronIcon = named('ChevronRight')
+export const ChevronUpIcon = named('ChevronUp')
+export const ChevronDownIcon = named('ChevronDown')
+export const ArrowRightIcon = named('ArrowRight')
 export const ChevronsIcon = named('ChevronsRight')
 export const UpDownIcon = named('ArrowUpDown')
 export const RefreshIcon = named('Refresh')

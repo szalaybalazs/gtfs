@@ -22,6 +22,7 @@ import RouteBadge from './RouteBadge'
 import Chevron from './Chevron'
 import { Icon, MarkIcon } from './Icons'
 import { breakable } from '../lib/breakable'
+import Struck from './Struck'
 
 export const toneOf = (c: Colors, s: RealtimeStatus) => (s === 'onTime' ? c.live : s === 'late' ? c.late : s === 'early' ? c.early : c.label)
 
@@ -219,9 +220,7 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
             {/* The scheduled time struck through when it differs, the real one coloured, the live mark: never apart */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 2 }}>
               {(status === 'late' || status === 'early') && (
-                <Text style={{ color: c.secondary, fontSize: 13, textDecorationLine: 'line-through', fontVariant: ['tabular-nums'] }}>
-                  {formatTime(new Date(time.getTime() - delay! * 1000))}
-                </Text>
+                <Struck text={formatTime(new Date(time.getTime() - delay! * 1000))} color={c.secondary} />
               )}
               <Text style={{ color: status === 'scheduled' ? c.secondary : tone, fontSize: 15, fontVariant: ['tabular-nums'] }} accessibilityLabel={`${formatTime(time)} ${t(statusLabel[status])}`}>
                 {formatTime(time)}

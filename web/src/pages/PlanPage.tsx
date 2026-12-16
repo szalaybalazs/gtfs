@@ -184,6 +184,7 @@ export default function PlanPage() {
       {picking && (
         <PlacePicker
           title={t(picking === 'from' ? 'plan.from' : 'plan.to')}
+          value={form[picking]}
           here={here}
           onClose={() => setPicking(null)}
           onPick={(end) => {

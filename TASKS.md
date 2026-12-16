@@ -30,7 +30,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 ## T-3: Line pages, trips and the timetable offline
 
 - **Status:** doing: iOS done (stop timetable 2026-11-29, T-19; line and trip pages 2026-12-16, `ScheduleRoutes.swift`,
-  compared with the resolvers by `app/parity/routes/run.sh`); web and Android todo (T-58)
+  compared with the resolvers by `app/parity/routes/run.sh`); web and Android 2026-12-16 (T-58), not tried in airplane mode
 - **Added:** 2026-11-26
 - **Area:** `app/` (`RouteDetailsViewModel`, `TripViewModel`, `StopTimetable`), `web/`
 - **Problem:** these screens call the API, so they fail offline and can hit a Lambda cold start. Check the web app too.
@@ -781,12 +781,13 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-58: Web and Android: what iOS got on 2026-12-16
 
-- **Status:** todo
+- **Status:** done 2026-12-16 (web tried in the browser; Android type-checked and bundled only, not run on a phone; neither released)
 - **Added:** 2026-12-16 (owner: iOS first, the others later)
 - **Area:** `shared/`, `web/`, `mobile/`
-- **What:** line and trip pages from the stored schedule (T-3: port `ScheduleRoutes.swift`); last known live times kept 10 min
-  (T-56; their rule is 90 s, `shared/src/schedule/realtime.ts`); the native feel of the sheet (T-55); the star on a platform (T-61);
-  alerts stored once (T-62); walk dots and badges on the journey's page (T-60). Red age and the planner's tags (T-67). Earlier stops, two rows of badges, ends on the map (T-66, T-68, T-69). Their rolling numbers: measure before changing.
+- **Done:** line and trip pages from the stored schedule (T-3); live times kept 10 min with their age, red from 2 min (T-56, T-67); alerts
+  stored once (T-62); earlier stops fold (T-66); badges in two rows (T-68); planner tags; an end picked on the map, and no walk from
+  a picked stop's platform (T-69); walk dots (T-60); the star on a platform (T-61); a tapped stop slides clear of the card (T-55).
+- **Left:** look at all of it on an Android phone. Web keeps the map card's "Departures" / "Details" buttons.
 
 ## T-59: Stop names lose BKK's " M" / " H" when built from the stored files
 
@@ -807,7 +808,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-61: A platform looked saved when only one of its lines was
 
-- **Status:** done on iOS 2026-12-16 (web: T-58)
+- **Status:** done 2026-12-16 (web and Android with T-58)
 - **Added:** 2026-12-16 (owner: Hűvösvölgy's platforms)
 - **Done:** on a stop's page the star is filled only when that platform, or that whole stop, is saved; the sheet says "This
   platform" or "The whole stop, all platforms" instead of "The whole stop" for both.

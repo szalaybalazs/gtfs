@@ -1,7 +1,8 @@
-import { gql, ROUTE_QUERY, type RouteDetails, type RouteFlags } from '@gone/shared/api'
+import type { RouteFlags } from '@gone/shared/api'
 import { favoriteId, useFavorites, type FavoriteDraft } from '@gone/shared/favorites'
 import { formatDistance, hex } from '@gone/shared/geo'
 import { useT, type MessageKey } from '@gone/shared/i18n'
+import { useLine } from '@gone/shared/linesAndTrips'
 import { chooseStop, lineDepartures, lineRequest } from '@gone/shared/routePage'
 import { useShownMarks, type Mark } from '@gone/shared/shownMarks'
 import { fetchStation, stationKey } from '@gone/shared/prefetch'
@@ -74,12 +75,8 @@ export default function RoutePage() {
   const [sheet, setSheet] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
-  const routeQuery = useQuery({
-    queryKey: ['route', routeId],
-    queryFn: () => gql<RouteDetails>(ROUTE_QUERY, { routeId }),
-    staleTime: 60 * 60_000,
-  })
-  const route = routeQuery.data?.route
+  // From the stored schedule at once (offline too), the API's answer when it comes
+  const { query: routeQuery, route } = useLine(routeId)
   const directions = useMemo(() => route?.directions ?? [], [route])
   const choice = chooseStop(directions, dirParam, stopParam, location.coords)
   const direction = choice?.direction
@@ -170,7 +167,7 @@ export default function RoutePage() {
         contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + 32, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
-        {routeQuery.isError && (
+        {routeQuery.isError && !route && (
           <Message>
             {t('route.loadError')}{' '}
             <Text style={{ color: c.accent, fontWeight: '500' }} onPress={() => routeQuery.refetch()}>
@@ -178,7 +175,7 @@ export default function RoutePage() {
             </Text>
           </Message>
         )}
-        {routeQuery.isPending && (
+        {routeQuery.isPending && !route && (
           <View style={{ height: 128, borderRadius: 16, backgroundColor: c.surface, justifyContent: 'center' }}>
             <ActivityIndicator color={c.secondary} />
           </View>

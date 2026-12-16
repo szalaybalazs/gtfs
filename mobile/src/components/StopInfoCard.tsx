@@ -8,7 +8,11 @@ import { useTimetableColours } from '@gone/shared/timetableView'
 import { useDark } from '../lib/basemap'
 import { SPACE, useColors } from '../theme'
 import CategoryIcon from './CategoryIcon'
-import RouteBadge from './RouteBadge'
+import LineBadges from './LineBadges'
+import { AgeSince } from './VehicleInfoCard'
+
+/** Room the last row leaves for the age. Always kept, so the badges stay put when it comes */
+const CORNER = 72
 
 /** A pictogram in its BKK colour; the black ones (metro, night) in the label colour so they show on a dark surface */
 export function CategoryPictogram({ category, size = 22 }: { category: Category; size?: number }) {
@@ -30,6 +34,7 @@ export default function StopInfoCard({
   routes,
   note,
   compact,
+  updated,
   children,
 }: {
   name: string
@@ -37,6 +42,8 @@ export default function StopInfoCard({
   routes: RouteRef[]
   note?: string
   compact?: boolean
+  /** When the real times under it were sent (ms): their age in the corner, as on a trip's card */
+  updated?: number | null
   children?: ReactNode
 }) {
   const t = useT()
@@ -60,21 +67,27 @@ export default function StopInfoCard({
       {/* A platform where lines only arrive: say it's a terminus */}
       {headsigns && headsigns.length === 0 && routes.length > 0 && <Text style={{ color: c.secondary, fontSize: 15, marginTop: 4 }}>{t('stop.terminus')}</Text>}
       {note ? <Text style={{ color: c.secondary, fontSize: 13, marginTop: 4 }}>{note}</Text> : null}
-      {compact && routes.length > 0 ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 }}>
-          {categoriesOf(routes).map((cat) => (
-            <CategoryPictogram key={cat.key} category={cat} size={24} />
-          ))}
-          <Text style={{ color: c.secondary, fontSize: 15, marginLeft: 4 }}>{t('stop.lineCount', { n: routes.length })}</Text>
+      {routes.length > 0 && (
+        <View style={{ marginTop: 12 }}>
+          {compact ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: CORNER }}>
+              {categoriesOf(routes).map((cat) => (
+                <CategoryPictogram key={cat.key} category={cat} size={24} />
+              ))}
+              <Text numberOfLines={1} style={{ flexShrink: 1, color: c.secondary, fontSize: 15, marginLeft: 4 }}>
+                {t('stop.lineCount', { n: routes.length })}
+              </Text>
+            </View>
+          ) : (
+            // Another stop in the same card (the map's) starts folded again
+            <LineBadges key={routes.map((r) => r.routeId).join()} routes={routes.map(painted)} expands corner={CORNER} />
+          )}
+          {updated != null && (
+            <View pointerEvents="none" style={{ position: 'absolute', right: 0, bottom: 0, height: 24, justifyContent: 'center' }}>
+              <AgeSince at={updated} />
+            </View>
+          )}
         </View>
-      ) : (
-        routes.length > 0 && (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
-            {routes.map((r) => (
-              <RouteBadge key={r.routeId} route={painted(r)} />
-            ))}
-          </View>
-        )
       )}
       {children}
     </View>

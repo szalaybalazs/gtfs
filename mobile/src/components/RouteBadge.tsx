@@ -7,6 +7,13 @@ import SnowIcon from './SnowIcon'
 
 const SIZES = { sm: 24, lg: 32 } as const
 
+/** How wide a line's standard badge is: twice its height; null for a long name (133E❄), whose badge is as wide as its text */
+export function badgeWidth(route: Pick<RouteSummary, 'shortName' | 'routeId'>) {
+  const full = route.shortName ?? route.routeId
+  const snow = hasSnow(full)
+  return (snow ? withoutSnow(full) : full).length + (snow ? 1 : 0) >= 5 ? null : SIZES.sm * 2
+}
+
 /** Line badge with BKK's proportions (2s × s, 5 px radius at s = 24), as on web (web/src/components/RouteBadge.tsx) */
 function RouteBadge({
   route,

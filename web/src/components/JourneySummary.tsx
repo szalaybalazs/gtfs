@@ -2,13 +2,12 @@ import { Fragment } from 'react'
 import { useT } from '@gone/shared/i18n'
 import type { RideLeg } from '@gone/shared/planner/plan'
 import { journeyWarning, minutes, plannedTime, rideRoute, rideStatus, stopPhrase, type PlannedJourney } from '@gone/shared/planner/usePlanner'
+import { journeyTags } from '@gone/shared/planner/tags'
 import { statusColor } from '@gone/shared/realtimeStatus'
 import { clock, durationText } from '@gone/shared/planner/text'
 import HurryNow from './HurryNow'
 import { ChevronIcon, LiveIcon, WalkIcon } from './Icons'
 import RouteBadge from './RouteBadge'
-
-const CHIPS = ['fastest', 'fewest-transfers', 'least-walking', 'robust', 'walk'] as const
 
 /** A journey in a few lines: its lines in order, the first departure, when to leave and the one warning (the plan's cards, the map's card). */
 export default function JourneySummary({ planned, now, bare }: { planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** set when leaving now: "Leave in 5 min" */ now: number | null; /** In the map's card (the chosen journey): room for its close button */ bare?: boolean }) {
@@ -24,7 +23,7 @@ export default function JourneySummary({ planned, now, bare }: { planned: Pick<P
     // The whole journey's walking, to compare options by; not on the chosen one, where it read as one walk
     !chosen && j.walkS >= 30 && j.rides > 0 ? t('plan.walkMin', { n: Math.max(1, minutes(j.walkS)) }) : null,
   ].filter(Boolean)
-  const chips = CHIPS.filter((c) => j.labels.includes(c))
+  const tags = journeyTags(j)
   const before = first && plannedTime(first, 'dep')
   return (
     <>
@@ -59,12 +58,12 @@ export default function JourneySummary({ planned, now, bare }: { planned: Pick<P
           <span className="min-w-0 truncate text-secondary">{first.from.name}</span>
         </p>
       )}
-      {(third.length > 0 || chips.length > 0) && (
+      {(third.length > 0 || tags.length > 0) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <span className="mr-auto text-[15px] text-secondary">{third.join(' · ')}</span>
-          {chips.map((c) => (
-            <span key={c} className="rounded-full bg-accent/10 px-2.5 py-0.5 text-[13px] font-medium text-accent">
-              {t(`plan.label.${c}`)}
+          {tags.map((tag) => (
+            <span key={tag} className="rounded-full bg-accent/10 px-2.5 py-0.5 text-[13px] font-medium text-accent">
+              {t(tag)}
             </span>
           ))}
         </div>

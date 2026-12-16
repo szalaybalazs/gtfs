@@ -1,16 +1,16 @@
-import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { track } from '../lib/analytics'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
-import { ChevronIcon, LiveIcon } from '../components/Icons'
+import { ChevronIcon, ChevronUpIcon, LiveIcon } from '../components/Icons'
 import Alerts from '../components/Alerts'
 import MiniMap from '../components/MiniMap'
 import TransitMap, { type TripOverlay } from '../components/TransitMap'
 import NavBar from '../components/NavBar'
 import RouteBadge from '../components/RouteBadge'
 import VehicleInfoCard, { DelayStatus } from '../components/VehicleInfoCard'
-import { gql, TRIP_PATH_QUERY, TRIP_QUERY, type TripDetails, type TripPath, type TripStop } from '@gone/shared/api'
-import { tripKey, type TripPreview } from '@gone/shared/prefetch'
+import type { TripStop } from '@gone/shared/api'
+import { useTrip, useTripPath } from '@gone/shared/linesAndTrips'
+import type { TripPreview } from '@gone/shared/prefetch'
 import { latestDelay } from '@gone/shared/delay'
 import { stationQuery } from '@gone/shared/mapData'
 import { departingNote, foldedRunAt, foldEndFor, greyTo as greyToAt, hasSeconds as hasSecondsIn, isFoldedAt, relativeMinutes, snapToStops, steadyPosition, stopTimes, tripBounds, tripMapStops, tripProgress, tripStats, tripStopLink, vehicleMark } from '@gone/shared/trip'
@@ -20,13 +20,13 @@ import { hex } from '@gone/shared/geo'
 import { statusColor, statusLabel } from '@gone/shared/realtimeStatus'
 import { useT } from '@gone/shared/i18n'
 import { formatTime, formatTimeParts } from '@gone/shared/time'
-import { TRIP_REFRESH_MS, useNow } from '@gone/shared/useTimetable'
+import { useNow } from '@gone/shared/useTimetable'
 import { useScheduleVia } from '@gone/shared/schedule/store'
 
 /** One vehicle's run: where it is, when it reaches each stop. */
 export default function TripPage({ sheet }: {
   /** Inside the map's sheet: the body only (the sheet holds the header card) */
-  sheet?: { tripId: string; date?: string }
+  sheet?: { tripId: string; date?: string; routeId?: string }
 } = {}) {
   const t = useT()
   const route_ = useParams()
@@ -36,28 +36,18 @@ export default function TripPage({ sheet }: {
   const from = sheet ? null : params.get('from')
   const now = useNow(1_000)
   useEffect(() => track('view_trip', { id: tripId }), [tripId])
-  // Stops 1…foldEnd are folded away. Decided once, when the trip first loads (the vehicle moving on doesn't fold more); one tap opens them for good
+  // Stops 0…foldEnd are folded away. Decided once, when the trip first loads (the vehicle moving on doesn't fold more); a tap opens them for good (EarlierStops)
   // Kept per trip: the page stays mounted from one trip to the next (a link from trip to trip), and the next one decides anew
   const foldKey = `${tripId}|${date ?? ''}`
   const [fold, setFold] = useState<{ key: string; end: number | null } | null>(null)
   const foldEnd = fold?.key === foldKey ? fold.end : undefined
   const setFoldEnd = (end: number | null) => setFold({ key: foldKey, end })
 
-  const query = useQuery({
-    queryKey: tripKey(tripId, date),
-    queryFn: () => gql<TripDetails>(TRIP_QUERY, { id: tripId, serviceDate: date }),
-    refetchInterval: TRIP_REFRESH_MS,
-  })
-  // The shape doesn't change while you watch, so it's fetched once, outside the refresh
-  const pathQuery = useQuery({
-    queryKey: ['tripPath', tripId, date],
-    queryFn: () => gql<TripPath>(TRIP_PATH_QUERY, { id: tripId, serviceDate: date }),
-    staleTime: Infinity,
-  })
-  const tripPath = pathQuery.data?.trip?.path ?? null
   // What the tapped departure already knew: line and destination show instantly
   const preview = (useLocation().state as TripPreview | null) ?? null
-  const trip = query.data?.trip
+  // From the stored schedule at once (also offline), then the API's answer; `from` and the line find it there quickly
+  const { query, trip } = useTrip({ tripId, date, routeId: sheet ? sheet.routeId : preview?.route?.routeId, stopId: from })
+  const { path } = useTripPath(trip, tripId, date)
   const route = trip?.route
   const color = hex(route?.color, '#6b7280')
   const stops = trip?.stops ?? []
@@ -66,7 +56,7 @@ export default function TripPage({ sheet }: {
   const progress = tripProgress(stops, now.getTime())
   const { nextIndex, started, finished } = progress
   const delay = latestDelay(stops, now.getTime())
-  // More than 10 greyed-out stops: keep the first and the last two before the vehicle, fold what is between (the stop you came from stays)
+  // More than 10 greyed-out stops: all but the last two before the vehicle fold away (the stop you came from stays)
   const fromIndex = stops.findIndex((x) => x.stop.stopId === from)
   const currentFoldEnd = foldEndFor(progress)
   useEffect(() => {
@@ -108,7 +98,6 @@ export default function TripPage({ sheet }: {
   const greyTo = (i: number) => greyToAt(i, progress, mark)
 
   // Built once per data change, not on every 1 s tick: the maps re-upload whatever they're given
-  // Built once per data change, not on every 1 s tick: the maps re-upload whatever they're given
   const overlay = useMemo<TripOverlay | null>(
     () =>
       trip
@@ -116,12 +105,34 @@ export default function TripPage({ sheet }: {
             tripId,
             color,
             headsign: trip.headsign,
-            path: tripPath?.coordinates ?? [],
+            path,
             stops: tripMapStops(stops, nextIndex, from),
           }
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query.data, tripPath, color, nextIndex, from, tripId],
+    [trip, path, color, nextIndex, from, tripId],
+  )
+
+  const stats = trip && tripStats(trip, { coordinates: path }, t)
+  const row = (s: TripStop, i: number, order?: number) => (
+    <TripStopRow
+      // (by place: the API numbers the stops otherwise than the stored schedule, and the rows must stay the same ones)
+      key={i}
+      stop={s}
+      first={i === 0}
+      last={i === stops.length - 1}
+      passed={finished || (live && i < markIndex)}
+      greyTo={greyTo(i)}
+      vehicleProgress={live && i === markIndex ? markP : null}
+      highlighted={s.stop.stopId === from}
+      color={color}
+      vehicleLabel={route?.shortName ?? ''}
+      category={route ? categoryOf(route) : CATEGORIES[CATEGORIES.length - 1]}
+      referenceTime={referenceTime}
+      tripId={tripId}
+      showSeconds={hasSeconds}
+      order={order}
+    />
   )
 
   return (
@@ -129,8 +140,8 @@ export default function TripPage({ sheet }: {
       {!sheet && <NavBar back={{ label: t('common.back') }} />}
 
       <main className={sheet ? 'space-y-section pt-section' : 'mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]'}>
-        {query.isPending && !sheet && <TripSkeleton preview={preview} />}
-        {query.isError && !query.data && (
+        {trip === undefined && query.isPending && !sheet && <TripSkeleton preview={preview} />}
+        {trip === undefined && query.isError && (
           <p className="p-6 text-center text-secondary">
             {t('trip.loadError')}{' '}
             <button type="button" className="font-medium text-accent" onClick={() => query.refetch()}>
@@ -138,7 +149,7 @@ export default function TripPage({ sheet }: {
             </button>
           </p>
         )}
-        {query.data && !trip && <p className="p-6 text-center text-secondary">{t('trip.gone')}</p>}
+        {trip === null && <p className="p-6 text-center text-secondary">{t('trip.gone')}</p>}
 
         {trip && (
           <>
@@ -170,43 +181,23 @@ export default function TripPage({ sheet }: {
             <section>
               <h2 className="px-1 pb-heading text-xl font-bold">{t('common.stops')}</h2>
               <ol className="overflow-hidden rounded-2xl bg-surface py-2">
-                {stops.map((s, i) => (isFolded(i) ? (!isFolded(i - 1) ? <li key={`fold${i}`}>
-                      <button type="button" onClick={() => setFoldEnd(null)} className={`flex w-full items-center pr-3 text-left active:bg-fill ${referenceTime != null ? 'pl-2' : 'pl-3'}`}>
-                        {referenceTime != null && <span className="w-[3.5ch] shrink-0 font-mono text-[13px]" aria-hidden />}
-                        {/* The line, dashed where stops are folded away */}
-                        <span className="relative mr-1.5 flex h-11 w-7 shrink-0 justify-center">
-                          <span
-                            className="absolute top-0 bottom-0 w-2 opacity-45"
-                            style={{ backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 4px, ${color} 4px 10px)` }}
-                          />
-                        </span>
-                        <span className="text-[15px] font-medium text-accent">{t('trip.earlierStops', { n: foldedRun(i) })}</span>
-                      </button>
-                    </li> : null) : (
-                  <TripStopRow
-                    key={`${s.stopSequence}`}
-                    stop={s}
-                    first={i === 0}
-                    last={i === stops.length - 1}
-                    passed={finished || (live && i < markIndex)}
-                    greyTo={greyTo(i)}
-                    vehicleProgress={live && i === markIndex ? markP : null}
-                    highlighted={s.stop.stopId === from}
-                    color={color}
-                    vehicleLabel={route?.shortName ?? ''}
-                    category={route ? categoryOf(route) : CATEGORIES[CATEGORIES.length - 1]}
-                    referenceTime={referenceTime}
-                    tripId={tripId}
-                    showSeconds={hasSeconds}
-                  />
-                )))}
+                {stops.map((s, i) => {
+                  if (!isFolded(i)) return row(s, i)
+                  if (isFolded(i - 1)) return null
+                  const n = foldedRun(i)
+                  return (
+                    <EarlierStops key={`${foldKey}|fold${i}`} count={n} color={color} indented={referenceTime != null} atTop={i === 0}>
+                      {() => stops.slice(i, i + n).map((x, k) => row(x, i + k, n - 1 - k))}
+                    </EarlierStops>
+                  )
+                })}
               </ol>
             </section>
 
-            {tripStats(trip, tripPath, t) && (
+            {stats && (
               <section>
                 <h2 className="px-1 pb-heading text-xl font-bold">{t('trip.details')}</h2>
-                <p className="rounded-2xl bg-surface p-gutter text-[15px] font-medium tabular-nums">{tripStats(trip, tripPath, t)}</p>
+                <p className="rounded-2xl bg-surface p-gutter text-[15px] font-medium tabular-nums">{stats}</p>
               </section>
             )}
 
@@ -226,6 +217,66 @@ export default function TripPage({ sheet }: {
   )
 }
 
+/**
+ * "12 earlier stops", and those stops once it is tapped. They are made then; the list grows downwards with its line, and the
+ * stops slide in along it, the one nearest the vehicle first.
+ */
+function EarlierStops({ count, color, indented, atTop, children }: {
+  count: number
+  color: string
+  /** The list has the minutes column */
+  indented: boolean
+  /** At the top of the list its line fades in from nothing; under a stop that stays shown it joins that stop's */
+  atTop: boolean
+  children: () => ReactNode
+}) {
+  const t = useT()
+  const [opened, setOpened] = useState(false)
+  // While it grows, what was tapped fades out over it
+  const [growing, setGrowing] = useState(false)
+  const label = (
+    <>
+      {indented && <span className="w-[3.5ch] shrink-0 font-mono text-[13px]" aria-hidden />}
+      <span className="mr-1.5 flex h-11 w-7 shrink-0 justify-center">
+        <span className="w-2 opacity-45" style={{ background: atTop ? `linear-gradient(to bottom, transparent, ${color})` : color }} />
+      </span>
+      <span className="flex items-center gap-1 text-[15px] font-medium text-accent">
+        <ChevronUpIcon className="h-4 w-4" />
+        {t('trip.earlierStops', { n: count })}
+      </span>
+    </>
+  )
+  const box = `flex w-full items-center pr-3 text-left ${indented ? 'pl-2' : 'pl-3'}`
+  if (!opened)
+    return (
+      <li>
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => {
+            setOpened(true)
+            setGrowing(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+          }}
+          className={`${box} active:bg-fill`}
+        >
+          {label}
+        </button>
+      </li>
+    )
+  return (
+    <li className="relative">
+      <ol
+        className={`flex flex-col justify-end *:shrink-0 ${growing ? 'earlier-grow overflow-hidden' : ''}`}
+        style={{ height: `${count * 3}rem` }}
+        onAnimationEnd={(e) => e.target === e.currentTarget && setGrowing(false)}
+      >
+        {children()}
+      </ol>
+      {growing && <div aria-hidden className={`earlier-out pointer-events-none absolute inset-x-0 top-0 ${box}`}>{label}</div>}
+    </li>
+  )
+}
+
 function TripStopRow({
   stop: s,
   first,
@@ -240,7 +291,10 @@ function TripStopRow({
   referenceTime,
   tripId,
   showSeconds,
+  order,
 }: {
+  /** Was folded away: its line is there at once, the rest slides down into place, the lowest number first */
+  order?: number
   showSeconds: boolean
   referenceTime: number | null
   tripId: string
@@ -258,6 +312,7 @@ function TripStopRow({
   category: Category
 }) {
   const t = useT()
+  const comes = order == null ? '' : 'stop-in'
   // At the last stop only the arrival matters; elsewhere the departure is the main time. Arrival too when it waits here a minute or more
   const { arrival, main, status, scheduled, waits } = stopTimes(s, first, last)
   // Minutes to or from the selected stop, always positive; blank on the stop itself
@@ -267,7 +322,7 @@ function TripStopRow({
   const lineBottom = last ? 24 : 48
   const cut = Math.min(Math.max(greyTo, lineTop), lineBottom)
   return (
-    <li className="relative">
+    <li className="relative" style={order == null ? undefined : ({ '--wait': `${Math.round(60 + Math.min(400, 35 * order))}ms` } as CSSProperties)}>
       <Link
         // Opening a stop from a trip counts its departures from when you get there (this trip's arrival), marked "Your trip"
         // (the list itself already starts a minute before, so this trip is in it)
@@ -276,7 +331,7 @@ function TripStopRow({
         className={`flex items-center pr-3 active:bg-fill ${referenceTime != null ? 'pl-2' : 'pl-3'}`}
       >
         {referenceTime != null && (
-          <span className={`w-[3.5ch] shrink-0 text-right font-mono text-[13px] whitespace-pre text-secondary ${passed ? 'opacity-45' : ''}`} aria-label={relative != null ? t('trip.minutes', { n: relative }) : undefined}>
+          <span className={`w-[3.5ch] shrink-0 text-right font-mono text-[13px] whitespace-pre text-secondary ${comes} ${passed ? 'opacity-45' : ''}`} aria-label={relative != null ? t('trip.minutes', { n: relative }) : undefined}>
             {relative == null ? '' : `${String(relative).padStart(2, ' ')}'`}
           </span>
         )}
@@ -295,14 +350,14 @@ function TripStopRow({
           <span className="absolute w-2 opacity-45" style={{ top: lineTop, height: cut - lineTop, backgroundColor: color }} />
           <span className="absolute w-2" style={{ top: cut, height: lineBottom - cut, backgroundColor: color }} />
           <span
-            className={`relative self-center rounded-full border-2 bg-surface ${highlighted ? 'h-4 w-4' : 'h-2.5 w-2.5'} ${passed ? 'opacity-45' : ''}`}
+            className={`relative self-center rounded-full border-2 bg-surface ${highlighted ? 'h-4 w-4' : 'h-2.5 w-2.5'} ${comes} ${passed ? 'opacity-45' : ''}`}
             style={{ borderColor: highlighted ? 'var(--color-label)' : color }}
           />
         </span>
-        <span className={`mr-2 flex min-w-0 flex-1 items-center gap-1.5 ${passed ? 'opacity-45' : ''}`}>
+        <span className={`mr-2 flex min-w-0 flex-1 items-center gap-1.5 ${comes} ${passed ? 'opacity-45' : ''}`}>
           <span className={`truncate text-[17px] ${highlighted ? 'font-bold' : ''}`}>{s.stop.name ?? s.stop.stopId}</span>
         </span>
-        <span className={`flex items-baseline gap-1 text-right tabular-nums ${statusColor[status]} ${passed ? 'opacity-45' : ''}`} title={t(statusLabel[status])}>
+        <span className={`flex items-baseline gap-1 text-right tabular-nums ${statusColor[status]} ${comes} ${passed ? 'opacity-45' : ''}`} title={t(statusLabel[status])}>
           {scheduled ? <span className="text-[12px] text-secondary line-through">{formatTime(scheduled)}</span> : null}
           {waits && <span className="text-[12px] opacity-75">{formatTime(arrival)}</span>}
           <span className={`text-[16px] ${status !== 'scheduled' ? 'font-semibold' : ''}`}>
@@ -311,7 +366,7 @@ function TripStopRow({
           </span>
           {status !== 'scheduled' && <LiveIcon className="h-3.5 w-3.5 self-center" aria-label={t('trip.realtime')} />}
         </span>
-        <ChevronIcon className={`h-4 w-4 shrink-0 text-secondary/60 ${passed ? 'opacity-45' : ''}`} />
+        <ChevronIcon className={`h-4 w-4 shrink-0 text-secondary/60 ${comes} ${passed ? 'opacity-45' : ''}`} />
       </Link>
     </li>
   )
