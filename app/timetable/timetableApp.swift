@@ -35,6 +35,7 @@ struct timetableApp: App {
         DeparturesViewModel.updates = { await ScheduleStore.shared.watch($0) }
         UNUserNotificationCenter.current().delegate = Reminders.shared
         TripFollower.shared.restore()
+        HangReports.shared.start()
     }
 
     var body: some Scene {

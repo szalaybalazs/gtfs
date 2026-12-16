@@ -16,6 +16,8 @@ struct TripKitMap: View {
     let color: Color
     let big: Bool
     let region: MKCoordinateRegion
+    /// Opened with something already selected: its sheet covers the lower part
+    var covered = 0.0
     /// Interaction off for the minimap (the whole map opens the big one).
     var interactive: Bool
     /// What is selected (the big map's sheet), so its pin grows like on the main map.
@@ -39,6 +41,7 @@ struct TripKitMap: View {
             initialRegion: region,
             // Fit again when the path arrives after the stops, so the line is never off screen
             regionID: "\(trip.tripId)|\(path.count > 1)|\(big)",
+            covered: covered,
             lines: path.count > 1 ? [MapLine(id: "path", coordinates: path, color: color, width: big ? 5 : 4)] : [],
             stops: stops,
             vehicles: vehicles,

@@ -39,6 +39,8 @@ struct MapView: View {
     /// Where it opens when this device has never had a position (no permission): central Budapest
     private static let center = CLLocationCoordinate2D(latitude: 47.4979, longitude: 19.0402)
 
+    /// Another tab is on screen: nothing is fetched (the tasks below would go on)
+    @Environment(\.tabShown) private var tabShown
     @State private var model = MapViewModel()
     @State private var handle = MapHandle()
     @State private var region = MKCoordinateRegion(center: LocationManager.shared.lastKnown ?? MapView.center, span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012))
@@ -86,7 +88,7 @@ struct MapView: View {
     private var vehiclesKey: String {
         let lat = Int(region.center.latitude * 1000), lon = Int(region.center.longitude * 1000)
         let zoom = Int(span * 100 * 10)
-        return "\(lat)|\(lon)|\(zoom)|\(showVehicles)"
+        return "\(lat)|\(lon)|\(zoom)|\(showVehicles && tabShown)"
     }
     /// Re-fetch stations when the view moves to a new area or crosses the platform zoom.
     private var stationsKey: String {
@@ -188,7 +190,7 @@ struct MapView: View {
         }
         // Vehicles: right away when the view settles (after a pan or zoom), then every 10 s while the layer is on
         .task(id: vehiclesKey) {
-            guard showVehicles else { return }
+            guard showVehicles, tabShown else { return }
             try? await Task.sleep(nanoseconds: 200_000_000)
             guard !Task.isCancelled else { return }
             // The view has come to rest: its own request replaces the one made on the way
@@ -206,8 +208,8 @@ struct MapView: View {
             widening = Task { await model.loadVehicles(wide) }
         }
         .onDisappear { widening?.cancel() }
-        .task(id: showVehicles) {
-            guard showVehicles else { return }
+        .task(id: showVehicles && tabShown) {
+            guard showVehicles, tabShown else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(MapViewModel.refreshSeconds * 1_000_000_000))
                 guard !Task.isCancelled else { return }

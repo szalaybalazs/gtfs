@@ -10,7 +10,6 @@ import SwiftUI
 
 struct RefreshedAge: View {
     let updated: Date
-    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -19,10 +18,9 @@ struct RefreshedAge: View {
             HStack(spacing: 5) {
                 // Mynaui clock, like the rest of the app's icons
                 Image("icon_clock").resizable().scaledToFit().frame(width: 13, height: 13)
-                // Same roll as the favourite and departure times (the number rolls, the same setting turns it off)
+                // No rolling digits (the web has them): it changes every second, so the animation never ended, and it is drawn on
+                // the main thread while the map's sheet is dragged
                 Text(text)
-                    .contentTransition(settings.animateNumbers ? .numericText(countsDown: true) : .identity)
-                    .animation(settings.animateNumbers ? .default : nil, value: text)
             }
             .font(.system(size: 13)).foregroundStyle(Theme.secondary).monospacedDigit()
         }

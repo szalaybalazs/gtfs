@@ -26,17 +26,15 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: selection) {
-            NavigationStack(path: $paths[0]) { HomeView() }
+            NavigationStack(path: $paths[0]) { HomeTab() }
                 .tabItem { Label { Text("Home") } icon: { Image(tab == 0 ? "tab_home_solid" : "tab_home") } }.tag(0)
-            NavigationStack(path: $paths[1]) { StationsView() }
+            NavigationStack(path: $paths[1]) { StopsTab() }
                 .tabItem { Label { Text("Stops") } icon: { Image(tab == 1 ? "tab_pin_solid" : "tab_pin") } }.tag(1)
-            NavigationStack(path: $paths[2]) {
-                RoutesView()
-            }
-            .tabItem { Label { Text("Routes") } icon: { Image(tab == 2 ? "tab_routes_solid" : "tab_routes") } }.tag(2)
-            NavigationStack(path: $paths[3]) { MapView() }
+            NavigationStack(path: $paths[2]) { RoutesTab() }
+                .tabItem { Label { Text("Routes") } icon: { Image(tab == 2 ? "tab_routes_solid" : "tab_routes") } }.tag(2)
+            NavigationStack(path: $paths[3]) { MapTab(shown: tab == 3) }
                 .tabItem { Label { Text("Map") } icon: { Image(tab == 3 ? "tab_map_solid" : "tab_map") } }.tag(3)
-            NavigationStack(path: $paths[4]) { PlannerView() }
+            NavigationStack(path: $paths[4]) { PlanTab() }
                 .tabItem { Label { Text("Plan") } icon: { Image(tab == 4 ? "tab_plan_solid" : "tab_plan") } }.tag(4)
         }
         .brandTint()
@@ -55,6 +53,17 @@ struct ContentView: View {
             if let station { paths[0].append(station) } else if let trip { paths[0].append(trip) }
         }
     }
+}
+
+// The tabs' first pages, each behind a view with nothing in it that changes. ContentView's body runs on every tab tap and every
+// page pushed; a page made there directly gets new models each time (thrown away at once) and may be drawn again.
+private struct HomeTab: View { var body: some View { HomeView() } }
+private struct StopsTab: View { var body: some View { StationsView() } }
+private struct RoutesTab: View { var body: some View { RoutesView() } }
+private struct PlanTab: View { var body: some View { PlannerView() } }
+private struct MapTab: View {
+    let shown: Bool
+    var body: some View { MapView().environment(\.tabShown, shown) }
 }
 
 private extension View {

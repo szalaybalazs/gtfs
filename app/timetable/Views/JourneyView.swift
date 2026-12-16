@@ -147,13 +147,11 @@ struct JourneyView: View {
 /// What to do now, how fresh the times are, then every leg in order.
 private struct JourneyTimeline: View {
     let model: JourneyViewModel
-    /// In the map's sheet
-    var card = false
 
     var body: some View {
         let journey = model.journey
         VStack(spacing: 12) {
-            SectionTitle(title: "Details", cardTitle: card) {
+            SectionTitle(title: "Details") {
                 if let updated = model.updated, journey.rides.contains(where: \.live) {
                     RefreshedAge(updated: updated)
                         .accessibilityElement(children: .combine).accessibilityLabel("Live times")
@@ -188,7 +186,7 @@ private struct JourneyMap: View {
 
     var body: some View {
         if let region = big ? model.wideRegion : model.region {
-            AppMapView(initialRegion: region, regionID: "\(model.paths.count)", lines: lines, stops: stops,
+            AppMapView(initialRegion: region, regionID: "\(model.paths.count)", covered: big ? MapCardHeight.low : 0, lines: lines, stops: stops,
                        vehicles: model.vehicles.map { MapVehicle(id: $0.id, coordinate: $0.coordinate, bearing: $0.bearing, line: $0.route) },
                        selectedVehicleId: { if case .vehicle(let id)? = selection { id } else { nil } }(),
                        interactive: big, showsUserLocation: true, showsCompass: big,
@@ -256,21 +254,16 @@ private struct JourneyFullMap: View {
     }
 }
 
-/// The journey in the map's sheet: its summary; pulled up, every leg.
+/// The journey in the map's sheet: its summary, then every leg.
 private struct JourneyCardPage: View {
     let model: JourneyViewModel
-    @Environment(\.cardExpanded) private var expanded
 
     var body: some View {
-        VStack(spacing: 12) {
-            VStack(spacing: 8) {
-                JourneySummary(j: model.journey).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 8)
-                ExpandButton(title: "Details", hidden: expanded)
-            }
-            .cardSmallPart()
-            JourneyTimeline(model: model, card: true).cardPage(expanded).padding(.top, -50).zIndex(-1)
+        VStack(spacing: 16) {
+            // Clear of the sheet's X
+            JourneySummary(j: model.journey).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4).padding(.trailing, 40).padding(.vertical, 8)
+            JourneyTimeline(model: model)
         }
-        .preference(key: CardExpandableKey.self, value: true)
     }
 }
 

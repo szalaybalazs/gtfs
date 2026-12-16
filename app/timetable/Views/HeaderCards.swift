@@ -37,38 +37,18 @@ func currentVia(_ info: ScheduleVia, serviceDate: String, live: [TripStop]?, now
     return info.vias.indices.contains(k) ? info.vias[k] : nil
 }
 
-/// Inside the map's small sheet: no surface of its own.
-private struct HeaderBareKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
-    var headerBare: Bool { get { self[HeaderBareKey.self] } set { self[HeaderBareKey.self] = newValue } }
     /// In the map's sheet: the header keeps clear of the close button on its row
     var headerCloseRoom: Bool { get { self[HeaderCloseRoomKey.self] } set { self[HeaderCloseRoomKey.self] = newValue } }
-}
-private struct HeaderCloseKey: EnvironmentKey { static let defaultValue: (() -> Void)? = nil }
-extension EnvironmentValues {
-    /// The map sheet's close action: the header shows its X (at full height) in its own corner
-    var headerClose: (() -> Void)? { get { self[HeaderCloseKey.self] } set { self[HeaderCloseKey.self] = newValue } }
 }
 private struct HeaderCloseRoomKey: EnvironmentKey { static let defaultValue = false }
 
 private struct HeaderSurface: ViewModifier {
-    @Environment(\.headerBare) private var bare
-    @Environment(\.headerClose) private var close
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16).padding(.vertical, 12)
-            // Only the surface changes with the sheet's height, faded: the padding stays, so the header never shifts
-            .background(Theme.surface.opacity(bare ? 0 : 1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .animation(.easeInOut(duration: 0.2), value: bare)
-            // Part of the card: centred in its top-right corner; only there at full height, so it never moves anything
-            .overlay(alignment: .topTrailing) {
-                if let close {
-                    SheetCloseButton(action: close)
-                        .padding(.top, 10).padding(.trailing, 10)
-                        .opacity(bare ? 0 : 1).allowsHitTesting(!bare).accessibilityHidden(bare)
-                }
-            }
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
@@ -85,7 +65,6 @@ struct VehicleHeader<Status: View>: View {
     /// A trip's status row (an unassigned vehicle has none)
     var hasStatus = true
     @ViewBuilder var status: Status
-    @Environment(\.headerBare) private var bare
     @Environment(\.headerCloseRoom) private var closeRoom
     @Environment(AppSettings.self) private var settings
 
@@ -98,10 +77,10 @@ struct VehicleHeader<Status: View>: View {
                 if let route { LineBadge(line: route) }
                 Text(headsign ?? name ?? tr("Unknown destination"))
                     .font(.system(size: 20, weight: .bold)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-                    // The close button's room, always (it only shows at full height), on this row only
+                    // The close button's room, on this row only
                     .padding(.trailing, closeRoom ? 30 : 0)
             }
-            // Only rows with something in them (the sheet animates its height when that changes)
+            // Only rows with something in them
             if let v = via ?? nil {
                 Text(v).font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(1)
             }
@@ -192,7 +171,7 @@ struct StopHeader: View {
 }
 
 /// Where the trip is: before, during or after its run (shared by its header and its stop list).
-struct TripPhase {
+struct TripPhase: Equatable {
     let started: Bool
     let finished: Bool
     let fix: (next: Int, progress: Double)?
@@ -208,6 +187,10 @@ struct TripPhase {
         started = (timedNext != 0 || early != nil) && !stops.isEmpty
         let raw = started && !finished ? (early ?? TripView.snap(vehicle, stops, near: timedNext)) : nil
         fix = raw.map { steady?.steady($0) ?? $0 }
+    }
+
+    static func == (a: TripPhase, b: TripPhase) -> Bool {
+        a.started == b.started && a.finished == b.finished && a.timedNext == b.timedNext && a.fix?.next == b.fix?.next && a.fix?.progress == b.fix?.progress
     }
 }
 

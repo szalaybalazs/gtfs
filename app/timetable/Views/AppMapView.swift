@@ -6,7 +6,8 @@
 //  plain-data layers (polylines, stops, vehicles). MapKit's SwiftUI Map orders annotations itself, so
 //  vehicles could sit under stops; MKAnnotationView.zPriority is the one place that decides it:
 //  vehicles .max, a selected stop above other stops, stops .min.
-//  The map never selects or recentres anything itself: taps go to the callbacks, the caller owns the selection.
+//  The map never selects anything itself: taps go to the callbacks, the caller owns the selection. It only moves by itself to
+//  bring a tapped stop or vehicle out from where the bottom sheet comes up.
 //
 
 import SwiftUI
@@ -99,6 +100,8 @@ struct AppMapView: UIViewRepresentable {
     /// Applied once the map has a size, and again whenever `regionID` changes.
     var initialRegion: MKCoordinateRegion
     var regionID = ""
+    /// The part of its height a sheet covers from the start: the region is fitted above it
+    var covered = 0.0
     var lines: [MapLine] = []
     var stops: [MapStop] = []
     var vehicles: [MapVehicle] = []
@@ -153,7 +156,7 @@ struct AppMapView: UIViewRepresentable {
         if map.showsUserLocation != showsUserLocation { map.showsUserLocation = showsUserLocation }
         if c.regionID != regionID {
             c.regionID = regionID
-            map.apply(initialRegion)
+            map.apply(initialRegion, covered: covered)
         }
         c.syncLines(map, lines)
         c.syncStops(map, stops)
@@ -262,16 +265,25 @@ struct AppMapView: UIViewRepresentable {
             }
             let onDisc = hits.filter { $0.discContains($0.convert(p, from: map)) }
             if let top = (onDisc.isEmpty ? hits : onDisc).max(by: drawnBelow), let a = top.annotation as? VehicleAnnotation {
-                parent?.onTapVehicle?(a.item); return
+                parent?.onTapVehicle?(a.item); clearSheet(map, a.item.coordinate); return
             }
             var v = map.hitTest(p, with: nil)
             while let cur = v {
-                if let s = (cur as? StopView)?.annotation as? StopAnnotation { parent?.onTapStop?(s.item); return }
-                if let a = (cur as? VehicleView)?.annotation as? VehicleAnnotation { parent?.onTapVehicle?(a.item); return }
+                if let s = (cur as? StopView)?.annotation as? StopAnnotation { parent?.onTapStop?(s.item); clearSheet(map, s.item.coordinate); return }
+                if let a = (cur as? VehicleView)?.annotation as? VehicleAnnotation { parent?.onTapVehicle?(a.item); clearSheet(map, a.item.coordinate); return }
                 if cur is MKAnnotationView { return } // the user's location
                 v = cur.superview
             }
             parent?.onTapMap?()
+        }
+
+        /// What was tapped opens a sheet over the lower part of the map: if it is there, the map slides up until it is in the
+        /// middle of what stays in view.
+        private func clearSheet(_ map: MKMapView, _ c: CLLocationCoordinate2D) {
+            guard parent?.interactive == true, parent?.onTapStop != nil else { return }
+            let p = map.convert(c, toPointTo: map), h = map.bounds.height, free = h * (1 - MapCardHeight.low)
+            guard p.y > free - 48 else { return }
+            map.setCenter(map.convert(CGPoint(x: map.bounds.midX, y: h / 2 + p.y - free / 2), toCoordinateFrom: map), animated: true)
         }
 
         /// Doesn't hold back MapKit's own gestures.
@@ -369,8 +381,10 @@ private func drawnBelow(_ a: MKAnnotationView, _ b: MKAnnotationView) -> Bool {
 /// An MKMapView that applies its region only once it has a size (in a sheet it has none at first, and a region set then is off screen).
 final class SizedMapView: MKMapView {
     private var pending: MKCoordinateRegion?
-    func apply(_ region: MKCoordinateRegion) {
+    private var covered = 0.0
+    func apply(_ region: MKCoordinateRegion, covered: Double = 0) {
         pending = region
+        self.covered = covered
         if bounds.width > 0, bounds.height > 0 { flush() } else { setNeedsLayout() }
     }
     private func flush() {
@@ -380,7 +394,11 @@ final class SizedMapView: MKMapView {
         let c = r.center, sp = r.span
         guard c.latitude.isFinite, c.longitude.isFinite, sp.latitudeDelta.isFinite, sp.longitudeDelta.isFinite,
               abs(c.latitude) <= 90, abs(c.longitude) <= 180, sp.latitudeDelta > 0, sp.longitudeDelta > 0 else { return }
-        setRegion(r, animated: false)
+        guard covered > 0 else { setRegion(r, animated: false); return }
+        let a = MKMapPoint(CLLocationCoordinate2D(latitude: min(85, c.latitude + sp.latitudeDelta / 2), longitude: c.longitude - sp.longitudeDelta / 2))
+        let b = MKMapPoint(CLLocationCoordinate2D(latitude: max(-85, c.latitude - sp.latitudeDelta / 2), longitude: c.longitude + sp.longitudeDelta / 2))
+        setVisibleMapRect(MKMapRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y),
+                          edgePadding: UIEdgeInsets(top: 0, left: 0, bottom: bounds.height * covered, right: 0), animated: false)
     }
     override func layoutSubviews() {
         super.layoutSubviews()
