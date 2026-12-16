@@ -86,12 +86,19 @@ stations (`stopsFromSnapshot` flattens them; only stop id, station id, name and 
    - **different routes**: the fastest journey's rides one at a time, with every line running that ride's corridor (same
      boarding and alighting stations) banned, so the 6 is not offered as an alternative to the 4;
    - **missed-connection** searches from the transfer stop, just after the vehicle left (at most 8 per query).
-6. **Tidying**: earlier rides are moved to the latest trip that still connects comfortably, so waiting happens at the origin
-   and `departure` is "leave at". A comfortable transfer is never turned into a fragile one by this.
-   The search boards a vehicle at the first stop along its line where it can be caught; it may call at others you can walk
-   to. The first ride is boarded where you leave last (then where the walk is shortest); a later one further along its line
-   when the walk there is no longer and leaves more time. The vehicle is the same, so the arrival is too. (Múzeum körút,
-   between Kálvin tér and Astoria: the 9 is boarded at Astoria, five minutes later, not at Kálvin tér where it calls first.)
+6. **Tidying** (`finish`): earlier rides are moved to the latest trip that still connects comfortably, so waiting happens at
+   the origin and `departure` is "leave at". Moving a ride to a later trip never turns a comfortable transfer into a fragile one.
+   The search only knows how soon you can board at a stop. So it leaves a vehicle wherever walking on is a few seconds
+   sooner than riding on, even when both catch the same next vehicle, and boards that one at the first stop where it can be
+   caught. With the vehicles settled (the arrival cannot change any more) the stops are chosen again:
+   - **each change**, among all the stops the two vehicles call at: never more to walk than the search's change; a second less
+     to walk is worth a second to spare; spare time over `robustMarginS` (5 min) is worth nothing; at least `slackS` is kept
+     (the robust search: its 5 min), or what there was when that was less. Riding round a long detour to save a short walk
+     therefore loses. A comfortable change can end up a fragile one when that saves at least as much walking (rare: 12 of
+     5 000 journeys gained a fragile change, 105 lost one);
+   - **the last ride** is left where the walk is shortest for the same arrival or an earlier one;
+   - **the first ride** is boarded where you leave last, then where the walk is shortest. (Múzeum körút, between Kálvin tér and
+     Astoria: the 9 is boarded at Astoria, five minutes later, not at Kálvin tér where it calls first.)
 7. **Selection**: one journey per route (same line sequence or same station sequence); alternatives arriving more than
    max(15 min, 50 % of the fastest's duration) later are dropped; then anything another option beats or equals in arrival,
    rides, walking time, hurry effort and fragile transfers is dropped; at most `maxOptions` (6).
@@ -219,8 +226,8 @@ Tested in two forms (`bounds.ts`, last section of the script; 132 queries):
 - The router is asked only for the walk to the exit a plan chose (from the estimates): another exit can be nearer by
   street than it looked, and is found only if a later plan picks it.
 - The server's parity script doesn't cover it. iOS's copy is compared by `app/parity/planner/run.sh` (README there):
-  364 cases, about 3 100 journeys, with made-up realtime, "Later", arrive-by, loops, the night the clocks go back and the
-  metro's exits (2026-12-12: identical, with and without the exits file).
+  368 cases, about 3 400 journeys, with made-up realtime, "Later", arrive-by, loops, the night the clocks go back and the
+  metro's exits (2026-12-16: identical, with and without the exits file).
 - With OSM's walks (`WALK_GRAPH=… npx tsx scripts/try-planner.ts`, 2026-12-11): 50 414 of 50 596 footpaths have a real walk,
   142 none; every invariant holds on 563 journeys; the fastest arrival equals the connection scan's in 160 of 162 queries (the
   other two need more than 5 rides).

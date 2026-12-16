@@ -339,9 +339,11 @@ enum JourneyPlanner {
 
         /// A found journey, made presentable: earlier rides move to the latest trip that still connects, so the waiting happens at
         /// the origin; then every connection is measured at your pace.
-        /// The search boards a vehicle at the first stop along its line where it can be caught. It may call at others you can
-        /// walk to: the first ride is boarded where you leave last (then where the walk is shortest), a later one further along
-        /// when the walk there is no longer and leaves more time. The same vehicle either way, so the arrival stays.
+        /// The search keeps only how soon you can board at a stop, so it leaves a vehicle wherever that is a few seconds sooner,
+        /// even if it goes on to the next vehicle's own stop, and boards the next where it can first be caught. Where you change
+        /// is chosen here (`change`), among all the stops the same two vehicles call at: they stay, so the arrival does too. The
+        /// last ride is left where the walk is shortest for the same arrival, the first boarded where you leave last (then: the
+        /// shortest walk).
         func finish(_ raw: PlannerRaw, _ from: Ends, _ tiers: [Tier], _ egressOf: [Int32]) -> Found {
             var rides = raw.rides
             /// The change after ride i: its footpath (-1: on the spot), its estimate metres and its seconds at a pace
@@ -354,34 +356,72 @@ enum JourneyPlanner {
             func gapS(_ j: Int, _ pace: Double) -> Int { j < 0 ? 0 : net.fpSeconds(j, detour: S.detour, secPerM: pace) }
             /// Nothing to walk and nothing inside a station: slack as at the same stop, and nothing to hurry
             func onSpot(_ j: Int) -> Bool { gapM(j) == 0 && (j < 0 || (net.fpAdd[j] == 0 && net.fpMin[j] == 0)) }
-            /// Where to board; `walkTo`: the walk's seconds to a stop (-1: none)
-            func reboard(_ r: PlannerRide, _ walkTo: (Int) -> Int, noLonger: Bool) -> Int {
-                let line = lines[r.line], dep = line.dep[r.trip]
-                let w0 = walkTo(Int(line.stops[r.board]))
-                var best = r.board, bestW = w0
-                for p in stride(from: r.board + 1, to: r.alight, by: 1) {
-                    if line.flags[p] >> 2 == 1 || line.stops[p] == line.stops[r.alight] { continue }
-                    let w = walkTo(Int(line.stops[p]))
-                    if w < 0 || (noLonger && w > w0) { continue }
-                    let more = Int(dep[p]) - w - (Int(dep[best]) - bestW)
-                    if more > 0 || (more == 0 && w < bestW) { best = p; bestW = w }
-                }
-                return best
-            }
-            for i in stride(from: rides.count - 2, through: 0, by: -1) {
-                let a = alightStop(rides[i])
-                rides[i + 1].board = reboard(rides[i + 1], { s in
-                    if s == a { return 0 }
-                    let k = net.fpIndex(a, s)
-                    return k < 0 || net.fpWalk[k] < 0 ? -1 : net.fpSeconds(k, detour: S.detour, secPerM: spm)
-                }, noLonger: true)
+            /// What a change must keep to spare (or what it has, if that is less)
+            let enough = max(S.slackS, tiers[tiers.count - 1].walk)
+            /// Moves ride i to the latest trip that still connects
+            func later(_ i: Int) {
                 let g = gapAt(i), nextDep = depOf(rides[i + 1])
                 for tier in tiers {
                     let t = lines[rides[i].line].latest(rides[i].alight, nextDep - (onSpot(g) ? tier.same : gapS(g, tier.spm) + tier.walk))
                     if t >= rides[i].trip { rides[i].trip = t; break }
                 }
             }
-            rides[0].board = reboard(rides[0], { s in from.idx[s] < 0 ? -1 : walk(from.list[Int(from.idx[s])].metres) + from.list[Int(from.idx[s])].add }, noLonger: false)
+            /// Where to change between rides i and i + 1, the two vehicles being what they are: a second less to walk is worth a second
+            /// to spare, and more than `robustMarginS` to spare is worth nothing
+            func change(_ i: Int) {
+                let r = rides[i], next = rides[i + 1], line = lines[r.line], to = lines[next.line]
+                let arr = line.arr[r.trip], dep = to.dep[next.trip], ahead = Int(to.start[next.trip]) - Int(line.start[r.trip])
+                func worth(_ spare: Int) -> Int { min(spare, S.robustMarginS) }
+                let walk0 = gapS(gapAt(i), spm)
+                var walk = walk0, spare = depOf(next) - arrOf(r) - walk0
+                let least = min(spare, enough)
+                /// Per stop: where the next vehicle can be boarded there
+                var call = [Int32](repeating: -1, count: net.n)
+                for q in next.board..<next.alight where to.flags[q] >> 2 != 1 && to.stops[q] != to.stops[next.alight] { call[Int(to.stops[q])] = Int32(q) }
+                for p in stride(from: r.board + 1, to: line.stops.count, by: 1) {
+                    let a = Int(line.stops[p]), j0 = Int(net.fpOff[a])
+                    if line.flags[p] & 3 == 1 || line.stops[p] == line.stops[r.board] { continue }
+                    // (the stop itself, then its footpaths)
+                    for k in (j0 - 1)..<Int(net.fpOff[a + 1]) {
+                        let j = k < j0 ? -1 : k, q = Int(call[j < 0 ? a : Int(net.fpTo[j])])
+                        if q < 0 || (j >= 0 && net.fpWalk[j] < 0) { continue }
+                        let w = gapS(j, spm), m = ahead + Int(dep[q]) - Int(arr[p]) - w, gain = worth(m) - w - (worth(spare) - walk)
+                        if w > walk0 || m < (onSpot(j) ? enough : least) { continue }
+                        if gain < 0 || (gain == 0 && (w > walk || (w == walk && m <= spare))) { continue }
+                        rides[i].alight = p
+                        rides[i + 1].board = q
+                        walk = w
+                        spare = m
+                    }
+                }
+            }
+            for i in stride(from: rides.count - 2, through: 0, by: -1) {
+                later(i)
+                change(i)
+                later(i)
+            }
+            // The last ride: as early at the destination with less to walk
+            var last = rides[rides.count - 1]
+            let end = lines[last.line], endArr = end.arr[last.trip]
+            for p in stride(from: last.board + 1, to: end.stops.count, by: 1) {
+                let s = Int(end.stops[p]), now = alightStop(last), more = Int(endArr[p]) - Int(endArr[last.alight])
+                if end.flags[p] & 3 == 1 || s == boardStop(last) || egressOf[s] >= egressOf[now] { continue }
+                if more + Int(egressOf[s]) <= Int(egressOf[now]) { last.alight = p }
+            }
+            rides[rides.count - 1] = last
+            // The first: boarded where you leave last, then where the walk is shortest
+            let ride0 = rides[0], line0 = lines[ride0.line], dep0s = line0.dep[ride0.trip]
+            func accessS(_ p: Int) -> Int {
+                let at = Int(from.idx[Int(line0.stops[p])])
+                return at < 0 ? -1 : walk(from.list[at].metres) + from.list[at].add
+            }
+            var w0 = accessS(ride0.board)
+            for p in stride(from: ride0.board + 1, to: ride0.alight, by: 1) {
+                let w = accessS(p)
+                if w < 0 || line0.flags[p] >> 2 == 1 || line0.stops[p] == line0.stops[ride0.alight] { continue }
+                let more = Int(dep0s[p]) - w - (Int(dep0s[rides[0].board]) - w0)
+                if more > 0 || (more == 0 && w < w0) { rides[0].board = p; w0 = w }
+            }
             let access = from.list[Int(from.idx[boardStop(rides[0])])]
             let dep0 = depOf(rides[0]), accS = walk(access.metres) + access.add
             let leave = max(T, dep0 - accS - S.slackS)
@@ -398,17 +438,17 @@ enum JourneyPlanner {
                 if need == 0 && available - w < S.fragileMarginS { risk += 1 }
                 dist += d
             }
-            let last = rides[rides.count - 1], egrStop = alightStop(last), egrS = Int(egressOf[egrStop])
-            let end = egr.first { $0.stop == egrStop }
-            let egrM = end?.metres ?? 0
+            let egrStop = alightStop(last), egrS = Int(egressOf[egrStop])
+            let exit = egr.first { $0.stop == egrStop }
+            let egrM = exit?.metres ?? 0
             dist += egrM
             let found = Found(
                 rides: rides, accStop: access.stop, egrStop: egrStop, egrM: egrM, leave: leave, arr: arrOf(last) + egrS, conns: conns,
                 walkS: conns.reduce(0) { $0 + $1.walkS } + egrS, walkM: Int((dist * S.detour).rounded()), effort: conns.reduce(0) { $0 + $1.needS }, risk: risk,
                 sigLines: rides.map { book.canonical(lines[$0.line].route.routeId) }.joined(separator: ">"),
                 sigStops: rides.map { "\(net.station[boardStop($0)])-\(net.station[alightStop($0)])" }.joined(separator: ">"))
-            found.egrAdd = end?.add ?? 0
-            found.egrExit = end?.exit
+            found.egrAdd = exit?.add ?? 0
+            found.egrExit = exit?.exit
             return found
         }
         /// Keeps one journey per route: the same lines in the same order, or the same boarding and alighting stations
