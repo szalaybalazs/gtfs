@@ -1,21 +1,73 @@
 import { useQuery } from '@tanstack/react-query'
+import { useCallback } from 'react'
 import { ALERTS_QUERY, gql, type Alert } from './api'
 import { useT, type TFunction } from './i18n'
+import { storage } from './platform'
 import { formatShortDate, formatTime, localParts } from './time'
 
-/** Alerts (works, diversions, replacement buses) for these lines/stops, from BKK. */
-export function useAlerts(routeIds: string[], stopIds: string[] = []) {
+const STORE_KEY = 'alerts-v1'
+/** A stored list older than this is not shown: wait for the answer */
+const KEEP_MS = 2 * 86_400_000
+type Stored = { lang: string; at: number; alerts: Alert[] }
+
+function stored(lang: string): Stored | null {
+  try {
+    const s = JSON.parse(storage.getItem(STORE_KEY) ?? 'null') as Stored | null
+    return s?.lang === lang && Array.isArray(s.alerts) && Date.now() - s.at < KEEP_MS ? s : null
+  } catch {
+    return null
+  }
+}
+
+async function fetchAlerts(lang: string) {
+  const { alerts } = await gql<{ alerts: Alert[] }>(ALERTS_QUERY, { routeIds: [], stopIds: [], lang })
+  try {
+    storage.setItem(STORE_KEY, JSON.stringify({ lang, at: Date.now(), alerts } satisfies Stored))
+  } catch {
+    // No room: it just won't be there at the next start
+  }
+  return { alerts }
+}
+
+/** The current ones of these lines or stops; no lines and no stops: every one that isn't over */
+export function alertsFor(alerts: Alert[], routeIds: string[], stopIds: string[], now = Date.now()) {
+  const routes = new Set(routeIds), stops = new Set(stopIds), all = !routes.size && !stops.size
+  return alerts.filter((a) => (!a.end || new Date(a.end).getTime() > now) && (all || a.routes.some((r) => routes.has(r.routeId)) || a.stopIds.some((s) => stops.has(s))))
+}
+
+/**
+ * Every current alert is held once (~32 KB, a few KB compressed) and looked up by line or stop: one request for all of them,
+ * made at most every 5 minutes whatever pages and cards ask. The last answer is stored, so a page opens with its alerts in
+ * place; the next answer replaces the whole list. As iOS's AlertsCache.
+ */
+function useAlertList(enabled: boolean, routeIds: string[], stopIds: string[]) {
   const { locale: lang } = useT()
-  const ids = { routeIds: [...routeIds].sort(), stopIds: [...stopIds].sort() }
+  const key = JSON.stringify([routeIds, stopIds])
+  const select = useCallback((d: { alerts: Alert[] }) => {
+    const [routes, stops] = JSON.parse(key) as [string[], string[]]
+    return { alerts: alertsFor(d.alerts, routes, stops) }
+  }, [key])
   return useQuery({
-    queryKey: ['alerts', ids, lang],
-    queryFn: () => gql<{ alerts: Alert[] }>(ALERTS_QUERY, { ...ids, lang }),
-    enabled: ids.routeIds.length + ids.stopIds.length > 0,
+    queryKey: ['alerts', lang],
+    queryFn: () => fetchAlerts(lang),
+    initialData: () => {
+      const s = stored(lang)
+      return s ? { alerts: s.alerts } : undefined
+    },
+    initialDataUpdatedAt: () => stored(lang)?.at,
+    select,
+    enabled,
     staleTime: 5 * 60_000,
     // A page left open (Home) still learns of a new disruption; only while it is on screen
     refetchInterval: 10 * 60_000,
   })
 }
+
+/** Alerts (works, diversions, replacement buses) for these lines/stops, from BKK. Without a line or a stop: none. */
+export const useAlerts = (routeIds: string[], stopIds: string[] = []) => useAlertList(routeIds.length + stopIds.length > 0, routeIds, stopIds)
+
+/** Every service change BKK has out, for the alerts page opened from Settings (no line or stop to ask for) */
+export const useAllAlerts = (enabled = true) => useAlertList(enabled, [], [])
 
 function when(d: Date, t: TFunction) {
   const today = localParts(new Date()).date

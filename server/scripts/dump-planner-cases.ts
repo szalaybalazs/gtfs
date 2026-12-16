@@ -389,6 +389,18 @@ for (const [k, rt] of ["2026-11-25T22:19:00+01:00", "2026-11-25T22:19:00+01:00",
   for (const l of nine) if (net.name[data.stopNumber.get(l.split("|")[5])] !== "Astoria") throw new Error(`${c.id}: the 9 is boarded at ${net.name[data.stopNumber.get(l.split("|")[5])]}`);
   cases.push(c);
 }
+// ---- the owner's morning on the 64 (T-70): it goes on to Hűvösvölgy, where the trams leave. Nobody gets off at Bátori László
+// utca to walk there for the same tram.
+for (const [k, [time, kmh]] of ([["09:31", 5], ["09:31", 5.5], ["09:31", 5], ["10:31", 4]] as const).entries()) {
+  const at = new Date(`2026-11-25T${time}:00+01:00`).getTime();
+  const c: Case = { id: `${cases.length} alighting`, shift: 0, from: { name: "Községház utca", lat: 47.5665, lon: 18.959 }, to: { name: "Nagyajtai utca", lat: 47.5194, lon: 18.9995 }, walkKmh: kmh, walks: null, arrive: false, at, now: at, rt: k === 2 ? "early" : null, routes: null, later: 0, expect: [] };
+  run(c);
+  if (typeof c.rt === "string") c.rt = null;
+  const on = c.expect.flatMap((l, i) => (l.startsWith("R|0640|") && c.expect[i + 1]?.startsWith("W|transfer") ? [l.split("|")[6]] : []));
+  if (!on.length) throw new Error(`${c.id}: no change from the 64 found`);
+  for (const s of on) if (net.name[data.stopNumber.get(s)] === "Bátori László utca") throw new Error(`${c.id}: the 64 is left at Bátori László utca`);
+  cases.push(c);
+}
 // ---- through the metro: changes inside Deák Ferenc tér, Kálvin tér and Keleti pályaudvar, journeys that start or end beside
 // an exit, Újpest-központ (its platforms' exits go one way only), a side-platform station of the M1 (Bajza utca)
 const METRO: [string, number, number, string, number, number][] = [

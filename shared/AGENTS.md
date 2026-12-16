@@ -21,7 +21,7 @@ the `.ts` sources). pnpm workspace at the repo root.
   departure row everywhere: it ends with the scheduled time, so a loop line's two calls differ; kept, leaving and new rows;
   the reading rows are compared by before they redraw), `favoriteCard.ts` (a favourite's request, title and link; page
   names differ per app, so links are built with roots: `favoritePath(link, roots)`), `timetableView.ts`, `routesList.ts`
-  (`stationLinesUrl(root, …)`), `nearbyDepartures.ts`, `useAllAlerts.ts` (the alerts page without a line or stop).
+  (`stationLinesUrl(root, …)`), `nearbyDepartures.ts`, `alerts.ts` (one list of every current alert, stored, filtered by line or stop).
 - `favoriteActions.moveTab(id, to)` takes a step (-1 / 1) or `{ before }`. Favourites that couldn't be read (storage failed,
   text that isn't JSON) are not replaced by an empty list: the next change joins what the device holds, damaged text is kept
   under `<key>-damaged` (`web/scripts/check-favorites-read.ts`).

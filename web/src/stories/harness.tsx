@@ -66,7 +66,7 @@ export const seeds = {
   routes: ((qc, f) => qc.setQueryData(['routes', 'all'], f.routes)) as Seed,
   nearby: ((qc, f) => qc.setQueryData(['nearbyStations', HERE, NEARBY_RADIUS], f.nearby)) as Seed,
   alerts: ((qc, f) => {
-    for (const lang of ['en', 'hu']) qc.setQueryData(['alerts', { routeIds: alertRouteIds(), stopIds: [] }, lang], f.alerts)
+    for (const lang of ['en', 'hu']) qc.setQueryData(['alerts', lang], f.alerts)
   }) as Seed,
 }
 

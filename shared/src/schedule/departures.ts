@@ -1,6 +1,6 @@
 import { DEPARTURES_QUERY, gql, type Departure, type Departures } from '../api'
 import { cleanHeadsign, covers, scheduleDepartures } from './engine'
-import { realtimeNow } from './realtime'
+import { KEEP_MS, realtimeNow } from './realtime'
 import { scheduleEngine, storedScheduleLoaded } from './store'
 
 export type DeparturesVars = {
@@ -38,9 +38,9 @@ export function offlinePartNow(v: DeparturesVars, ask = true): { data: Departure
   const engine = scheduleEngine()
   const split = splitStops(v.stopIds, v.after)
   if (!engine || !split?.covered.length) return null
-  const { rt, pending } = realtimeNow(split.covered, ask)
+  const { rt, pending, updated } = realtimeNow(split.covered, ask, KEEP_MS)
   const local = scheduleDepartures(engine.data, engine.book, rt, { ...v, stopIds: split.covered }, engine.stopName)
-  return { data: { departures: local }, pending }
+  return { data: { departures: local, updated }, pending }
 }
 
 /** The offline part now (without waiting for /realtime), or the whole request from the API when the schedule can't answer. */

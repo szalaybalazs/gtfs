@@ -4,11 +4,13 @@ import type { PlanPlace } from './places'
 
 /**
  * Addresses and places by name for the journey planner's ends, from Photon (photon.komoot.io: OpenStreetMap data, no key,
- * search as you type allowed within fair use; Nominatim forbids it). Only the typed text and the language leave the device.
+ * search as you type allowed within fair use; Nominatim forbids it). Only the typed text (or the point picked on the map) and
+ * the language leave the device.
  * For apps without a geocoder of their own (the web); iOS asks Apple Maps (`AddressSearch` in PlannerViewModel.swift).
  */
 
 const ENDPOINT = 'https://photon.komoot.io/api/'
+const REVERSE = 'https://photon.komoot.io/reverse'
 /** Budapest and the towns around it (west, south, east, north): nothing outside is asked for */
 const BOX = '18.6,47.1,19.7,47.9'
 /** Stops and stations are left out: the stop list has them, with their lines */
@@ -72,6 +74,20 @@ export async function searchPlaces(text: string, signal?: AbortSignal): Promise<
   if (oldest !== undefined) cache.delete(oldest)
   cache.set(key, places)
   return places
+}
+
+/** A point picked on the map before its address is known (or offline): its coordinates */
+export const mapPoint = (name: string, lat: number, lon: number): PlanPlace => ({ name, detail: `${lat.toFixed(5)}, ${lon.toFixed(5)}`, lat, lon })
+
+/** The address at a point picked on the map; null when there is none near. Rejects when the request fails or is aborted. */
+export async function placeAt(lat: number, lon: number, signal?: AbortSignal): Promise<PlanPlace | null> {
+  const lang = photonLang()
+  const res = await fetch(`${REVERSE}?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}${lang ? `&lang=${lang}` : ''}`, { signal })
+  if (!res.ok) throw new Error(`photon ${res.status}`)
+  const data = (await res.json()) as { features?: Feature[] } | null
+  const place = data?.features?.[0] && toPlace(data.features[0])
+  // (the point itself, not the middle of the house it belongs to)
+  return place ? { ...place, lat, lon } : null
 }
 
 /**

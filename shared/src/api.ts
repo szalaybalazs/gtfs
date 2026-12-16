@@ -255,7 +255,8 @@ export type Departure = {
   bikesAllowed: 'UNKNOWN' | 'ALLOWED' | 'NOT_ALLOWED'
 }
 
-export type Departures = { departures: Departure[] }
+/** `updated`: when the newest real times in it were sent (ms), null without any; only for what the device answers itself */
+export type Departures = { departures: Departure[]; updated?: number | null }
 
 export const DEPARTURES_QUERY = /* GraphQL */ `
   query Departures($stopIds: [ID!]!, $routeIds: [ID!], $limit: Int, $hours: Int, $atLeast: Int, $after: DateTime, $arrivals: Boolean, $perLine: Int) {

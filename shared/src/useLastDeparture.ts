@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useActive } from './platform'
 import { lastDeparture } from './schedule/engine'
 import { splitStops } from './schedule/departures'
-import { realtimeNow } from './schedule/realtime'
+import { KEEP_MS, realtimeNow } from './schedule/realtime'
 import { scheduleEngine, useSchedule } from './schedule/store'
 
 /**
@@ -21,7 +21,7 @@ export function useLastDeparture(stopIds: string[], routeIds: string[] | null = 
       const split = engine && splitStops(stopIds)
       // With stops of other operators in the group, the schedule can't tell what comes later
       if (!engine || !split?.covered.length || split.rest.length) return setLast(null)
-      const { rt } = realtimeNow(split.covered, false)
+      const { rt } = realtimeNow(split.covered, false, KEEP_MS)
       const found = lastDeparture(engine.data, engine.book, rt, { stopIds: split.covered, routeIds })
       setLast((old) => (old?.getTime() === found?.getTime() ? old : found))
     }

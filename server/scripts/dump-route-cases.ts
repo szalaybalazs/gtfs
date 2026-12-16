@@ -1,5 +1,6 @@
 // Cases for comparing the iOS app's line and trip pages (app/timetable/Models/Schedule/ScheduleRoutes.swift) with the API's
-// resolvers on the local timetable.sqlite, without realtime. app/parity/routes/run.sh calls it.
+// resolvers on the local timetable.sqlite, without realtime. app/parity/routes/run.sh calls it. The web's and Android's twin
+// (shared/src/schedule/routes.ts) is compared here: exits 1 when a line or trip differs.
 // Usage (from server/): npx tsx scripts/dump-route-cases.ts <folder> [timetable.sqlite]
 // Writes <folder>/<pack>.pack (unpacked), cases.json (the stops' places, the questions) and expected.txt.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -13,6 +14,9 @@ import { openLocalDb } from "./local-db.ts";
 const shared = new URL("../../shared/src/schedule/", import.meta.url).href;
 const { decodePack, newTables, routeTripIds, routeTrips, runsOn }: Record<string, any> = await import(shared + "decode.ts");
 const { RouteBook, indexSchedule }: Record<string, any> = await import(shared + "engine.ts");
+
+const { scheduleDirections, scheduleTrip }: Record<string, any> = await import(shared + "routes.ts");
+const { EMPTY_REALTIME }: Record<string, any> = await import(shared + "engine.ts");
 
 const folder = process.argv[2];
 if (!folder) {
@@ -83,5 +87,18 @@ for (const [tripId, date] of trips) {
 writeFileSync(join(folder, "cases.json"), JSON.stringify({ packs: built.packs.map((p) => p.name), places, now: Date.now() / 1000, lines: ids.filter((id) => !partial.includes(id)), trips }));
 writeFileSync(join(folder, "expected.txt"), lines.join("\n") + "\n");
 console.error = quiet;
+const place = (id: string) => (places[id] ? { name: places[id][0], lat: places[id][1], lon: places[id][2] } : null);
+const twin = [
+  ...ids.filter((id) => !partial.includes(id)).map((id) =>
+    [`L\t${id}`, ...scheduleDirections(data, book, id, place).map((d: any) => [d.directionId, d.headsign, d.headsigns.join(";"), d.stops.join(",")].join("|"))].join("\t")),
+  // With the line, and (every third) without it: the ways a page asks
+  ...trips.map(([tripId, serviceDate, routeId], i) => {
+    const t = scheduleTrip(data, book, EMPTY_REALTIME, { tripId, serviceDate, routeId: i % 3 === 2 ? null : routeId });
+    return [`T\t${tripId}\t${serviceDate}\t${t?.headsign}`, ...(t?.calls ?? []).map((c: any) => [c.stopId, c.arrival / 1000, c.departure / 1000].join("|"))].join("\t");
+  }),
+];
+const wrong = lines.flatMap((l, i) => (twin[i] === l ? [] : [i]));
+console.log(`shared/src/schedule/routes.ts: ${lines.length - wrong.length}/${lines.length} lines and trips identical to the resolvers`);
+for (const i of wrong.slice(0, 4)) console.log(`< ${lines[i].slice(0, 400)}\n> ${twin[i]?.slice(0, 400)}`);
 console.log(`${ids.length - partial.length} lines (${partial.length} more the packs have only in part, left out), ${trips.length} trips -> ${folder}`);
-process.exit(0);
+process.exit(wrong.length ? 1 : 0);

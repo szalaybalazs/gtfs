@@ -1,7 +1,7 @@
 // Run from web/: npx esbuild scripts/check-realtime-now.ts --bundle --platform=node --format=esm --outfile=/tmp/rt.mjs && node /tmp/rt.mjs
 // Data-level test of "departures never wait for /realtime" (web): realtimeNow with a slow, a failing and a recovering /realtime.
 import { installPlatform } from '@gone/shared/platform'
-import { realtimeNow, resetRealtime, STALE_MS } from '@gone/shared/schedule/realtime'
+import { KEEP_MS, realtimeNow, resetRealtime, STALE_MS } from '@gone/shared/schedule/realtime'
 
 installPlatform({ origin: 'http://test', wantsFresh: () => false, track: () => {} } as any)
 
@@ -60,6 +60,11 @@ a = realtimeNow(['S1'])
 await a.pending
 c = realtimeNow(['S1'], false)
 assert(c.rt.updates.length === 0, 'deltas older than STALE_MS dropped: schedule only')
+const kept = realtimeNow(['S1'], false, KEEP_MS)
+assert(kept.rt.updates[0]?.departureDelay === 240 && kept.updated != null, 'pages keep them for KEEP_MS, with their age')
+offset += KEEP_MS
+assert(realtimeNow(['S1'], false, KEEP_MS).rt.updates.length === 0, 'and no longer')
+offset -= KEEP_MS
 // 4. Recovers
 mode = 'ok'
 offset += 15_000
