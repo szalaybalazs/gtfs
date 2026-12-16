@@ -180,7 +180,7 @@ struct VehicleCard: View {
         .task(id: vehicle.tripId) {
             if modelTrip != vehicle.tripId { model = TripViewModel(); modelTrip = vehicle.tripId }
             guard let target = tripTarget else { return }
-            await model.run(tripId: target.tripId, serviceDate: target.serviceDate)
+            await model.run(target)
         }
     }
 

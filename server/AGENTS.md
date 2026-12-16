@@ -88,6 +88,8 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
 - `npx tsx scripts/dump-engine-cases.ts <folder> [sqlite]`: the packs, a set of engine questions and the shared engine's
   answers (~15 s, 15 MB). For a speed-only change, dump before and after: `full.txt` and `expected.txt` must not change.
   `app/parity/engine/run.sh` runs the iOS engine on the same cases.
+- `npx tsx scripts/dump-route-cases.ts <folder>`: lines' directions and trips as the resolvers give them, for
+  `app/parity/routes/run.sh` (run that after changing `directions`, `trip` or `common/directions.ts`).
 - Deploy: `AWS_PROFILE=akos pnpm run deploy` (runs `check:schema` then `sst deploy --stage production`), Docker (Colima) must be
   running for the import image, `ALERT_EMAIL` exported (the address already subscribed can be read with
   `aws sns list-subscriptions --query "Subscriptions[?Protocol=='email' && contains(TopicArn,'Alerts')].Endpoint" --output text`;

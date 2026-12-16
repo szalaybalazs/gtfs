@@ -56,7 +56,7 @@ struct TripView: View {
                 FollowButton(target: target, trip: model.trip)
             }
         }
-        .task { await model.run(tripId: target.tripId, serviceDate: target.serviceDate) }
+        .task { await model.run(target) }
         .refreshable { await FreshRequest.$on.withValue(true) { await model.load(tripId: target.tripId, serviceDate: target.serviceDate) } }
     }
 

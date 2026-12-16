@@ -50,8 +50,9 @@ struct DepartureRow: View {
             : justLeft ? Countdown.justLeft(seconds)
             : hours && seconds >= 3600 ? CountdownText(value: "\(Int(seconds / 3600))\(tr("h"))", unit: Int(seconds / 60) % 60 == 0 ? nil : "\(Int(seconds / 60) % 60) \(tr("min"))")
             : Countdown.upcoming(seconds)
-        // Numbers roll for every value, the negative seconds ("0", "-1", "-2"…) included (off with the setting)
-        let roll = settings.animateNumbers
+        // Minutes roll (off with the setting). Seconds don't: they change every second, and the blurred digits are drawn on the
+        // main thread, which took frames from tab taps and sheets while a vehicle was under a minute away
+        let roll = settings.animateNumbers && abs(d.time.timeIntervalSince(now)) >= 60
         HStack(spacing: 12) {
             if let route = d.route { LineBadge(line: route) }
             VStack(alignment: .leading, spacing: 0) {

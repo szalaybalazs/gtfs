@@ -29,14 +29,22 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   `DeparturesRequest`, `TimeFormat`: add a field when the engine starts using one. `WalkRouter.swift` (Apple Maps walks at a
   journey's ends, and every walk's line for the journey's map, `path(_ walk)`: to a metro platform's exit where the walk uses one) has no TS twin: web and Android ask an
   OpenStreetMap router instead (`shared/src/planner/osmFootRouter.ts`).
+- Line and trip pages start from the schedule (`ScheduleRoutes.swift`: the resolvers' `directions` and `trip` rules;
+  `app/parity/routes/run.sh` compares them, ~1 min, must end `… identical`) and take the API's answer when it comes: description
+  and marks (kept in `line-extras-v1`), vehicle, exact path. `TripViewModel` watches the trip's stops on `/realtime` only while
+  the API hasn't answered for 1.5 s. Lines the packs have only in part (Volán away from Budapest) may change then.
 - A stop is answered offline only if `ScheduleData.covers` it (every departure from it is in the packs and the calendar reaches
   far enough); `/realtime` is asked only for `realtimeStops` (BKK's and the HÉV's).
 - Realtime is a live subscription: lists call `ScheduleStore.watch(stops)` (through the `DeparturesViewModel.updates`
   hook) and are told when deltas arrive; only the store asks `/realtime`, while someone watches (every 10 s; failures retry
   after 1, 2, 4, 8 s; 5 s timeout; refetch on foreground and network change). `at: null` answers and answers older than the
-  one held are ignored; deltas apply for up to 90 s. `departures` never waits for `/realtime` (except pull to refresh).
+  one held are ignored; pages show deltas for up to 10 min (`keepSeconds`: the last known beats the timetable while new ones
+  are asked for), plans use them for 90 s. They are written to Caches when the app goes to the background, and so are the API's
+  last answers (`LastAnswers`: trips, other operators' departures), both inside a background task: without it iOS suspends first.
+  `departures` never waits for `/realtime` (except pull to refresh).
   One log line per request: `log show --predicate 'subsystem == "BudapestGONE"'` (Console.app on a phone).
-  Cancellations age like the deltas (90 s). The web and Android follow the same rules since 2026-12-11 (`shared/src/schedule/realtime.ts`).
+  Cancellations age like the deltas. The web and Android follow the same rules since 2026-12-11 (`shared/src/schedule/realtime.ts`),
+  but drop deltas after 90 s (T-58).
 - The stop timetable shows scheduled times only (`ScheduleEngine.timetable`, shared: `schedule/timetable.ts`), refreshed
   daily. Trips that end at the stop are left out unless nothing else comes.
   A day menu (today and the next 6 days, any other day in a calendar behind "Other day") and an "Earlier" toggle (today) sit
@@ -60,7 +68,11 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 - Map layers: `MapLayers.kinds` filters line shapes, vehicles and stops (`MapView.lines(_:of:)`, applied in `stopMarkers`
   before the 150 cap and again in `mapStops`); with every kind on nothing is narrowed.
 - The trip page's stats line and map box are worked out in `TripViewModel` when the trip or path arrives, and a station's
-  rows are grouped in `StationRows` when they change: not in the views, which redraw every second.
+  rows are grouped in `StationRows` when they change: not in the views, which redraw every second. The trip's stop list redraws
+  only when the vehicle moved on (`TripBody.keepTime`).
+- Map sheet (`MapCards.swift`): the system's detents (42% and large), drag and scroll; no buttons or gestures of our own.
+- Main thread: `Network` parses answers on its own queue (one at a time: URLSession's delegate needs the order); a hidden Map tab
+  knows it by `tabShown` and asks for nothing. `HangReports` keeps MetricKit's last 10 hang reports in Application Support/hangs.
 
 ## Traps
 - Routes page (`RoutesView`): no lazy stacks. On iOS 18 (the owner's phone) they make the page scroll down by itself; iOS 26
@@ -70,5 +82,7 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 - Strings: `timetable/Localizable.xcstrings` (en source, hu, pt-PT). When editing it by script, keep Xcode's layout
   (`"key": value`, 2-space indent, keys in `localizedCompare` order with a few hand-added keys at the end) or the diff explodes.
 - The simulator available here is iOS 26.5 (`iPhone 17`); deep link to a stop group: `budapestgone://station?id=<stationId>&from=<stopId>`.
+- Don't animate anything that changes every second (rolling digits): SwiftUI draws it on the main thread each frame; it was most of
+  a busy stop page's work (2026-12-16).
 - App icon: only `timetable/AppIcon.icon`. Don't add an `AppIcon` set to the asset catalog: iOS 26+ then shows its flat PNGs instead of
   the glass icon. iOS 18 gets a flattened copy Xcode makes. After changing it, redraw web's and Android's: `web/scripts/gen-app-icons.swift`.

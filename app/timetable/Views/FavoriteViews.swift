@@ -43,6 +43,7 @@ private struct ShortTime: View {
         let s = departure.departure.timeIntervalSince(now)
         let live = RealtimeStatus(realtime: departure.realtime, delay: departure.delay) != .scheduled
         // The first second after leaving reads "0s", as on the web; then "-1s", "-2s"…
+        let roll = settings.animateNumbers && abs(s) >= 60
         let gone = Int((-s).rounded(.down))
         let text = s < 0 ? (gone <= 0 ? "0s" : tr("-\(gone)s"))
             : s >= 3600 ? TimeFormat.clock(departure.departure)
@@ -50,9 +51,9 @@ private struct ShortTime: View {
             : "\(Countdown.upcoming(s).value)'"
         HStack(alignment: .top, spacing: 2) {
             Text(text).font(.system(size: 17, weight: .semibold)).monospacedDigit().lineLimit(1).fixedSize()
-                // Numbers roll when they change, as on the departure rows (off with the setting)
-                .contentTransition(settings.animateNumbers ? .numericText(countsDown: true) : .identity)
-                .animation(settings.animateNumbers ? .default : nil, value: text)
+                // Minutes roll when they change, seconds don't, as on the departure rows (off with the setting)
+                .contentTransition(roll ? .numericText(countsDown: true) : .identity)
+                .animation(roll ? .default : nil, value: text)
             if live && s >= 0 { LiveIcon(size: 10).foregroundStyle(Theme.secondary).padding(.top, 2) }
         }
         .padding(.horizontal, s >= 3600 ? 4 : 0) // a clock time needs room around it

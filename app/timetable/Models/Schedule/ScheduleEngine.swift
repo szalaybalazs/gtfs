@@ -197,8 +197,8 @@ struct RouteBook {
 // MARK: - Realtime deltas (GET /realtime, server/src/realtimeHandler.ts)
 
 struct ScheduleRealtime {
-    struct TripInfo { let tripId: String; let startDate: String?; let routeId: String?; let lastSeq: Int?; let lastStopId: String? }
-    struct Update {
+    struct TripInfo: Codable { let tripId: String; let startDate: String?; let routeId: String?; let lastSeq: Int?; let lastStopId: String? }
+    struct Update: Codable {
         let trip: TripInfo
         let stopId: String
         let seq: Int?
@@ -278,7 +278,7 @@ enum ScheduleEngine {
         var call = 0
     }
 
-    private static func withRealtime(_ scheduled: TimeInterval, _ delay: Int?, _ time: Int?) -> (at: TimeInterval, delay: Int?) {
+    static func withRealtime(_ scheduled: TimeInterval, _ delay: Int?, _ time: Int?) -> (at: TimeInterval, delay: Int?) {
         if let time { return (Double(time), Int((Double(time) - scheduled).rounded())) }
         return (scheduled + Double(delay ?? 0), delay)
     }

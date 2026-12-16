@@ -29,7 +29,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-3: Line pages, trips and the timetable offline
 
-- **Status:** doing: iOS stop timetable done (2026-11-29, T-19); line pages, trips, web and Android todo
+- **Status:** doing: iOS done (stop timetable 2026-11-29, T-19; line and trip pages 2026-12-16, `ScheduleRoutes.swift`,
+  compared with the resolvers by `app/parity/routes/run.sh`); web and Android todo (T-58)
 - **Added:** 2026-11-26
 - **Area:** `app/` (`RouteDetailsViewModel`, `TripViewModel`, `StopTimetable`), `web/`
 - **Problem:** these screens call the API, so they fail offline and can hit a Lambda cold start. Check the web app too.
@@ -749,3 +750,47 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
      opens Plan or Nearby.
 - **Watch for:** widgets read the stored schedule themselves (iOS `StoredDepartures`, Android `taskHandler.tsx`): every new
   kind must work with no network, and must not ask `/realtime` more often than the app does.
+
+## T-55: iOS: the map's bottom sheet is the system's own
+
+- **Status:** done 2026-12-16 (checked in the iOS 26.5 simulator; not yet on the owner's iPhone, iOS 18.6)
+- **Added:** 2026-12-16 (owner: the "Departures" / "Stops" / "Details" buttons don't feel native)
+- **Area:** `app/` (`MapCards.swift`, `AppMapView.swift`, `TripView.swift`)
+- **Done:** no expand buttons: low (42%) with the next rows readable, or pulled up, by the system's own drag and scroll. A tapped
+  stop or vehicle that the sheet would cover slides up into view.
+
+## T-56: iOS: last known live times stay while new ones load
+
+- **Status:** done 2026-12-16
+- **Added:** 2026-12-16 (owner: back in the app after a short walk, a stop showed the timetable instead of the live times)
+- **Area:** `app/` (`ScheduleStore`, `LastAnswers`, `TripViewModel`, `DeparturesViewModel`)
+- **Done:** live times, cancellations, a trip and other operators' departures are kept for 10 minutes, also when iOS ended the
+  app, and replaced quietly. The planner still plans with deltas of at most 90 s.
+
+## T-57: iOS: taps and sheets sometimes take seconds
+
+- **Status:** doing: causes found and removed 2026-12-16; the multi-second freeze itself was never reproduced, so wait for the phone
+- **Added:** 2026-12-16 (owner: sometimes seconds pass before a tab appears, most after the app was away)
+- **Area:** `app/`
+- **Done:** countdowns under a minute no longer roll (busy stop page, 20 s: main thread 3.5 s -> 0.7 s); API answers are read off
+  the main thread; the hidden Map tab no longer asks for vehicles; a tab tap no longer rebuilds all five pages; no location call on
+  the main thread; the trip page redraws only when something moved.
+- **Next:** use it on the iPhone for some days. If it still freezes, `HangReports` has the stacks (the app's Application
+  Support/hangs, last 10): read them through Xcode's Devices window.
+
+## T-58: Web and Android: what iOS got on 2026-12-16
+
+- **Status:** todo
+- **Added:** 2026-12-16 (owner: iOS first, the others later)
+- **Area:** `shared/`, `web/`, `mobile/`
+- **What:** line and trip pages from the stored schedule (T-3: port `ScheduleRoutes.swift`); last known live times kept 10 min
+  (T-56; their rule is 90 s, `shared/src/schedule/realtime.ts`); rolling seconds digits off; the native feel of the sheet (T-55).
+
+## T-59: Stop names lose BKK's " M" / " H" when built from the stored files
+
+- **Status:** todo
+- **Added:** 2026-12-16
+- **Area:** `server/src/common/stopsSnapshot.ts`, the clients' decoders
+- **Problem:** the stops snapshot has one name per stop group, so a line or trip page first reads "Fővám tér" and becomes
+  "Fővám tér M" when the API answers (offline it stays short).
+- **Idea:** a platform's own name in the snapshot where it differs from the group's. Measure the size first (~960 KB now).

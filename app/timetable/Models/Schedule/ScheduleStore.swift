@@ -96,6 +96,7 @@ actor ScheduleStore {
     private func loadFromDisk() {
         guard !loaded else { return }
         loaded = true
+        restoreRealtime()
         guard let m = ScheduleFiles.manifest() else { return }
         // Only what the engine reads: the stops snapshot and line shapes are read by their users
         var files: [String: Data] = [:]
@@ -280,6 +281,49 @@ actor ScheduleStore {
         return ScheduleEngine.timetable(data, book: book, stopId: stopId, routeId: routeId, days: days)
     }
 
+    // MARK: Line and trip pages
+
+    /// A line as the schedule has it; nil when it doesn't (the API then). What only the API knows (the description, the marks)
+    /// comes with its answer.
+    func line(_ routeId: String) async -> (line: LineRef, directions: [RouteDirection])? {
+        loadFromDisk()
+        guard data != nil else { return nil }
+        let places = await StopsSnapshotStore.shared.stopPlaces()
+        guard let data, let book, !places.isEmpty, let ref = book.meta[routeId] ?? book.routeVariants(routeId).lazy.compactMap({ book.meta[$0] }).first else { return nil }
+        let found = ScheduleEngine.directions(data, book: book, routeId: routeId) { places[$0] }
+        guard !found.isEmpty else { return nil }
+        return (ref, found.map { d in
+            RouteDirection(directionId: d.directionId, headsign: d.headsign, headsigns: d.headsigns, stops: d.stops.map { id in
+                RouteDirection.StopRef(stopId: id, name: places[id]?.name ?? id, lat: places[id]?.lat, lon: places[id]?.lon)
+            })
+        })
+    }
+
+    /// A trip from the schedule with the deltas at hand; nil when the schedule doesn't have it (the API then).
+    func trip(_ target: TripTarget) async -> Trip? {
+        loadFromDisk()
+        guard data != nil else { return nil }
+        let places = await StopsSnapshotStore.shared.stopPlaces()
+        guard let data, let book,
+              let t = ScheduleEngine.trip(data, book: book, rt: currentRealtime(Array(rtByStop.keys)), tripId: target.tripId, serviceDate: target.serviceDate,
+                                          routeId: target.route?.routeId, stopId: target.from) else { return nil }
+        let end = t.calls.last.flatMap { places[$0.stopId]?.name }
+        return Trip(tripId: target.tripId, serviceDate: t.serviceDate, headsign: t.headsign.flatMap { $0.isEmpty ? nil : $0 } ?? end, route: t.route ?? target.route, stops: t.calls.map { c in
+            let at = places[c.stopId]
+            return TripStop(stopSequence: c.sequence, stopId: c.stopId, stationId: at?.stationId, name: at?.name ?? c.stopId,
+                            arrival: Foundation.Date(timeIntervalSince1970: c.arrival), departure: Foundation.Date(timeIntervalSince1970: c.departure),
+                            arrivalDelay: c.arrivalDelay, departureDelay: c.departureDelay, realtime: c.realtime, lat: at?.lat, lon: at?.lon)
+        })
+    }
+
+    /// The trip's way along the stored line shapes; empty for Volán (its shapes are a download) and where positions are missing.
+    func path(_ trip: Trip) async -> [CLLocationCoordinate2D] {
+        guard let route = trip.route, !route.routeId.hasPrefix("hkir_V"), let stored = await shapes(regional: ridePaths?.regional ?? false), let book else { return [] }
+        let stops = trip.stops.compactMap { s in s.lat.flatMap { la in s.lon.map { PathPoint(x: $0, y: la) } } }
+        guard stops.count == trip.stops.count, stops.count > 1 else { return [] }
+        return stored.path(routeIds: book.routeVariants(route.routeId), type: route.type, stops: stops).map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
+    }
+
     // MARK: Journey planner
 
     private var network: PlannerNetwork?
@@ -313,7 +357,7 @@ actor ScheduleStore {
         let routes = Set(seen.flatMap(\.rides).flatMap { book.routeVariants($0.line.routeId) })
         // (answers age out of use without a new one coming: not kept longer than a refresh)
         if let p = planned, p.stamp == rtStamp, p.net === net, p.stops == stops, routes.isSubset(of: p.routes), p.made.timeIntervalSinceNow > -30 { return p.delays }
-        let delays = PlannerDelays(currentRealtime(stops.sorted()), routes: routes)
+        let delays = PlannerDelays(currentRealtime(stops.sorted(), maxAge: Self.staleSeconds), routes: routes)
         planned = (rtStamp, Foundation.Date(), net, stops, routes, delays)
         return delays
     }
@@ -370,8 +414,8 @@ actor ScheduleStore {
         JourneyLive.listed(journeys, settings: settings(walkKmh), at: max(Foundation.Date(), at), lookup())
     }
 
-    private func lookup() -> (look: JourneyLive.Lookup, cancelled: JourneyLive.Cancelled) {
-        JourneyLive.lookup(currentRealtime(Array(rtByStop.keys)))
+    private func lookup(maxAge: TimeInterval = staleSeconds) -> (look: JourneyLive.Lookup, cancelled: JourneyLive.Cancelled) {
+        JourneyLive.lookup(currentRealtime(Array(rtByStop.keys), maxAge: maxAge))
     }
 
     /// A journey as things stand, from the deltas at hand (watch `stops` to be told of newer ones). Pass the last answer's
@@ -379,27 +423,30 @@ actor ScheduleStore {
     func now(_ journey: Journey, walkKmh: Double) -> JourneyNow {
         loadFromDisk()
         let now = Foundation.Date()
-        let (look, cancelled) = lookup()
+        let (look, cancelled) = lookup(maxAge: Self.keepSeconds)
         // (with the network: a missed change whose way on the plan didn't know takes the next vehicle's arrival)
         let world = network.flatMap { n in book.flatMap { b in n.data === data ? (net: n, book: b) : nil } }
         let j = JourneyLive.updated(journey, settings: settings(walkKmh), look, cancelled: cancelled, world: world)
         var stops = Set(j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 }), options: [Int: [Journey.Ride]] = [:]
         if let network, let book, network.data === data { (options, stops) = JourneyLive.options(network, book: book, j, now: now, look, cancelled: cancelled) }
-        let at = j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0.flatMap { rtByStop[$0] } }.filter { now.timeIntervalSince($0.received) <= Self.staleSeconds }.map(\.at).max()
+        let at = j.rides.flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0.flatMap { rtByStop[$0] } }.filter { now.timeIntervalSince($0.received) <= Self.keepSeconds }.map(\.at).max()
         return JourneyNow(journey: j, options: options, updated: at.map { Foundation.Date(timeIntervalSince1970: TimeInterval($0)) }, stops: stops)
     }
 
     private var ridePaths: (key: String, regional: Bool, paths: RidePath)?
 
-    /// The way each ride of a journey takes on the map, by its place in the legs: along the stored line shapes.
-    func paths(_ journey: Journey) async -> [Int: [CLLocationCoordinate2D]] {
-        let rides = journey.legs.enumerated().compactMap { i, leg in if case .ride(let r) = leg { (i, r) } else { nil } }
-        let regional = rides.contains { $0.1.line.routeId.hasPrefix("hkir_V") }
+    private func shapes(regional: Bool) async -> RidePath? {
         let key = ScheduleFiles.manifest()?.lines?.key ?? ""
         if ridePaths?.key != key || (regional && ridePaths?.regional == false) {
             ridePaths = (key, regional, RidePath([Self.storedLines(), regional ? await regionalLines() : nil]))
         }
-        guard let book, let stored = ridePaths?.paths else { return [:] }
+        return ridePaths?.paths
+    }
+
+    /// The way each ride of a journey takes on the map, by its place in the legs: along the stored line shapes.
+    func paths(_ journey: Journey) async -> [Int: [CLLocationCoordinate2D]] {
+        let rides = journey.legs.enumerated().compactMap { i, leg in if case .ride(let r) = leg { (i, r) } else { nil } }
+        guard let stored = await shapes(regional: rides.contains { $0.1.line.routeId.hasPrefix("hkir_V") }), let book else { return [:] }
         return Dictionary(uniqueKeysWithValues: rides.map { i, r in
             let stops = ([r.from] + r.via + [r.to]).map { PathPoint(x: $0.lon, y: $0.lat) }
             return (i, stored.path(routeIds: book.routeVariants(r.line.routeId), type: r.line.type, stops: stops).map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) })
@@ -414,18 +461,15 @@ actor ScheduleStore {
     // sorted and cut into chunks of 60 (the server's limit): the same set gives the same URLs. Each chunk applies as it
     // arrives. An answer without data (`at: null`), or older than the one held, changes nothing.
 
-    private struct StopDeltas { let at: Int; let received: Foundation.Date; let updates: [ScheduleRealtime.Update] }
+    private struct StopDeltas: Codable { let at: Int; let received: Foundation.Date; let updates: [ScheduleRealtime.Update] }
     private struct Watcher { let stops: [String]; let continuation: AsyncStream<Void>.Continuation }
 
     private var rtByStop: [String: StopDeltas] = [:]
     private var rtCancelled: [String: [String?]] = [:]
     private var rtCancelledAt = 0
-    /// When they came: like the deltas they stop applying after `staleSeconds` (offline for a day, yesterday's cancelled
-    /// trip isn't hidden today)
+    /// When they came: like the deltas they stop applying after a while (offline for a day, yesterday's cancelled trip
+    /// isn't hidden today)
     private var rtCancelledReceived = Foundation.Date.distantPast
-    private var cancelledNow: [String: [String?]] {
-        Foundation.Date().timeIntervalSince(rtCancelledReceived) <= Self.staleSeconds ? rtCancelled : [:]
-    }
     private var watchers: [UUID: Watcher] = [:]
     private var rtDue: [String: Foundation.Date] = [:]
     private var rtFailures: [String: Int] = [:]
@@ -435,7 +479,10 @@ actor ScheduleStore {
     private var pathMonitor: NWPathMonitor?
     private var lastPath: String?
 
-    /// Deltas older than this are dropped (schedule only); younger ones apply while /realtime fails.
+    /// Pages go on showing the last known deltas this long while newer ones are asked for (back in the app, opened again, no
+    /// signal): the last known delay is nearer the truth than the timetable. After that, the schedule only.
+    static let keepSeconds = LastAnswers.keepSeconds
+    /// Plans are not made with deltas older than this (nor does an older answer keep a newer one out).
     static let staleSeconds: TimeInterval = 90
     private static let refreshSeconds: TimeInterval = 10
 
@@ -564,18 +611,43 @@ actor ScheduleStore {
         for w in watchers.values where w.stops.contains(where: changed.contains) { w.continuation.yield() }
     }
 
-    private func currentRealtime(_ stops: [String]) -> ScheduleRealtime {
+    private func currentRealtime(_ stops: [String], maxAge: TimeInterval = keepSeconds) -> ScheduleRealtime {
         let now = Foundation.Date()
         var rt = ScheduleRealtime()
-        rt.cancelled = cancelledNow
+        if now.timeIntervalSince(rtCancelledReceived) <= maxAge { rt.cancelled = rtCancelled }
         for s in stops {
-            guard let e = rtByStop[s], now.timeIntervalSince(e.received) <= Self.staleSeconds else { continue }
+            guard let e = rtByStop[s], now.timeIntervalSince(e.received) <= maxAge else { continue }
             for u in e.updates {
                 rt.updates.append(u)
                 rt.byTripStop["\(u.trip.tripId)|\(u.stopId)", default: []].append(u)
             }
         }
         return rt
+    }
+
+    /// The deltas at hand, written out when the app leaves the screen: iOS may end it there, and opened again within
+    /// `keepSeconds` it starts from them.
+    private struct SavedRealtime: Codable {
+        let stops: [String: StopDeltas]
+        let cancelled: [String: [String?]]
+        let cancelledAt: Int
+        let cancelledReceived: Foundation.Date
+    }
+    private static let realtimeFile = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("last-realtime.json")
+
+    func storeRealtime() {
+        let now = Foundation.Date()
+        let stops = rtByStop.filter { now.timeIntervalSince($0.value.received) <= Self.keepSeconds }
+        guard !stops.isEmpty else { return }
+        let saved = SavedRealtime(stops: stops, cancelled: rtCancelled, cancelledAt: rtCancelledAt, cancelledReceived: rtCancelledReceived)
+        try? JSONEncoder().encode(saved).write(to: Self.realtimeFile, options: .atomic)
+    }
+
+    private func restoreRealtime() {
+        guard let d = try? Data(contentsOf: Self.realtimeFile), let saved = try? JSONDecoder().decode(SavedRealtime.self, from: d) else { return }
+        let now = Foundation.Date()
+        for (s, e) in saved.stops where rtByStop[s] == nil && now.timeIntervalSince(e.received) <= Self.keepSeconds { rtByStop[s] = e }
+        if saved.cancelledAt > rtCancelledAt { (rtCancelled, rtCancelledAt, rtCancelledReceived) = (saved.cancelled, saved.cancelledAt, saved.cancelledReceived) }
     }
 
     /// Pull to refresh: asks for the newest data for these stops now, and waits for it.

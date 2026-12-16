@@ -100,6 +100,20 @@ actor StopsSnapshotStore {
         }
     }
 
+    private var places: (version: String?, map: [String: StopPlace])?
+
+    /// Every stop's name, station and position, for the line and trip pages built from the schedule.
+    func stopPlaces() async -> [String: StopPlace] {
+        await loadFromDisk()
+        if let places, places.version == version { return places.map }
+        var map: [String: StopPlace] = [:]
+        for st in stations {
+            for p in st.platforms { map[p.stopId] = StopPlace(name: p.name ?? st.name, stationId: st.stationId, lat: p.lat ?? st.lat, lon: p.lon ?? st.lon) }
+        }
+        places = (version, map)
+        return map
+    }
+
     private var names: (version: String?, map: [String: String])?
     /// Each stop's name (its stop group's), for the offline schedule's live-only trips; empty until a snapshot is loaded.
     func stopNames() async -> [String: String] {
