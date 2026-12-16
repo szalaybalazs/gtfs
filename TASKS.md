@@ -849,6 +849,6 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Status:** done on iOS 2026-12-16 (web and Android: T-58)
 - **Added:** 2026-12-16
 - **Area:** `app/` (`RefreshedAge`, `StationDetailView`, `PlannerView`, `TripActivityWidget`)
-- **What:** the age counter is red from 2 minutes on, and the stop page has it too (by "Departures"). A journey with one vehicle
+- **What:** the age counter is red from 2 minutes on, and a stop's top card has it too. A journey with one vehicle
   says "No changes" instead of "Fewest changes" / "Safe changes"; one you have to hurry for has a "Hurry" tag. The word is
   "change" everywhere, never "transfer". The followed trip's card has the standard badge (compact Dynamic Island: still narrow).

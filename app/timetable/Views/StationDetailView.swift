@@ -148,6 +148,7 @@ struct StationDetailView: View {
             }
         }
         .preference(key: TimetableShownKey.self, value: timetableOn)
+        .preference(key: UpdatedKey.self, value: updated)
     }
 
     /// What the star can save here (web: StationPage favoriteOptions).
@@ -174,16 +175,19 @@ struct StationDetailView: View {
 
     // MARK: Sections
 
+    /// The age its header shows: none over the timetable or at a chosen time, which are the timetable's
+    private var updated: Foundation.Date? { timetableOn || reference != nil ? nil : departuresModel.updated }
+
     private func header(_ station: Station) -> some View {
         Group {
             if let platform = fromPlatform {
                 StopHeader(name: platform.name ?? station.name, headsigns: platform.headsigns,
-                           routes: platform.routes.filter { !multi || target.lines.contains($0.routeId) }, recolor: timetableOn)
+                           routes: platform.routes.filter { !multi || target.lines.contains($0.routeId) }, recolor: timetableOn, updated: updated)
             } else if multi {
                 StopHeader(name: station.name, note: tr("Selected lines"),
-                           routes: station.routes.filter { target.lines.contains($0.routeId) }, recolor: timetableOn)
+                           routes: station.routes.filter { target.lines.contains($0.routeId) }, recolor: timetableOn, updated: updated)
             } else {
-                StopHeader(name: station.name, note: tr("\(platforms.count) stops here"), routes: station.routes, compact: true)
+                StopHeader(name: station.name, note: tr("\(platforms.count) stops here"), routes: station.routes, compact: true, updated: updated)
             }
         }
     }
@@ -191,8 +195,6 @@ struct StationDetailView: View {
     private var departuresSection: some View {
         VStack(spacing: 0) {
             SectionTitle(title: "Departures", timetableNote: timetableOn) {
-                // (a chosen time shows the timetable's)
-                if !timetableOn, reference == nil, let updated = departuresModel.updated { RefreshedAge(updated: updated) }
                 if canBoard || canTimetable { viewSwitch }
             }
             Card {

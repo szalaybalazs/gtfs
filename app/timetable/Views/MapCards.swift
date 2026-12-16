@@ -28,6 +28,12 @@ struct TimetableShownKey: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
+/// When the real times of the stop page under a card were sent (its header shows their age)
+struct UpdatedKey: PreferenceKey {
+    static var defaultValue: Date? { nil }
+    static func reduce(value: inout Date?, nextValue: () -> Date?) { value = value ?? nextValue() }
+}
+
 /// The card is only its header, with no page under it (a vehicle on no trip): the sheet stays low
 struct CardHeaderOnlyKey: PreferenceKey {
     static var defaultValue = false
@@ -201,16 +207,17 @@ struct StopCard: View {
     var time: (at: Date, status: RealtimeStatus)? = nil
     @State private var loaded: Station?
     @State private var timetable = false
+    @State private var updated: Date?
     private var shown: Station? { station ?? loaded }
     private var platform: Platform? { shown?.platforms.first { $0.stopId == stopId } }
 
     var body: some View {
         VStack(spacing: 16) {
             if let platform {
-                StopHeader(name: platform.name ?? shown?.name, headsigns: platform.headsigns, routes: platform.routes, recolor: timetable, time: time)
+                StopHeader(name: platform.name ?? shown?.name, headsigns: platform.headsigns, routes: platform.routes, recolor: timetable, updated: updated, time: time)
             } else if let shown, stopId == nil {
                 StopHeader(name: shown.name, note: tr("\(shown.platforms.filter { !$0.routes.isEmpty }.count) stops in this group"),
-                           routes: shown.routes, compact: true, time: time)
+                           routes: shown.routes, compact: true, updated: updated, time: time)
             } else {
                 StopHeader(name: shown?.name ?? fallbackName, routes: [], time: time)
             }
@@ -219,6 +226,7 @@ struct StopCard: View {
                 .id("\(stationId)|\(stopId ?? "")")
         }
         .onPreferenceChange(TimetableShownKey.self) { timetable = $0 }
+        .onPreferenceChange(UpdatedKey.self) { updated = $0 }
         .task(id: stationId) {
             guard station == nil else { return }
             loaded = nil
