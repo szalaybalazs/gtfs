@@ -2,57 +2,47 @@
 //  JourneyBar.swift
 //  timetable
 //
-//  Journey mode (T-71): the started journey in a bar above the tabs, on every page; it opens into the whole journey, where the
+//  Journey mode (T-71): the started journey in a bar above the tabs, on every page; it opens the whole journey, where the
 //  rest can be swapped for another way on (web and Android: JourneyBar.tsx).
 //
 
 import SwiftUI
 
 extension View {
-    /// On the tabs: the journey's live times, the whole journey growing out of the bar, and from iOS 26.1 the bar in the
-    /// system's own place above the tab bar. `tab`: the one showing.
-    func journeyMode(tab: Int, _ space: Namespace.ID) -> some View { modifier(JourneyMode(tab: tab, space: space)) }
+    /// On the tabs: the journey's live times, the whole journey in a sheet, and from iOS 26.1 the bar in the system's own place
+    /// above the tab bar
+    func journeyMode() -> some View { modifier(JourneyMode()) }
 
     /// On each tab's pages: before that an ordinary bar joined to the tab bar, as iOS 18 looks. Beside the pages, not over
     /// them, so nothing is covered, whatever the page.
-    @ViewBuilder func journeyBarBelow(tab: Int, _ space: Namespace.ID) -> some View {
-        if #available(iOS 26.1, *) { self } else { VStack(spacing: 0) { self; PlainJourneyBar(tab: tab, space: space) } }
-    }
-
-    /// Where the whole journey grows from, and shrinks back to
-    fileprivate func journeySource(_ id: Int, _ space: Namespace.ID) -> some View {
-        matchedTransitionSource(id: "journey-\(id)", in: space) { $0.clipShape(.rect(cornerRadius: 24)) }
+    @ViewBuilder func journeyBarBelow() -> some View {
+        if #available(iOS 26.1, *) { self } else { VStack(spacing: 0) { self; PlainJourneyBar() } }
     }
 }
 
 private struct JourneyMode: ViewModifier {
-    let tab: Int
-    let space: Namespace.ID
     @State private var active = ActiveJourney.shared
-    /// The system's bar is one for every tab
-    private var source: Int { if #available(iOS 26.1, *) { -1 } else { tab } }
 
     func body(content: Content) -> some View {
         accessory(content)
             .task(id: active.model.map(ObjectIdentifier.init)) { if let m = active.model { await active.run(m) } }
             .onChange(of: active.model?.journey) { active.keep() }
-            .fullScreenCover(isPresented: $active.open) {
-                if let m = active.model { WholeJourney(model: m).navigationTransition(.zoom(sourceID: "journey-\(source)", in: space)) }
+            // The system's own sheet: it closes as every sheet does, also from the pages opened inside it
+            .sheet(isPresented: $active.open) {
+                if let m = active.model { WholeJourney(model: m).presentationDetents([.large]).presentationDragIndicator(.visible) }
             }
     }
 
     @ViewBuilder private func accessory(_ content: Content) -> some View {
         if #available(iOS 26.1, *) {
             content.tabViewBottomAccessory(isEnabled: active.model != nil) {
-                if let m = active.model { JourneyBar(model: m, floating: true).padding(.leading, 10).padding(.trailing, 16).journeySource(-1, space) }
+                if let m = active.model { JourneyBar(model: m, floating: true).padding(.leading, 10).padding(.trailing, 16) }
             }
         } else { content }
     }
 }
 
 private struct PlainJourneyBar: View {
-    let tab: Int
-    let space: Namespace.ID
     private let active = ActiveJourney.shared
     /// It would stand on the keyboard, in the way of what is being searched for
     @State private var typing = false
@@ -64,7 +54,6 @@ private struct PlainJourneyBar: View {
                 JourneyBar(model: m)
                     .padding(.horizontal, 16).frame(minHeight: 56)
                     .background(Theme.surface)
-                    .journeySource(tab, space)
                     .overlay(alignment: .top) { Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale) }
                     .transition(.move(edge: .bottom))
             }
@@ -97,6 +86,8 @@ private struct JourneyBar: View {
                 .monospacedDigit().contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // Pulled up, it opens too (a sheet can't follow the finger before it is there)
+            .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { if $0.translation.height < -12 { ActiveJourney.shared.open = true } })
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: "\(tr("Your journey")): \(text.title), \(text.detail)"))
             .accessibilityAddTraits(.isButton)
@@ -107,7 +98,7 @@ private struct JourneyBar: View {
 /// From which ride on the rest is to be changed (its place in the legs)
 private struct Swap: Hashable { let at: Int }
 
-/// The whole journey, over the page. Stops and trips open inside it; swiping down shrinks it back into the bar.
+/// The whole journey, over the page. Stops and trips open inside it.
 private struct WholeJourney: View {
     let model: JourneyViewModel
     @State private var full = false
@@ -139,12 +130,6 @@ private struct WholeJourney: View {
             }
             .navigationDestination(item: $swap) { RestList(model: model, swap: $0) { swap = nil } }
             .transitDestinations()
-        }
-        // Swiping down puts it back into the bar, from the pages opened inside it too: the handle is there to say so.
-        // Open question (owner, 2026-12-16): is that clear enough on those pages, or should they not be dismissed this way at
-        // all (`.interactiveDismissDisabled()` while one is open)?
-        .overlay(alignment: .top) {
-            Capsule().fill(Theme.secondary.opacity(0.4)).frame(width: 36, height: 5).offset(y: -2).allowsHitTesting(false).accessibilityHidden(true)
         }
         .task(id: ObjectIdentifier(model)) { await model.follow() }
         .task(id: ObjectIdentifier(model)) { await model.walks() }

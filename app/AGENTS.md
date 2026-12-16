@@ -48,7 +48,8 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 - A started journey (T-71): `ActiveJourney` (one, in the standard defaults, `active-journey-v1`) holds its `JourneyViewModel`; rules in
   `Models/Planner/JourneyMode.swift` mirror `shared/src/planner/journeyMode.ts`. The bar is the system's `tabViewBottomAccessory` from iOS
   26.1, a plain one under each tab's pages before (`journeyBarBelow`; hidden while typing). `JourneyActivity` is its Live Activity:
-  asleep it can only go from its first step to its second (the stale date). To see the iOS 18 bar on a newer simulator, put
+  asleep it can only go from its first step to its second (the stale date). iOS ends it at every
+  install; the app starts it again when next opened. To see the iOS 18 bar on a newer simulator, put
   a higher version into `JourneyBar.swift`'s checks for a build.
 - The stop timetable shows scheduled times only (`ScheduleEngine.timetable`, shared: `schedule/timetable.ts`), refreshed
   daily. Trips that end at the stop are left out unless nothing else comes.

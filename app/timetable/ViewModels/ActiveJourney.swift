@@ -40,7 +40,7 @@ final class ActiveJourney {
         self.to = to
         model = JourneyViewModel(j)
         keep()
-        Task { await JourneyActivity.start(j, updated: nil) }
+        Task { await JourneyActivity.start(j) }
     }
 
     /// Another way on from a change; the destination stays
@@ -69,7 +69,7 @@ final class ActiveJourney {
         async let live: Void = model.run(walkKmh: AppSettings.shared.walkKmh)
         while !Task.isCancelled, self.model === model {
             if model.journey.arrival.addingTimeInterval(Self.over) < Date() { end(); break }
-            await JourneyActivity.update(model.journey, updated: model.updated)
+            await JourneyActivity.update(model.journey)
             try? await Task.sleep(for: .seconds(10))
         }
         _ = await live
@@ -82,7 +82,7 @@ final class ActiveJourney {
         await model.refresh(walkKmh: AppSettings.shared.walkKmh)
         guard self.model === model else { return }
         keep()
-        await JourneyActivity.update(model.journey, updated: model.updated)
+        await JourneyActivity.update(model.journey)
     }
 
     /// Asks iOS to wake the app now and then during the journey, as for a followed trip (it decides when)

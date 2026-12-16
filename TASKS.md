@@ -917,12 +917,12 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   get off); it goes by the clock, not by where you are; walking inside a metro station is only estimated when the rest is planned from a platform.
 - **Built (iOS, 2026-12-16):** the same rules in `Models/Planner/JourneyMode.swift`, the stored journey in `ViewModels/ActiveJourney.swift`,
   bar and whole journey in `Views/JourneyBar.swift`. From iOS 26.1 the system's floating bar above the tabs, on iOS 18 an ordinary
-  one joined to them; the journey grows out of it. Lock screen and Dynamic Island: `JourneyActivity.swift` and the widgets'
-  `JourneyActivityWidget.swift`. Asleep, its countdowns run and it moves on one step by itself; delays come only when iOS wakes the app.
+  one joined to them. Lock screen and Dynamic Island: `JourneyActivity.swift` and the widgets'
+  `JourneyActivityWidget.swift`. Asleep, its countdown (whole minutes) runs and it moves on one step by itself; delays come only when iOS wakes the app.
 - **One button, "Other ways on" (owner, 2026-12-16; it was two, with "I missed it"):** plans from the vehicle's stop, at the time it leaves, or
   now once it has left. On all three apps.
-- **To decide (owner is thinking):** swiping down puts the whole journey away also from the pages opened inside it, which isn't
-  obvious. A handle at the top says so for now; the other way is not to let those pages be dismissed like that.
+- **The whole journey is an ordinary sheet on iOS (owner, 2026-12-16):** growing out of the bar was hard to close by touch and didn't feel native. A tap
+  or a pull up on the bar opens it; a sheet can't follow the finger on the way up.
 - **Left on iOS:** a notification when a change turns risky or missed, once per change of state, with "Other ways on" on it.
 - **The hard part of that:** a sleeping app hears nothing. Two ways:
   - The app stays awake with background location while a journey runs (as navigation apps do): no server and no AWS cost, and it

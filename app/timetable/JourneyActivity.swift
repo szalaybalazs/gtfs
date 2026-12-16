@@ -14,41 +14,46 @@ enum JourneyActivity {
     private typealias Live = Activity<JourneyActivityAttributes>
     private static var current: Live? { Live.activities.first { $0.activityState == .active || $0.activityState == .stale } }
 
-    static func start(_ j: Journey, updated: Date?) async {
+    static func start(_ j: Journey) async {
         await end()
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         // One thing to follow at a time
         await TripFollower.shared.stop()
-        _ = try? Live.request(attributes: .init(), content: content(j, updated))
+        if (try? Live.request(attributes: .init(), content: content(j))) != nil { UserDefaults.standard.set(install, forKey: "journey-activity-install") }
     }
 
-    /// (swiped away: it stays away)
-    static func update(_ j: Journey, updated: Date?) async {
-        guard let a = current else { return }
-        let new = content(j, updated)
+    /// Where this build is installed: another place after every install
+    private static var install: String { Bundle.main.bundlePath }
+
+    /// Swiped away, it stays away. iOS also ends it when a new build is installed: then it comes back
+    static func update(_ j: Journey) async {
+        guard let a = current else {
+            if UserDefaults.standard.string(forKey: "journey-activity-install") != install { await start(j) }
+            return
+        }
+        let new = content(j)
         if a.content.state != new.state { await a.update(new) }
     }
 
     static func end() async { for a in Live.activities { await a.end(nil, dismissalPolicy: .immediate) } }
 
-    private static func content(_ j: Journey, _ updated: Date?) -> ActivityContent<JourneyActivityAttributes.ContentState> {
-        let state = state(j, updated, now: Date())
+    private static func content(_ j: Journey) -> ActivityContent<JourneyActivityAttributes.ContentState> {
+        let state = state(j, now: Date())
         // (a vehicle you won't catch: nothing follows by itself)
         return .init(state: state, staleDate: state.steps.count == 1 && state.trouble != nil && !state.risky ? nil : state.steps.first?.until)
     }
 
-    private static func state(_ j: Journey, _ updated: Date?, now: Date) -> JourneyActivityAttributes.ContentState {
+    private static func state(_ j: Journey, now: Date) -> JourneyActivityAttributes.ContentState {
         let at = j.step(now), end = j.destination
         func step(_ kind: JourneyActivityAttributes.Step.Kind, _ r: Journey.Ride?, _ place: String, _ until: Date) -> JourneyActivityAttributes.Step {
             .init(kind: kind, line: r?.line, headsign: r?.headsign, place: place, until: until, delay: r.flatMap { $0.live ? $0.delay : nil })
         }
-        var steps: [JourneyActivityAttributes.Step] = [], rides: [JourneyActivityAttributes.Ride] = []
+        var steps: [JourneyActivityAttributes.Step] = []
         func ahead(from i: Int, boarded: Bool) {
             for (k, leg) in j.legs.enumerated() where k >= i {
                 guard case .ride(let r) = leg else { continue }
                 if k > i || !boarded {
                     steps.append(step(.board, r, r.from.name ?? "", r.departure))
-                    rides.append(.init(line: r.line, departure: r.departure))
                 }
                 steps.append(step(.ride, r, r.to.name ?? "", r.arrival))
             }
@@ -65,8 +70,9 @@ enum JourneyActivity {
         case .walk(let until): steps.append(step(.walk, nil, end, until))
         case .there: break
         }
+        let now = at.step.ride, rides = j.rides.filter { r in now.map { r.departure >= $0.departure } ?? false }.map(\.line)
         // (an activity holds 4 KB: the first two steps are all that is ever drawn)
-        return .init(steps: Array(steps.prefix(2)), rides: Array(rides.prefix(4)), arrival: j.arrival, destination: end,
-                     trouble: at.trouble?.text, risky: at.trouble?.kind == .risky, updated: updated)
+        return .init(steps: Array(steps.prefix(2)), rides: Array(rides.prefix(5)), arrival: j.arrival, destination: end,
+                     trouble: at.trouble?.text, risky: at.trouble?.kind == .risky)
     }
 }

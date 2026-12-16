@@ -2,7 +2,7 @@
 //  JourneyActivityWidget.swift
 //  BudapestGONEWidgets
 //
-//  The started journey on the lock screen and in the Dynamic Island: what to do now, with its countdown, and the vehicles after it.
+//  The started journey on the lock screen and in the Dynamic Island: what to do now and in how many minutes, and the vehicles from this one on.
 //
 
 import ActivityKit
@@ -26,10 +26,7 @@ struct JourneyActivityWidget: Widget {
                     } else {
                         Text(step?.headsign ?? "").font(.system(size: 15, weight: .medium)).lineLimit(1)
                         Spacer(minLength: 8)
-                        if step?.line != nil {
-                            if let at = state.updated { Updated(at: at) }
-                            Delay(delay: step?.delay)
-                        }
+                        if step?.line != nil { Delay(delay: step?.delay) }
                     }
                 }
                 Headline(state: state, step: step)
@@ -42,18 +39,20 @@ struct JourneyActivityWidget: Widget {
         } dynamicIsland: { context in
             let state = context.state, step = state.now(context.isStale)
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Mark(step: step).padding(.leading, 4).padding(.top, 4) }
-                DynamicIslandExpandedRegion(.trailing) { if step?.line != nil { Delay(delay: step?.delay).padding(.trailing, 4).padding(.top, 6) } }
+                DynamicIslandExpandedRegion(.leading) { Mark(step: step).padding(.leading, 12).padding(.top, 6) }
+                DynamicIslandExpandedRegion(.trailing) { if step?.line != nil { Delay(delay: step?.delay).padding(.trailing, 12).padding(.top, 8) } }
                 DynamicIslandExpandedRegion(.center) { Text(step?.headsign ?? "").font(.system(size: 15, weight: .medium)).lineLimit(1) }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 8) { Headline(state: state, step: step); Ahead(state: state, stale: context.isStale) }.padding(.horizontal, 4)
+                    // (clear of the island's round corners, which are larger than the lock screen card's)
+                    VStack(alignment: .leading, spacing: 8) { Headline(state: state, step: step); Ahead(state: state, stale: context.isStale) }
+                        .padding(.horizontal, 12).padding(.bottom, 10)
                 }
             } compactLeading: {
                 if let line = step?.line { LineBadge(line: line, fit: true, pill: true).scaleEffect(0.9) } else { Image(systemName: "figure.walk") }
             } compactTrailing: {
-                StepClock(step: step).font(.system(size: 14, weight: .semibold)).frame(width: 46)
+                Minutes(step: step).font(.system(size: 14, weight: .semibold)).frame(maxWidth: 52)
             } minimal: {
-                StepClock(step: step).font(.system(size: 11, weight: .semibold)).minimumScaleFactor(0.6)
+                Minutes(step: step).font(.system(size: 11, weight: .semibold)).minimumScaleFactor(0.6)
             }
             .widgetURL(url)
         }
@@ -72,11 +71,14 @@ private struct Mark: View {
     }
 }
 
-private struct StepClock: View {
+/// "5 min", counted down by the system in whole minutes, also while the app sleeps
+private struct Minutes: View {
     let step: JourneyActivityAttributes.Step?
     var body: some View {
         if let end = step?.until {
-            Text(timerInterval: end.addingTimeInterval(-12 * 3600)...end, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing)
+            Text(.currentDate, format: .timer(countingDownIn: end.addingTimeInterval(-12 * 3600)..<end, showsHours: false, maxFieldCount: 1, maxPrecision: .seconds(60)))
+                .textVariant(.sizeDependent).monospacedDigit().lineLimit(1).multilineTextAlignment(.trailing)
+                .environment(\.locale, L10n.locale)
         } else { Image(systemName: "checkmark") }
     }
 }
@@ -84,6 +86,10 @@ private struct StepClock: View {
 private struct Headline: View {
     let state: JourneyState
     let step: JourneyActivityAttributes.Step?
+
+    private var minutes: some View {
+        Minutes(step: step).font(.system(size: 28, weight: .bold)).frame(maxWidth: 104, alignment: .trailing)
+    }
 
     private var title: String {
         switch step?.kind {
@@ -102,25 +108,27 @@ private struct Headline: View {
                 Text(step?.place ?? state.destination).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             Spacer(minLength: 8)
-            StepClock(step: step).font(.system(size: 28, weight: .bold)).frame(maxWidth: 120, alignment: .trailing)
+            // (as a mask: iOS 27.2 draws a shortened text in the light theme's black, whatever the theme)
+            minutes.hidden().overlay { Rectangle().fill(.primary).mask { minutes } }
         }
     }
 }
 
-/// The vehicles still to board, each with its time, and when you arrive
+/// The vehicles from this one on, in order, and when you arrive
 private struct Ahead: View {
     let state: JourneyState
     let stale: Bool
     var body: some View {
-        // (the one being waited for has left once the step has ended by itself)
-        let gone = stale && state.steps.first?.kind == .board ? 1 : 0
-        HStack(spacing: 10) {
-            ForEach(Array(state.rides.dropFirst(gone).prefix(3).enumerated()), id: \.offset) { _, r in
-                HStack(spacing: 4) { LineBadge(line: r.line, fit: true); Text(TimeFormat.clock(r.departure)) }
+        // (off one vehicle, the next is the one shown above)
+        let rides = state.rides.dropFirst(stale && state.steps.first?.kind == .ride ? 1 : 0)
+        HStack(spacing: 6) {
+            ForEach(Array(rides.enumerated()), id: \.offset) { i, line in
+                if i > 0 { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary) }
+                LineBadge(line: line, fit: true)
             }
             Spacer(minLength: 0)
             Text(tr("arrive \(TimeFormat.clock(state.arrival))")).foregroundStyle(.secondary)
         }
-        .font(.system(size: 13, weight: .medium)).monospacedDigit().lineLimit(1)
+        .font(.system(size: 13, weight: .medium)).monospacedDigit().lineLimit(1).frame(minHeight: 24)
     }
 }
