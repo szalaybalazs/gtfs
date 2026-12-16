@@ -11,7 +11,8 @@ export function redirectSystemPath({ path }: { path: string; initial: boolean })
   try {
     // The started journey's notification: its sheet, over the home page
     if (/^(?:[a-z][\w+.-]*:\/\/)?\/?active-journey\b/i.test(path)) {
-      openJourneySheet(true)
+      // (after the page has changed: the sheet makes way for any new page)
+      setTimeout(() => openJourneySheet(true), 500)
       return '/'
     }
     // `path` may be the whole URL (scheme included) or just the path part

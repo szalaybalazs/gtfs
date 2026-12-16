@@ -25,7 +25,7 @@ export default function PlacePicker({ title, here, chosen, onPick, onClose }: { 
   const query = useDeferredValue(text.trim())
   const recent = useRecentPlaces()
   // From 3 characters, a moment after the typing stops
-  const { places, pending, failed, first } = usePlaceSearch(text)
+  const { places, pending, failed, first, osm } = usePlaceSearch(text)
   const stations = useMemo<SnapshotStation[]>(
     () => (query ? searchStations(query) : here ? stationsNear(here.lat, here.lon, 1000).map((x) => x.station) : []).slice(0, PICKER_STOPS),
     [query, here],
@@ -88,7 +88,7 @@ export default function PlacePicker({ title, here, chosen, onPick, onClose }: { 
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 4, paddingBottom: 6 }}>
         <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '600', textTransform: 'uppercase' }}>{t('plan.addresses')}</Text>
-        <Text style={{ color: c.secondary, fontSize: 13 }}>© OpenStreetMap</Text>
+        {osm && <Text style={{ color: c.secondary, fontSize: 13 }}>© OpenStreetMap</Text>}
       </View>
       <View style={card}>
         {first &&

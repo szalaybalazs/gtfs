@@ -28,6 +28,12 @@ const RETRY_MS = 1_500
 export const PLACE_ROWS = 5
 const CACHE_MAX = 60
 
+/** The device's own address lookup, where there is one (Android: src/lib/deviceGeocoder.ts): asked when Photon can't be reached */
+type DeviceGeocoder = { search(text: string): Promise<PlanPlace[]>; at(lat: number, lon: number): Promise<PlanPlace | null> }
+let device: DeviceGeocoder | null = null
+const fromDevice = new WeakSet<PlanPlace[]>()
+export const installDeviceGeocoder = (g: DeviceGeocoder) => void (device = g)
+
 type Feature = {
   geometry?: { coordinates?: unknown[] }
   properties?: { name?: string; street?: string; housenumber?: string; district?: string; city?: string }
@@ -50,8 +56,20 @@ function toPlace(f: Feature): PlanPlace | null {
   return detail ? { name, detail, lat, lon } : { name, lat, lon }
 }
 
-/** Places matching `text`, best first; none for a text under PLACE_MIN_CHARS. Rejects when the request fails or is aborted. */
+/** Places matching `text`, best first; none for a text under PLACE_MIN_CHARS. Rejects when no one could be asked, or when aborted. */
 export async function searchPlaces(text: string, signal?: AbortSignal): Promise<PlanPlace[]> {
+  try {
+    return await photon(text, signal)
+  } catch (e) {
+    if (!device || signal?.aborted) throw e
+    // (not kept in the cache: Photon knows more, next time)
+    const places = await device.search(text.trim())
+    fromDevice.add(places)
+    return places
+  }
+}
+
+async function photon(text: string, signal?: AbortSignal): Promise<PlanPlace[]> {
   const q = text.trim()
   if (q.length < PLACE_MIN_CHARS) return []
   const key = cacheKey(q)
@@ -82,8 +100,17 @@ export async function searchPlaces(text: string, signal?: AbortSignal): Promise<
 /** A point picked on the map before its address is known (or offline): its coordinates */
 export const mapPoint = (name: string, lat: number, lon: number): PlanPlace => ({ name, detail: `${lat.toFixed(5)}, ${lon.toFixed(5)}`, lat, lon })
 
-/** The address at a point picked on the map; null when there is none near. Rejects when the request fails or is aborted. */
+/** The address at a point picked on the map; null when there is none near. Rejects when no one could be asked, or when aborted. */
 export async function placeAt(lat: number, lon: number, signal?: AbortSignal): Promise<PlanPlace | null> {
+  try {
+    return await photonAt(lat, lon, signal)
+  } catch (e) {
+    if (!device || signal?.aborted) throw e
+    return device.at(lat, lon)
+  }
+}
+
+async function photonAt(lat: number, lon: number, signal?: AbortSignal): Promise<PlanPlace | null> {
   const lang = photonLang()
   const res = await fetch(`${REVERSE}?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}${lang ? `&lang=${lang}` : ''}`, { signal })
   if (!res.ok) throw new Error(`photon ${res.status}`)
@@ -96,10 +123,10 @@ export async function placeAt(lat: number, lon: number, signal?: AbortSignal): P
 /**
  * Places for what is being typed: asked DEBOUNCE_MS after the last key, one request at a time (the next text cancels the one
  * that is out), an answer already had is reused. The last answer stays while the next is out. A request that fails is sent
- * once more after RETRY_MS, then `failed` says so (offline, or Photon is down, as on 2026-12-16): the stops are still there.
+ * once more after RETRY_MS, then `failed` says so (offline, or Photon refuses connections, as on and off on 2026-12-16, and the device can't look it up itself): the stops are still there.
  * `pending`: nothing is known for this text yet. `first`: nor is an older answer listed meanwhile (empty rows keep the place).
  */
-export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: boolean; failed: boolean; first: boolean } {
+export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: boolean; failed: boolean; first: boolean; /** they are OpenStreetMap's, which has to be said */ osm: boolean } {
   const q = text.trim()
   const wanted = q.length >= PLACE_MIN_CHARS
   const cached = wanted ? cache.get(cacheKey(q)) : undefined
@@ -129,7 +156,7 @@ export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: bo
   const known = cached ?? (found.q === q ? found.places : undefined)
   // While the next answer is out, the last one that came stays listed
   const places = !wanted ? [] : (known ?? found.places), pending = wanted && !known
-  return { places, pending, failed: wanted && !cached && found.failed, first: pending && !places.length && !found.failed }
+  return { places, pending, failed: wanted && !cached && found.failed, first: pending && !places.length && !found.failed, osm: !fromDevice.has(places) }
 }
 
 /** Street words (Hungarian, with their usual short forms) that make a text look like an address rather than a stop's name */

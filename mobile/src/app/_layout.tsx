@@ -9,6 +9,8 @@ import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { installOsmFootRouter } from '@gone/shared/planner/osmFootRouter'
+import { installDeviceGeocoder } from '@gone/shared/planner/placeSearch'
+import { deviceGeocoder } from '../lib/deviceGeocoder'
 import { sendCrashReports } from '../lib/crashReports'
 import { restoreFollowed } from '../lib/tripFollow'
 import { locateAtStart } from '../lib/useGeolocation'
@@ -18,6 +20,7 @@ initLocale()
 startSchedule()
 // Walks at a journey's ends and their lines on its map, from the OpenStreetMap foot router (as the web)
 installOsmFootRouter()
+installDeviceGeocoder(deviceGeocoder)
 restoreFollowed()
 // Offline or not deployed yet: tried again at the next start
 sendCrashReports().catch(() => {})

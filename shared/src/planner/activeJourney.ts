@@ -126,7 +126,8 @@ export function useRest(a: ActiveJourney, journey: Journey, at: number, missed: 
       const delays = missed ? without(live, ride) : live
       const first = listOf(planJourneys(net.net, net.book, { ...endsOf(net.net, from, a.to, walkKmh), departAt, delays }))
       let found: Found = { key: '', at: departAt, first, extra: [], later: null, ended: false }
-      for (let n = 0; n < AT_LEAST && !found.ended && found.first.length + found.extra.length < AT_LEAST; n++)
+      // (the way it already goes may be among them, and isn't listed)
+      for (let n = 0; n <= AT_LEAST && !found.ended && found.first.length + found.extra.length <= AT_LEAST; n++)
         found = moreJourneys(net, { from, to: a.to, mode: 'depart', at: departAt, walkKmh, active: true }, found, delays)
       const same = restKey(j.current, at)
       const all = listed([...found.first, ...found.extra], walkKmh, live ? realtimeNow(stops, false).rt : null, departAt).filter((p) => p.key !== same)

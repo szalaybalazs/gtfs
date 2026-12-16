@@ -901,22 +901,27 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-71: Journey mode: start a journey and be guided through it
 
-- **Status:** idea (nothing built); the first step can be built without the others
+- **Status:** web and Android built 2026-12-16 (steps 1 to 3; not ridden yet); iOS not started
 - **Added:** 2026-12-16 (owner, after DB Navigator's)
-- **Area:** `app/` first, then `shared/`, `web/`, `mobile/`
+- **Area:** `shared/`, `web/`, `mobile/` first (owner, 2026-12-16: easier to work on), then `app/`
 - **What the owner described:** "Start" on a journey puts a bar above the tab bar, on every tab. It slides up into the whole journey:
   vehicles with live times, changes, walks. A notification comes when an update puts a change at risk. "I missed it" or "look for
   alternatives" at any change, also before it goes wrong, swaps the rest of the journey for another one.
 - **Already there:** the journey page with live times, risky and missed changes and the arrival they cost (`JourneyLive`,
   `planner/live.ts`); the planner, offline; the followed trip (Live Activity on iOS, T-35, a foreground service on Android, T-41).
-- **Steps:**
+- **Built (web, Android):** rules in `shared/src/planner/journeyMode.ts`, the stored journey and the planning of the rest in
+  `activeJourney.ts`, bar and sheet in each app's `JourneyBar.tsx`. Android's notification is the followed trip's, one vehicle after
+  the other, and sounds when a change turns tight, impossible or cancelled (`journeyFollow` in `tripFollow.ts`; no native change).
+  The web warns by notification only while its page is still open in the background.
+- **Left there:** ride a real journey with a change; alternatives from the stops still ahead while on a vehicle (now: from where you
+  get off); it goes by the clock, not by where you are; walking inside a metro station is only estimated when the rest is planned from a platform.
+- **Steps (iOS):**
   1. **The bar** (iOS): one active journey, kept in a file so that it survives a restart. The bar says the next thing to do ("Get off
      at Kálvin tér in 4 min", "Change to M3, 2 min to spare") and opens the journey page as a sheet. Ends by itself on arrival, or by hand.
   2. **Swap the rest:** "I missed it" and "Alternatives" on each change. Plans again from that stop at the time you are there; legs
      already ridden stay. On a vehicle, also from the stops still ahead, so getting off earlier can win.
   3. **Warnings:** a notification when a change turns risky or missed, once per change of state, with "See alternatives" on it.
   4. **Lock screen:** the Live Activity follows the whole journey instead of one trip.
-  5. **Web and Android:** the same; Android's foreground service already runs in the background, the web can't warn when closed.
 - **The hard part, step 3 on iOS:** a sleeping app hears nothing. Two ways:
   - The app stays awake with background location while a journey runs (as navigation apps do): no server and no AWS cost, and it
     knows when you are at a stop; costs battery, shows iOS's location mark, needs the `location` background mode. Try this first.
@@ -940,3 +945,15 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   stops; live and late times not told apart by colour alone; touch areas of at least 44 pt / 48 dp.
 - **Done when:** at the largest ordinary size nothing is cut off or overlaps on Home, a stop, a trip, the planner and a journey on both
   phones; at the largest accessibility size everything can still be read; line badges keep their text in the middle.
+
+## T-73: Our own address search, instead of Photon
+
+- **Status:** idea
+- **Added:** 2026-12-16
+- **Area:** `server/src/jobs/`, `shared/src/planner/placeSearch.ts`
+- **Why:** photon.komoot.io refused connections twice on 2026-12-16, with minutes of answering in between. The web then has no
+  addresses at all; Android falls back to the phone's own lookup (`mobile/src/lib/deviceGeocoder.ts`: whole addresses only, one answer).
+- **Idea:** the import already reads OpenStreetMap's Budapest extract about once a month for the walks. Take the streets, house numbers
+  and named places from it too and publish them as one more schedule file: searched on the device, offline, as fast as stops, no AWS cost.
+  Measure the size first (a guess: under 1 MB for streets and house numbers).
+- **Done when:** "Hajós utca 12" is found on web and Android in airplane mode, and Photon is gone or only a fallback.

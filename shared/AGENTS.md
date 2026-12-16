@@ -28,6 +28,9 @@ the `.ts` sources). pnpm workspace at the repo root.
 - Start: the stored packs become usable first, the stops snapshot ~60 ms later (`schedule/store.ts`, `STOPS_AFTER_MS`);
   `useStopsSnapshot().pending` tells lists to wait for it instead of asking the API; code outside React that needs the
   stops awaits `storedStopsLoaded()` (the Android widget).
+- Journey mode (T-71): `src/planner/journeyMode.ts` (rules, no state: where you are, what is wrong ahead, putting another way on in
+  the place of the rest) and `activeJourney.ts` (the one started journey, kept in storage with its last times; `useRest` plans the
+  other ways on). Each app's `JourneyBar.tsx` draws it.
 - `src/planner/placeSearch.ts`: addresses for the planner's ends from Photon (photon.komoot.io; only the typed text and, for
   English, `lang=en` leave the device; `lang` accepts en/de/fr only). `src/planner/osmFootRouter.ts`: walking metres at a
   journey's ends and the walks' lines for its map from the OpenStreetMap foot router (web and Android; iOS: Apple Maps).
