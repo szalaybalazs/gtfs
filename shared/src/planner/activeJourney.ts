@@ -91,7 +91,7 @@ export function openJourneySheet(open: boolean) {
 }
 
 const compact = (date: string) => date.replace(/-/g, '')
-/** The same delays, with one vehicle gone: you missed it */
+/** The same delays, with one vehicle gone: it has left */
 function without(live: Live, ride: RideLeg): PlanDelays {
   return {
     of: (tripId, date) => (tripId === ride.tripId && compact(date) === compact(ride.serviceDate) ? null : live?.of(tripId, date)),
@@ -107,7 +107,7 @@ const AT_LEAST = 3
  * Other ways on from the ride at `at` (see journeyMode.ts `restFrom`), each with the whole journey it would make. Planned at
  * once with the times known, again when the real times of the stops it found have come.
  */
-export function useRest(a: ActiveJourney, journey: Journey, at: number, missed: boolean): { status: 'loading' | 'done'; list: { rest: PlannedJourney; whole: PlannedJourney }[] } {
+export function useRest(a: ActiveJourney, journey: Journey, at: number): { status: 'loading' | 'done'; list: { rest: PlannedJourney; whole: PlannedJourney }[] } {
   const walkKmh = useWalkKmh()
   const { version } = useSchedule()
   const { stations } = useStopsSnapshot()
@@ -121,9 +121,9 @@ export function useRest(a: ActiveJourney, journey: Journey, at: number, missed: 
       const ride = j.current.legs[at]
       if (!net || ride?.kind !== 'ride') return null
       const { baseMs } = a.planned
-      const { from, departAt } = restFrom(j.current, baseMs, at, missed, Date.now())
+      const { from, departAt, gone } = restFrom(j.current, baseMs, at, Date.now())
       const live = liveFor(stops, [{ ...a.planned, journey: j.current }], held)
-      const delays = missed ? without(live, ride) : live
+      const delays = gone ? without(live, ride) : live
       const first = listOf(planJourneys(net.net, net.book, { ...endsOf(net.net, from, a.to, walkKmh), departAt, delays }))
       let found: Found = { key: '', at: departAt, first, extra: [], later: null, ended: false }
       // (the way it already goes may be among them, and isn't listed)
@@ -131,7 +131,7 @@ export function useRest(a: ActiveJourney, journey: Journey, at: number, missed: 
         found = moreJourneys(net, { from, to: a.to, mode: 'depart', at: departAt, walkKmh, active: true }, found, delays)
       const same = restKey(j.current, at)
       const all = listed([...found.first, ...found.extra], walkKmh, live ? realtimeNow(stops, false).rt : null, departAt).filter((p) => p.key !== same)
-      setList(all.map((rest) => ({ rest, whole: withRest(j.current, baseMs, at, missed, rest) })))
+      setList(all.map((rest) => ({ rest, whole: withRest(j.current, baseMs, at, rest, Date.now()) })))
       return { live, stops: [...new Set([...stops, ...stopsOf(all)])].sort() }
     }
     const id = setTimeout(() => {
@@ -142,6 +142,6 @@ export function useRest(a: ActiveJourney, journey: Journey, at: number, missed: 
       on = false
       clearTimeout(id)
     }
-  }, [a, at, missed, walkKmh, stations, version])
+  }, [a, at, walkKmh, stations, version])
   return { status: list ? 'done' : 'loading', list: list ?? [] }
 }

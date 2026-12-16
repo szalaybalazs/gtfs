@@ -38,3 +38,34 @@ extension TripActivityAttributes.ContentState {
     /// When what is shown stops being true
     var changesAt: Date { waiting ? boardAt : alightAt }
 }
+
+/// The started journey (T-71) on the lock screen. Asleep, the app can't move it on from step to step; the system draws it again
+/// once, at the stale date, which is when the first step ends: then the second one shows. The line under them (every vehicle
+/// still ahead with its time) stays true for longer.
+struct JourneyActivityAttributes: ActivityAttributes {
+    struct Step: Codable, Hashable {
+        enum Kind: String, Codable { case leave, board, ride, walk }
+        let kind: Kind
+        /// The vehicle to take or on; nil: only walking
+        let line: LineRef?
+        let headsign: String?
+        /// Where to be: the stop it leaves from, the one to get off at, the destination
+        let place: String
+        let until: Date
+        /// Seconds late; nil: nothing live is known
+        let delay: Int?
+    }
+    struct Ride: Codable, Hashable { let line: LineRef; let departure: Date }
+    struct ContentState: Codable, Hashable {
+        /// What to do now, then what comes after it; empty: you are there
+        var steps: [Step]
+        /// The vehicles still to board
+        var rides: [Ride]
+        var arrival: Date
+        var destination: String
+        /// What is wrong further on, in words; `risky`: only tight
+        var trouble: String?
+        var risky: Bool
+        var updated: Date?
+    }
+}

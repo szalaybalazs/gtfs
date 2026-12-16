@@ -27,7 +27,7 @@ struct TripActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.center) { Text(trip.headsign).font(.system(size: 15, weight: .medium)).lineLimit(1) }
                 DynamicIslandExpandedRegion(.bottom) { Progress(state: state, phase: phase).padding(.horizontal, 4) }
             } compactLeading: {
-                LineBadge(line: trip.line, fit: true).scaleEffect(0.9)
+                LineBadge(line: trip.line, fit: true, pill: true).scaleEffect(0.9)
             } compactTrailing: {
                 ClockDown(state: state, phase: phase).font(.system(size: 14, weight: .semibold)).frame(width: 46)
             } minimal: {
@@ -53,7 +53,7 @@ private struct ClockDown: View {
     }
 }
 
-private struct Delay: View {
+struct Delay: View {
     let delay: Int?
     var body: some View {
         let minutes = Int((Double(abs(delay ?? 0)) / 60).rounded())
@@ -67,7 +67,7 @@ private struct Delay: View {
 }
 
 /// How old the times are: a stopwatch and a clock the system runs by itself
-private struct Updated: View {
+struct Updated: View {
     let at: Date
     var body: some View {
         HStack(spacing: 3) {

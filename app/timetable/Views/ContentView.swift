@@ -10,6 +10,7 @@ import SwiftUI
 struct ContentView: View {
     @State private var paths = Array(repeating: NavigationPath(), count: 5)
     @State private var tab = 0
+    @Namespace private var journeySpace
     @State private var reselect = TabReselect()
     @State private var settings = AppSettings.shared
 
@@ -26,17 +27,18 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: selection) {
-            NavigationStack(path: $paths[0]) { HomeTab() }
+            NavigationStack(path: $paths[0]) { HomeTab() }.journeyBarBelow(tab: 0, journeySpace)
                 .tabItem { Label { Text("Home") } icon: { Image(tab == 0 ? "tab_home_solid" : "tab_home") } }.tag(0)
-            NavigationStack(path: $paths[1]) { StopsTab() }
+            NavigationStack(path: $paths[1]) { StopsTab() }.journeyBarBelow(tab: 1, journeySpace)
                 .tabItem { Label { Text("Stops") } icon: { Image(tab == 1 ? "tab_pin_solid" : "tab_pin") } }.tag(1)
-            NavigationStack(path: $paths[2]) { RoutesTab() }
+            NavigationStack(path: $paths[2]) { RoutesTab() }.journeyBarBelow(tab: 2, journeySpace)
                 .tabItem { Label { Text("Routes") } icon: { Image(tab == 2 ? "tab_routes_solid" : "tab_routes") } }.tag(2)
-            NavigationStack(path: $paths[3]) { MapTab(shown: tab == 3) }
+            NavigationStack(path: $paths[3]) { MapTab(shown: tab == 3) }.journeyBarBelow(tab: 3, journeySpace)
                 .tabItem { Label { Text("Map") } icon: { Image(tab == 3 ? "tab_map_solid" : "tab_map") } }.tag(3)
-            NavigationStack(path: $paths[4]) { PlanTab() }
+            NavigationStack(path: $paths[4]) { PlanTab() }.journeyBarBelow(tab: 4, journeySpace)
                 .tabItem { Label { Text("Plan") } icon: { Image(tab == 4 ? "tab_plan_solid" : "tab_plan") } }.tag(4)
         }
+        .journeyMode(tab: tab, journeySpace)
         .brandTint()
         .environment(\.tabReselect, reselect)
         .environment(\.tabSwitch, TabSwitch { tab = $0 })
@@ -45,9 +47,12 @@ struct ContentView: View {
         .environment(\.locale, settings.language == .auto ? Locale.current : L10n.locale)
         .id(settings.language)
         .onOpenURL { url in
+            // The journey on the lock screen
+            if url.host == "journey" { ActiveJourney.shared.open = ActiveJourney.shared.model != nil; return }
             // A widget, the followed trip or a notification tapped: its page on the Home tab
             let station = StationTarget(url: url), trip = TripTarget(url: url)
             guard station != nil || trip != nil else { return }
+            ActiveJourney.shared.open = false
             tab = 0
             paths[0] = NavigationPath()
             if let station { paths[0].append(station) } else if let trip { paths[0].append(trip) }

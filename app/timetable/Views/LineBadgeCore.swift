@@ -16,6 +16,8 @@ struct LineBadge: View {
     var small = false
     /// Hug the label (min 1.25 s wide) instead of the fixed 2:1 width, for dense rows.
     var fit = false
+    /// Fully round ends: beside the round ends of the journey bar and the Dynamic Island, nowhere else
+    var pill = false
 
     var body: some View {
         let s: CGFloat = large ? 32 : 24
@@ -43,7 +45,7 @@ struct LineBadge: View {
             .frame(minWidth: fit ? s * 1.25 : long ? s * 2 : nil)
             .fixedSize()
             .background(Color(hex: line.color ?? "#000000"))
-            .clipShape(RoundedRectangle(cornerRadius: 5 * s / 24, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: pill ? s / 2 : 5 * s / 24, style: .continuous))
     }
 
     /// How wide the standard badge of a line is (the same rules as `body`), to know how many fit on a row

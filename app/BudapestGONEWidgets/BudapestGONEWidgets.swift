@@ -16,6 +16,7 @@ struct BudapestGONEWidgets: WidgetBundle {
         FavoritesWidget()
         FavoriteWidget()
         TripActivityWidget()
+        JourneyActivityWidget()
     }
 }
 

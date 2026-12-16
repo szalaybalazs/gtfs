@@ -458,7 +458,6 @@ const en = {
   'journey.cancelled': '{line} is cancelled',
   'journey.missed': 'You won’t catch {line} at {stop}',
   'journey.others': 'Other ways on',
-  'journey.iMissed': 'I missed it',
   'journey.othersFrom': 'Other ways from {stop}',
   'journey.noOthers': 'No other way found.',
 } satisfies Record<string, Message>
@@ -874,7 +873,6 @@ const hu: Record<MessageKey, Message> = {
   'journey.cancelled': '{line}: törölve',
   'journey.missed': '{line}: ezt nem éred el {stop} megállónál',
   'journey.others': 'Más lehetőségek',
-  'journey.iMissed': 'Lekéstem',
   'journey.othersFrom': 'Más út innen: {stop}',
   'journey.noOthers': 'Nincs más lehetőség.',
 }

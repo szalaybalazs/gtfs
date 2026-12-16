@@ -10,7 +10,7 @@
 import Foundation
 
 /// An exit of a metro station. `station`: the station's place in the file, `index`: the exit's place in its station's list
-struct JourneyExit: Hashable, Sendable {
+struct JourneyExit: Codable, Hashable, Sendable {
     let station: Int
     let index: Int
     /// One letter A–Z, or empty; a station can use a letter twice

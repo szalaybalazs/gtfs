@@ -901,7 +901,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-71: Journey mode: start a journey and be guided through it
 
-- **Status:** web and Android built 2026-12-16 (steps 1 to 3; not ridden yet); iOS not started
+- **Status:** web, Android and iOS built 2026-12-16 (not ridden yet); left: warnings on iOS while the app sleeps
 - **Added:** 2026-12-16 (owner, after DB Navigator's)
 - **Area:** `shared/`, `web/`, `mobile/` first (owner, 2026-12-16: easier to work on), then `app/`
 - **What the owner described:** "Start" on a journey puts a bar above the tab bar, on every tab. It slides up into the whole journey:
@@ -915,14 +915,16 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   The web warns by notification only while its page is still open in the background.
 - **Left there:** ride a real journey with a change; alternatives from the stops still ahead while on a vehicle (now: from where you
   get off); it goes by the clock, not by where you are; walking inside a metro station is only estimated when the rest is planned from a platform.
-- **Steps (iOS):**
-  1. **The bar** (iOS): one active journey, kept in a file so that it survives a restart. The bar says the next thing to do ("Get off
-     at Kálvin tér in 4 min", "Change to M3, 2 min to spare") and opens the journey page as a sheet. Ends by itself on arrival, or by hand.
-  2. **Swap the rest:** "I missed it" and "Alternatives" on each change. Plans again from that stop at the time you are there; legs
-     already ridden stay. On a vehicle, also from the stops still ahead, so getting off earlier can win.
-  3. **Warnings:** a notification when a change turns risky or missed, once per change of state, with "See alternatives" on it.
-  4. **Lock screen:** the Live Activity follows the whole journey instead of one trip.
-- **The hard part, step 3 on iOS:** a sleeping app hears nothing. Two ways:
+- **Built (iOS, 2026-12-16):** the same rules in `Models/Planner/JourneyMode.swift`, the stored journey in `ViewModels/ActiveJourney.swift`,
+  bar and whole journey in `Views/JourneyBar.swift`. From iOS 26.1 the system's floating bar above the tabs, on iOS 18 an ordinary
+  one joined to them; the journey grows out of it. Lock screen and Dynamic Island: `JourneyActivity.swift` and the widgets'
+  `JourneyActivityWidget.swift`. Asleep, its countdowns run and it moves on one step by itself; delays come only when iOS wakes the app.
+- **One button, "Other ways on" (owner, 2026-12-16; it was two, with "I missed it"):** plans from the vehicle's stop, at the time it leaves, or
+  now once it has left. On all three apps.
+- **To decide (owner is thinking):** swiping down puts the whole journey away also from the pages opened inside it, which isn't
+  obvious. A handle at the top says so for now; the other way is not to let those pages be dismissed like that.
+- **Left on iOS:** a notification when a change turns risky or missed, once per change of state, with "Other ways on" on it.
+- **The hard part of that:** a sleeping app hears nothing. Two ways:
   - The app stays awake with background location while a journey runs (as navigation apps do): no server and no AWS cost, and it
     knows when you are at a stop; costs battery, shows iOS's location mark, needs the `location` background mode. Try this first.
   - The server watches the journey and sends a push: no battery, but a journey has to be stored on the server and checked every minute, and
@@ -957,3 +959,16 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   and named places from it too and publish them as one more schedule file: searched on the device, offline, as fast as stops, no AWS cost.
   Measure the size first (a guess: under 1 MB for streets and house numbers).
 - **Done when:** "Hajós utca 12" is found on web and Android in airplane mode, and Photon is gone or only a fallback.
+
+## T-74: Following one trip becomes part of the plan
+
+- **Status:** todo
+- **Added:** 2026-12-16 (owner)
+- **Area:** `app/timetable/TripFollower.swift`, `TripView.swift`, the widgets; `mobile/src/lib/tripFollow.ts`, `mobile/modules/trip-follow/`
+- **What:** no "Follow" as a feature of its own any more. A single trip is followed as a started journey (T-71): the same bar, the same
+  lock screen view, one thing to learn.
+- **To carry over first:** "Get off at the next stop" as a notification (a followed trip has it, a journey on iOS doesn't yet), and choosing
+  the stop to get off at on the trip page. Android's journey notification is built on the followed trip's: keep that part.
+- **To decide:** whether the trip page keeps a button that starts a journey with just that vehicle (from your stop to the one chosen),
+  or only the planner starts one.
+- **Done when:** `TripActivityAttributes` and the follow buttons are gone on iOS and Android, and nothing a followed trip could do is lost.

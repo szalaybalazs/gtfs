@@ -332,6 +332,9 @@ actor ScheduleStore {
     /// Counts the /realtime answers stored
     private var rtStamp = 0
 
+    /// For a journey that goes on after a restart: the planner may not have been opened, and the other vehicles come from its network
+    func loadPlanner() async { _ = await plannerNetwork() }
+
     private func plannerNetwork() async -> PlannerNetwork? {
         loadFromDisk()
         guard data != nil else { return nil }
@@ -397,6 +400,32 @@ actor ScheduleStore {
         let more = JourneyPlanner.later(network, book: book, q, last: last, seen: Set(listed.map(\.id)), delays: live ? delays(network, book, for: listed) : nil)
         guard live else { return more }
         return (JourneyLive.listed(more.journeys, settings: q.settings, at: max(Foundation.Date(), last.at), lookup()), more.last, more.ended)
+    }
+
+    /// Fewer ways on than this: later departures are looked for too
+    private static let restAtLeast = 3
+
+    /// Other ways on in a started journey (T-71): from `q.from` at `departAt`, as `journeys`, then later departures until there
+    /// are a few. `without`: the vehicle that was missed, treated as cancelled.
+    func rest(_ q: JourneyQuery, departAt: Foundation.Date, without: Journey.Ride?, seen: [Journey], ask: Bool) async -> [Journey] {
+        let stops = Set(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 })
+        if ask, !stops.isEmpty { await fetchFresh(Array(stops), fresh: false) }
+        guard let network = await plannerNetwork(), let book, !Task.isCancelled else { return [] }
+        var delays = delays(network, book, for: seen)
+        if let gone = without {
+            var rt = currentRealtime(stops.sorted(), maxAge: Self.staleSeconds)
+            rt.cancelled[gone.tripId, default: []].append(gone.serviceDate)
+            delays = PlannerDelays(rt, routes: (delays?.routes ?? []).union(book.routeVariants(gone.line.routeId)))
+        }
+        let first = JourneyPlanner.plan(network, book: book, q, departAt: departAt, delays: delays)
+        var found = first, last = JourneyPlanner.LaterFrom(at: departAt, departures: first.filter { !$0.rides.isEmpty && !$0.hurry }.map(\.departure))
+        for _ in 0...Self.restAtLeast where found.count <= Self.restAtLeast {
+            let more = JourneyPlanner.later(network, book: book, q, last: last, seen: Set(found.map(\.id)), delays: delays)
+            found += more.journeys
+            last = more.last
+            if more.ended { break }
+        }
+        return JourneyLive.listed(found, settings: q.settings, at: departAt, lookup())
     }
 
     struct JourneyNow: Sendable {

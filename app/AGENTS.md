@@ -45,6 +45,11 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   `departures` never waits for `/realtime` (except pull to refresh).
   One log line per request: `log show --predicate 'subsystem == "BudapestGONE"'` (Console.app on a phone).
   Cancellations age like the deltas. The web and Android follow the same rules since 2026-12-11 (`shared/src/schedule/realtime.ts`).
+- A started journey (T-71): `ActiveJourney` (one, in the standard defaults, `active-journey-v1`) holds its `JourneyViewModel`; rules in
+  `Models/Planner/JourneyMode.swift` mirror `shared/src/planner/journeyMode.ts`. The bar is the system's `tabViewBottomAccessory` from iOS
+  26.1, a plain one under each tab's pages before (`journeyBarBelow`; hidden while typing). `JourneyActivity` is its Live Activity:
+  asleep it can only go from its first step to its second (the stale date). To see the iOS 18 bar on a newer simulator, put
+  a higher version into `JourneyBar.swift`'s checks for a build.
 - The stop timetable shows scheduled times only (`ScheduleEngine.timetable`, shared: `schedule/timetable.ts`), refreshed
   daily. Trips that end at the stop are left out unless nothing else comes.
   A day menu (today and the next 6 days, any other day in a calendar behind "Other day") and an "Earlier" toggle (today) sit

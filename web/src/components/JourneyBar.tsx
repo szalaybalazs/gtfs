@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '@gone/shared/i18n'
 import { activeJourney, changeJourney, endJourney, keepProgress, openJourneySheet, OVER_MS, useActiveJourney, useJourneySheet, useRest, type ActiveJourney } from '@gone/shared/planner/activeJourney'
-import { journeyStep, stepText, swapsAt, troubleText } from '@gone/shared/planner/journeyMode'
+import { canSwap, journeyStep, stepText, troubleText } from '@gone/shared/planner/journeyMode'
 import { useWalkKmh } from '@gone/shared/planner/places'
 import { clock, durationText } from '@gone/shared/planner/text'
 import { useLiveJourney, type LiveJourney } from '@gone/shared/planner/useLiveJourney'
@@ -59,7 +59,6 @@ function Bar({ a }: { a: ActiveJourney }) {
             <span className="block truncate text-[15px] leading-tight font-semibold tabular-nums">{title}</span>
             <span className={`block truncate text-[13px] leading-tight ${!tone ? 'text-secondary' : tone === 'risky' ? 'font-medium text-[#c2410c] dark:text-[#fb923c]' : 'font-medium text-late'}`}>{detail}</span>
           </span>
-          <span className="shrink-0 text-[15px] font-semibold tabular-nums">{clock(baseMs, j.arrival)}</span>
           <ChevronUpIcon className="h-4 w-4 shrink-0 text-secondary" />
         </span>
       </button>
@@ -80,7 +79,7 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
   const t = useT()
   const close = () => openJourneySheet(false)
   const { ref, style } = useDragDown(close)
-  const [swap, setSwap] = useState<{ at: number; missed: boolean } | null>(null)
+  const [swap, setSwap] = useState<number | null>(null)
   const { journey: j, baseMs } = live
   const { trouble } = journeyStep(j, baseMs, now)
   useEffect(() => {
@@ -103,12 +102,12 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
           </div>
         </div>
         <div data-scroll className="min-h-0 flex-1 space-y-gutter overflow-y-auto overscroll-contain px-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-          {swap ? (
-            <Rest key={`${swap.at}|${swap.missed}`} a={a} live={live} {...swap} onDone={() => setSwap(null)} />
+          {swap != null ? (
+            <Rest key={swap} a={a} live={live} at={swap} onDone={() => setSwap(null)} />
           ) : (
             <>
               {trouble && (
-                <button type="button" onClick={() => setSwap({ at: trouble.at, missed: false })} className="flex w-full items-center justify-between gap-3 rounded-2xl bg-surface px-gutter py-row text-left active:opacity-60">
+                <button type="button" onClick={() => setSwap(trouble.at)} className="flex w-full items-center justify-between gap-3 rounded-2xl bg-surface px-gutter py-row text-left active:opacity-60">
                   <span className={`text-[15px] font-medium ${trouble.kind === 'risky' ? 'text-[#c2410c] dark:text-[#fb923c]' : 'text-late'}`}>{troubleText(t, trouble)}</span>
                   <span className="shrink-0 text-[15px] font-semibold text-accent">{t('journey.others')}</span>
                 </button>
@@ -118,7 +117,7 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
                   <MiniMap height={180} preview={<JourneyMap live={live} />} expand={(shut) => <JourneyMap live={live} onClose={shut} />} />
                 </Suspense>
               </div>
-              <JourneyTimeline live={live} swaps={(at) => swapsAt(j, baseMs, at, now)} onSwap={(at, missed) => setSwap({ at, missed })} />
+              <JourneyTimeline live={live} swaps={(at) => canSwap(j, baseMs, at, now)} onSwap={setSwap} />
             </>
           )}
         </div>
@@ -129,11 +128,10 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
 }
 
 /** The other ways on from a change: picking one puts it in the place of the rest of the journey */
-function Rest({ a, live, at, missed, onDone }: { a: ActiveJourney; live: LiveJourney; at: number; missed: boolean; onDone: () => void }) {
+function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at: number; onDone: () => void }) {
   const t = useT()
-  const { status, list } = useRest(a, live.journey, at, missed)
-  const ride = live.journey.legs[at], before = live.journey.legs[at - 1]
-  const from = missed ? ride?.from : before?.from
+  const { status, list } = useRest(a, live.journey, at)
+  const from = live.journey.legs[at]?.from
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3 px-1">

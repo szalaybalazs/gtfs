@@ -7,7 +7,7 @@ import { minutes, stopPhrase, type PlannedJourney } from './usePlanner'
 /**
  * Journey mode's rules (T-71; no state, no DOM): where you are in a started journey by the clock and the live times, what is
  * wrong further on, and putting another way on in the place of the rest. The app can't tell whether you really are on a
- * vehicle: it goes by the plan until you say "I missed it".
+ * vehicle: it goes by the plan until the rest is swapped.
  */
 
 export type Trouble = { kind: 'cancelled' | 'missed' | 'risky'; /** the ride's place in the legs */ at: number; ride: RideLeg; /** once per change of state: what a warning is sent for */ id: string }
@@ -91,28 +91,22 @@ export function troubleText(t: TFunction, { kind, ride }: Trouble) {
   return kind === 'cancelled' ? t('journey.cancelled', { line: ride.line }) : kind === 'missed' ? t('journey.missed', { line: ride.line, stop }) : t('plan.riskyAt', { stop })
 }
 
-/**
- * What can be changed at the ride at `at`: another way from where it is boarded or changed to (`others`: it hasn't left), and
- * "I missed it" (`missed`: the next one to board, or the one the clock says you are on).
- */
-export function swapsAt(j: Journey, baseMs: number, at: number, now: number): { others: boolean; missed: boolean } {
+/** Whether the rest can be swapped from the ride at `at` on: from the one you are on or wait for */
+export function canSwap(j: Journey, baseMs: number, at: number, now: number): boolean {
   const { step } = journeyStep(j, baseMs, now)
-  const ride = rideAt(j, at), here = step.kind === 'board' || step.kind === 'ride' || step.kind === 'leave' ? step.at : j.legs.length
-  if (!ride || at < here) return { others: false, missed: false }
-  return { others: at > here || step.kind !== 'ride', missed: at === here && step.kind !== 'leave' }
+  return !!rideAt(j, at) && (step.kind === 'board' || step.kind === 'ride' || step.kind === 'leave') && at >= step.at
 }
 
-/** Where the rest is planned from. `missed`: you stand at the stop it leaves from; else you are where the ride before it ends (or still at the start) */
-export function restFrom(j: Journey, baseMs: number, at: number, missed: boolean, now: number): { from: { lat: number; lon: number; name?: string; stopId?: string }; departAt: number } {
-  const ride = rideAt(j, at)!, walk = walkBefore(j, at)
-  const prev = rideAt(j, at - 2)
-  const free = prev ? baseMs + prev.arr * 1000 : 0
-  if (missed || !walk) return { from: ride.from, departAt: Math.max(now, free + (walk && prev ? walk.durationS * 1000 : 0)) }
-  return { from: prev ? prev.to : walk.from, departAt: Math.max(now, free) }
+/** Where the rest is planned from: the ride's stop, when it leaves, or now once it has left (`gone`: it can't be taken any more). Never before you can be there */
+export function restFrom(j: Journey, baseMs: number, at: number, now: number): { from: { lat: number; lon: number; name?: string; stopId?: string }; departAt: number; gone: boolean } {
+  const ride = rideAt(j, at)!, prev = rideAt(j, at - 2)
+  const leaves = baseMs + ride.dep * 1000
+  const there = prev ? baseMs + (prev.arr + (walkBefore(j, at)?.durationS ?? 0)) * 1000 : 0
+  return { from: ride.from, departAt: Math.max(now, leaves, there), gone: leaves <= now }
 }
 
 /** The journey with everything from the ride at `at` on replaced by `rest` (planned from `restFrom`); seconds count from `baseMs` */
-export function withRest(j: Journey, baseMs: number, at: number, missed: boolean, rest: Pick<PlannedJourney, 'journey' | 'baseMs'>): PlannedJourney {
+export function withRest(j: Journey, baseMs: number, at: number, rest: Pick<PlannedJourney, 'journey' | 'baseMs'>, now: number): PlannedJourney {
   const shift = (rest.baseMs - baseMs) / 1000
   const later = (s: number | null) => (s == null ? null : s + shift)
   const moved = rest.journey.legs.map((l): Leg =>
@@ -123,27 +117,34 @@ export function withRest(j: Journey, baseMs: number, at: number, missed: boolean
   const old = walkBefore(j, at), prev = rideAt(j, at - 2)
   const head = j.legs.slice(0, old ? at - 1 : at)
   const first = moved[0], ride = moved[1]
+  let departure = j.departure
   if (old && first?.kind === 'walk' && first.role === 'access' && ride?.kind === 'ride') {
+    // Still at the start: a later vehicle lets you leave later
+    if (!prev && (now - baseMs) / 1000 < departure) departure = Math.max(departure, first.start - old.durationS)
+    // The walk to the stop, and on from there
     const walk: WalkLeg = {
       ...first,
       role: old.role,
       from: old.from,
       fromExit: old.fromExit,
-      start: prev ? prev.arr : missed ? old.start : first.start,
-      // Missed: the walk there has been done, the new one goes on from that stop
-      ...(missed && { distanceM: old.distanceM + first.distanceM, durationS: old.durationS + first.durationS, stationS: old.stationS + first.stationS, minS: first.distanceM ? 0 : old.minS }),
+      toExit: first.distanceM ? first.toExit : old.toExit,
+      start: prev ? prev.arr : Math.max(old.start, departure),
+      distanceM: old.distanceM + first.distanceM,
+      durationS: old.durationS + first.durationS,
+      stationS: old.stationS + first.stationS,
+      minS: first.distanceM ? 0 : old.minS,
     }
     const availableS = ride.dep - walk.start, marginS = availableS - walk.durationS
     walk.connection = { ...first.connection!, availableS, marginS, missed: false, fragile: !!prev && !first.connection?.hurry && marginS < DEFAULT_SETTINGS.fragileMarginS }
     moved[0] = walk
-  } else if (old && missed && first?.kind === 'walk') head.push({ ...old, connection: null })
+  } else if (old && first?.kind === 'walk') head.push({ ...old, connection: null })
   const legs = [...head, ...moved]
   const walks = legs.filter((l): l is WalkLeg => l.kind === 'walk')
   const r = rest.journey
   const journey: Journey = {
     ...r,
     labels: [],
-    departure: prev || missed ? j.departure : r.departure + shift,
+    departure,
     arrival: r.arrival + shift,
     rides: legs.length - walks.length,
     walkM: walks.reduce((n, l) => n + l.distanceM, 0),

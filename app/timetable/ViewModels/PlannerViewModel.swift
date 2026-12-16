@@ -66,6 +66,15 @@ final class PlannerViewModel {
 
     func swap() { (from, to) = (to, from) }
 
+    /// Where one of its journeys goes: the place picked, or the journey's own end (to where you are)
+    func goal(of j: Journey) -> PlanPlace? {
+        if case .place(let p)? = to { return p }
+        return j.legs.last.map { leg in
+            let p = switch leg { case .walk(let w): w.to; case .ride(let r): r.to }
+            return PlanPlace(name: p.name ?? tr("Destination"), lat: p.lat, lon: p.lon)
+        }
+    }
+
     /// Everything a plan depends on: a change plans again.
     struct Key: Equatable { let from: PlanEnd?; let to: PlanEnd?; let time: PlanTime; let walkKmh: Double }
     func key(_ walkKmh: Double) -> Key { Key(from: from, to: to, time: time, walkKmh: walkKmh) }

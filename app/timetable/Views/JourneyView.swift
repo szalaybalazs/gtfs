@@ -63,6 +63,12 @@ final class JourneyViewModel {
         return now.stops
     }
 
+    /// One look at the newest times, for a moment awake in the background
+    func refresh(walkKmh: Double) async {
+        await ScheduleStore.shared.fetchFresh(await look(walkKmh).sorted(), fresh: false)
+        _ = await look(walkKmh)
+    }
+
     /// The vehicles around the rides still ahead
     func follow() async {
         while !Task.isCancelled {
@@ -104,6 +110,7 @@ extension JourneyPoint {
 struct JourneyView: View {
     @State private var model: JourneyViewModel
     @State private var full = false
+    private let active = ActiveJourney.shared
     @Environment(AppSettings.self) private var settings
 
     init(journey: Journey) { _model = State(initialValue: JourneyViewModel(journey)) }
@@ -116,6 +123,14 @@ struct JourneyView: View {
                     .frame(height: 220)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .accessibilityAddTraits(.isButton)
+                if active.model?.journey.id != journey.id, journey.arrival > Date(), let goal = PlannerViewModel.shared.goal(of: journey) {
+                    Button { withAnimation { active.start(journey, to: goal) } } label: {
+                        Text("Start journey").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .background(Color(hex: "#b5179e"), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
                 JourneyTimeline(model: model)
             }
             .padding(16)
@@ -131,12 +146,19 @@ struct JourneyView: View {
         .task { await model.run(walkKmh: settings.walkKmh) }
         .task { await model.follow() }
         .task { await model.walks() }
-        .sheet(isPresented: $full) {
+        .journeyFullMap(model, isPresented: $full)
+    }
+}
+
+extension View {
+    /// The journey's map over the whole screen
+    func journeyFullMap(_ model: JourneyViewModel, isPresented: Binding<Bool>) -> some View {
+        sheet(isPresented: isPresented) {
             NavigationStack {
                 JourneyFullMap(model: model)
                     .transitDestinations()
                     .toolbar(.hidden, for: .navigationBar)
-                    .fullMapClose { full = false }
+                    .fullMapClose { isPresented.wrappedValue = false }
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -144,9 +166,16 @@ struct JourneyView: View {
     }
 }
 
+/// In a started journey: whether the rest can be changed from a ride on, and doing it
+struct JourneySwaps {
+    let at: (Int) -> Bool
+    let pick: (Int) -> Void
+}
+
 /// What to do now, how fresh the times are, then every leg in order.
-private struct JourneyTimeline: View {
+struct JourneyTimeline: View {
     let model: JourneyViewModel
+    var swaps: JourneySwaps?
 
     var body: some View {
         let journey = model.journey
@@ -164,7 +193,7 @@ private struct JourneyTimeline: View {
                     ForEach(Array(journey.legs.enumerated()), id: \.offset) { i, leg in
                         switch leg {
                         case .walk(let w): WalkRow(walk: w, first: i == 0, last: i == journey.legs.count - 1, arrival: journey.arrival)
-                        case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey))
+                        case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey), at: i, swaps: swaps)
                         }
                     }
                 }
@@ -184,7 +213,7 @@ private func brief(_ i: Int, _ j: Journey) -> Bool {
 }
 
 /// Rides along their line's own path in its colour, walks dotted, and the vehicles you are about to take.
-private struct JourneyMap: View {
+struct JourneyMap: View {
     let model: JourneyViewModel
     let big: Bool
     var selection: MapSelection?
@@ -372,6 +401,9 @@ private struct RideRows: View {
     let options: [Journey.Ride]
     /// The other vehicles folded into one line
     let brief: Bool
+    /// Its place in the legs
+    let at: Int
+    let swaps: JourneySwaps?
     @State private var open = false
     @State private var othersOpen = false
 
@@ -398,6 +430,16 @@ private struct RideRows: View {
                 .padding(.vertical, 6).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+        }
+        if let swaps, swaps.at(at) {
+            JourneyRow { color.frame(width: 6) } content: {
+                Button { swaps.pick(at) } label: {
+                    Text("Other ways on").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
+                        .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.fill, in: Capsule()).contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, 6)
+            }
         }
         JourneyRow { color.frame(width: 6) } content: {
             Button { withAnimation(.easeInOut(duration: 0.2)) { open.toggle() } } label: {

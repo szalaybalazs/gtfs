@@ -32,18 +32,18 @@ struct PlannerSettings: Sendable {
 }
 
 /// A journey's end: a stop of the timetable (`stopId`) or any point.
-struct JourneyPoint: Hashable, Sendable {
+struct JourneyPoint: Codable, Hashable, Sendable {
     var stopId: String?
     var name: String?
     var lat: Double
     var lon: Double
 }
 
-struct Journey: Hashable, Sendable, Identifiable {
-    enum Label: String, Sendable { case fastest, hurry, fewestTransfers = "fewest-transfers", leastWalking = "least-walking", robust, walk }
+struct Journey: Codable, Hashable, Sendable, Identifiable {
+    enum Label: String, Codable, Sendable { case fastest, hurry, fewestTransfers = "fewest-transfers", leastWalking = "least-walking", robust, walk }
 
     /// How a boarding is reached: the time you have against the time your walk takes
-    struct Connection: Hashable, Sendable {
+    struct Connection: Codable, Hashable, Sendable {
         let availableS: Int
         /// `availableS` minus the walk at your pace
         let marginS: Int
@@ -60,8 +60,8 @@ struct Journey: Hashable, Sendable, Identifiable {
         var ifMissed: Date?
     }
 
-    struct Walk: Hashable, Sendable {
-        enum Role: String, Sendable { case access, transfer, egress, direct }
+    struct Walk: Codable, Hashable, Sendable {
+        enum Role: String, Codable, Sendable { case access, transfer, egress, direct }
         let role: Role
         let from: JourneyPoint
         let to: JourneyPoint
@@ -82,7 +82,7 @@ struct Journey: Hashable, Sendable, Identifiable {
         func leastS(_ factor: Double) -> Double { JourneyPlanner.hurriedS(seconds, stationS, minS, factor) }
     }
 
-    struct Ride: Hashable, Sendable {
+    struct Ride: Codable, Hashable, Sendable {
         let line: LineRef
         let headsign: String?
         let tripId: String
@@ -111,7 +111,7 @@ struct Journey: Hashable, Sendable, Identifiable {
         var arrivalStatus: RealtimeStatus { RealtimeStatus(realtime: live, delay: arrivalDelay) }
     }
 
-    enum Leg: Hashable, Sendable { case walk(Walk), ride(Ride) }
+    enum Leg: Codable, Hashable, Sendable { case walk(Walk), ride(Ride) }
 
     let hurry: Bool
     /// Against the others of its search (none for those found with "Later")

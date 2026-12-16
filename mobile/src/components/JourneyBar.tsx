@@ -1,6 +1,6 @@
 import { useT } from '@gone/shared/i18n'
 import { activeJourney, changeJourney, endJourney, keepProgress, openJourneySheet, OVER_MS, useActiveJourney, useJourneySheet, useRest, type ActiveJourney } from '@gone/shared/planner/activeJourney'
-import { journeyStep, stepText, swapsAt, troubleText } from '@gone/shared/planner/journeyMode'
+import { canSwap, journeyStep, stepText, troubleText } from '@gone/shared/planner/journeyMode'
 import { useWalkKmh } from '@gone/shared/planner/places'
 import { clock, durationText } from '@gone/shared/planner/text'
 import { useLiveJourney, type LiveJourney } from '@gone/shared/planner/useLiveJourney'
@@ -68,7 +68,6 @@ function Bar({ a }: { a: ActiveJourney }) {
             <Text numberOfLines={1} style={{ color: c.label, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{title}</Text>
             <Text numberOfLines={1} style={{ color: !tone ? c.secondary : tone === 'risky' ? c.warn : c.late, fontSize: 13, fontWeight: tone ? '500' : '400' }}>{detail}</Text>
           </View>
-          <Text style={{ color: c.label, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{clock(baseMs, j.arrival)}</Text>
           <ChevronIcon size={16} color={c.secondary} style={{ transform: [{ rotate: '-90deg' }] }} />
         </Pressable>
       </Animated.View>
@@ -82,7 +81,7 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
   const c = useColors()
   const insets = useSafeAreaInsets()
   const { height } = useWindowDimensions()
-  const [swap, setSwap] = useState<{ at: number; missed: boolean } | null>(null)
+  const [swap, setSwap] = useState<number | null>(null)
   const [mapOpen, setMapOpen] = useState(false)
   const { journey: j, baseMs } = live
   const { trouble } = journeyStep(j, baseMs, now)
@@ -110,12 +109,12 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: insets.bottom + 32, gap: SPACE.gutter }}>
-            {swap ? (
-              <Rest key={`${swap.at}|${swap.missed}`} a={a} live={live} at={swap.at} missed={swap.missed} onDone={() => setSwap(null)} />
+            {swap != null ? (
+              <Rest key={swap} a={a} live={live} at={swap} onDone={() => setSwap(null)} />
             ) : (
               <>
                 {trouble && (
-                  <Pressable onPress={() => setSwap({ at: trouble.at, missed: false })} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, backgroundColor: c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, opacity: pressed ? 0.6 : 1 })}>
+                  <Pressable onPress={() => setSwap(trouble.at)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, backgroundColor: c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, opacity: pressed ? 0.6 : 1 })}>
                     <Text style={{ flex: 1, color: trouble.kind === 'risky' ? c.warn : c.late, fontSize: 15, fontWeight: '500' }}>{breakable(troubleText(t, trouble))}</Text>
                     <Text style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>{t('journey.others')}</Text>
                   </Pressable>
@@ -124,7 +123,7 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
                   <JourneyMap live={live} />
                   <Pressable onPress={() => setMapOpen(true)} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
                 </View>
-                <JourneyTimeline live={live} swaps={(at) => swapsAt(j, baseMs, at, now)} onSwap={(at, missed) => setSwap({ at, missed })} />
+                <JourneyTimeline live={live} swaps={(at) => canSwap(j, baseMs, at, now)} onSwap={setSwap} />
               </>
             )}
           </ScrollView>
@@ -141,12 +140,11 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
 }
 
 /** The other ways on from a change: picking one puts it in the place of the rest of the journey */
-function Rest({ a, live, at, missed, onDone }: { a: ActiveJourney; live: LiveJourney; at: number; missed: boolean; onDone: () => void }) {
+function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at: number; onDone: () => void }) {
   const t = useT()
   const c = useColors()
-  const { status, list } = useRest(a, live.journey, at, missed)
-  const ride = live.journey.legs[at], before = live.journey.legs[at - 1]
-  const from = missed ? ride?.from : before?.from
+  const { status, list } = useRest(a, live.journey, at)
+  const from = live.journey.legs[at]?.from
   return (
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingHorizontal: 4 }}>

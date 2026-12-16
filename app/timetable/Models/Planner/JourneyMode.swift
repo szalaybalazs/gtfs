@@ -1,0 +1,121 @@
+//
+//  JourneyMode.swift
+//  timetable
+//
+//  Journey mode's rules (T-71; no state): where you are in a started journey by the clock and the live times, what is wrong
+//  further on, and putting another way on in the place of the rest. The app can't tell whether you really are on a vehicle:
+//  it goes by the plan until the rest is swapped. Mirrors shared/src/planner/journeyMode.ts.
+//
+
+import Foundation
+
+struct JourneyTrouble: Hashable {
+    enum Kind: String { case cancelled, missed, risky }
+    let kind: Kind
+    /// The ride's place in the legs
+    let at: Int
+    let ride: Journey.Ride
+}
+
+enum JourneyStep: Hashable {
+    /// Not yet time to go
+    case leave(at: Int, ride: Journey.Ride?, until: Date)
+    /// On the way to a vehicle or waiting for it: until it leaves
+    case board(at: Int, ride: Journey.Ride, walk: Journey.Walk?)
+    /// On it: until you get off; `next`: the vehicle after it
+    case ride(at: Int, ride: Journey.Ride, next: Journey.Ride?)
+    /// The last walk
+    case walk(until: Date)
+    case there
+
+    /// The vehicle it is about
+    var ride: Journey.Ride? {
+        switch self {
+        case .leave(_, let r, _): r
+        case .board(_, let r, _), .ride(_, let r, _): r
+        case .walk, .there: nil
+        }
+    }
+}
+
+extension Journey {
+    func ride(at i: Int) -> Ride? { legs.indices.contains(i) ? { if case .ride(let r) = legs[i] { r } else { nil } }() : nil }
+    private func walk(before i: Int) -> Walk? { legs.indices.contains(i - 1) ? { if case .walk(let w) = legs[i - 1] { w } else { nil } }() : nil }
+
+    private func trouble(at i: Int) -> JourneyTrouble? {
+        guard let ride = ride(at: i) else { return nil }
+        if ride.cancelled { return .init(kind: .cancelled, at: i, ride: ride) }
+        guard let walk = walk(before: i), let c = walk.connection else { return nil }
+        if Double(c.availableS) < walk.leastS(PlannerSettings().hurryFactor) { return .init(kind: .missed, at: i, ride: ride) }
+        return walk.role == .transfer && (c.fragile || c.needS > 0) ? .init(kind: .risky, at: i, ride: ride) : nil
+    }
+
+    /// Where you are. A vehicle that is cancelled or that you can't have caught is never ridden: it waits for another choice.
+    func step(_ now: Date) -> (step: JourneyStep, trouble: JourneyTrouble?) {
+        var trouble: JourneyTrouble?, step: JourneyStep?
+        for i in legs.indices {
+            guard let ride = ride(at: i) else { continue }
+            let wrong = self.trouble(at: i), lost = wrong.map { $0.kind != .risky } ?? false
+            if step == nil {
+                if now >= ride.arrival, !lost { continue }
+                if now >= ride.departure, !lost {
+                    step = .ride(at: i, ride: ride, next: legs[(i + 1)...].lazy.compactMap { if case .ride(let r) = $0 { r } else { nil } }.first)
+                    continue
+                }
+                let first = !legs[..<i].contains { if case .ride = $0 { true } else { false } }
+                step = first && now < departure ? .leave(at: i, ride: ride, until: departure) : .board(at: i, ride: ride, walk: walk(before: i))
+            }
+            // The first thing wrong from here on; a vehicle that won't be there goes before a change that is only tight
+            if let wrong, trouble == nil || (trouble?.kind == .risky && lost) { trouble = wrong }
+        }
+        return (step ?? (rides.isEmpty && now < departure ? .leave(at: 0, ride: nil, until: departure) : now < arrival ? .walk(until: arrival) : .there), trouble)
+    }
+
+    /// Whether the rest can be swapped from the ride at `at` on: from the one you are on or wait for
+    func canSwap(at: Int, _ now: Date) -> Bool {
+        guard ride(at: at) != nil else { return false }
+        switch step(now).step {
+        case .leave(let here, _, _), .board(let here, _, _), .ride(let here, _, _): return at >= here
+        case .walk, .there: return false
+        }
+    }
+
+    /// Where the rest is planned from: the ride's stop, when it leaves, or now once it has left (`gone`: it can't be taken any
+    /// more). Never before you can be there.
+    func restFrom(_ at: Int, _ now: Date) -> (from: JourneyPoint, departAt: Date, gone: Bool)? {
+        guard let ride = ride(at: at) else { return nil }
+        let there = self.ride(at: at - 2).map { $0.arrival.addingTimeInterval(Double(walk(before: at)?.seconds ?? 0)) }
+        return (ride.from, max(now, ride.departure, there ?? now), ride.departure <= now)
+    }
+
+    /// The journey with everything from the ride at `at` on replaced by `rest` (planned from `restFrom`)
+    func with(rest: Journey, at: Int, _ now: Date) -> Journey {
+        var tail = rest.legs, leave = departure
+        let old = walk(before: at), prev = ride(at: at - 2)
+        var head = Array(legs[..<(old == nil ? at : at - 1)])
+        if let old, case .walk(let first)? = tail.first, first.role == .access, let ride = rest.ride(at: 1) {
+            // Still at the start: a later vehicle lets you leave later
+            if prev == nil, now < departure { leave = max(departure, first.start.addingTimeInterval(-Double(old.seconds))) }
+            // The walk to the stop, and on from there
+            var walk = Walk(role: old.role, from: old.from, to: first.to, metres: first.metres + old.metres, seconds: first.seconds + old.seconds,
+                            start: prev?.arrival ?? max(old.start, leave), stationS: first.stationS + old.stationS,
+                            minS: first.metres > 0 ? 0 : old.minS, fromExit: old.fromExit, toExit: first.metres > 0 ? first.toExit : old.toExit)
+            let available = Int(ride.departure.timeIntervalSince(walk.start)), margin = available - walk.seconds, needs = first.connection?.needS ?? 0
+            walk.connection = .init(availableS: available, marginS: margin, needS: needs, hurryKmh: first.connection?.hurryKmh ?? PlannerSettings().walkKmh,
+                                    fragile: prev != nil && needs == 0 && margin < PlannerSettings().fragileMarginS, ifMissed: first.connection?.ifMissed)
+            tail[0] = .walk(walk)
+        } else if var old, case .walk? = tail.first {
+            old.connection = nil
+            head.append(.walk(old))
+        }
+        let legs = head + tail
+        let walks = legs.compactMap { if case .walk(let w) = $0 { w } else { nil } }
+        return Journey(hurry: rest.hurry, labels: [], departure: leave, arrival: rest.arrival,
+                       walkM: walks.reduce(0) { $0 + $1.metres }, walkS: walks.reduce(0) { $0 + $1.seconds }, effortS: rest.effortS, gainS: rest.gainS, legs: legs)
+    }
+
+    /// The vehicles from leg `at` on, as `id` names them: to leave out the way the journey already goes
+    func restId(_ at: Int) -> String {
+        Journey(hurry: hurry, labels: [], departure: departure, arrival: arrival, walkM: 0, walkS: 0, effortS: 0, gainS: nil, legs: Array(legs[at...])).id
+    }
+}

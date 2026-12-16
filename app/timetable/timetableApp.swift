@@ -52,10 +52,12 @@ struct timetableApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         TripFollower.shared.scheduleRefresh()
+                        ActiveJourney.shared.scheduleRefresh()
                         TabByPlace.left = true
                     }
                     if phase == .active {
                         Task { await TripFollower.shared.update() }
+                        Task { await ActiveJourney.shared.refresh() }
                         Task { await ScheduleStore.shared.refreshRealtimeNow() }
                         Task { _ = await LocationManager.shared.currentLocation() }
                         if TabByPlace.left { Task { await TabByPlace.open() } }
@@ -67,7 +69,9 @@ struct timetableApp: App {
         }
         .backgroundTask(.appRefresh(TripFollower.refreshTask)) {
             await TripFollower.shared.scheduleRefresh()
+            await ActiveJourney.shared.scheduleRefresh()
             await TripFollower.shared.update()
+            await ActiveJourney.shared.refresh()
         }
     }
 }
