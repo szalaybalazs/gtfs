@@ -422,6 +422,7 @@ private struct PlacePicker: View {
     @State private var text = ""
     @State private var stops: [Station] = []
     @State private var addresses = AddressSearch()
+    @State private var onMap = false
     @FocusState private var focused: Bool
 
     private var searching: Bool { !text.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -439,6 +440,7 @@ private struct PlacePicker: View {
             .background(Theme.canvas)
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .navigationDestination(isPresented: $onMap) { PointPicker(title: title) { pick(.place($0)) } }
         }
         .onAppear { focused = true }
         .task(id: text) {
@@ -452,7 +454,13 @@ private struct PlacePicker: View {
 
     private var suggestions: some View {
         VStack(spacing: 20) {
-            Card { row(symbol: "location.fill", name: tr("My location")) { pick(.here) } }
+            Card {
+                VStack(spacing: 0) {
+                    row(symbol: "location.fill", name: tr("My location")) { pick(.here) }
+                    Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale).padding(.leading, 48)
+                    row(symbol: "map", name: tr("Choose on the map")) { focused = false; onMap = true }
+                }
+            }
             if !recent.isEmpty {
                 VStack(spacing: 0) {
                     SectionTitle("Recent")
@@ -482,7 +490,7 @@ private struct PlacePicker: View {
                         Button { pick(.place(PlanPlace(name: st.name, lat: st.lat, lon: st.lon, stationId: st.stationId))) } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(st.name).font(.system(size: 17, weight: .medium)).lineLimit(1)
-                                LineBadges(lines: st.routes, limit: 8)
+                                LineBadges(lines: st.routes)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10)
                         }

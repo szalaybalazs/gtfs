@@ -1186,6 +1186,23 @@
         }
       }
     },
+    "Choose on the map" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kijelölés a térképen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolher no mapa"
+          }
+        }
+      }
+    },
     "Choose where you’re going." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3732,6 +3749,23 @@
         }
       }
     },
+    "Point on the map" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pont a térképen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ponto no mapa"
+          }
+        }
+      }
+    },
     "POINTING" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -4440,6 +4474,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar o dia inteiro"
+          }
+        }
+      }
+    },
+    "Show all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Összes mutatása"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar tudo"
           }
         }
       }
@@ -5506,6 +5557,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Usar a minha localização"
+          }
+        }
+      }
+    },
+    "Use this place" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ez legyen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar este local"
           }
         }
       }

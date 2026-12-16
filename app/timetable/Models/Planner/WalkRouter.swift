@@ -55,7 +55,7 @@ actor WalkRouter {
         guard Date() >= pausedUntil else { return false }
         var wanted: [(String, JourneyPoint, JourneyPoint)] = []
         for j in journeys {
-            for case .walk(let w) in j.legs where w.role != .transfer {
+            for case .walk(let w) in j.legs where w.role != .transfer && w.metres > 0 {
                 let (k, a, b) = Self.ends(w)
                 if metres[k] == nil, !wanted.contains(where: { $0.0 == k }) { wanted.append((k, a, b)) }
             }

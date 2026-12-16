@@ -140,6 +140,7 @@ struct StopHeader: View {
     /// When the real times under it were sent
     var updated: Date? = nil
     var time: (at: Date, status: RealtimeStatus)? = nil
+    private static let corner: CGFloat = 72
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -153,19 +154,20 @@ struct StopHeader: View {
                 if let note { Text(note).font(.system(size: 15)).foregroundStyle(Theme.secondary) }
             }
             if !routes.isEmpty {
-                HStack(alignment: .bottom, spacing: 8) {
+                Group {
                     if compact {
                         HStack(spacing: 6) {
                             ForEach(LineCategory.allCases.filter { c in routes.contains { LineCategory.of($0) == c } }, id: \.self) { ModeIcon(category: $0, size: 24) }
                             Text(tr("\(routes.count) lines")).font(.system(size: 15)).foregroundStyle(Theme.secondary).padding(.leading, 2)
                         }
+                        .padding(.trailing, Self.corner)
                     } else {
-                        LineBadges(lines: routes, recolor: recolor)
+                        LineBadges(lines: routes, recolor: recolor, expands: true, corner: Self.corner)
                     }
-                    Spacer(minLength: 0)
-                    // In the corner, as on a trip's card. Its room is kept, so the badges stay put when it comes
-                    Color.clear.frame(width: 64, height: 24).overlay(alignment: .trailing) { if let updated { RefreshedAge(updated: updated) } }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // In the corner, as on a trip's card. Its room is always kept, so the badges stay put when it comes
+                .overlay(alignment: .bottomTrailing) { if let updated { RefreshedAge(updated: updated).frame(height: 24) } }
             }
             if let time {
                 HStack(spacing: 4) {

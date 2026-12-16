@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 /// Line badge with BKK's proportions (web/src/components/RouteBadge.tsx): a 2s x s rounded rectangle, s = 24 (32 large).
 struct LineBadge: View {
@@ -43,6 +44,17 @@ struct LineBadge: View {
             .fixedSize()
             .background(Color(hex: line.color ?? "#000000"))
             .clipShape(RoundedRectangle(cornerRadius: 5 * s / 24, style: .continuous))
+    }
+
+    /// How wide the standard badge of a line is (the same rules as `body`), to know how many fit on a row
+    static func width(_ line: LineRef) -> CGFloat {
+        let s: CGFloat = 24, size = s * 0.58, flakes = "\u{2744}\u{2745}\u{2746}"
+        let name = line.shortName ?? line.routeId
+        let snow = name.contains { flakes.contains($0) }
+        let label = snow ? name.filter { !flakes.contains($0) }.trimmingCharacters(in: .whitespaces) : name
+        guard label.count + (snow ? 1 : 0) >= 5 else { return s * 2 }
+        let text = (label as NSString).size(withAttributes: [.font: UIFont.monospacedDigitSystemFont(ofSize: size, weight: .bold), .kern: label.count > 3 ? -size * 0.02 : 0]).width
+        return max(s * 2, ceil(text) + (snow ? size * 1.05 : 0) + s * 0.5)
     }
 }
 

@@ -139,6 +139,9 @@ struct JourneyQuery: Sendable {
     var settings = PlannerSettings()
     /// Real walking metres at the ends, where Apple Maps gave them (`WalkRouter`); the others are estimated
     var walks = KnownWalks()
+    /// The platforms of a stop picked as an end: being at one is being there, with no walk to the middle of the stop
+    var fromStops: Set<String> = []
+    var toStops: Set<String> = []
 }
 
 /// Walking metres known for a query's ends, by stop id: from `from` to the stop, from the stop to `to`; to and from a metro
@@ -192,7 +195,7 @@ enum JourneyPlanner {
     /// The stops around a place. A metro platform with exits is as near as its nearest exit, and is walked to through the
     /// exit where the walk (`w`: a router's metres where known, else the straight line) plus the exit's seconds (`into`
     /// when `boarding`, else `out`) is least at the pace of `walk`.
-    private static func around(_ net: PlannerNetwork, _ p: JourneyPoint, _ radius: Double, _ w: [String: Double], boarding: Bool, detour: Double, walk: (Double) -> Int) -> Near {
+    private static func around(_ net: PlannerNetwork, _ p: JourneyPoint, _ radius: Double, _ w: [String: Double], own: Set<String>, boarding: Bool, detour: Double, walk: (Double) -> Int) -> Near {
         let x = net.exits
         func gather(_ radius: Double) -> [(stop: Int, metres: Double)] {
             let r = net.near(p.lat, p.lon, radius: radius)
@@ -217,6 +220,7 @@ enum JourneyPlanner {
         }
         // Distances are "estimate metres" (straight line, or a known walk / detour: PlannerNetwork.fpMetres); x detour = the walk
         return r.map { e -> (stop: Int, metres: Double, add: Int, exit: JourneyExit?) in
+            if own.contains(net.data.stops[e.stop]) { return (e.stop, 0, 0, nil) }
             let pl = x.map { Int($0.platform[e.stop]) } ?? -1
             guard let x, pl >= 0 else {
                 if let m = w[net.data.stops[e.stop]], m > 0 { return (e.stop, m / detour, 0, nil) }
@@ -258,8 +262,8 @@ enum JourneyPlanner {
         func walk(_ d: Double, _ pace: Double) -> Int { Int((d * pace).rounded(.up)) }
         func walk(_ d: Double) -> Int { walk(d, spm) }
 
-        let acc = Ends(around(net, q.from, S.maxAccessM, q.walks.access, boarding: true, detour: S.detour, walk: { walk($0) }), net.n)
-        let egr = around(net, q.to, S.maxAccessM, q.walks.egress, boarding: false, detour: S.detour, walk: { walk($0) })
+        let acc = Ends(around(net, q.from, S.maxAccessM, q.walks.access, own: q.fromStops, boarding: true, detour: S.detour, walk: { walk($0) }), net.n)
+        let egr = around(net, q.to, S.maxAccessM, q.walks.egress, own: q.toStops, boarding: false, detour: S.detour, walk: { walk($0) })
         let direct = q.walks.direct.flatMap { $0 > 0 ? $0 / S.detour : nil } ?? PlannerNetwork.metres(q.from.lat, q.from.lon, q.to.lat, q.to.lon)
         var pool: [Found] = []
         if walk(direct) <= S.maxDirectWalkS {
@@ -290,9 +294,11 @@ enum JourneyPlanner {
             if j.rides.isEmpty {
                 legs.append(.walk(.init(role: .direct, from: q.from, to: q.to, metres: j.walkM, seconds: j.walkS, start: at(j.leave), connection: nil)))
             }
+            // (at a platform of the stop picked, the platform is the end)
+            let start = !j.rides.isEmpty && q.fromStops.contains(net.data.stops[j.accStop]) ? point(j.accStop) : q.from
             for (i, r) in j.rides.enumerated() {
                 let c = j.conns[i], line = lines[r.line], route = line.route, pattern = route.patterns[line.pattern]
-                legs.append(.walk(.init(role: i == 0 ? .access : .transfer, from: i == 0 ? q.from : point(alightStop(j.rides[i - 1])),
+                legs.append(.walk(.init(role: i == 0 ? .access : .transfer, from: i == 0 ? start : point(alightStop(j.rides[i - 1])),
                                         to: point(i == 0 ? j.accStop : boardStop(r)), metres: metres(c.metres), seconds: c.walkS,
                                         start: at(i == 0 ? j.leave : arrOf(j.rides[i - 1])), connection: connection(i),
                                         stationS: c.fixS, minS: c.minS, fromExit: c.fromExit, toExit: c.toExit)))
@@ -310,7 +316,7 @@ enum JourneyPlanner {
                     fromSeq: line.call(r.board), toSeq: line.call(r.alight))))
             }
             if let last = j.rides.last {
-                legs.append(.walk(.init(role: .egress, from: point(j.egrStop), to: q.to, metres: metres(j.egrM), seconds: j.arr - arrOf(last),
+                legs.append(.walk(.init(role: .egress, from: point(j.egrStop), to: q.toStops.contains(net.data.stops[j.egrStop]) ? point(j.egrStop) : q.to, metres: metres(j.egrM), seconds: j.arr - arrOf(last),
                                         start: at(arrOf(last)), connection: nil, stationS: j.egrAdd, fromExit: j.egrExit)))
             }
             return Journey(hurry: j.hurry, labels: j.labels, departure: at(j.leave), arrival: at(j.arr), walkM: j.walkM, walkS: j.walkS, effortS: j.effort,

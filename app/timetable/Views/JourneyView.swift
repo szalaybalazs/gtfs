@@ -305,7 +305,9 @@ private struct WalkRow: View {
     let arrival: Date
 
     var body: some View {
-        if first { end(walk.start, walk.from.name ?? tr("My location")) }
+        // (none at a platform of the stop picked: the ride's own first or last row is the end)
+        let there = walk.role != .transfer && walk.metres == 0 && walk.seconds == 0
+        if first, !there { end(walk.start, walk.from.name ?? tr("My location")) }
         // A change on the same platform still says how much time there is
         if walk.seconds >= 30 || walk.role == .transfer {
             JourneyRow {
@@ -322,7 +324,7 @@ private struct WalkRow: View {
                 .padding(.vertical, 8)
             }
         }
-        if last { end(arrival, walk.to.name ?? tr("Destination")) }
+        if last, !there { end(arrival, walk.to.name ?? tr("Destination")) }
     }
 
     private func minutes(_ s: Int) -> Int { max(1, Int((Double(s) / 60).rounded())) }

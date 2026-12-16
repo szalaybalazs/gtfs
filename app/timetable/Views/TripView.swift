@@ -68,12 +68,12 @@ struct TripView: View {
         return [ReminderOption(departure: d, stop: s.name, lat: s.lat, lon: s.lon)]
     }
 
-    /// The stops folded away: with more than 10 behind the vehicle, all but the first and the last two before it. In the map's
-    /// sheet (`card`) all but the last one, the first too: the low sheet has room for a few rows, and the next stop is what matters.
+    /// The stops folded away, the first one too: with more than 10 behind the vehicle, all but the last two before it. In the
+    /// map's sheet (`card`) all but the last one: the low sheet has room for a few rows, and the next stop is what matters.
     static func fold(_ stops: [TripStop], vehicle: TripVehicle?, now: Date, card: Bool) -> ClosedRange<Int>? {
         let next = TripPhase(stops, vehicle: vehicle, now: now).nextIndex
         if card { return next > 2 ? 0...(next - 2) : nil }
-        return next > 10 ? 1...(next - 3) : nil
+        return next > 10 ? 0...(next - 3) : nil
     }
 
     /// "34 min · 12.4 km · 23 stops": the distance follows the route shape when there is one (`pathMetres`, measured once by
@@ -130,7 +130,7 @@ struct TripBody: View {
     /// In the map's sheet, where one body serves every vehicle tapped
     var card = false
     /// These stops of this trip are folded away (nil: none). Decided once, when the trip first loads (the vehicle moving on
-    /// doesn't fold more); a tap opens them for good. Another trip (another vehicle tapped on the map) is decided anew.
+    /// doesn't fold more); a tap opens them for good (`EarlierStops`). Another trip (another vehicle tapped on the map) is decided anew.
     @State private var fold: (trip: String, stops: ClosedRange<Int>?)?
     /// The moment the list is drawn for: moved on only when something in it changes (see `keepTime`)
     @State private var now = Date()
@@ -201,6 +201,16 @@ struct TripBody: View {
             return 0
         }
         func run(_ i: Int) -> Int { var n = 0; while isFolded(i + n) { n += 1 }; return n }
+        func row(_ i: Int, arrival: RowArrival = .init()) -> TripStopRow {
+            TripStopRow(
+                stop: stops[i], trip: trip, first: i == 0, last: i == stops.count - 1,
+                passed: nextIndex == -1 || i < nextIndex,
+                highlighted: stops[i].stopId == target.from,
+                color: color, referenceTime: reference?.departure, showSeconds: hasSeconds, greyTo: greyTo(i),
+                vehicle: started && !finished && i == nextIndex ? VehicleMark(line: trip.route, color: color, progress: p) : nil,
+                arrival: arrival
+            )
+        }
         return VStack(spacing: 24) {
             VStack(spacing: 0) {
                 // (in the map's sheet under the stops: above them they would fill the low sheet)
@@ -211,17 +221,14 @@ struct TripBody: View {
                         ForEach(Array(stops.enumerated()), id: \.element.id) { i, stop in
                             if isFolded(i) {
                                 if !isFolded(i - 1) {
-                                    FoldRow(count: run(i), color: color, indented: reference != nil) { withAnimation { fold = (trip.tripId, nil) } }
+                                    let n = run(i)
+                                    EarlierStops(count: n, color: color, indented: reference != nil, atTop: i == 0) { shown in
+                                        ForEach(i..<(i + n), id: \.self) { k in row(k, arrival: .init(shown: shown, order: i + n - 1 - k)) }
+                                    }
+                                    .id(trip.tripId)
                                 }
                             } else {
-                                TripStopRow(
-                                    stop: stop, trip: trip, first: i == 0, last: i == stops.count - 1,
-                                    passed: nextIndex == -1 || i < nextIndex,
-                                    highlighted: stop.stopId == target.from,
-                                    color: color, referenceTime: reference?.departure, showSeconds: hasSeconds, greyTo: greyTo(i),
-                                    vehicle: started && !finished && i == nextIndex ? VehicleMark(line: trip.route, color: color, progress: p) : nil
-                                )
-                                .zIndex(started && !finished && i == nextIndex ? 1 : 0)
+                                row(i).zIndex(started && !finished && i == nextIndex ? 1 : 0)
                             }
                         }
                     }
@@ -248,6 +255,20 @@ struct TripBody: View {
     }
 }
 
+/// How a row that was folded away comes in: its line is there at once, the rest slides down into place, one row after another.
+private struct RowArrival: ViewModifier {
+    var shown = true
+    /// 0: first to come
+    var order = 0
+
+    func body(content: Content) -> some View {
+        // Only these two wait: the row itself moves with the list
+        content.animation(.spring(duration: 0.4, bounce: 0.15).delay(0.06 + min(0.4, 0.035 * Double(order)))) {
+            $0.opacity(shown ? 1 : 0).offset(y: shown ? 0 : -20)
+        }
+    }
+}
+
 private struct TripStopRow: View {
     let stop: TripStop
     let trip: Trip
@@ -261,6 +282,7 @@ private struct TripStopRow: View {
     /// The line is faded from the top of the row down to here (0...48); the rest is in colour.
     var greyTo: CGFloat = 0
     var vehicle: VehicleMark? = nil
+    var arrival = RowArrival()
 
     var body: some View {
         let s = stop
@@ -281,6 +303,7 @@ private struct TripStopRow: View {
                         .frame(width: 34, alignment: .trailing)
                         .padding(.leading, 8)
                         .opacity(passed ? 0.45 : 1)
+                        .modifier(arrival)
                 }
                 ZStack {
                     let top: CGFloat = first ? 24 : 0, bottom: CGFloat = last ? 24 : 48
@@ -296,6 +319,7 @@ private struct TripStopRow: View {
                         .overlay(Circle().strokeBorder(highlighted ? Color.primary : color, lineWidth: 2))
                         .frame(width: highlighted ? 16 : 10, height: highlighted ? 16 : 10)
                         .opacity(passed ? 0.45 : 1)
+                        .modifier(arrival)
                 }
                 .frame(width: 28, height: 48)
                 .overlay(alignment: .top) {
@@ -306,6 +330,7 @@ private struct TripStopRow: View {
                 Text(s.name).font(.system(size: 17, weight: highlighted ? .bold : .regular)).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 8)
                     .opacity(passed ? 0.45 : 1)
+                    .modifier(arrival)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     if (status == .late || status == .early), let delay {
                         Text(TimeFormat.clock(main.addingTimeInterval(-Double(delay))))
@@ -320,7 +345,8 @@ private struct TripStopRow: View {
                 .foregroundStyle(Theme.color(status))
                 .padding(.trailing, 12)
                 .opacity(passed ? 0.45 : 1)
-                Chevron().opacity(passed ? 0.45 : 1)
+                .modifier(arrival)
+                Chevron().opacity(passed ? 0.45 : 1).modifier(arrival)
             }
             .padding(.trailing, 12)
             // Without the minutes column the line keeps off the card's edge (web: pl-3)
@@ -348,26 +374,47 @@ struct VehicleMark: View {
     }
 }
 
-/// "12 earlier stops": the line runs dashed through it. Tapping opens the stops.
-private struct FoldRow: View {
+/// "12 earlier stops", and those stops once it is tapped. They are made then; the list grows downwards with its line, and
+/// the stops slide in along it, the one nearest the vehicle first.
+private struct EarlierStops<Rows: View>: View {
     let count: Int
     let color: Color
     let indented: Bool
-    let open: () -> Void
+    /// At the top of the list its line fades in from nothing; under a stop that stays shown it joins that stop's
+    let atTop: Bool
+    @ViewBuilder let rows: (_ shown: Bool) -> Rows
+    @State private var opened = false
+    @State private var grown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static var closedHeight: CGFloat { 44 }
+    private static var rowHeight: CGFloat { 48 }
 
     var body: some View {
-        Button(action: open) {
+        ZStack(alignment: .top) {
+            if opened {
+                VStack(spacing: 0) { rows(grown || reduceMotion) }
+                    .frame(height: grown ? Self.rowHeight * CGFloat(count) : Self.closedHeight, alignment: .bottom)
+                    .clipped()
+                    .onAppear { withAnimation(reduceMotion ? nil : .smooth(duration: 0.5)) { grown = true } }
+            }
+            if !grown { button.transition(.opacity.animation(.easeOut(duration: 0.15))) }
+        }
+    }
+
+    private var button: some View {
+        Button { opened = true } label: {
             HStack(spacing: 0) {
                 if indented { Color.clear.frame(width: 34).padding(.leading, 8) }
-                // Dashes with the same gap at both ends as between them: 4 + 4 x 6 + 3 x 4 + 4
-                VStack(spacing: 4) {
-                    ForEach(0..<4, id: \.self) { _ in Rectangle().fill(color.opacity(0.45)).frame(width: 8, height: 6) }
+                LinearGradient(colors: [color.opacity(atTop ? 0 : 0.45), color.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                    .frame(width: 8, height: Self.closedHeight)
+                    .frame(width: 28)
+                    .padding(.trailing, 6)
+                HStack(spacing: 5) {
+                    Image(systemName: "chevron.up").font(.system(size: 11, weight: .semibold))
+                    Text(tr("\(count) earlier stops")).font(.system(size: 15, weight: .medium))
                 }
-                .padding(.vertical, 4)
-                .frame(width: 28, height: 44)
-                .padding(.trailing, 6)
-                Text(tr("\(count) earlier stops")).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.trailing, 12)
             .padding(.leading, indented ? 0 : 12)

@@ -79,11 +79,19 @@ final class PlannerViewModel {
         }
     }
 
+    /// A stop picked as an end: its platforms are the place
+    private static func platforms(_ end: PlanEnd) async -> Set<String> {
+        guard case .place(let p) = end, let id = p.stationId else { return [] }
+        return Set(await StopsSnapshotStore.shared.station(id)?.platforms.map(\.stopId) ?? [])
+    }
+
     private func query(_ walkKmh: Double) async -> JourneyQuery? {
         guard let from, let to else { return nil }
         guard let a = await point(from), let b = await point(to) else { return nil }
         var q = JourneyQuery(from: a, to: b)
         q.settings.walkKmh = walkKmh
+        q.fromStops = await Self.platforms(from)
+        q.toStops = await Self.platforms(to)
         q.walks = await WalkRouter.shared.known(from: a, to: b)
         return q
     }
@@ -248,12 +256,15 @@ final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
         guard let item = try? await MKLocalSearch(request: .init(completion: c)).start().mapItems.first else { return nil }
         let at = item.placemark.coordinate, pm = item.placemark
         // An address is named by its street and house number (Hungarian order), never only by its town as Apple's title can be
-        if item.pointOfInterestCategory == nil, let street = pm.thoroughfare {
-            let name = [street, pm.subThoroughfare].compactMap { $0 }.joined(separator: " ")
-            let detail = [pm.subLocality, pm.locality].compactMap { $0 }.filter { $0 != name }.joined(separator: ", ")
-            return PlanPlace(name: name, detail: detail.isEmpty ? nil : detail, lat: at.latitude, lon: at.longitude)
-        }
+        if item.pointOfInterestCategory == nil, let p = Self.place(street: pm.thoroughfare, number: pm.subThoroughfare, pm.subLocality, pm.locality, at: at) { return p }
         return PlanPlace(name: c.title, detail: c.subtitle.isEmpty ? nil : c.subtitle, lat: at.latitude, lon: at.longitude)
+    }
+
+    static func place(street: String?, number: String?, _ district: String?, _ town: String?, at: CLLocationCoordinate2D) -> PlanPlace? {
+        guard let street else { return nil }
+        let name = [street, number].compactMap { $0 }.joined(separator: " ")
+        let detail = [district, town].compactMap { $0 }.filter { $0 != name }.joined(separator: ", ")
+        return PlanPlace(name: name, detail: detail.isEmpty ? nil : detail, lat: at.latitude, lon: at.longitude)
     }
 
     /// As `pickerLayout` in shared/src/planner/placeSearch.ts: a house number lists addresses first; with addresses, only a

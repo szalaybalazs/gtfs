@@ -785,7 +785,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Area:** `shared/`, `web/`, `mobile/`
 - **What:** line and trip pages from the stored schedule (T-3: port `ScheduleRoutes.swift`); last known live times kept 10 min
   (T-56; their rule is 90 s, `shared/src/schedule/realtime.ts`); the native feel of the sheet (T-55); the star on a platform (T-61);
-  alerts stored once (T-62); walk dots and badges on the journey's page (T-60). Red age and the planner's tags (T-67). Their rolling numbers: measure before changing.
+  alerts stored once (T-62); walk dots and badges on the journey's page (T-60). Red age and the planner's tags (T-67). Earlier stops, two rows of badges, ends on the map (T-66, T-68, T-69). Their rolling numbers: measure before changing.
 
 ## T-59: Stop names lose BKK's " M" / " H" when built from the stored files
 
@@ -841,8 +841,12 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-66: Earlier stops on a trip's page
 
-- **Status:** todo: five sketches shown 2026-12-16, the owner picks
-- **Added:** 2026-12-16 (owner: the dashed line looks brutal next to the rest; should the first stop show?)
+- **Status:** done on iOS 2026-12-16 (web and Android: T-58)
+- **Added:** 2026-12-16
+- **Area:** `app/` (`TripView`, `EarlierStops`)
+- **What:** the owner picked the faded line of five sketches: the line fades in from above, "16 earlier stops" in the brand colour with
+  a chevron, the first stop folded away too. A tap makes the rows (they are in memory already), the list grows downwards with
+  its line and the stops slide in one after another, the one nearest the vehicle first.
 
 ## T-67: iOS: old live times in red, planner tags that fit the journey
 
@@ -852,3 +856,24 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **What:** the age counter is red from 2 minutes on, and a stop's top card has it too. A journey with one vehicle
   says "No changes" instead of "Fewest changes" / "Safe changes"; one you have to hurry for has a "Hurry" tag. The word is
   "change" everywhere, never "transfer". The followed trip's card has the standard badge (compact Dynamic Island: still narrow).
+
+## T-68: iOS: every line of a stop, two rows at first
+
+- **Status:** done on iOS 2026-12-16 (web and Android: T-58). Trains' long names: later
+- **Added:** 2026-12-16
+- **Area:** `app/` (`LineBadges`)
+- **What:** a stop's badges fill two rows, then "+8" with a chevron; a tap opens all of them.
+
+## T-69: Planner: ends on the map, and at a stop itself
+
+- **Status:** done on iOS 2026-12-16 (web and Android: T-58, with `fromStops` / `toStops` in `shared/src/planner/plan.ts`)
+- **Added:** 2026-12-16
+- **Area:** `app/` (`PointPicker`, `PlannerView`, `JourneyPlanner`)
+- **What:** "Choose on the map" beside "My location". A stop picked as an end is reached at any of its platforms: no walk to its middle.
+
+## T-70: Planner: off the bus a stop early, to walk where it goes anyway
+
+- **Status:** doing
+- **Added:** 2026-12-16 (owner's screenshot: bus 64 left at Bátori László utca 09:45, 164 m on foot to tram 56A 09:50 at Hűvösvölgy, where
+  the 64 ends)
+- **Area:** `shared/src/planner/`, `app/timetable/Models/Planner/`
