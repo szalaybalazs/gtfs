@@ -95,7 +95,7 @@ struct StationDetailView: View {
                     .toolbar { 
                         ToolbarItemGroup(placement: .topBarTrailing) {
                             ReminderButton(options: reminderOptions)
-                            FavoriteButton(options: favoriteOptions)
+                            FavoriteButton(options: favoriteOptions, whole: true)
                         }
                     }
                     .refreshable { await FreshRequest.$on.withValue(true) { await departuresModel.load(request) } }
@@ -152,7 +152,8 @@ struct StationDetailView: View {
 
     /// What the star can save here (web: StationPage favoriteOptions).
     private var favoriteOptions: [Favorite] {
-        guard let station else { return [] }
+        // (a platform the stop no longer has: nothing to save, rather than the whole stop in its place)
+        guard let station, target.from == nil || fromPlatform != nil else { return [] }
         if multi {
             let selected = station.routes.filter { target.lines.contains($0.routeId) }
             guard !selected.isEmpty else { return [] }

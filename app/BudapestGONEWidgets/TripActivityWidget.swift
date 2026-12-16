@@ -15,6 +15,9 @@ struct TripActivityWidget: Widget {
         ActivityConfiguration(for: TripActivityAttributes.self) { context in
             LockScreen(trip: context.attributes, state: context.state, phase: context.state.phase(stale: context.isStale))
                 .padding(16)
+                // See-through like the system's own player, light or dark with the phone; the text is the matching black or white
+                .activityBackgroundTint(Color(.systemBackground).opacity(0.35))
+                .activitySystemActionForegroundColor(.primary)
                 .widgetURL(url(context.attributes))
         } dynamicIsland: { context in
             let trip = context.attributes, state = context.state, phase = state.phase(stale: context.isStale)
@@ -63,6 +66,19 @@ private struct Delay: View {
     }
 }
 
+/// How old the times are: a stopwatch and a clock the system runs by itself
+private struct Updated: View {
+    let at: Date
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "stopwatch").font(.system(size: 11, weight: .medium))
+            // A running clock takes all the width it can get: as wide as "00:00" here
+            Text("00:00").hidden().overlay(alignment: .leading) { Text(at, style: .timer).lineLimit(1) }
+        }
+        .font(.system(size: 13)).monospacedDigit().foregroundStyle(.secondary)
+    }
+}
+
 private struct LockScreen: View {
     let trip: TripActivityAttributes
     let state: TripState
@@ -73,6 +89,7 @@ private struct LockScreen: View {
                 LineBadge(line: trip.line, fit: true)
                 Text(trip.headsign).font(.system(size: 15, weight: .medium)).lineLimit(1)
                 Spacer(minLength: 8)
+                if phase != .arrived { Updated(at: state.updated) }
                 Delay(delay: state.delay)
             }
             Progress(state: state, phase: phase)

@@ -189,7 +189,14 @@ struct AppMapView: UIViewRepresentable {
             guard !remove.isEmpty else { return }
             // Replaced ones stay until the new ones are drawn, so lines don't blink after each pan
             if add.isEmpty { map.removeOverlays(remove) }
-            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak map] in map?.removeOverlays(remove) } }
+            else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak map] in
+                    guard let map else { return }
+                    map.removeOverlays(remove)
+                    // A map that stands still keeps showing the removed ones until something is drawn again (iOS 26.5)
+                    for o in map.overlays { map.renderer(for: o)?.setNeedsDisplay() }
+                }
+            }
         }
 
         func syncStops(_ map: MKMapView, _ stops: [MapStop]) {
@@ -290,6 +297,7 @@ struct AppMapView: UIViewRepresentable {
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
         func mapView(_ map: MKMapView, regionDidChangeAnimated animated: Bool) {
+            respaceDots(map, by: 0.01) // at rest: all of them for this very zoom
             turnArrows(map, force: true)
             parent?.onRegionChange?(map.region)
         }
@@ -329,9 +337,14 @@ struct AppMapView: UIViewRepresentable {
         /// Dotted lines are drawn again while the zoom changes (by a tenth or more), not only once it settles: MapKit
         /// stretches the tiles it has meanwhile, which pulls the dots apart or squeezes them together.
         private let dotted = NSHashTable<DottedLinesRenderer>.weakObjects()
-        private func respaceDots(_ map: MKMapView) {
-            let w = map.visibleMapRect.size.width
-            for r in dotted.allObjects where r.drawnAt > 0 && abs(w / r.drawnAt - 1) >= 0.1 {
+        /// (measured on the screen: the visible rect grows when the map is turned)
+        private static func mapPointsPerPoint(_ map: MKMapView) -> Double {
+            let a = MKMapPoint(map.convert(CGPoint(x: 0, y: 0), toCoordinateFrom: map)), b = MKMapPoint(map.convert(CGPoint(x: 100, y: 0), toCoordinateFrom: map))
+            return hypot(a.x - b.x, a.y - b.y) / 100
+        }
+        private func respaceDots(_ map: MKMapView, by least: Double = 0.1) {
+            let w = Self.mapPointsPerPoint(map)
+            for r in dotted.allObjects where r.drawnAt > 0 && abs(w / r.drawnAt - 1) >= least {
                 r.drawnAt = w
                 r.setNeedsDisplay()
             }
@@ -345,7 +358,7 @@ struct AppMapView: UIViewRepresentable {
             r.strokeColor = p.color
             r.lineWidth = p.width
             r.lineJoin = .round; r.lineCap = .round
-            if let d = r as? DottedLinesRenderer { dotted.add(d); d.drawnAt = map.visibleMapRect.size.width }
+            if let d = r as? DottedLinesRenderer { dotted.add(d); d.drawnAt = Self.mapPointsPerPoint(map) }
             return r
         }
 
@@ -406,16 +419,18 @@ final class SizedMapView: MKMapView {
     }
 }
 
-/// A walk's line as Google Maps draws it: round dots a line's width apart, the same on screen at every zoom.
+/// A walk's line as Google Maps draws it: round dots, as far apart on the screen at every zoom (zooming in adds more of them).
 final class DottedLinesRenderer: MKMultiPolylineRenderer {
-    /// The visible map width at the last redraw (see `Coordinator.respaceDots`)
+    /// Map points in a screen point at the last redraw (see `Coordinator.respaceDots`). Not the tile's own scale, which only
+    /// goes in steps of two: that made the dots up to twice as dense.
     var drawnAt: Double = 0
 
     override func applyStrokeProperties(to context: CGContext, atZoomScale zoomScale: MKZoomScale) {
         super.applyStrokeProperties(to: context, atZoomScale: zoomScale)
-        // In map points, as the context is: zero-length dashes with round caps are dots, one every 1.8 line widths
-        let width = lineWidth / zoomScale
-        context.setLineDash(phase: 0, lengths: [0, width * 1.8])
+        // In map points, as the context is: zero-length dashes with round caps are dots, one every 2.6 line widths
+        let width = drawnAt > 0 ? lineWidth * drawnAt : lineWidth / zoomScale
+        context.setLineWidth(width)
+        context.setLineDash(phase: 0, lengths: [0, width * 2.6])
     }
 }
 

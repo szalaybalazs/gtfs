@@ -96,7 +96,6 @@ actor ScheduleStore {
     private func loadFromDisk() {
         guard !loaded else { return }
         loaded = true
-        restoreRealtime()
         guard let m = ScheduleFiles.manifest() else { return }
         // Only what the engine reads: the stops snapshot and line shapes are read by their users
         var files: [String: Data] = [:]
@@ -461,7 +460,7 @@ actor ScheduleStore {
     // sorted and cut into chunks of 60 (the server's limit): the same set gives the same URLs. Each chunk applies as it
     // arrives. An answer without data (`at: null`), or older than the one held, changes nothing.
 
-    private struct StopDeltas: Codable { let at: Int; let received: Foundation.Date; let updates: [ScheduleRealtime.Update] }
+    private struct StopDeltas { let at: Int; let received: Foundation.Date; let updates: [ScheduleRealtime.Update] }
     private struct Watcher { let stops: [String]; let continuation: AsyncStream<Void>.Continuation }
 
     private var rtByStop: [String: StopDeltas] = [:]
@@ -623,31 +622,6 @@ actor ScheduleStore {
             }
         }
         return rt
-    }
-
-    /// The deltas at hand, written out when the app leaves the screen: iOS may end it there, and opened again within
-    /// `keepSeconds` it starts from them.
-    private struct SavedRealtime: Codable {
-        let stops: [String: StopDeltas]
-        let cancelled: [String: [String?]]
-        let cancelledAt: Int
-        let cancelledReceived: Foundation.Date
-    }
-    private static let realtimeFile = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("last-realtime.json")
-
-    func storeRealtime() {
-        let now = Foundation.Date()
-        let stops = rtByStop.filter { now.timeIntervalSince($0.value.received) <= Self.keepSeconds }
-        guard !stops.isEmpty else { return }
-        let saved = SavedRealtime(stops: stops, cancelled: rtCancelled, cancelledAt: rtCancelledAt, cancelledReceived: rtCancelledReceived)
-        try? JSONEncoder().encode(saved).write(to: Self.realtimeFile, options: .atomic)
-    }
-
-    private func restoreRealtime() {
-        guard let d = try? Data(contentsOf: Self.realtimeFile), let saved = try? JSONDecoder().decode(SavedRealtime.self, from: d) else { return }
-        let now = Foundation.Date()
-        for (s, e) in saved.stops where rtByStop[s] == nil && now.timeIntervalSince(e.received) <= Self.keepSeconds { rtByStop[s] = e }
-        if saved.cancelledAt > rtCancelledAt { (rtCancelled, rtCancelledAt, rtCancelledReceived) = (saved.cancelled, saved.cancelledAt, saved.cancelledReceived) }
     }
 
     /// Pull to refresh: asks for the newest data for these stops now, and waits for it.

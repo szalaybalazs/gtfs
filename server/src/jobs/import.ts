@@ -13,6 +13,7 @@ import { PACKS } from "../common/schedule.ts";
 import { stopTablesSql } from "../common/stopsSnapshot.ts";
 import { EXPAND_CALENDAR_SQL } from "../common/calendar.ts";
 import { packShapes } from "../common/shapePath.ts";
+import { mergeStops } from "../common/mergeStops.ts";
 
 // Builds the static timetable SQLite from the agency GTFS zips and uploads it
 // to S3, where the API picks it up. Runs as a Fargate task.
@@ -83,6 +84,17 @@ for (const index of UNUSED_INDEXES) db.exec(`DROP INDEX IF EXISTS ${index}`);
 
 // Services given only as weekday patterns (MÁV trains) become calendar_dates rows too (see common/calendar.ts)
 db.exec(EXPAND_CALENDAR_SQL);
+
+// Volán's copies of BKK's bus stops become BKK's stop (common/mergeStops.ts): first, as everything below reads stop_times.
+// All of it or nothing; without it the two stops only overlap on the map.
+try {
+  const merged = db.transaction(() =>
+    mergeStops({ all: (sql, ...p) => db.prepare(sql).all(...p) as any[], run: (sql, ...p) => void db.prepare(sql).run(...p) }))();
+  console.log(`stops: ${merged.length} of Volán's merged into BKK's`);
+} catch (err) {
+  console.error("Merging the stops failed; they stay apart", err);
+  logEvent("StopsNotMerged", { error: String(err) });
+}
 
 // Per-line markers for the app's legend, precomputed here so the API never
 // scans stop_times for them:

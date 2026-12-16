@@ -1,10 +1,11 @@
 import { routeTypeName } from "../constants.ts";
+import { withoutJogs } from "./shapePath.ts";
 
 /**
  * The map's Lines layer. BKK and HÉV: every line's path, one per direction (the shape most of its trips use). Trains and Volán
  * buses: one drawing of the whole country's network per colour, each road or track once, because they run as thousands of
  * shapes over the same roads. Simplified and rounded. Built by the nightly import into route_lines; the API and the publisher
- * only read it. Takes a query function so it runs on both the import's better-sqlite3 and the API's node:sqlite.
+ * only read it. Simplified to 1 m in the city (8 m made a tram's turn a corner; curves instead of points need more bytes, 2026-12-16), 5 m for trains, 10 m for Volán. Takes a query function so it runs on both the import's better-sqlite3 and the API's node:sqlite.
  */
 type All = (sql: string, ...params: unknown[]) => any[];
 type Point = [number, number];
@@ -12,7 +13,7 @@ export type RouteLine = { type: string; feature: any };
 
 const round = (q: Point[], digits: number) => q.map(([x, y]) => [+x.toFixed(digits), +y.toFixed(digits)]);
 const pathOf = (all: All, shapeId: string) =>
-  all("SELECT shape_pt_lon AS lon, shape_pt_lat AS lat FROM shapes WHERE shape_id = ? ORDER BY shape_pt_sequence", shapeId).map((x) => [x.lon, x.lat] as Point);
+  withoutJogs(all("SELECT shape_pt_lon AS lon, shape_pt_lat AS lat FROM shapes WHERE shape_id = ? ORDER BY shape_pt_sequence", shapeId)).map((x) => [x.lon, x.lat] as Point);
 
 export function buildRouteLines(all: All): RouteLine[] {
   const picks = all(
@@ -39,14 +40,14 @@ export function buildRouteLines(all: All): RouteLine[] {
       feature: {
         type: "Feature",
         properties: { routeId: String(r.route_id), name: r.route_short_name, type, color: `#${r.route_color || "888888"}`, ...(r.agency_id === "HEV" ? { kind: "hev" } : {}) },
-        geometry: { type: "LineString", coordinates: round(simplify(pts, 0.00008), 5) },
+        geometry: { type: "LineString", coordinates: round(simplify(pts, 0.00001), 5) },
       },
     });
   }
   return [
     ...out,
-    ...network(all, "train", "RAIL", ["198", "134", "1743"], { cell: 0.0006, tolerance: 0.00015, digits: 5 }),
-    ...network(all, "regional", "BUS", ["hkir_V"], { cell: 0.0006, tolerance: 0.0002, digits: 4 }),
+    ...network(all, "train", "RAIL", ["198", "134", "1743"], { cell: 0.0006, tolerance: 0.00005, digits: 5 }),
+    ...network(all, "regional", "BUS", ["hkir_V"], { cell: 0.0006, tolerance: 0.0001, digits: 5 }),
   ];
 }
 
@@ -188,10 +189,13 @@ export function simplify(points: Point[], tolerance: number): Point[] {
   while (stack.length) {
     const [a, b] = stack.pop()!;
     const [ax, ay] = points[a], [bx, by] = points[b];
-    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1e-12;
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
     let max = 0, at = -1;
     for (let i = a + 1; i < b; i++) {
-      const d = Math.abs(dy * points[i][0] - dx * points[i][1] + bx * ay - by * ax) / len;
+      // To the stretch between the two, not to the endless line through them: that one dropped whole loops and dead ends
+      const px = points[i][0] - ax, py = points[i][1] - ay;
+      const t = len2 ? Math.max(0, Math.min(1, (px * dx + py * dy) / len2)) : 0;
+      const d = Math.hypot(px - t * dx, py - t * dy);
       if (d > max) { max = d; at = i; }
     }
     if (max > tolerance && at > 0) { keep[at] = 1; stack.push([a, at], [at, b]); }

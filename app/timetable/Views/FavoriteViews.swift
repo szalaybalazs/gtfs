@@ -43,17 +43,14 @@ private struct ShortTime: View {
         let s = departure.departure.timeIntervalSince(now)
         let live = RealtimeStatus(realtime: departure.realtime, delay: departure.delay) != .scheduled
         // The first second after leaving reads "0s", as on the web; then "-1s", "-2s"…
-        let roll = settings.animateNumbers && abs(s) >= 60
         let gone = Int((-s).rounded(.down))
         let text = s < 0 ? (gone <= 0 ? "0s" : tr("-\(gone)s"))
             : s >= 3600 ? TimeFormat.clock(departure.departure)
             : s <= 59 ? tr("\(Int(max(0, s).rounded(.up)))s")
             : "\(Countdown.upcoming(s).value)'"
         HStack(alignment: .top, spacing: 2) {
-            Text(text).font(.system(size: 17, weight: .semibold)).monospacedDigit().lineLimit(1).fixedSize()
-                // Minutes roll when they change, seconds don't, as on the departure rows (off with the setting)
-                .contentTransition(roll ? .numericText(countsDown: true) : .identity)
-                .animation(roll ? .default : nil, value: text)
+            // Numbers roll when they change, as on the departure rows (off with the setting)
+            RollingText(value: text, size: 17, weight: .semibold, animated: settings.animateNumbers)
             if live && s >= 0 { LiveIcon(size: 10).foregroundStyle(Theme.secondary).padding(.top, 2) }
         }
         .padding(.horizontal, s >= 3600 ? 4 : 0) // a clock time needs room around it
@@ -293,9 +290,9 @@ struct FavoriteSheet: View {
         switch k {
         case .line, .badges: return tr("Just the line")
         case .lineStop: return tr("This line from this stop")
-        case .stop: return tr("The whole stop")
+        case .stop: return tr("This platform")
         case .lines: return tr("These lines from here")
-        case .station: return tr("The whole stop")
+        case .station: return tr("The whole stop, all platforms")
         }
     }
 
@@ -339,12 +336,15 @@ struct FavoriteSheet: View {
 /// Star button for a toolbar: opens the sheet; filled when any option is saved.
 struct FavoriteButton: View {
     let options: [Favorite]
+    /// Filled only when the page itself is saved (the first option), not when one line from here is: on a platform that read as
+    /// the platform being a favourite already
+    var whole = false
     @State private var store = FavoritesStore.shared
     @State private var sheet = false
 
     var body: some View {
         if !options.isEmpty {
-            let saved = options.contains { store.has($0.id) }
+            let saved = (whole ? Array(options.prefix(1)) : options).contains { store.has($0.id) }
             Button { sheet = true } label: {
                 Image(systemName: saved ? "star.fill" : "star").foregroundStyle(saved ? Theme.accent : Color.primary)
             }

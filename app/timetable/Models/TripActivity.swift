@@ -21,6 +21,8 @@ struct TripActivityAttributes: ActivityAttributes {
         /// Not left your stop yet when this was sent. Nothing updates the activity while the app is asleep, but the system
         /// draws it again at its stale date, which is the time of the next change: leaving, then arriving.
         var waiting: Bool
+        /// When these times were asked for
+        var updated: Date
     }
 
     let line: LineRef

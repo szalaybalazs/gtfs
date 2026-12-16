@@ -39,8 +39,9 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   hook) and are told when deltas arrive; only the store asks `/realtime`, while someone watches (every 10 s; failures retry
   after 1, 2, 4, 8 s; 5 s timeout; refetch on foreground and network change). `at: null` answers and answers older than the
   one held are ignored; pages show deltas for up to 10 min (`keepSeconds`: the last known beats the timetable while new ones
-  are asked for), plans use them for 90 s. They are written to Caches when the app goes to the background, and so are the API's
-  last answers (`LastAnswers`: trips, other operators' departures), both inside a background task: without it iOS suspends first.
+  are asked for), plans use them for 90 s. They and the API's last answers (`LastAnswers`: trips, other operators' departures)
+  stay in memory only: a swipe in the app switcher must clear live times, and iOS gives no sign of it (tried on iOS 26.5: a
+  sleeping app gets no `didDiscardSceneSessions`, keeps its scene id and its `SceneStorage`, just as when iOS ends it).
   `departures` never waits for `/realtime` (except pull to refresh).
   One log line per request: `log show --predicate 'subsystem == "BudapestGONE"'` (Console.app on a phone).
   Cancellations age like the deltas. The web and Android follow the same rules since 2026-12-11 (`shared/src/schedule/realtime.ts`),
@@ -61,8 +62,11 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 - Stop search (`Models/Search.swift`): `Search.score` and `Usage` mirror `shared/src/search.ts` and `usage.ts` (same numbers,
   same `usage-v1` JSON in the standard defaults). A stop's page records the visit; `StopsSnapshotStore.search` ranks. The
   Routes tab still has its own simpler ranking.
-- Alerts (`Views/Alerts.swift`): `AlertsCache` keeps an answer 5 min per set of lines and stops; `ServiceAlert.follow` asks
-  again every 10 min while its `.task` lives (pages, and Home's "Disruption" tags, which share one request for every alert).
+- Alerts (`Views/Alerts.swift`): `AlertsCache` holds every current alert once (~32 KB, also in Caches) and filters it by line or
+  stop; one request for all of them, at most every 5 min, replaces the list. Pages draw what is stored at once (`known`), so
+  nothing moves when the answer comes. `ServiceAlert.follow` asks again every 10 min while its `.task` lives.
+- What is stored: each fact once, under its own id, in one file per kind; pages filter it and never store their own copy; a new
+  answer replaces the whole file. Live times are not stored.
 - `Network.fetch` stops its HTTP request when its task is cancelled and throws `CancellationError`: callers must not show
   that as a failure.
 - Map layers: `MapLayers.kinds` filters line shapes, vehicles and stops (`MapView.lines(_:of:)`, applied in `stopMarkers`
@@ -82,7 +86,7 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 - Strings: `timetable/Localizable.xcstrings` (en source, hu, pt-PT). When editing it by script, keep Xcode's layout
   (`"key": value`, 2-space indent, keys in `localizedCompare` order with a few hand-added keys at the end) or the diff explodes.
 - The simulator available here is iOS 26.5 (`iPhone 17`); deep link to a stop group: `budapestgone://station?id=<stationId>&from=<stopId>`.
-- Don't animate anything that changes every second (rolling digits): SwiftUI draws it on the main thread each frame; it was most of
-  a busy stop page's work (2026-12-16).
+- What changes every second must not animate with SwiftUI (`.numericText` drew every frame on the main thread, most of a busy stop
+  page's work: 3.5 s in 20 s). `RollingText` moves ready-drawn digits with Core Animation instead (0.5 s with two rows rolling).
 - App icon: only `timetable/AppIcon.icon`. Don't add an `AppIcon` set to the asset catalog: iOS 26+ then shows its flat PNGs instead of
   the glass icon. iOS 18 gets a flattened copy Xcode makes. After changing it, redraw web's and Android's: `web/scripts/gen-app-icons.swift`.

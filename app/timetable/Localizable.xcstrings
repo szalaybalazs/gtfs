@@ -4840,19 +4840,19 @@
         }
       }
     },
-    "The whole stop" : {
+    "The whole stop, all platforms" : {
       "extractionState" : "manual",
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Az egész megálló"
+            "value" : "Az egész megálló, minden állás"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toda a paragem"
+            "value" : "Toda a paragem, todos os cais"
           }
         }
       }
@@ -4904,6 +4904,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esta linha a partir desta paragem"
+          }
+        }
+      }
+    },
+    "This platform" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ez az állás"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este cais"
           }
         }
       }

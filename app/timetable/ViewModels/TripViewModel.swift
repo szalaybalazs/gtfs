@@ -45,7 +45,7 @@ final class TripViewModel {
         }
     }
 
-    private struct Last: Codable { let trip: Trip; let vehicle: TripVehicle? }
+    private struct Last { let trip: Trip; let vehicle: TripVehicle? }
     private static func key(_ tripId: String, _ serviceDate: String) -> String { "trip|\(tripId)|\(serviceDate)" }
     /// The API has answered for this trip
     private var answered = false

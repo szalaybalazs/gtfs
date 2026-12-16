@@ -203,7 +203,7 @@ private struct JourneyMap: View {
             // Along the streets between the ends walked between: a metro platform's exit, not its point (a straight link joins them)
             case .walk(let w):
                 let way = model.walkPaths[i] ?? [w.fromExit?.coordinate ?? w.from.coordinate, w.toExit?.coordinate ?? w.to.coordinate]
-                return MapLine(id: "\(i)", coordinates: (w.fromExit == nil ? [] : [w.from.coordinate]) + way + (w.toExit == nil ? [] : [w.to.coordinate]), color: .secondary, width: 4, dotted: true)
+                return MapLine(id: "\(i)", coordinates: (w.fromExit == nil ? [] : [w.from.coordinate]) + way + (w.toExit == nil ? [] : [w.to.coordinate]), color: .secondary, width: 5, dotted: true)
             case .ride(let r): return MapLine(id: "\(i)", coordinates: model.paths[i] ?? ([r.from] + r.via + [r.to]).map(\.coordinate), color: color(r), width: 5)
             }
         }
@@ -368,7 +368,7 @@ private struct RideRows: View {
         JourneyRow { color.frame(width: 6) } content: {
             NavigationLink(value: target(ride)) {
                 HStack(spacing: 8) {
-                    LineBadge(line: ride.line, fit: true)
+                    LineBadge(line: ride.line)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ride.headsign ?? "").font(.system(size: 15, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
                         if ride.cancelled {
@@ -424,7 +424,7 @@ private struct RideRows: View {
             ForEach(options, id: \.self) { o in
                 NavigationLink(value: target(o)) {
                     HStack(spacing: 8) {
-                        LineBadge(line: o.line, fit: true)
+                        LineBadge(line: o.line)
                         HStack(spacing: 3) {
                             Text(TimeFormat.clock(o.departure)).foregroundStyle(Theme.color(o.status))
                             if o.live { LiveIcon(size: 11).foregroundStyle(Theme.color(o.status)) }
@@ -433,6 +433,7 @@ private struct RideRows: View {
                         Spacer(minLength: 0)
                         // When this one gets you to the destination; not when it reaches this ride's last stop (a change, not where you go)
                         if let there = o.destinationArrival {
+                            Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary)
                             Text(tr("arrive \(TimeFormat.clock(there))")).font(.system(size: 15, weight: .medium)).monospacedDigit().lineLimit(1)
                         }
                     }

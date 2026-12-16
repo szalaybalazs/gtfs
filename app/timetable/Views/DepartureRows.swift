@@ -50,9 +50,6 @@ struct DepartureRow: View {
             : justLeft ? Countdown.justLeft(seconds)
             : hours && seconds >= 3600 ? CountdownText(value: "\(Int(seconds / 3600))\(tr("h"))", unit: Int(seconds / 60) % 60 == 0 ? nil : "\(Int(seconds / 60) % 60) \(tr("min"))")
             : Countdown.upcoming(seconds)
-        // Minutes roll (off with the setting). Seconds don't: they change every second, and the blurred digits are drawn on the
-        // main thread, which took frames from tab taps and sheets while a vehicle was under a minute away
-        let roll = settings.animateNumbers && abs(d.time.timeIntervalSince(now)) >= 60
         HStack(spacing: 12) {
             if let route = d.route { LineBadge(line: route) }
             VStack(alignment: .leading, spacing: 0) {
@@ -88,9 +85,12 @@ struct DepartureRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             // Countdown stays plain (black, grey once gone); colour lives on the time line. Live mark in its own corner.
             VStack(alignment: .trailing, spacing: 0) {
-                Text(count.value).font(.system(size: 24, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                    .contentTransition(roll ? .numericText(countsDown: true) : .identity)
-                    .animation(roll ? .default : nil, value: count.value)
+                // Numbers roll, the seconds included (off with the setting); a clock time may have to shrink
+                if count.unit != nil {
+                    RollingText(value: count.value, size: 24, weight: .bold, color: left ? Theme.secondary : .primary, animated: settings.animateNumbers)
+                } else {
+                    Text(count.value).font(.system(size: 24, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                }
                 Text(count.unit ?? " ").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(left ? Theme.secondary : Color.primary)

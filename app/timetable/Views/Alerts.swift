@@ -9,7 +9,7 @@
 import SwiftUI
 import TimetableAPI
 
-struct ServiceAlert: Identifiable, Hashable {
+struct ServiceAlert: Identifiable, Hashable, Codable {
     let id: String
     let header: String
     let description: String?
@@ -110,43 +110,68 @@ struct ServiceAlert: Identifiable, Hashable {
     /// Keeps a page's alerts current for as long as the calling task lives (a `.task`: while the page is on screen): now,
     /// from a copy up to 5 minutes old, then every 10 minutes (web: `useAlerts`). No lines and no stops: every alert.
     /// `show` gets nil when a request failed (what is on screen stays); that one is tried again after a minute.
+    @MainActor
     static func follow(routeIds: [String], stopIds: [String], _ show: @MainActor ([ServiceAlert]?) -> Void) async {
+        if let known = AlertsCache.shared.known(routeIds: routeIds, stopIds: stopIds) { show(known) }
         while !Task.isCancelled {
             let list = await AlertsCache.shared.alerts(routeIds: routeIds, stopIds: stopIds)
             guard !Task.isCancelled else { return }
-            await show(list)
+            show(list)
             try? await Task.sleep(for: list == nil ? .seconds(60) : AlertsCache.refetch)
         }
     }
 }
 
-/// Alerts as last asked for, by lines and stops: every page and favourite card with the same ones shares one request, made
-/// at most every 5 minutes (the web's `staleTime`).
-actor AlertsCache {
+/// Every current alert, held once and looked up by line or stop: one request for all of them (~32 KB, a few KB compressed), made
+/// at most every 5 minutes, whatever pages and cards ask. The last answer is stored too, so a page opens with its alerts
+/// in place; the next answer replaces the whole list, which is how the ones that are over go.
+@MainActor
+final class AlertsCache {
     static let shared = AlertsCache()
     static let fresh: TimeInterval = 5 * 60
     static let refetch: Duration = .seconds(10 * 60)
+    private static let keep: TimeInterval = 2 * 86_400
 
-    private var held: [String: (at: Foundation.Date, task: Task<[ServiceAlert]?, Never>)] = [:]
+    private struct Stored: Codable { let lang: String; let at: Foundation.Date; let alerts: [ServiceAlert] }
+    private static let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("alerts.json")
+    private var held: Stored?
+    private var read = false
+    private var request: (lang: String, task: Task<[ServiceAlert]?, Never>)?
+
+    private static var lang: String { L10n.locale.language.languageCode?.identifier == "hu" ? "hu" : "en" }
+
+    /// What is known now, without waiting; nil: nothing yet. No lines and no stops: every alert.
+    func known(routeIds: [String], stopIds: [String]) -> [ServiceAlert]? {
+        if !read {
+            read = true
+            held = (try? Data(contentsOf: Self.file)).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) }
+        }
+        let now = Foundation.Date()
+        guard let held, held.lang == Self.lang, now.timeIntervalSince(held.at) < Self.keep else { return nil }
+        let routes = Set(routeIds), stops = Set(stopIds)
+        return held.alerts.filter { a in
+            (a.end.map { $0 > now } ?? true)
+                && (routes.isEmpty && stops.isEmpty || a.routes.contains { routes.contains($0.routeId) } || a.stopIds.contains { stops.contains($0) })
+        }
+    }
 
     /// Nil when the request failed (asked again the next time).
     func alerts(routeIds: [String], stopIds: [String]) async -> [ServiceAlert]? {
-        let lang = L10n.locale.language.languageCode?.identifier == "hu" ? "hu" : "en"
-        let routes = routeIds.sorted(), stops = stopIds.sorted()
-        let key = "\(lang)|\(routes.joined(separator: ","))|\(stops.joined(separator: ","))"
-        let now = Foundation.Date()
-        if let h = held[key], now.timeIntervalSince(h.at) < Self.fresh { return await h.task.value }
-        held = held.filter { now.timeIntervalSince($0.value.at) < Self.fresh }
-        // Not the caller's child: a page that goes away must not cancel the request others wait for
-        let task = Task<[ServiceAlert]?, Never> {
-            guard let data = try? await Network.shared.fetch(AlertsQuery(
-                routeIds: routes.isEmpty ? .null : .some(routes), stopIds: stops.isEmpty ? .null : .some(stops), lang: .some(lang))) else { return nil }
-            return data.alerts.map(ServiceAlert.init)
+        let lang = Self.lang
+        if let list = known(routeIds: routeIds, stopIds: stopIds), let held, Foundation.Date().timeIntervalSince(held.at) < Self.fresh { return list }
+        if request?.lang != lang {
+            // Not the caller's child: a page that goes away must not cancel the request others wait for
+            request = (lang, Task {
+                defer { if request?.lang == lang { request = nil } }
+                guard let data = try? await Network.shared.fetch(AlertsQuery(routeIds: .null, stopIds: .null, lang: .some(lang))) else { return nil }
+                let new = Stored(lang: lang, at: Foundation.Date(), alerts: data.alerts.map(ServiceAlert.init))
+                held = new
+                Task.detached(priority: .utility) { try? JSONEncoder().encode(new).write(to: Self.file, options: .atomic) }
+                return new.alerts
+            })
         }
-        held[key] = (now, task)
-        let list = await task.value
-        if list == nil, held[key]?.task == task { held[key] = nil }
-        return list
+        guard await request?.task.value != nil else { return nil }
+        return known(routeIds: routeIds, stopIds: stopIds)
     }
 }
 
@@ -237,14 +262,20 @@ struct AlertsSection: View {
     /// Set where the section sits first in a spacing-0 stack: its own gap below it, nothing at all while empty
     /// (a zero-height first child still got the parent's spacing, since negative padding can't take it back)
     var gapBelow: CGFloat? = nil
-    @State private var alerts: [ServiceAlert] = []
+    @State private var fetched: [ServiceAlert]?
+    /// Until the page's own answer is here, what was last known: the first drawing has them, so nothing is pushed down later
+    private var alerts: [ServiceAlert] {
+        if routeIds.isEmpty && stopIds.isEmpty { return [] }
+        return fetched ?? AlertsCache.shared.known(routeIds: routeIds, stopIds: stopIds) ?? []
+    }
     @State private var open: ServiceAlert?
     /// The collapsed bar opens to every alert in place (not the full list)
     @State private var expanded = false
 
     var body: some View {
+        let alerts = alerts
         // A stack, not a Group: with nothing to show a Group has no view for `.task` to hang on, so alerts would never load
-        VStack(spacing: 8) {
+        return VStack(spacing: 8) {
             if !alerts.isEmpty {
                 let (ongoing, planned) = ServiceAlert.split(alerts)
                 let shown = ServiceAlert.shown(ongoing: ongoing, planned: planned)
@@ -279,8 +310,9 @@ struct AlertsSection: View {
         .padding(.bottom, gapBelow != nil && !alerts.isEmpty ? gapBelow! : 0)
         .task(id: routeIds + ["|"] + stopIds) {
             // A page with no lines and no stops has no alerts of its own (not "every alert")
-            guard !routeIds.isEmpty || !stopIds.isEmpty else { alerts = []; return }
-            await ServiceAlert.follow(routeIds: routeIds, stopIds: stopIds) { if let list = $0 { alerts = list } }
+            fetched = nil
+            guard !routeIds.isEmpty || !stopIds.isEmpty else { return }
+            await ServiceAlert.follow(routeIds: routeIds, stopIds: stopIds) { if let list = $0, list != fetched { fetched = list } }
         }
         .sheet(item: $open) { AlertSheet(alert: $0) }
     }

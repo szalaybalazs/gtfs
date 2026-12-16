@@ -764,15 +764,15 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Status:** done 2026-12-16
 - **Added:** 2026-12-16 (owner: back in the app after a short walk, a stop showed the timetable instead of the live times)
 - **Area:** `app/` (`ScheduleStore`, `LastAnswers`, `TripViewModel`, `DeparturesViewModel`)
-- **Done:** live times, cancellations, a trip and other operators' departures are kept for 10 minutes, also when iOS ended the
-  app, and replaced quietly. The planner still plans with deltas of at most 90 s.
+- **Done:** live times, cancellations, a trip and other operators' departures are kept for 10 minutes and replaced quietly. In
+  memory only: swiping the app away clears them (owner, same day). The planner still plans with deltas of at most 90 s.
 
 ## T-57: iOS: taps and sheets sometimes take seconds
 
 - **Status:** doing: causes found and removed 2026-12-16; the multi-second freeze itself was never reproduced, so wait for the phone
 - **Added:** 2026-12-16 (owner: sometimes seconds pass before a tab appears, most after the app was away)
 - **Area:** `app/`
-- **Done:** countdowns under a minute no longer roll (busy stop page, 20 s: main thread 3.5 s -> 0.7 s); API answers are read off
+- **Done:** rolling numbers are drawn by Core Animation, the seconds included (busy stop page, 20 s: main thread 3.5 s -> 0.5 s); API answers are read off
   the main thread; the hidden Map tab no longer asks for vehicles; a tab tap no longer rebuilds all five pages; no location call on
   the main thread; the trip page redraws only when something moved.
 - **Next:** use it on the iPhone for some days. If it still freezes, `HangReports` has the stacks (the app's Application
@@ -784,7 +784,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Added:** 2026-12-16 (owner: iOS first, the others later)
 - **Area:** `shared/`, `web/`, `mobile/`
 - **What:** line and trip pages from the stored schedule (T-3: port `ScheduleRoutes.swift`); last known live times kept 10 min
-  (T-56; their rule is 90 s, `shared/src/schedule/realtime.ts`); rolling seconds digits off; the native feel of the sheet (T-55).
+  (T-56; their rule is 90 s, `shared/src/schedule/realtime.ts`); the native feel of the sheet (T-55); the star on a platform (T-61);
+  alerts stored once (T-62); walk dots and badges on the journey's page (T-60). Their rolling numbers: measure before changing.
 
 ## T-59: Stop names lose BKK's " M" / " H" when built from the stored files
 
@@ -794,3 +795,51 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Problem:** the stops snapshot has one name per stop group, so a line or trip page first reads "Fővám tér" and becomes
   "Fővám tér M" when the API answers (offline it stays short).
 - **Idea:** a platform's own name in the snapshot where it differs from the group's. Measure the size first (~960 KB now).
+
+## T-60: iOS: calmer walks, standard badges and arrows in the planner
+
+- **Status:** done 2026-12-16
+- **Added:** 2026-12-16 (owner: too many dots on a walk, badges of other sizes, an arrow before the arrival)
+- **Done:** dots keep their distance on the screen at every zoom (2.6 widths apart, 5 pt); the planner's badges have the standard
+  size; "These go there too" has an arrow before the arrival; the age counter moves its stopwatch smoothly from 9 s to 10 s.
+  A map that stood still kept showing replaced lines (two paths, twice the dots): fixed.
+
+## T-61: A platform looked saved when only one of its lines was
+
+- **Status:** done on iOS 2026-12-16 (web: T-58)
+- **Added:** 2026-12-16 (owner: Hűvösvölgy's platforms)
+- **Done:** on a stop's page the star is filled only when that platform, or that whole stop, is saved; the sheet says "This
+  platform" or "The whole stop, all platforms" instead of "The whole stop" for both.
+
+## T-62: iOS: alerts stored once, shown at once
+
+- **Status:** done 2026-12-16
+- **Added:** 2026-12-16 (owner: the page must not move when the app comes back; store each fact once)
+- **Done:** every current alert in one file, filtered by line or stop; a new answer replaces it.
+
+## T-63: Vehicle paths cut corners
+
+- **Status:** done 2026-12-16, live after the next deploy and import
+- **Added:** 2026-12-16 (owner: the tram's turn at Szent János Kórház was two straight lines)
+- **Done:** lines are kept to 1 m instead of 8 (the city's and trains' file 95 -> 155 KB, Volán's, loaded when needed, 230 -> 394 KB);
+  simplifying no longer drops loops and dead ends; BKK's side steps to each stop's pin are left out. Curves instead of points were
+  tried: three times the bytes for the same error.
+
+## T-64: Volán's stops on top of BKK's
+
+- **Status:** done 2026-12-16, live after the next deploy and import
+- **Added:** 2026-12-16 (owner: two stops overlap, the lower can't be tapped)
+- **Done:** a Volán stop within 6 m of a BKK bus stop becomes that stop at import (471 on the November file). Favourites saved on one
+  of those Volán stops have to be saved again.
+
+## T-65: iOS: the followed trip's card
+
+- **Status:** done 2026-12-16; its look on iOS 18 is not checked
+- **Added:** 2026-12-16 (owner: native background, normal text colours, how old the times are)
+- **Done:** see-through background with the phone's light or dark text; a stopwatch with the age of the times; asked every 60 s, then
+  30, 20 and 10 as departure nears. Only while the app is awake: iOS lets no app run when the screen goes on.
+
+## T-66: Earlier stops on a trip's page
+
+- **Status:** todo: five sketches shown 2026-12-16, the owner picks
+- **Added:** 2026-12-16 (owner: the dashed line looks brutal next to the rest; should the first stop show?)

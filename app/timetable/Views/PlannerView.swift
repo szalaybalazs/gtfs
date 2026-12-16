@@ -274,7 +274,7 @@ struct JourneyCard: View {
                         }
                         .foregroundStyle(Theme.secondary)
                     case .ride(let r):
-                        LineBadge(line: r.line, fit: true)
+                        LineBadge(line: r.line)
                             .overlay(alignment: .topTrailing) {
                                 if r.delay >= 60 { Circle().fill(Theme.late).frame(width: 8, height: 8).offset(x: 3, y: -3) }
                             }

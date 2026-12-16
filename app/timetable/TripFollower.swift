@@ -88,9 +88,16 @@ final class TripFollower {
         loop = Task {
             while !Task.isCancelled, followed != nil {
                 await update()
-                try? await Task.sleep(for: .seconds(30))
+                try? await Task.sleep(for: .seconds(pace))
             }
         }
+    }
+
+    /// Seconds between two updates: more often as the next thing to do (boarding, then getting off) comes closer. iOS stops
+    /// this loop with the app, so nothing is asked while the screen is off; coming back to the app asks at once.
+    private var pace: TimeInterval {
+        guard let left = activity?.content.state.changesAt.timeIntervalSinceNow else { return 30 }
+        return left > 600 ? 60 : left > 300 ? 30 : left > 120 ? 20 : 10
     }
 
     /// The trip's newest times on the activity; ends it once you are there.
@@ -114,7 +121,9 @@ final class TripFollower {
     func scheduleRefresh() {
         guard followed != nil else { return }
         let r = BGAppRefreshTaskRequest(identifier: Self.refreshTask)
-        r.earliestBeginDate = Foundation.Date().addingTimeInterval(5 * 60)
+        // Halfway to the next change, but not more often than every minute (iOS decides, and is rarely that quick)
+        let left = activity?.content.state.changesAt.timeIntervalSinceNow ?? 600
+        r.earliestBeginDate = Foundation.Date().addingTimeInterval(min(5 * 60, max(60, left / 2)))
         try? BGTaskScheduler.shared.submit(r)
     }
 
@@ -134,7 +143,7 @@ final class TripFollower {
         guard let (from, to) = ends(trip, f) else { return nil }
         let a = trip.stops[from], b = trip.stops[to]
         return .init(board: a.name, boardAt: a.departure, alight: b.name, alightAt: max(b.arrival, a.departure.addingTimeInterval(1)), stops: to - from,
-                     delay: latestDelay(trip.stops, now: now), waiting: a.departure > now)
+                     delay: latestDelay(trip.stops, now: now), waiting: a.departure > now, updated: now)
     }
 
     /// "Get off at the next stop" as the vehicle leaves the one before it.

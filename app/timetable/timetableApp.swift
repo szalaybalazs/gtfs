@@ -40,19 +40,6 @@ struct timetableApp: App {
         HangReports.shared.start()
     }
 
-    /// What is known live is written out on leaving the screen. iOS stops the app at once unless told that it is still busy.
-    private static func storeLiveData() {
-        let app = UIApplication.shared
-        var id = UIBackgroundTaskIdentifier.invalid
-        func end() { if id != .invalid { app.endBackgroundTask(id); id = .invalid } }
-        id = app.beginBackgroundTask { end() }
-        Task { @MainActor in
-            await ScheduleStore.shared.storeRealtime()
-            await LastAnswers.shared.store()
-            end()
-        }
-    }
-
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -66,7 +53,6 @@ struct timetableApp: App {
                     if phase == .background {
                         TripFollower.shared.scheduleRefresh()
                         TabByPlace.left = true
-                        Self.storeLiveData()
                     }
                     if phase == .active {
                         Task { await TripFollower.shared.update() }
