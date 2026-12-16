@@ -897,3 +897,28 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   early for nothing 9, now 0. No arrival later, no departure earlier, less walking in 597 journeys (67 s each), more in none. 10.2 ms a
   plan before and after. Parity 368/368 (four new cases: this morning on the 64).
 - **Left:** the change at Hűvösvölgy itself stays "risky" (about 2:30 to spare, under the 3 min).
+
+## T-71: Journey mode: start a journey and be guided through it
+
+- **Status:** idea (nothing built); the first step can be built without the others
+- **Added:** 2026-12-16 (owner, after DB Navigator's)
+- **Area:** `app/` first, then `shared/`, `web/`, `mobile/`
+- **What the owner described:** "Start" on a journey puts a bar above the tab bar, on every tab. It slides up into the whole journey:
+  vehicles with live times, changes, walks. A notification comes when an update puts a change at risk. "I missed it" or "look for
+  alternatives" at any change, also before it goes wrong, swaps the rest of the journey for another one.
+- **Already there:** the journey page with live times, risky and missed changes and the arrival they cost (`JourneyLive`,
+  `planner/live.ts`); the planner, offline; the followed trip (Live Activity on iOS, T-35, a foreground service on Android, T-41).
+- **Steps:**
+  1. **The bar** (iOS): one active journey, kept in a file so that it survives a restart. The bar says the next thing to do ("Get off
+     at Kálvin tér in 4 min", "Change to M3, 2 min to spare") and opens the journey page as a sheet. Ends by itself on arrival, or by hand.
+  2. **Swap the rest:** "I missed it" and "Alternatives" on each change. Plans again from that stop at the time you are there; legs
+     already ridden stay. On a vehicle, also from the stops still ahead, so getting off earlier can win.
+  3. **Warnings:** a notification when a change turns risky or missed, once per change of state, with "See alternatives" on it.
+  4. **Lock screen:** the Live Activity follows the whole journey instead of one trip.
+  5. **Web and Android:** the same; Android's foreground service already runs in the background, the web can't warn when closed.
+- **The hard part, step 3 on iOS:** a sleeping app hears nothing. Two ways:
+  - The app stays awake with background location while a journey runs (as navigation apps do): no server and no AWS cost, and it
+    knows when you are at a stop; costs battery, shows iOS's location mark, needs the `location` background mode. Try this first.
+  - The server watches the journey and sends a push: no battery, but a journey has to be stored on the server and checked every minute, and
+    it needs Apple's push key. Must fit the free tier.
+- **Done when:** a real journey with a change is ridden with the app closed, the warning comes in time, and a swapped rest is followed.

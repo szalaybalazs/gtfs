@@ -7,7 +7,7 @@ import type { TFunction } from '../i18n'
 import { realtimeStatus } from '../realtimeStatus'
 import { buildNetwork, stopsFromSnapshot, timetableFor, type Network, type PlanDelays } from './network'
 import { journeyKey, liveDelays, planArriveBy, planJourneys, planLater, type Connection, type Journey, type LaterFrom, type PlanResult, type RideLeg, type WalkLeg } from './plan'
-import { listed } from './live'
+import { listed, missesChange } from './live'
 import { decodeExits, type ExitsTable } from './exits'
 import { applyWalks, decodeWalks, fetchWalks, knownWalks, missingWalks, type WalkTable } from './walks'
 import type { PlanMode } from './places'
@@ -316,6 +316,16 @@ export function goneText(t: TFunction, w: JourneyWarning, clock: (seconds: numbe
  */
 export function optionArrival(o: RideLeg) {
   return o.destinationArrival ?? null
+}
+
+/**
+ * Whether a ride's other vehicles fold into one line: only the next vehicle to board lists them, unless a later one's are the
+ * ones needed now (the change to it is missed, or it is cancelled). iOS: `brief` in JourneyView.swift.
+ */
+export function othersFolded(j: Journey, i: number, baseMs: number, now = Date.now()) {
+  const leg = j.legs[i], before = j.legs[i - 1]
+  if (leg.kind !== 'ride' || leg.cancelled || (before?.kind === 'walk' && missesChange(before))) return false
+  return j.legs.slice(0, i).some((l) => l.kind === 'ride' && baseMs + l.dep * 1000 > now)
 }
 
 /**

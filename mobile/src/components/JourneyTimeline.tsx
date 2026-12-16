@@ -4,7 +4,7 @@ import { missesChange } from '@gone/shared/planner/live'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
 import { clock, durationText } from '@gone/shared/planner/text'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
-import { exitText, isRisky, minutes, optionArrival, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
+import { exitText, isRisky, minutes, optionArrival, othersFolded, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
 import { hex } from '@gone/shared/geo'
 import { formatDelay } from '@gone/shared/time'
 import { router } from 'expo-router'
@@ -54,7 +54,7 @@ export default function JourneyTimeline({ live }: { live: LiveJourney }) {
             {name(first.from.name ?? t('plan.myLocation'))}
           </Row>
         )}
-        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} />))}
+        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} />))}
         {!there(last) && (
           <Row time={clock(baseMs, j.arrival)} mark={end}>
             {name(last.to.name ?? t('plan.destination'))}
@@ -122,11 +122,12 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
   )
 }
 
-function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: RideLeg[] }) {
+function Ride({ leg, baseMs, others, folded }: { leg: RideLeg; baseMs: number; others: RideLeg[]; /** The other vehicles in one line */ folded: boolean }) {
   const t = useT()
   const narrow = useWindowDimensions().width < 400
   const c = useColors()
   const [open, setOpen] = useState(false)
+  const [othersOpen, setOthersOpen] = useState(false)
   const route = rideRoute(leg)
   const color = hex(route.color, '#6b7280')
   const status = rideStatus(leg)
@@ -194,8 +195,18 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
         <Row mark={<Bar color={color} />}>
           {/* You may be at the stop sooner than planned, or miss this one */}
           <View style={{ paddingVertical: 6 }}>
-            <Text style={{ color: c.secondary, fontSize: 13 }}>{t('plan.others')}</Text>
-            {others.map((o) => {
+            <Pressable
+              disabled={!folded}
+              onPress={() => setOthersOpen(!othersOpen)}
+              accessibilityRole={folded ? 'button' : undefined}
+              accessibilityState={folded ? { expanded: othersOpen } : undefined}
+              hitSlop={{ top: 6, bottom: 6, right: 40 }}
+              style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}
+            >
+              <Text style={{ color: c.secondary, fontSize: 13 }}>{folded ? `${t('plan.others')} · ${others.length}` : t('plan.others')}</Text>
+              {folded && <ChevronIcon size={12} color={c.secondary} style={{ transform: [{ rotate: othersOpen ? '-90deg' : '90deg' }] }} />}
+            </Pressable>
+            {(!folded || othersOpen) && others.map((o) => {
               const ot = toneOf(c, rideStatus(o))
               return (
                 <Pressable key={`${o.tripId}|${o.serviceDate}`} onPress={() => openTrip(o)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, opacity: pressed ? 0.6 : 1 })}>

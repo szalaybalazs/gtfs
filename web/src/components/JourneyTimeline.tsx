@@ -5,7 +5,7 @@ import { useT } from '@gone/shared/i18n'
 import { missesChange } from '@gone/shared/planner/live'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
-import { exitText, isRisky, minutes, optionArrival, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
+import { exitText, isRisky, minutes, optionArrival, othersFolded, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
 import { statusColor } from '@gone/shared/realtimeStatus'
 import { formatDelay } from '@gone/shared/time'
 import { clock, durationText } from '@gone/shared/planner/text'
@@ -39,7 +39,7 @@ export default function JourneyTimeline({ live }: { live: LiveJourney }) {
             <p className="py-2 text-[17px] font-semibold">{first.from.name ?? t('plan.myLocation')}</p>
           </Row>
         )}
-        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} />))}
+        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} />))}
         {!there(last) && (
           <Row time={clock(baseMs, j.arrival)} mark={<End />}>
             <p className="py-2 text-[17px] font-semibold">{last.to.name ?? t('plan.destination')}</p>
@@ -116,9 +116,10 @@ const tripLink = (r: RideLeg) => {
   return { to: `/trips/${encodeURIComponent(tripId)}?date=${date}&from=${encodeURIComponent(from)}`, state: { route: rideRoute(r), headsign: r.headsign } }
 }
 
-function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: RideLeg[] }) {
+function Ride({ leg, baseMs, others, folded }: { leg: RideLeg; baseMs: number; others: RideLeg[]; /** The other vehicles in one line */ folded: boolean }) {
   const t = useT()
   const [open, setOpen] = useState(false)
+  const [othersOpen, setOthersOpen] = useState(false)
   const color = `#${(rideRoute(leg).color || '6b7280').replace('#', '')}`
   const status = rideStatus(leg)
   const planned = (end: 'dep' | 'arr') => {
@@ -171,8 +172,15 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
         <Row mark={<Bar color={color} />}>
           {/* You may be at the stop sooner than planned, or miss this one */}
           <div className="py-1.5">
-            <p className="text-[13px] text-secondary">{t('plan.others')}</p>
-            {others.map((o) => (
+            {folded ? (
+              <button type="button" onClick={() => setOthersOpen(!othersOpen)} aria-expanded={othersOpen} className="flex items-center gap-1 text-[13px] text-secondary active:opacity-60">
+                {t('plan.others')} · {others.length}
+                <ChevronIcon className={`h-3 w-3 ${othersOpen ? '-rotate-90' : 'rotate-90'}`} />
+              </button>
+            ) : (
+              <p className="text-[13px] text-secondary">{t('plan.others')}</p>
+            )}
+            {(!folded || othersOpen) && others.map((o) => (
               <Link key={`${o.tripId}|${o.serviceDate}`} {...tripLink(o)} className="mt-1.5 flex items-center gap-2 text-[15px] font-medium tabular-nums active:opacity-60">
                 <RouteBadge route={rideRoute(o)} />
                 <span className={`flex items-center gap-1 ${statusColor[rideStatus(o)]}`}>

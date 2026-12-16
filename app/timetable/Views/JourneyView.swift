@@ -164,7 +164,7 @@ private struct JourneyTimeline: View {
                     ForEach(Array(journey.legs.enumerated()), id: \.offset) { i, leg in
                         switch leg {
                         case .walk(let w): WalkRow(walk: w, first: i == 0, last: i == journey.legs.count - 1, arrival: journey.arrival)
-                        case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [])
+                        case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey))
                         }
                     }
                 }
@@ -172,6 +172,15 @@ private struct JourneyTimeline: View {
             }
         }
     }
+}
+
+/// Only the next vehicle to board lists the others that go there; later ones fold theirs into a line, unless theirs is the
+/// one needed now: the change to it is missed, or it is cancelled. (shared/src/planner/usePlanner.ts `othersFolded`)
+private func brief(_ i: Int, _ j: Journey) -> Bool {
+    guard case .ride(let r) = j.legs[i], !r.cancelled else { return false }
+    if i > 0, case .walk(let w) = j.legs[i - 1], let c = w.connection, c.missed { return false }
+    let now = Date()
+    return j.legs[..<i].contains { if case .ride(let b) = $0 { b.departure > now } else { false } }
 }
 
 /// Rides along their line's own path in its colour, walks dotted, and the vehicles you are about to take.
@@ -361,7 +370,10 @@ private struct WalkRow: View {
 private struct RideRows: View {
     let ride: Journey.Ride
     let options: [Journey.Ride]
+    /// The other vehicles folded into one line
+    let brief: Bool
     @State private var open = false
+    @State private var othersOpen = false
 
     private var color: Color { Color(hex: ride.line.color ?? "#6b7280") }
 
@@ -422,8 +434,19 @@ private struct RideRows: View {
     /// What else goes there: you may be at the stop sooner than planned, or miss this one
     private var others: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("These go there too").font(.system(size: 13)).foregroundStyle(Theme.secondary)
-            ForEach(options, id: \.self) { o in
+            if brief {
+                Button { withAnimation(.easeInOut(duration: 0.2)) { othersOpen.toggle() } } label: {
+                    HStack(spacing: 4) {
+                        Text(tr("These go there too") + " · \(options.count)")
+                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).rotationEffect(.degrees(othersOpen ? 180 : 0))
+                    }
+                    .font(.system(size: 13)).foregroundStyle(Theme.secondary).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("These go there too").font(.system(size: 13)).foregroundStyle(Theme.secondary)
+            }
+            ForEach(brief && !othersOpen ? [] : options, id: \.self) { o in
                 NavigationLink(value: target(o)) {
                     HStack(spacing: 8) {
                         LineBadge(line: o.line)
