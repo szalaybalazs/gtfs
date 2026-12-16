@@ -133,7 +133,8 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
 
   return (
     <View onLayout={(e) => (size.current = e.nativeEvent.layout)} style={{ flex: 1, backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
-      {mapStyle && (
+      {/* (the full map waits a frame for the card's height, to show the whole journey above it) */}
+      {mapStyle && (!big || cardHeight > 0) && (
         <Map
           ref={map}
           style={{ flex: 1 }}
@@ -154,7 +155,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           onRegionDidChange={onZoom}
           onRegionIsChanging={onZoom}
         >
-          <Camera ref={camera} initialViewState={{ bounds: wide, padding: big ? { top: insets.top + 64, right: 72, bottom: 250 + insets.bottom, left: 40 } : { top: 32, right: 32, bottom: 32, left: 32 } }} />
+          <Camera ref={camera} initialViewState={{ bounds: wide, padding: big ? { top: insets.top + 64, right: 72, bottom: cardHeight + 40, left: 40 } : { top: 32, right: 32, bottom: 32, left: 32 } }} />
           <Images images={MAP_IMAGES} />
           <GeoJSONSource id="journey-walks" data={dots}>
             <Layer id="journey-walk" type="circle" paint={{ 'circle-radius': 2.5, 'circle-color': '#8e8e93' }} />

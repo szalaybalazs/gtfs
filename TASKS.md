@@ -781,13 +781,15 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-58: Web and Android: what iOS got on 2026-12-16
 
-- **Status:** done 2026-12-16 (web tried in the browser; Android type-checked and bundled only, not run on a phone; neither released)
+- **Status:** done 2026-12-16 (web tried in the browser, Android on the Redmi 9A; neither released)
 - **Added:** 2026-12-16 (owner: iOS first, the others later)
 - **Area:** `shared/`, `web/`, `mobile/`
 - **Done:** line and trip pages from the stored schedule (T-3); live times kept 10 min with their age, red from 2 min (T-56, T-67); alerts
   stored once (T-62); earlier stops fold (T-66); badges in two rows (T-68); planner tags; an end picked on the map, and no walk from
   a picked stop's platform (T-69); walk dots (T-60); the star on a platform (T-61); a tapped stop slides clear of the card (T-55).
-- **Left:** look at all of it on an Android phone. Web keeps the map card's "Departures" / "Details" buttons.
+- **Found on the phone and fixed:** crossed-out times without their line (too thin for the screen; `Struck`), the arrival of a ride's other
+  vehicles cut off, the journey's map hidden in part by a tall card, stop search slow to follow typing.
+- **Left:** airplane mode, reduced motion, an address under the map pin (Photon was down). Web keeps the map card's "Departures" / "Details" buttons.
 
 ## T-59: Stop names lose BKK's " M" / " H" when built from the stored files
 

@@ -9,7 +9,7 @@ import { hex } from '@gone/shared/geo'
 import { formatDelay } from '@gone/shared/time'
 import { router } from 'expo-router'
 import { useState, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text, useWindowDimensions, View } from 'react-native'
 import { breakable } from '../lib/breakable'
 import { toneOf } from '../lib/status'
 import { useColors } from '../theme'
@@ -124,6 +124,7 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
 
 function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: RideLeg[] }) {
   const t = useT()
+  const narrow = useWindowDimensions().width < 400
   const c = useColors()
   const [open, setOpen] = useState(false)
   const route = rideRoute(leg)
@@ -206,7 +207,10 @@ function Ride({ leg, baseMs, others }: { leg: RideLeg; baseMs: number; others: R
                   {optionArrival(o) != null && (
                     <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}>
                       <ArrowRightIcon size={14} color={c.secondary} />
-                      <Text numberOfLines={1} style={{ flexShrink: 1, color: c.label, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })}</Text>
+                      {/* (on a narrow screen the arrow says it: the word would push the time out) */}
+                      <Text numberOfLines={1} accessibilityLabel={t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })} style={{ flexShrink: 1, color: c.label, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>
+                        {narrow ? clock(baseMs, optionArrival(o)!) : t('plan.optionArrives', { time: clock(baseMs, optionArrival(o)!) })}
+                      </Text>
                     </View>
                   )}
                 </Pressable>
