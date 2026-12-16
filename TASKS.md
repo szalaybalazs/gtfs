@@ -521,7 +521,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-39: Try the December Android build on the phone
 
-- **Status:** doing: built (2026-12-11), waits for the phone to be connected
+- **Status:** doing: a newer build ran on the Redmi 9A on 2026-12-16 (T-58); the checks below are not gone through
 - **Added:** 2026-12-11
 - **Area:** `mobile/`
 - **Do:** `npx expo prebuild -p android` (app.json changed), `scripts/release.sh build`, install over the released app (same key, no
@@ -848,7 +848,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-66: Earlier stops on a trip's page
 
-- **Status:** done on iOS 2026-12-16 (web and Android: T-58)
+- **Status:** done 2026-12-16 on all three (web and Android with T-58)
 - **Added:** 2026-12-16
 - **Area:** `app/` (`TripView`, `EarlierStops`)
 - **What:** the owner picked the faded line of five sketches: the line fades in from above, "16 earlier stops" in the brand colour with
@@ -857,7 +857,7 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-67: iOS: old live times in red, planner tags that fit the journey
 
-- **Status:** done on iOS 2026-12-16 (web and Android: T-58)
+- **Status:** done 2026-12-16 on all three (web and Android with T-58)
 - **Added:** 2026-12-16
 - **Area:** `app/` (`RefreshedAge`, `StationDetailView`, `PlannerView`, `TripActivityWidget`)
 - **What:** the age counter is red from 2 minutes on, and a stop's top card has it too. A journey with one vehicle
@@ -866,14 +866,14 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-68: iOS: every line of a stop, two rows at first
 
-- **Status:** done on iOS 2026-12-16 (web and Android: T-58). Trains' long names: later
+- **Status:** done 2026-12-16 on all three (web and Android with T-58). Trains' long names: later
 - **Added:** 2026-12-16
 - **Area:** `app/` (`LineBadges`)
 - **What:** a stop's badges fill two rows, then "+8" with a chevron; a tap opens all of them.
 
 ## T-69: Planner: ends on the map, and at a stop itself
 
-- **Status:** done on iOS 2026-12-16 (web and Android: T-58, with `fromStops` / `toStops` in `shared/src/planner/plan.ts`)
+- **Status:** done 2026-12-16 on all three (web and Android with T-58: `fromStops` / `toStops` in `shared/src/planner/plan.ts`)
 - **Added:** 2026-12-16
 - **Area:** `app/` (`PointPicker`, `PlannerView`, `JourneyPlanner`)
 - **What:** "Choose on the map" beside "My location": the place under the pin is the title, OK at the top right takes it (no panel over
