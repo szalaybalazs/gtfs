@@ -82,12 +82,30 @@ export default function PointPicker({ title, start, onPick, onClose }: { title: 
   }
 
   return (
-    <Modal animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal accessibilityLabel={title} animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 48, paddingHorizontal: SPACE.gutter }}>
-          <Text style={{ color: c.label, fontSize: 20, fontWeight: '700' }}>{title}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, height: 52, paddingHorizontal: SPACE.gutter }}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
             <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
+          </Pressable>
+          {/* What is under the pin, between the buttons */}
+          <View accessible style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
+            <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontWeight: '600' }}>
+              {place.name}
+            </Text>
+            <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 12 }}>
+              {place.detail ?? ' '}
+            </Text>
+          </View>
+          <Pressable
+            disabled={moving}
+            onPress={() => onPick(place)}
+            hitSlop={14}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: moving }}
+            style={({ pressed }) => ({ opacity: moving ? 0.4 : pressed ? 0.6 : 1 })}
+          >
+            <Text style={{ color: c.accent, fontSize: 17, fontWeight: '600' }}>OK</Text>
           </Pressable>
         </View>
         <View style={{ flex: 1, overflow: 'hidden', backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
@@ -97,7 +115,7 @@ export default function PointPicker({ title, start, onPick, onClose }: { title: 
               mapStyle={mapStyle}
               logo={false}
               compass={false}
-              attributionPosition={{ bottom: 8, left: 8 }}
+              attributionPosition={{ bottom: 8 + insets.bottom, left: 8 }}
               touchPitch={false}
               onRegionIsChanging={onMoving}
               onRegionDidChange={onRest}
@@ -107,29 +125,9 @@ export default function PointPicker({ title, start, onPick, onClose }: { title: 
             </Map>
           )}
           <Pin lifted={moving} color={c.accent} />
-          <RoundButton onPress={locate} label={t('map.showMyLocation')} style={{ position: 'absolute', right: 16, bottom: 16 }} c={c}>
+          <RoundButton onPress={locate} label={t('map.showMyLocation')} style={{ position: 'absolute', right: 16, bottom: 16 + insets.bottom }} c={c}>
             <LocationIcon filled={!!geo.coords} size={20} color={c.accent} style={{ opacity: geo.loading ? 0.5 : 1 }} />
           </RoundButton>
-        </View>
-        {/* Under the map, not over it, so the pin is in the middle of what is seen; always as tall, so the map keeps its size */}
-        <View style={{ margin: SPACE.gutter, marginBottom: SPACE.gutter + insets.bottom, padding: SPACE.gutter, gap: 12, borderRadius: 16, backgroundColor: c.surface }}>
-          <View style={{ gap: 2 }}>
-            <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontWeight: '600' }}>
-              {place.name}
-            </Text>
-            <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 13 }}>
-              {place.detail ?? ' '}
-            </Text>
-          </View>
-          <Pressable
-            disabled={moving}
-            onPress={() => onPick(place)}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: moving }}
-            style={({ pressed }) => ({ borderRadius: 14, backgroundColor: c.accent, paddingVertical: 14, alignItems: 'center', opacity: moving ? 0.4 : pressed ? 0.6 : 1 })}
-          >
-            <Text style={{ color: '#ffffff', fontSize: 17, fontWeight: '600' }}>{t('plan.usePlace')}</Text>
-          </Pressable>
         </View>
       </View>
     </Modal>

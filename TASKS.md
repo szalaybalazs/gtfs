@@ -876,7 +876,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Status:** done on iOS 2026-12-16 (web and Android: T-58, with `fromStops` / `toStops` in `shared/src/planner/plan.ts`)
 - **Added:** 2026-12-16
 - **Area:** `app/` (`PointPicker`, `PlannerView`, `JourneyPlanner`)
-- **What:** "Choose on the map" beside "My location". A stop picked as an end is reached at any of its platforms: no walk to its middle.
+- **What:** "Choose on the map" beside "My location": the place under the pin is the title, OK at the top right takes it (no panel over
+  the map: owner, 2026-12-16). A stop picked as an end is reached at any of its platforms: no walk to its middle.
 
 ## T-70: Planner: off the bus a stop early, to walk where it goes anyway
 
@@ -922,3 +923,20 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   - The server watches the journey and sends a push: no battery, but a journey has to be stored on the server and checked every minute, and
     it needs Apple's push key. Must fit the free tier.
 - **Done when:** a real journey with a change is ridden with the app closed, the warning comes in time, and a swapped rest is followed.
+
+## T-72: Text size and other accessibility settings on iOS and Android
+
+- **Status:** todo, planned for 2026-12-17
+- **Added:** 2026-12-16 (owner: text size is very important; iOS doesn't break but many texts keep their size; on Android most
+  grow, but line badges look bad, their text is no longer in the middle)
+- **Area:** `app/timetable/Views/` (and the widgets), `mobile/src/components/`
+- **iOS, cause:** 185 places ask for a fixed size (`.font(.system(size: 17))`), which ignores the phone's text size. One helper in
+  `Theme.swift` that scales with it (`UIFontMetrics` / `@ScaledMetric`), used everywhere; then rows that must wrap or stack at the
+  largest sizes, and the fixed widths beside them (`JourneyColumns`, badges, icons).
+- **Android, cause:** React Native scales every text, but the box around it has a fixed height: `RouteBadge` is 24 or 32 high, its
+  text outgrows it. Scale the badge with the text up to a limit (`LineBadges` already reckons with `fontScale`), and go through the other
+  38 fixed heights. Check also that Android's extra font padding is off in badges (`includeFontPadding`).
+- **Also:** bold text, higher contrast and reduced motion settings; VoiceOver and TalkBack names for icons, badges and the map's
+  stops; live and late times not told apart by colour alone; touch areas of at least 44 pt / 48 dp.
+- **Done when:** at the largest ordinary size nothing is cut off or overlaps on Home, a stop, a trip, the planner and a journey on both
+  phones; at the largest accessibility size everything can still be read; line badges keep their text in the middle.

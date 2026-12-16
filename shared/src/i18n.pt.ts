@@ -351,7 +351,6 @@ export const pt: Record<MessageKey, Message> = {
   'plan.label.no-changes': 'Sem transbordos',
   'plan.onMap': 'Escolher no mapa',
   'plan.mapPoint': 'Ponto no mapa',
-  'plan.usePlace': 'Usar este local',
   'common.showLess': 'Mostrar menos',
   'plan.reachGain': 'Chegue a {stop} em {n} min e chega {gain} min mais cedo',
   'plan.reach': 'Chegue a {stop} em {n} min para o apanhar',

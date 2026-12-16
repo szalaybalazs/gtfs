@@ -3,6 +3,7 @@
 //  timetable
 //
 //  An end of a planned journey picked on the map: the pin stays in the middle, the map moves under it.
+//  What is under it is the page's title; OK takes it.
 //
 
 import CoreLocation
@@ -33,8 +34,22 @@ struct PointPicker: View {
                 .onChange(of: tip) { read(map) }
         }
         .overlay { pin }
-        .safeAreaInset(edge: .bottom) { card }
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(place?.name ?? tr("Point on the map")).font(.system(size: 17, weight: .semibold))
+                    Text(place?.detail ?? " ").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                }
+                .lineLimit(1)
+                .accessibilityElement(children: .combine)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button { if let place { pick(place) } } label: { Text(verbatim: "OK").fontWeight(.semibold) }
+                    .tint(Theme.accent)
+                    .disabled(place == nil || moving)
+            }
+        }
         .task(id: center.map { "\($0.latitude),\($0.longitude)" }) { await name() }
     }
 
@@ -61,21 +76,6 @@ struct PointPicker: View {
             }
         .animation(.spring(duration: 0.25), value: moving)
         .allowsHitTesting(false)
-    }
-
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(place?.name ?? tr("Point on the map")).font(.system(size: 17, weight: .semibold)).lineLimit(1)
-                Text(place?.detail ?? " ").font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1)
-            }
-            Button { if let place { pick(place) } } label: { Text("Use this place").font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 6) }
-                .buttonStyle(.borderedProminent).tint(Theme.accent)
-                .disabled(place == nil || moving)
-        }
-        .padding(16)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .padding(16)
     }
 
     /// The point itself at once (it works offline), then its address

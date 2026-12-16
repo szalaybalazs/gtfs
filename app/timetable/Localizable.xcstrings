@@ -5595,23 +5595,6 @@
         }
       }
     },
-    "Use this place" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ez legyen"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usar este local"
-          }
-        }
-      }
-    },
     "Vehicle" : {
       "extractionState" : "manual",
       "localizations" : {

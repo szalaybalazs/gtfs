@@ -69,12 +69,19 @@ export default function PointPicker({ title, start, onPick, onBack }: { title: s
   useMarkers(map, markers)
 
   return (
-    <div className="absolute inset-0 z-10 flex flex-col bg-canvas pt-[env(safe-area-inset-top)]">
+    <div role="dialog" aria-label={title} className="absolute inset-0 z-10 flex flex-col bg-canvas pt-[env(safe-area-inset-top)]">
       <div className="relative flex h-11 shrink-0 items-center justify-center">
         <button type="button" onClick={onBack} aria-label={t('common.back')} className="absolute left-1 p-2 text-accent active:opacity-50">
           <ChevronIcon className="h-6 w-6 rotate-180" />
         </button>
-        <h2 className="text-[17px] font-semibold">{title}</h2>
+        {/* What is under the pin, between the buttons */}
+        <div className="min-w-0 px-16 text-center" role="status">
+          <h2 className="truncate text-[17px] leading-tight font-semibold">{place.name}</h2>
+          <p className="min-h-[1lh] truncate text-[12px] leading-tight text-secondary tabular-nums">{place.detail}</p>
+        </div>
+        <button type="button" disabled={moving} onClick={() => onPick(place)} className="absolute right-2 p-2 text-[17px] font-semibold text-accent active:opacity-50 disabled:opacity-40">
+          OK
+        </button>
       </div>
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-0 isolate">
@@ -89,18 +96,9 @@ export default function PointPicker({ title, start, onPick, onBack }: { title: s
             <span className="-mt-px h-4 w-[3px] rounded-full bg-accent" />
           </span>
         </div>
-        <button type="button" onClick={location.request} aria-label={t('map.showMyLocation')} className="absolute right-4 bottom-4 z-10 flex h-12 w-12 items-center justify-center rounded-full bg-surface text-accent shadow-lg active:opacity-70">
+        <button type="button" onClick={location.request} aria-label={t('map.showMyLocation')} className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-10 flex h-12 w-12 items-center justify-center rounded-full bg-surface text-accent shadow-lg active:opacity-70">
           <LocationIcon filled={!!here} className={`h-5 w-5 ${location.loading ? 'animate-pulse' : ''}`} />
         </button>
-      </div>
-      <div className="shrink-0 bg-surface px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-        <div className="mx-auto max-w-2xl">
-          <p className="truncate text-[17px] font-semibold">{place.name}</p>
-          <p className="min-h-[1lh] truncate text-[13px] text-secondary tabular-nums">{place.detail}</p>
-          <button type="button" disabled={moving} onClick={() => onPick(place)} className="mt-3 block w-full rounded-[14px] bg-accent py-[14px] text-center text-[17px] font-semibold text-white active:opacity-60 disabled:opacity-50">
-            {t('plan.usePlace')}
-          </button>
-        </div>
       </div>
     </div>
   )
