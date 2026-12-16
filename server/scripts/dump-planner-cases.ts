@@ -209,7 +209,7 @@ function madeEarly(w: any, baseMs: number, journeys: any[], atMs: number, how: "
   return { v: 1, at: Math.round(atMs / 1000), h: null, trips, u, c: [] };
 }
 
-type Case = { id: string; shift: number; from: any; to: any; walkKmh: number; walks: any; arrive: boolean; at: number; now: number; rt: any; routes: string[] | null; later: number; expect: string[] };
+type Case = { id: string; shift: number; from: any; to: any; walkKmh: number; walks: any; arrive: boolean; at: number; now: number; rt: any; routes: string[] | null; later: number; /** the platforms of a stop picked as an end */ fromStops?: string[]; toStops?: string[]; expect: string[] };
 const cases: Case[] = [];
 let exitWalks = 0, exitLetters = 0, changesHeld = 0, farPairs = 0;
 /** Early first vehicles a fresh plan left for a journey as good without them */
@@ -241,7 +241,7 @@ const firstKey = (j: any) => { const r = j.legs.find((l: any) => l.kind === "rid
 function run(c: Case) {
   const w = world(c.shift);
   const walks = c.walks && { access: new Map(Object.entries(c.walks.access)), egress: new Map(Object.entries(c.walks.egress)), direct: c.walks.direct };
-  const q = { from: c.from, to: c.to, settings: { walkKmh: c.walkKmh }, walks };
+  const q = { from: c.from, to: c.to, settings: { walkKmh: c.walkKmh }, walks, fromStops: c.fromStops && new Set(c.fromStops), toStops: c.toStops && new Set(c.toStops) };
   const expect: string[] = [];
   const say = (title: string, baseMs: number, journeys: any[]) => {
     expect.push(`# ${title}`);
@@ -431,7 +431,31 @@ for (const [k, [a, aLat, aLon, b, bLat, bLon]] of METRO.entries())
     run(c);
     cases.push(c);
   }
-const metroWalks = cases.slice(before).reduce((n, c) => n + c.expect.filter((l) => l.startsWith("W|") && !l.endsWith("|-|-")).length, 0);
+// ---- a stop picked as an end: its platforms are there, no walk to the middle of the stop and no exit
+const PICKED = ["Kálvin tér", "Széll Kálmán tér", "Deák Ferenc tér", "Szent János Kórház", "Hűvösvölgy", "Örs vezér tere", "Nyugati pályaudvar", "Móricz Zsigmond körtér"];
+let atPlatform = 0;
+const metroEnd = cases.length;
+for (const [k, name] of PICKED.entries()) {
+  const of = (n: string) => {
+    const all = stations.filter((s: any) => s.name.replace(/ [MH+ ]+$/, "") === n), st = all.sort((a: any, b: any) => b.stops.length - a.stops.length)[0];
+    if (!st) throw new Error(`no stop called ${n}`);
+    return { at: { name: st.name, lat: st.lat, lon: st.lon }, stops: st.stops.map((s: any) => s.stopId) };
+  };
+  const a = of(name), b = of(PICKED[(k + 3) % PICKED.length]), at = new Date(`2026-11-25T${["08:10", "13:30", "18:20"][k % 3]}:00+01:00`).getTime();
+  // (a stop to a stop, then a place to a stop, then a stop to a place)
+  const from = k % 3 === 1 ? null : a, to = k % 3 === 2 ? null : b;
+  const c: Case = { id: `${cases.length} stop ${name}`, shift: 0, from: from?.at ?? near(pick(town)), to: to?.at ?? near(pick(town)), walkKmh: pick(KMH), walks: null, arrive: k === 4, at, now: at - (k === 4 ? 3 * 3600_000 : 0), rt: k % 4 === 3 ? true : null, routes: null, later: k % 4 === 1 ? 2 : 0, fromStops: from?.stops, toStops: to?.stops, expect: [] };
+  run(c);
+  for (const l of c.expect) {
+    const [w, role, f, t, m, sec] = l.split("|"), own = role === "access" ? from?.stops.includes(t) : role === "egress" && to?.stops.includes(f);
+    if (w !== "W" || !own) continue;
+    if (f !== t || +m || +sec) throw new Error(`${c.id}: ${m} m, ${sec} s between the stop picked and its own platform`);
+    atPlatform++;
+  }
+  cases.push(c);
+}
+if (!atPlatform) throw new Error("no journey starts or ends at a platform of the stop picked");
+const metroWalks = cases.slice(before, metroEnd).reduce((n, c) => n + c.expect.filter((l) => l.startsWith("W|") && !l.endsWith("|-|-")).length, 0);
 if (exitsTable && !metroWalks) throw new Error("no walk through a metro exit in the metro cases");
 if (exitsTable && !changesHeld) throw new Error("no change inside a metro station in any case");
 if (!gone || !early) throw new Error("no case with an early first vehicle");

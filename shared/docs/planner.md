@@ -226,7 +226,7 @@ Tested in two forms (`bounds.ts`, last section of the script; 132 queries):
 - The router is asked only for the walk to the exit a plan chose (from the estimates): another exit can be nearer by
   street than it looked, and is found only if a later plan picks it.
 - The server's parity script doesn't cover it. iOS's copy is compared by `app/parity/planner/run.sh` (README there):
-  368 cases, about 3 400 journeys, with made-up realtime, "Later", arrive-by, loops, the night the clocks go back and the
+  376 cases, about 3 400 journeys, with made-up realtime, "Later", arrive-by, loops, the night the clocks go back and the
   metro's exits (2026-12-16: identical, with and without the exits file).
 - With OSM's walks (`WALK_GRAPH=… npx tsx scripts/try-planner.ts`, 2026-12-11): 50 414 of 50 596 footpaths have a real walk,
   142 none; every invariant holds on 563 journeys; the fastest arrival equals the connection scan's in 160 of 162 queries (the

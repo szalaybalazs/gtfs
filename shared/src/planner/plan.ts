@@ -90,6 +90,9 @@ export type PlanQuery = {
   delays?: PlanDelays | null
   /** real walking metres at the ends, where a router gave them (./walks.ts); the others are estimated */
   walks?: KnownWalks | null
+  /** the platforms of a stop picked as an end: being at one is being there, with no walk to the middle of the stop */
+  fromStops?: ReadonlySet<string>
+  toStops?: ReadonlySet<string>
 }
 
 /**
@@ -252,7 +255,7 @@ type Ends = Near & { idx: Int32Array }
  * where the walk (`w`: a router's metres where known, else the straight line) plus the exit's seconds (`in` when `boarding`,
  * else `out`) is least at the pace of `walk`.
  */
-function around(net: Network, p: Place, radius: number, w: KnownWalks['access'], boarding: boolean, detour: number, walk: (d: number) => number): Near {
+function around(net: Network, p: Place, radius: number, w: KnownWalks['access'], own: ReadonlySet<string> | undefined, boarding: boolean, detour: number, walk: (d: number) => number): Near {
   const x = net.exits
   const gather = (radius: number) => {
     const r = stopsNear(net, p.lat, p.lon, radius)
@@ -287,6 +290,12 @@ function around(net: Network, p: Place, radius: number, w: KnownWalks['access'],
   // Distances are "estimate metres" (straight line, or a known walk / detour: network.ts fpMetres); x detour = the walk
   const out: Near = { stops: r.stops, dist: [], add: [], exit: [] }
   r.stops.forEach((s, i) => {
+    if (own?.has(net.data.stops[s])) {
+      out.dist.push(0)
+      out.add.push(0)
+      out.exit.push(null)
+      return
+    }
     const pl = x ? x.platform[s] : -1
     if (pl < 0) {
       const m = w ? w.get(net.data.stops[s]) : null
@@ -339,7 +348,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
     r.stops.forEach((s, i) => (idx[s] = i))
     return { ...r, idx }
   }
-  const acc = ends(around(net, q.from, S.maxAccessM, q.walks?.access, true, S.detour, walk)), egr = around(net, q.to, S.maxAccessM, q.walks?.egress, false, S.detour, walk)
+  const acc = ends(around(net, q.from, S.maxAccessM, q.walks?.access, q.fromStops, true, S.detour, walk)), egr = around(net, q.to, S.maxAccessM, q.walks?.egress, q.toStops, false, S.detour, walk)
   const result = (journeys: Journey[]): PlanResult => ({ baseMs, date, journeys, runs: ws.runs - runs0 })
   const direct = q.walks?.direct != null && q.walks.direct > 0 ? q.walks.direct / S.detour : metres(q.from.lat, q.from.lon, q.to.lat, q.to.lon)
   const pool: J[] = []
@@ -631,10 +640,12 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
       }
     }
     if (!j.rides.length) legs.push({ kind: 'walk', role: 'direct', from: q.from, to: q.to, distanceM: j.walkM, durationS: j.walkS, stationS: 0, minS: 0, fromExit: null, toExit: null, start: j.leave, connection: null })
+    // (at a platform of the stop picked, the platform is the end)
+    const end = (s: number, own: ReadonlySet<string> | undefined, place: Place) => (own?.has(net.data.stops[s]) ? stopRef(s) : place)
     j.rides.forEach((r, i) => {
       const c = j.conns[i]
       const line = lines[r.line]
-      if (i === 0) legs.push({ kind: 'walk', role: 'access', from: q.from, to: stopRef(j.accStop), distanceM: Math.round(c.distM * S.detour), durationS: c.walkS, stationS: c.fixS, minS: 0, fromExit: null, toExit: c.toExit, start: j.leave, connection: connection(0) })
+      if (i === 0) legs.push({ kind: 'walk', role: 'access', from: end(j.accStop, q.fromStops, q.from), to: stopRef(j.accStop), distanceM: Math.round(c.distM * S.detour), durationS: c.walkS, stationS: c.fixS, minS: 0, fromExit: null, toExit: c.toExit, start: j.leave, connection: connection(0) })
       else legs.push({ kind: 'walk', role: 'transfer', from: stopRef(alightStop(j.rides[i - 1])), to: stopRef(boardStop(r)), distanceM: Math.round(c.distM * S.detour), durationS: c.walkS, stationS: c.fixS, minS: c.minS, fromExit: c.fromExit, toExit: c.toExit, start: arrOf(j.rides[i - 1]), connection: connection(i) })
       const route = line.route, pattern = route.patterns[line.pattern]
       const meta = book?.meta.get(route.routeId)
@@ -668,7 +679,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
     })
     if (j.rides.length) {
       const last = j.rides[j.rides.length - 1]
-      legs.push({ kind: 'walk', role: 'egress', from: stopRef(j.egrStop), to: q.to, distanceM: Math.round(j.egrDist * S.detour), durationS: j.arr - arrOf(last), stationS: j.egrAdd, minS: 0, fromExit: j.egrExit, toExit: null, start: arrOf(last), connection: null })
+      legs.push({ kind: 'walk', role: 'egress', from: stopRef(j.egrStop), to: end(j.egrStop, q.toStops, q.to), distanceM: Math.round(j.egrDist * S.detour), durationS: j.arr - arrOf(last), stationS: j.egrAdd, minS: 0, fromExit: j.egrExit, toExit: null, start: arrOf(last), connection: null })
     }
     return {
       kind: j.kind,

@@ -71,6 +71,8 @@ for c in doc["cases"] as! [[String: Any]] {
         return JourneyPoint(name: p["name"] as? String, lat: (p["lat"] as! NSNumber).doubleValue, lon: (p["lon"] as! NSNumber).doubleValue)
     }
     var q = JourneyQuery(from: place("from"), to: place("to"))
+    q.fromStops = Set(c["fromStops"] as? [String] ?? [])
+    q.toStops = Set(c["toStops"] as? [String] ?? [])
     q.settings.walkKmh = (c["walkKmh"] as! NSNumber).doubleValue
     if let walks = c["walks"] as? [String: Any] {
         func metres(_ k: String) -> [String: Double] { (walks[k] as! [String: NSNumber]).mapValues(\.doubleValue) }

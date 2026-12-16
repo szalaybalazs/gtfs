@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { localDate } from '../schedule/engine'
 import { realtimeNow } from '../schedule/realtime'
 import { scheduleEngine, scheduleExits, scheduleWalks, storedScheduleLoaded, useSchedule } from '../schedule/store'
-import { useStopsSnapshot, type SnapshotStation } from '../stopsSnapshot'
+import { snapshotStation, useStopsSnapshot, type SnapshotStation } from '../stopsSnapshot'
 import type { TFunction } from '../i18n'
 import { realtimeStatus } from '../realtimeStatus'
 import { buildNetwork, stopsFromSnapshot, timetableFor, type Network, type PlanDelays } from './network'
@@ -23,7 +23,8 @@ import type { PlanMode } from './places'
 
 /** A journey with the midnight its seconds count from (lists can hold journeys of two service days) */
 export type PlannedJourney = { key: string; baseMs: number; journey: Journey }
-type Point = { lat: number; lon: number; name?: string }
+/** `stationId`: a stop picked as an end; any of its platforms is there */
+type Point = { lat: number; lon: number; name?: string; stationId?: string }
 export type PlannerQuery = { from: Point | null; to: Point | null; mode: PlanMode; at: number | null; walkKmh: number; /** false pauses the 30 s refresh */ active: boolean }
 
 const REFRESH_MS = 30_000
@@ -69,6 +70,10 @@ export function network(stations: SnapshotStation[]) {
   return { net: cache.net, book: engine.book }
 }
 
+const platforms = (p: Point) => (p.stationId ? new Set(snapshotStation(p.stationId)?.stops?.map((s) => s.stopId)) : undefined)
+/** What every search of a question is given */
+const endsOf = (net: Network, from: Point, to: Point, walkKmh: number) => ({ from, to, settings: { walkKmh }, walks: knownWalks(net, from, to), fromStops: platforms(from), toStops: platforms(to) })
+
 const rides = (j: Journey) => j.legs.filter((l): l is RideLeg => l.kind === 'ride')
 const listOf = (r: PlanResult): PlannedJourney[] => r.journeys.map((journey) => ({ key: journeyKey(journey), baseMs: r.baseMs, journey }))
 const stopsOf = (list: PlannedJourney[]) => [...new Set(list.flatMap((p) => rides(p.journey).flatMap((r) => [r.from.stopId, r.to.stopId])))].sort()
@@ -101,7 +106,7 @@ function moreJourneys(net: NonNullable<ReturnType<typeof network>>, { from, to, 
   const seen = new Set([...f.first, ...f.extra].map((p) => p.key))
   // (a first list that has moved on past it, as "now" does with time, starts it again)
   const last = f.later && f.later.at >= f.at ? f.later : { at: f.at, departures: withRides(f.first).filter((p) => p.journey.kind !== 'hurry').map(departMs) }
-  const more = planLater(net.net, net.book, { from, to, settings: { walkKmh }, delays: live, walks: knownWalks(net.net, from, to) }, last, seen)
+  const more = planLater(net.net, net.book, { ...endsOf(net.net, from, to, walkKmh), delays: live }, last, seen)
   return { ...f, extra: [...f.extra, ...listOf(more)], later: more.last, ended: more.ended }
 }
 
@@ -126,7 +131,7 @@ export function usePlanner(q: PlannerQuery) {
 
   // Rounded to about 10 m: a new GPS fix a few steps away ("My location" as an end) is the same question, not a new plan
   const near = (n: number) => Math.round(n * 1e4)
-  const key = q.from && q.to ? [near(q.from.lat), near(q.from.lon), near(q.to.lat), near(q.to.lon), q.mode, q.mode === 'now' ? '' : q.at, q.walkKmh, schedule.version].join('|') : null
+  const key = q.from && q.to ? [near(q.from.lat), near(q.from.lon), near(q.to.lat), near(q.to.lon), q.from.stationId, q.to.stationId, q.mode, q.mode === 'now' ? '' : q.at, q.walkKmh, schedule.version].join('|') : null
   const [found, setFound] = useState<Found | null>(null)
   const latest = useRef({ q, found, live: null as Live })
   latest.current.q = q
@@ -150,7 +155,7 @@ export function usePlanner(q: PlannerQuery) {
       if (!from || !to) return
       const when = mode === 'now' || at == null ? Date.now() : at
       const plan = (live: Live) => {
-        const ends = { from, to, settings: { walkKmh }, walks: knownWalks(net.net, from, to) }
+        const ends = endsOf(net.net, from, to, walkKmh)
         return listOf(
           mode === 'arrive'
             ? planArriveBy(net.net, net.book, { ...ends, arriveBy: when, now: Date.now() })
