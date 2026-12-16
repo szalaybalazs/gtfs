@@ -3,6 +3,27 @@
 The project's task list. One section per task, newest at the bottom. IDs are never reused.
 Status: `todo`, `doing`, `done`. When a task is done, change its status and leave it here.
 
+## Where things stand (2026-12-17)
+
+**Done 2026-12-16/17** (T-3, T-54 to T-71; merged into `main`, not deployed, no APK released): journey mode on all three apps, line and trip
+pages from the stored timetable, live times kept 10 min with their age, calmer planner, finer line shapes, Volán's stops merged into
+BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
+
+**Decided by the owner:**
+- Journey: native sheet on iOS (grows out of the bar from 26.1, plain on 18), an ordinary page on Android, a sheet on the web. The web's
+  journey mode stays for now, may go later.
+- One button, "Other ways on"; "End journey" under the journey; the lock screen shows whole minutes, no age of the times.
+- The hurry notice goes once it can't help, and is never on a started journey.
+- One delay rule everywhere (under a minute is on time). Each fact is stored once. Live times are not kept after a swipe away.
+- The map doesn't move when a sheet opens. A place on the map is picked with OK in the title bar, no panel.
+
+**Next:**
+1. Try the Android build by hand (MIUI refuses installs over USB; the APK of 2026-12-17 is in the phone's Downloads): journey page, its
+   notification, earlier departures, the hurry notice. The web's journey changes haven't been seen on screen either.
+2. Ride a real journey with a change.
+3. Deploy and import: the shapes (T-63) and merged stops (T-64) wait for it. Favourites on merged Volán stops must be saved again.
+4. T-72 (text size), then T-71's iOS warnings while the app sleeps, T-74, T-73.
+
 ## T-1: Share the offline schedule with the iOS widgets
 
 - **Status:** done (2026-12-11): the schedule lives in the App Group container, the widgets decode the lines they need from it
