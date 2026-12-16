@@ -26,7 +26,7 @@ export default function OtherWays({ a, live, at, onDone }: { a: ActiveJourney; l
       accessibilityRole="button"
       style={({ pressed }) => ({ borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row })}
     >
-      <JourneySummary planned={rest} now={null} />
+      <JourneySummary onward planned={rest} now={null} />
     </Pressable>
   )
   const heading = (text: string) => <Text style={{ color: c.label, fontSize: 17, fontWeight: '600', paddingHorizontal: 4, paddingTop: 4 }}>{text}</Text>

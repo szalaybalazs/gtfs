@@ -56,6 +56,8 @@ function put(a: ActiveJourney | null) {
 
 export const activeJourney = () => (active === undefined ? (active = read()) : active)
 export const useActiveJourney = () => useSyncExternalStore(subscribe, activeJourney, activeJourney)
+/** Whether this journey is the one under way */
+export const isStarted = (a: ActiveJourney | null, j: Journey) => !!a && journeyKey(a.planned.journey) === journeyKey(j)
 export const startJourney = (planned: PlannedJourney, to: Point) => put({ planned, to, startedAt: Date.now() })
 export function endJourney() {
   sheet = false

@@ -14,7 +14,7 @@ import RouteBadge from './RouteBadge'
 import Struck from './Struck'
 
 /** A journey in a few lines: its lines in order, the first departure, when to leave and the one warning (web's JourneySummary) */
-export default function JourneySummary({ planned, now, chosen }: { planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** ms, set when leaving now: "Leave in 5 min" */ now: number | null; /** The chosen journey (the map's card), not one of the options */ chosen?: boolean }) {
+export default function JourneySummary({ planned, now, chosen, onward }: { planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** ms, set when leaving now: "Leave in 5 min" */ now: number | null; /** The chosen journey (the map's card), not one of the options */ chosen?: boolean; /** Another way on in a started journey: no hurry notice */ onward?: boolean }) {
   const t = useT()
   const c = useColors()
   const { journey: j, baseMs } = planned
@@ -75,7 +75,7 @@ export default function JourneySummary({ planned, now, chosen }: { planned: Pick
           ))}
         </View>
       )}
-      <HurryNow planned={planned} />
+      {!onward && <HurryNow planned={planned} />}
       {warning?.kind === 'risky' && <Text style={{ color: c.warn, fontSize: 15, fontWeight: '500' }}>{t('plan.riskyAt', { stop: stopPhrase(t.locale, warning.stop) })}</Text>}
     </View>
   )

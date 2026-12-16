@@ -10,7 +10,7 @@ import { ChevronIcon, LiveIcon, WalkIcon } from './Icons'
 import RouteBadge from './RouteBadge'
 
 /** A journey in a few lines: its lines in order, the first departure, when to leave and the one warning (the plan's cards, the map's card). */
-export default function JourneySummary({ planned, now, bare }: { planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** set when leaving now: "Leave in 5 min" */ now: number | null; /** In the map's card (the chosen journey): room for its close button */ bare?: boolean }) {
+export default function JourneySummary({ planned, now, bare, onward }: { planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** set when leaving now: "Leave in 5 min" */ now: number | null; /** In the map's card (the chosen journey): room for its close button */ bare?: boolean; /** Another way on in a started journey: no hurry notice */ onward?: boolean }) {
   const t = useT()
   const chosen = !!bare
   const { journey: j, baseMs } = planned
@@ -68,8 +68,8 @@ export default function JourneySummary({ planned, now, bare }: { planned: Pick<P
           ))}
         </div>
       )}
-      {(warning?.kind === 'hurry' || warning?.kind === 'missed') && (
-        <div className="mt-2">
+      {!onward && (warning?.kind === 'hurry' || warning?.kind === 'missed') && (
+        <div className="mt-2 empty:hidden">
           <HurryNow planned={planned} />
         </div>
       )}

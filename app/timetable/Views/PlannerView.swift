@@ -218,6 +218,8 @@ struct JourneyCard: View {
     var countdown = true
     /// In the map's sheet: no card around it, no warnings (the page under it has them)
     var bare = false
+    /// Another way on in a started journey: no hurry notice
+    var onward = false
 
     var body: some View {
         let j = journey
@@ -246,7 +248,7 @@ struct JourneyCard: View {
                 }
             }
             if !bare { switch j.warning {
-            case .hurry, .gone: HurryNow(journey: j)
+            case .hurry, .gone: if !onward { HurryNow(journey: j) }
             case .risky(let stop):
                 Label(tr("Risky change at \(stopPhrase(stop))"), systemImage: "exclamationmark.triangle.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(.orange)
             case nil: EmptyView()
@@ -312,6 +314,11 @@ extension Journey {
     /// Gone: the first vehicle has left, or leaves before you can be at its stop even hurrying (only on a journey already
     /// being looked at: the list never offers one).
     enum Warning { case gone(stop: String, instead: Date?), hurry(Ride, missed: Date?), risky(stop: String) }
+    /// Until when walking faster can still catch the first vehicle from where you start (shared/src/planner/usePlanner.ts)
+    var hurryUntil: Date? {
+        guard legs.count > 1, case .walk(let w) = legs[0], case .ride(let r) = legs[1] else { return nil }
+        return r.departure.addingTimeInterval(-w.leastS(PlannerSettings().hurryFactor))
+    }
     var warning: Warning? {
         for (i, leg) in legs.enumerated() {
             guard case .walk(let w) = leg, let c = w.connection else { continue }
@@ -329,9 +336,16 @@ extension Journey.Connection {
 }
 
 /// "Reach the stop within 11 min and you arrive 5 min earlier": only for what has to be done now, catching the first vehicle.
+/// Until walking faster can't catch it any more from where you start (`hurryUntil`): then you are on your way or won't make it, and
+/// counting on to 0 helps neither. Never on the journey under way: its bar says what to do.
 struct HurryNow: View {
     let journey: Journey
-    var body: some View {
+    private let active = ActiveJourney.shared
+    @State private var over: Date?
+
+    var body: some View { if active.model?.journey.id != journey.id { notice } }
+
+    @ViewBuilder private var notice: some View {
         if case .gone(let stop, let instead) = journey.warning {
             // Said plainly, nothing to hurry for
             Text([tr("You can no longer catch it at \(stopPhrase(stop))") + ".", instead.map { tr("You arrive at \(TimeFormat.clock($0)) instead") + "." }].compactMap { $0 }.joined(separator: " "))
@@ -341,7 +355,7 @@ struct HurryNow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.color(.late).opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        if case .hurry(let ride, let missed) = journey.warning {
+        if case .hurry(let ride, let missed) = journey.warning, let until = journey.hurryUntil, until > Date(), over != until {
             TimelineView(.periodic(from: .now, by: 10)) { context in
                 let left = max(0, Int(ride.departure.timeIntervalSince(max(context.date, journey.departure)) / 60))
                 let stop = stopPhrase(ride.from.name ?? ""), gain = journey.gainS.map { Int((Double($0) / 60).rounded()) } ?? 0
@@ -355,6 +369,10 @@ struct HurryNow: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .task(id: until) {
+                try? await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow)))
+                if !Task.isCancelled { over = until }
             }
         }
     }

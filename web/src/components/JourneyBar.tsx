@@ -144,7 +144,7 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
       }}
       className="block w-full rounded-2xl bg-surface px-gutter py-row text-left active:bg-fill"
     >
-      <JourneySummary planned={rest} now={null} />
+      <JourneySummary onward planned={rest} now={null} />
     </button>
   )
   return (

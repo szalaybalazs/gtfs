@@ -238,7 +238,7 @@ private struct RestList: View {
 
     private func cards(_ ways: [ActiveJourney.Way]) -> some View {
         ForEach(ways) { way in
-            Button { active.take(way, for: model); done() } label: { JourneyCard(journey: way.rest, now: .now, countdown: false) }.buttonStyle(.plain)
+            Button { active.take(way, for: model); done() } label: { JourneyCard(journey: way.rest, now: .now, countdown: false, onward: true) }.buttonStyle(.plain)
         }
     }
 }

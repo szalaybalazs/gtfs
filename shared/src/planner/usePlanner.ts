@@ -6,7 +6,7 @@ import { snapshotStation, useStopsSnapshot, type SnapshotStation } from '../stop
 import type { TFunction } from '../i18n'
 import { realtimeStatus } from '../realtimeStatus'
 import { buildNetwork, stopsFromSnapshot, timetableFor, type Network, type PlanDelays } from './network'
-import { journeyKey, liveDelays, planArriveBy, planJourneys, planLater, type Connection, type Journey, type LaterFrom, type PlanResult, type RideLeg, type WalkLeg } from './plan'
+import { journeyKey, leastS, liveDelays, planArriveBy, planJourneys, planLater, type Connection, type Journey, type LaterFrom, type PlanResult, type RideLeg, type WalkLeg } from './plan'
 import { listed, missesChange } from './live'
 import { decodeExits, type ExitsTable } from './exits'
 import { applyWalks, decodeWalks, fetchWalks, knownWalks, missingWalks, type WalkTable } from './walks'
@@ -297,6 +297,15 @@ export function journeyWarning(j: Journey): JourneyWarning | null {
   return change ? of(change, 'risky') : null
 }
 export type JourneyWarning = { kind: 'missed' | 'hurry' | 'risky'; stop: string; /** the vehicle's departure, as the feed has it, and its line */ dep: number; line: string; gainS: number | null; ifMissed: number | null }
+
+/**
+ * Until when (ms) walking faster can still catch the first vehicle from where you start. After that the hurry notice goes: you
+ * are on your way, or you won't make it, and counting on to 0 helps neither. iOS: `hurryUntil` (PlannerView.swift)
+ */
+export function hurryUntil({ journey: j, baseMs }: Pick<PlannedJourney, 'journey' | 'baseMs'>): number {
+  const walk = j.legs[0], ride = j.legs[1]
+  return walk?.kind === 'walk' && ride?.kind === 'ride' ? baseMs + (ride.dep - leastS(walk)) * 1000 : 0
+}
 
 /** "Reach the stop within 11 min and you arrive 5 min earlier. Miss it and you arrive at 18:34." */
 export function hurryText(t: TFunction, { journey: j, baseMs }: Pick<PlannedJourney, 'journey' | 'baseMs'>, w: JourneyWarning, now: number, clock: (seconds: number) => string) {

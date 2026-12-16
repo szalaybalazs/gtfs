@@ -937,6 +937,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
   the latest four; a swapped change could say "hurry" with time to spare; Android: journey pages of several tabs lost each other, one
   stayed after the end, the notification kept a vehicle swapped away; iOS: the lock screen's starts and updates now wait for each other;
   web and Android keep a journey's live times 10 min, as iOS. Journey mode is now part of `app/parity/planner/run.sh`.
+- **Hurry notice (owner, 2026-12-17), all three:** "Reach the stop within 3 min" goes once even a fast walk from where you start can't catch
+  the vehicle (it counted down to 0), and is never on a started journey or its other ways on. Not seen on web or Android yet.
 - **Left on iOS:** a notification when a change turns risky or missed, once per change of state, with "Other ways on" on it.
 - **The hard part of that:** a sleeping app hears nothing. Two ways:
   - The app stays awake with background location while a journey runs (as navigation apps do): no server and no AWS cost, and it
