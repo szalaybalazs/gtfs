@@ -15,7 +15,7 @@ import { AgeSince } from './RefreshedAge'
 import RouteBadge from './RouteBadge'
 
 /** What to do now, how fresh the times are, then every leg in order. */
-export default function JourneyTimeline({ live }: { live: LiveJourney }) {
+export default function JourneyTimeline({ live, swaps, onSwap }: { live: LiveJourney; /** A started journey: what can be changed at a ride (journeyMode.ts) */ swaps?: (at: number) => { others: boolean; missed: boolean }; onSwap?: (at: number, missed: boolean) => void }) {
   const t = useT()
   const { journey: j, baseMs, options, updated } = live
   const first = j.legs[0], last = j.legs[j.legs.length - 1]
@@ -39,7 +39,7 @@ export default function JourneyTimeline({ live }: { live: LiveJourney }) {
             <p className="py-2 text-[17px] font-semibold">{first.from.name ?? t('plan.myLocation')}</p>
           </Row>
         )}
-        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} />))}
+        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} swap={swaps?.(i)} onSwap={(missed) => onSwap?.(i, missed)} />))}
         {!there(last) && (
           <Row time={clock(baseMs, j.arrival)} mark={<End />}>
             <p className="py-2 text-[17px] font-semibold">{last.to.name ?? t('plan.destination')}</p>
@@ -116,7 +116,7 @@ const tripLink = (r: RideLeg) => {
   return { to: `/trips/${encodeURIComponent(tripId)}?date=${date}&from=${encodeURIComponent(from)}`, state: { route: rideRoute(r), headsign: r.headsign } }
 }
 
-function Ride({ leg, baseMs, others, folded }: { leg: RideLeg; baseMs: number; others: RideLeg[]; /** The other vehicles in one line */ folded: boolean }) {
+function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: { others: boolean; missed: boolean }; onSwap: (missed: boolean) => void; leg: RideLeg; baseMs: number; others: RideLeg[]; /** The other vehicles in one line */ folded: boolean }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const [othersOpen, setOthersOpen] = useState(false)
@@ -156,6 +156,17 @@ function Ride({ leg, baseMs, others, folded }: { leg: RideLeg; baseMs: number; o
           <ChevronIcon className="h-4 w-4 shrink-0 text-secondary/60" />
         </Link>
       </Row>
+      {(swap?.others || swap?.missed) && (
+        <Row mark={<Bar color={color} />}>
+          <div className="flex flex-wrap gap-2 py-1.5">
+            {([['journey.iMissed', swap.missed, true], ['journey.others', swap.others, false]] as const).map(([label, shown, missed]) => shown && (
+              <button key={label} type="button" onClick={() => onSwap(missed)} className="rounded-full bg-accent/10 px-3 py-1.5 text-[13px] font-semibold text-accent active:opacity-60">
+                {t(label)}
+              </button>
+            ))}
+          </div>
+        </Row>
+      )}
       <Row mark={<Bar color={color} />}>
         <button type="button" disabled={!leg.via.length} onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-1 py-1.5 text-[13px] text-secondary active:opacity-60">
           {t('trip.statsStops', { n: leg.via.length + 1 })} · {durationText(t, leg.arr - leg.dep)}

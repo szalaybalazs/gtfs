@@ -24,7 +24,7 @@ import type { PlanMode } from './places'
 /** A journey with the midnight its seconds count from (lists can hold journeys of two service days) */
 export type PlannedJourney = { key: string; baseMs: number; journey: Journey }
 /** `stationId`: a stop picked as an end; any of its platforms is there */
-type Point = { lat: number; lon: number; name?: string; stationId?: string }
+export type Point = { lat: number; lon: number; name?: string; stationId?: string; /** one platform: you stand there */ stopId?: string }
 export type PlannerQuery = { from: Point | null; to: Point | null; mode: PlanMode; at: number | null; walkKmh: number; /** false pauses the 30 s refresh */ active: boolean }
 
 const REFRESH_MS = 30_000
@@ -70,22 +70,22 @@ export function network(stations: SnapshotStation[]) {
   return { net: cache.net, book: engine.book }
 }
 
-const platforms = (p: Point) => (p.stationId ? new Set(snapshotStation(p.stationId)?.stops?.map((s) => s.stopId)) : undefined)
+const platforms = (p: Point) => (p.stopId ? new Set([p.stopId]) : p.stationId ? new Set(snapshotStation(p.stationId)?.stops?.map((s) => s.stopId)) : undefined)
 /** What every search of a question is given */
-const endsOf = (net: Network, from: Point, to: Point, walkKmh: number) => ({ from, to, settings: { walkKmh }, walks: knownWalks(net, from, to), fromStops: platforms(from), toStops: platforms(to) })
+export const endsOf = (net: Network, from: Point, to: Point, walkKmh: number) => ({ from, to, settings: { walkKmh }, walks: knownWalks(net, from, to), fromStops: platforms(from), toStops: platforms(to) })
 
 const rides = (j: Journey) => j.legs.filter((l): l is RideLeg => l.kind === 'ride')
-const listOf = (r: PlanResult): PlannedJourney[] => r.journeys.map((journey) => ({ key: journeyKey(journey), baseMs: r.baseMs, journey }))
-const stopsOf = (list: PlannedJourney[]) => [...new Set(list.flatMap((p) => rides(p.journey).flatMap((r) => [r.from.stopId, r.to.stopId])))].sort()
+export const listOf = (r: PlanResult): PlannedJourney[] => r.journeys.map((journey) => ({ key: journeyKey(journey), baseMs: r.baseMs, journey }))
+export const stopsOf = (list: PlannedJourney[]) => [...new Set(list.flatMap((p) => rides(p.journey).flatMap((r) => [r.from.stopId, r.to.stopId])))].sort()
 const departMs = (p: PlannedJourney) => p.baseMs + p.journey.departure * 1000
 
 /** The delays plans are made with, and what they were read from: the stops' answers (`sig`) */
-type Live = (PlanDelays & { sig: string }) | null
+export type Live = (PlanDelays & { sig: string }) | null
 /**
  * The delays known now for these stops (never waits). `held`, the ones in use, are kept while nothing newer has come: plans
  * made with the same object share its timetable.
  */
-function liveFor(stops: string[], list: PlannedJourney[], held: Live): Live {
+export function liveFor(stops: string[], list: PlannedJourney[], held: Live): Live {
   if (!stops.length) return null
   const { rt, at } = realtimeNow(stops, false)
   if (!rt.updates.length && !rt.cancelled.size) return null
@@ -97,11 +97,11 @@ function liveFor(stops: string[], list: PlannedJourney[], held: Live): Live {
 }
 
 /** `at`: when the first list leaves from (ms); `later`: where "Later" got to (null: nowhere yet) */
-type Found = { key: string; at: number; first: PlannedJourney[]; extra: PlannedJourney[]; later: LaterFrom | null; ended: boolean }
+export type Found = { key: string; at: number; first: PlannedJourney[]; extra: PlannedJourney[]; later: LaterFrom | null; ended: boolean }
 const withRides = (l: PlannedJourney[]) => l.filter((p) => p.journey.rides > 0)
 
 /** The next journeys ("Later", plan.ts `planLater`): on from the last such search, or from the first list */
-function moreJourneys(net: NonNullable<ReturnType<typeof network>>, { from, to, walkKmh }: PlannerQuery, f: Found, live: Live): Found {
+export function moreJourneys(net: NonNullable<ReturnType<typeof network>>, { from, to, walkKmh }: PlannerQuery, f: Found, live: PlanDelays | null): Found {
   if (!from || !to) return f
   const seen = new Set([...f.first, ...f.extra].map((p) => p.key))
   // (a first list that has moved on past it, as "now" does with time, starts it again)
@@ -270,8 +270,9 @@ export function usePlanner(q: PlannerQuery) {
 
 // ---- The journey being looked at (the details page reads it; gone after a reload)
 
-let selected: PlannedJourney | null = null
-export const selectJourney = (p: PlannedJourney | null) => (selected = p)
+let selected: { planned: PlannedJourney; to: Point } | null = null
+/** `to`: where it was planned to, for starting it (activeJourney.ts) */
+export const selectJourney = (planned: PlannedJourney, to: Point) => (selected = { planned, to })
 export const selectedJourney = () => selected
 
 // ---- What the screens say about a journey

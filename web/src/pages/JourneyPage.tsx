@@ -6,6 +6,7 @@ import NavBar from '../components/NavBar'
 import { clock, durationText } from '@gone/shared/planner/text'
 import { useT } from '@gone/shared/i18n'
 import { useWalkKmh } from '@gone/shared/planner/places'
+import { startJourney, useActiveJourney } from '@gone/shared/planner/activeJourney'
 import { useLiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { selectedJourney } from '@gone/shared/planner/usePlanner'
 
@@ -15,8 +16,10 @@ const JourneyMap = lazy(() => import('../components/JourneyMap'))
 /** One planned journey as it stands now: its legs and vehicles on the map, and as a timeline. */
 export default function JourneyPage() {
   const t = useT()
-  const [planned] = useState(selectedJourney)
+  const [selected] = useState(selectedJourney)
+  const planned = selected?.planned ?? null
   const live = useLiveJourney(planned, useWalkKmh())
+  const started = useActiveJourney()?.planned.key === planned?.key
   // Opened without a journey (a reload): back to the planner
   if (!live) return <Navigate to="/plan" replace />
   const { journey: j, baseMs } = live
@@ -37,6 +40,19 @@ export default function JourneyPage() {
             <MiniMap height={220} preview={<JourneyMap live={live} />} expand={(close) => <JourneyMap live={live} onClose={close} />} />
           </Suspense>
         </div>
+        {!started && baseMs + j.arrival * 1000 > Date.now() && (
+          <button
+            type="button"
+            onClick={() => {
+              // For the warnings when the page is in the background
+              if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission()
+              startJourney({ key: planned!.key, baseMs, journey: j }, selected!.to)
+            }}
+            className="w-full rounded-[14px] bg-accent py-[14px] text-[17px] font-semibold text-white active:opacity-60"
+          >
+            {t('journey.start')}
+          </button>
+        )}
         <JourneyTimeline live={live} />
       </main>
     </div>

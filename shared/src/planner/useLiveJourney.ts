@@ -37,9 +37,16 @@ export function useLiveJourney(planned: PlannedJourney | null, walkKmh: number):
   const { version } = useSchedule()
   const { stations } = useStopsSnapshot()
   const baseMs = planned?.baseMs ?? 0
-  const [now, setNow] = useState<{ journey: Journey; options: Map<number, RideLeg[]>; updated: number | null } | null>(null)
+  const [seenNow, setNow] = useState<{ of: PlannedJourney; journey: Journey; options: Map<number, RideLeg[]>; updated: number | null } | null>(null)
   // What the feed no longer mentions keeps its last known time: each look starts from the last one's journey
   const last = useRef<Journey | null>(planned?.journey ?? null)
+  // Another journey in its place (a started one whose rest was changed) starts afresh
+  const of = useRef(planned)
+  if (of.current !== planned) {
+    of.current = planned
+    last.current = planned?.journey ?? null
+  }
+  const now = seenNow?.of === planned ? seenNow : null
   const stops = useRef<string[]>([])
 
   useEffect(() => {
@@ -55,7 +62,7 @@ export function useLiveJourney(planned: PlannedJourney | null, walkKmh: number):
       const { found, stops: wanted } = net ? journeyOptions(net.net, net.book, journey, baseMs, Date.now(), rt) : { found: new Map<number, RideLeg[]>(), stops: [...new Set(own)].sort() }
       last.current = journey
       stops.current = wanted
-      setNow((old) => ({ journey, options: found, updated: at ?? old?.updated ?? null }))
+      setNow((old) => ({ of: planned, journey, options: found, updated: at ?? old?.updated ?? null }))
       return wanted
     }
     const refresh = () => {

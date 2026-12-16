@@ -158,7 +158,7 @@ export default function Plan() {
             <View key={`${p.baseMs}|${p.key}`} style={card}>
               <Pressable
                 onPress={() => {
-                  selectJourney(p)
+                  selectJourney(p, resolve(form.to)!)
                   router.push('/journey')
                 }}
                 android_ripple={{ color: c.fill }}

@@ -1,4 +1,5 @@
 import { useT } from '@gone/shared/i18n'
+import { startJourney, useActiveJourney } from '@gone/shared/planner/activeJourney'
 import { useWalkKmh } from '@gone/shared/planner/places'
 import { clock, durationText } from '@gone/shared/planner/text'
 import { useLiveJourney } from '@gone/shared/planner/useLiveJourney'
@@ -11,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Header from '../../../components/Header'
 import JourneyMap from '../../../components/JourneyMap'
 import JourneyTimeline from '../../../components/JourneyTimeline'
+import { journeyFollow } from '../../../lib/tripFollow'
 import { SPACE, useColors } from '../../../theme'
 
 /** One planned journey as it stands now: its legs and vehicles on the map, and as a timeline (web's JourneyPage) */
@@ -18,8 +20,10 @@ export default function JourneyScreen() {
   const t = useT()
   const c = useColors()
   const insets = useSafeAreaInsets()
-  const [planned] = useState(selectedJourney)
+  const [selected] = useState(selectedJourney)
+  const planned = selected?.planned ?? null
   const live = useLiveJourney(planned, useWalkKmh())
+  const started = useActiveJourney()?.planned.key === planned?.key
   const [mapOpen, setMapOpen] = useState(false)
   // Opened without a journey (the app was restarted): back to the planner
   if (!live) return <Redirect href="/plan" />
@@ -36,6 +40,18 @@ export default function JourneyScreen() {
             </View>
           </Pressable>
         </View>
+        {!started && baseMs + j.arrival * 1000 > Date.now() && (
+          <Pressable
+            onPress={() => {
+              startJourney({ key: planned!.key, baseMs, journey: j }, selected!.to)
+              void journeyFollow.start()
+            }}
+            accessibilityRole="button"
+            style={({ pressed }) => ({ borderRadius: 14, backgroundColor: c.accent, paddingVertical: 14, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}
+          >
+            <Text style={{ color: '#ffffff', fontSize: 17, fontWeight: '600' }}>{t('journey.start')}</Text>
+          </Pressable>
+        )}
         <JourneyTimeline live={live} />
       </ScrollView>
       <Modal visible={mapOpen} animationType="slide" onRequestClose={() => setMapOpen(false)} statusBarTranslucent navigationBarTranslucent>

@@ -1,0 +1,162 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useT } from '@gone/shared/i18n'
+import { activeJourney, changeJourney, endJourney, keepProgress, openJourneySheet, OVER_MS, useActiveJourney, useJourneySheet, useRest, type ActiveJourney } from '@gone/shared/planner/activeJourney'
+import { journeyStep, stepText, swapsAt, troubleText } from '@gone/shared/planner/journeyMode'
+import { useWalkKmh } from '@gone/shared/planner/places'
+import { clock, durationText } from '@gone/shared/planner/text'
+import { useLiveJourney, type LiveJourney } from '@gone/shared/planner/useLiveJourney'
+import { rideRoute } from '@gone/shared/planner/usePlanner'
+import { useNow } from '@gone/shared/useTimetable'
+import { useDragDown } from '../lib/useDragDown'
+import { useSheetHistory } from '../lib/useSheetHistory'
+import { ChevronUpIcon, WalkIcon } from './Icons'
+import JourneySummary from './JourneySummary'
+import JourneyTimeline from './JourneyTimeline'
+import MiniMap from './MiniMap'
+import RouteBadge from './RouteBadge'
+
+// MapLibre stays out of the first load
+const JourneyMap = lazy(() => import('./JourneyMap'))
+
+/** Journey mode (T-71): the started journey in a bar above the tabs, on every page; it opens into the whole journey */
+export default function JourneyBar() {
+  const a = useActiveJourney()
+  // Here, not in the sheet: its history entry has to go also when the journey ends
+  useSheetHistory(true, useJourneySheet(), () => openJourneySheet(false), 'journey')
+  return a && <Bar a={a} />
+}
+
+function Bar({ a }: { a: ActiveJourney }) {
+  const t = useT()
+  const live = useLiveJourney(a.planned, useWalkKmh())!
+  const now = useNow(10_000).getTime()
+  const open = useJourneySheet()
+  const { journey: j, baseMs } = live
+  useEffect(() => keepProgress(a.planned, j), [a, j])
+  const state = journeyStep(j, baseMs, now)
+  const { title, detail, tone } = stepText(t, j, baseMs, state, now)
+  const over = now > baseMs + j.arrival * 1000 + OVER_MS
+  useEffect(() => {
+    if (over) endJourney()
+  }, [over])
+  // Once per thing that goes wrong, and only when the page isn't being looked at (a closed app can't tell)
+  const { trouble } = state
+  const told = useRef(trouble?.id ?? null)
+  useEffect(() => {
+    if (trouble && told.current !== trouble.id && document.hidden) void notify(t('journey.title'), troubleText(t, trouble))
+    told.current = trouble?.id ?? null
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trouble?.id])
+  const { step } = state
+  const ride = step.kind === 'walk' || step.kind === 'there' ? null : step.ride
+  return (
+    <>
+      <button type="button" onClick={() => openJourneySheet(true)} aria-label={`${t('journey.title')}: ${title}, ${detail}`} className="journey-bar flex h-[3.75rem] w-full items-center border-t border-separator bg-canvas/85 backdrop-blur-xl active:opacity-60">
+        <span className="mx-auto flex w-full max-w-2xl items-center gap-3 px-gutter text-left">
+          <span className="flex min-w-10 shrink-0 justify-center">{ride ? <RouteBadge route={rideRoute(ride)} /> : <WalkIcon className="h-6 w-6 text-accent" />}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] leading-tight font-semibold tabular-nums">{title}</span>
+            <span className={`block truncate text-[13px] leading-tight ${!tone ? 'text-secondary' : tone === 'risky' ? 'font-medium text-[#c2410c] dark:text-[#fb923c]' : 'font-medium text-late'}`}>{detail}</span>
+          </span>
+          <span className="shrink-0 text-[15px] font-semibold tabular-nums">{clock(baseMs, j.arrival)}</span>
+          <ChevronUpIcon className="h-4 w-4 shrink-0 text-secondary" />
+        </span>
+      </button>
+      {open && <Sheet a={a} live={live} now={now} />}
+    </>
+  )
+}
+
+async function notify(title: string, body: string) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return
+  const options = { body, tag: 'journey', icon: '/icon-192.png' }
+  const worker = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
+  if (worker) await worker.showNotification(title, options).catch(() => {})
+  else new Notification(title, options)
+}
+
+function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: number }) {
+  const t = useT()
+  const close = () => openJourneySheet(false)
+  const { ref, style } = useDragDown(close)
+  const [swap, setSwap] = useState<{ at: number; missed: boolean } | null>(null)
+  const { journey: j, baseMs } = live
+  const { trouble } = journeyStep(j, baseMs, now)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  return createPortal(
+    <div className="fixed inset-0 left-[var(--sidebar)] z-[1100] bg-black/30" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div ref={ref} style={style} role="dialog" aria-label={t('journey.title')} className="journey-sheet absolute inset-x-0 top-[calc(env(safe-area-inset-top)+0.75rem)] bottom-0 mx-auto flex max-w-2xl flex-col rounded-t-3xl bg-canvas">
+        <div data-handle className="relative shrink-0 touch-none px-gutter pt-5 pb-3 select-none">
+          <span aria-hidden className="absolute top-2 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-secondary/30" />
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[22px] leading-tight font-bold tabular-nums">
+              {clock(baseMs, j.departure)} – {clock(baseMs, j.arrival)} <span className="ml-1 text-[17px] font-normal text-secondary">{durationText(t, j.arrival - j.departure)}</span>
+            </h2>
+            <button type="button" onClick={endJourney} className="shrink-0 rounded-full bg-fill px-4 py-1.5 text-[15px] font-semibold text-late active:opacity-60">
+              {t('journey.end')}
+            </button>
+          </div>
+        </div>
+        <div data-scroll className="min-h-0 flex-1 space-y-gutter overflow-y-auto overscroll-contain px-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+          {swap ? (
+            <Rest key={`${swap.at}|${swap.missed}`} a={a} live={live} {...swap} onDone={() => setSwap(null)} />
+          ) : (
+            <>
+              {trouble && (
+                <button type="button" onClick={() => setSwap({ at: trouble.at, missed: false })} className="flex w-full items-center justify-between gap-3 rounded-2xl bg-surface px-gutter py-row text-left active:opacity-60">
+                  <span className={`text-[15px] font-medium ${trouble.kind === 'risky' ? 'text-[#c2410c] dark:text-[#fb923c]' : 'text-late'}`}>{troubleText(t, trouble)}</span>
+                  <span className="shrink-0 text-[15px] font-semibold text-accent">{t('journey.others')}</span>
+                </button>
+              )}
+              <div className="relative isolate">
+                <Suspense fallback={<div className="h-[180px] rounded-2xl bg-surface" />}>
+                  <MiniMap height={180} preview={<JourneyMap live={live} />} expand={(shut) => <JourneyMap live={live} onClose={shut} />} />
+                </Suspense>
+              </div>
+              <JourneyTimeline live={live} swaps={(at) => swapsAt(j, baseMs, at, now)} onSwap={(at, missed) => setSwap({ at, missed })} />
+            </>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** The other ways on from a change: picking one puts it in the place of the rest of the journey */
+function Rest({ a, live, at, missed, onDone }: { a: ActiveJourney; live: LiveJourney; at: number; missed: boolean; onDone: () => void }) {
+  const t = useT()
+  const { status, list } = useRest(a, live.journey, at, missed)
+  const ride = live.journey.legs[at], before = live.journey.legs[at - 1]
+  const from = missed ? ride?.from : before?.from
+  return (
+    <div className="space-y-3">
+      <div className="flex items-baseline justify-between gap-3 px-1">
+        <h3 className="text-xl font-bold">{t('journey.othersFrom', { stop: from?.name ?? t('plan.myLocation') })}</h3>
+        <button type="button" onClick={onDone} className="shrink-0 text-[17px] text-accent active:opacity-60">
+          {t('common.cancel')}
+        </button>
+      </div>
+      {status === 'loading' && [0, 1].map((i) => <div key={i} className="h-28 animate-pulse rounded-2xl bg-surface" />)}
+      {status === 'done' && !list.length && <p className="rounded-2xl bg-surface p-gutter text-secondary">{t('journey.noOthers')}</p>}
+      {list.map(({ rest, whole }) => (
+        <button
+          key={`${rest.baseMs}|${rest.key}`}
+          type="button"
+          onClick={() => {
+            if (activeJourney() === a) changeJourney(whole)
+            onDone()
+          }}
+          className="block w-full rounded-2xl bg-surface px-gutter py-row text-left active:bg-fill"
+        >
+          <JourneySummary planned={rest} now={null} />
+        </button>
+      ))}
+    </div>
+  )
+}

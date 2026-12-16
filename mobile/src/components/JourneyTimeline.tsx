@@ -27,7 +27,7 @@ const openTrip = (r: RideLeg) => {
 }
 
 /** What to do now, how fresh the times are, then every leg in order (web's JourneyTimeline) */
-export default function JourneyTimeline({ live }: { live: LiveJourney }) {
+export default function JourneyTimeline({ live, swaps, onSwap }: { live: LiveJourney; /** A started journey: what can be changed at a ride (journeyMode.ts) */ swaps?: (at: number) => { others: boolean; missed: boolean }; onSwap?: (at: number, missed: boolean) => void }) {
   const t = useT()
   const c = useColors()
   const { journey: j, baseMs, options, updated } = live
@@ -54,7 +54,7 @@ export default function JourneyTimeline({ live }: { live: LiveJourney }) {
             {name(first.from.name ?? t('plan.myLocation'))}
           </Row>
         )}
-        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} />))}
+        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} swap={swaps?.(i)} onSwap={(missed) => onSwap?.(i, missed)} />))}
         {!there(last) && (
           <Row time={clock(baseMs, j.arrival)} mark={end}>
             {name(last.to.name ?? t('plan.destination'))}
@@ -122,7 +122,7 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
   )
 }
 
-function Ride({ leg, baseMs, others, folded }: { leg: RideLeg; baseMs: number; others: RideLeg[]; /** The other vehicles in one line */ folded: boolean }) {
+function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: { others: boolean; missed: boolean }; onSwap: (missed: boolean) => void; leg: RideLeg; baseMs: number; others: RideLeg[]; /** The other vehicles in one line */ folded: boolean }) {
   const t = useT()
   const narrow = useWindowDimensions().width < 400
   const c = useColors()
@@ -170,6 +170,17 @@ function Ride({ leg, baseMs, others, folded }: { leg: RideLeg; baseMs: number; o
           <Chevron />
         </Pressable>
       </Row>
+      {(swap?.others || swap?.missed) && (
+        <Row mark={<Bar color={color} />}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 6 }}>
+            {([['journey.iMissed', swap.missed, true], ['journey.others', swap.others, false]] as const).map(([label, shown, missed]) => shown && (
+              <Pressable key={label} onPress={() => onSwap(missed)} accessibilityRole="button" hitSlop={6} style={({ pressed }) => ({ borderRadius: 999, backgroundColor: `${c.accent}1a`, paddingHorizontal: 12, paddingVertical: 7, opacity: pressed ? 0.6 : 1 })}>
+                <Text style={{ color: c.accent, fontSize: 13, fontWeight: '600' }}>{t(label)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Row>
+      )}
       <Row mark={<Bar color={color} />}>
         <Pressable
           disabled={!leg.via.length}
