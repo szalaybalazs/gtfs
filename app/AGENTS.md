@@ -86,7 +86,8 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 - Strings: `timetable/Localizable.xcstrings` (en source, hu, pt-PT). When editing it by script, keep Xcode's layout
   (`"key": value`, 2-space indent, keys in `localizedCompare` order with a few hand-added keys at the end) or the diff explodes.
 - The simulator available here is iOS 26.5 (`iPhone 17`); deep link to a stop group: `budapestgone://station?id=<stationId>&from=<stopId>`.
-- What changes every second must not animate with SwiftUI (`.numericText` drew every frame on the main thread, most of a busy stop
-  page's work: 3.5 s in 20 s). `RollingText` moves ready-drawn digits with Core Animation instead (0.5 s with two rows rolling).
+- Rolling digits are the system's (`.numericText`, the owner's choice; always from above): SwiftUI draws each frame on the main thread
+  (simulator: one number 8 % of it, five 16 %, sixty 36 %, plain text 2 %). So only through `RollingText`, which rolls where it is seen,
+  and clocks tick together (`TimelineView(.seconds)`). Settings > Number test shows the cost on a phone.
 - App icon: only `timetable/AppIcon.icon`. Don't add an `AppIcon` set to the asset catalog: iOS 26+ then shows its flat PNGs instead of
   the glass icon. iOS 18 gets a flattened copy Xcode makes. After changing it, redraw web's and Android's: `web/scripts/gen-app-icons.swift`.

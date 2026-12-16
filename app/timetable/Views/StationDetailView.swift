@@ -209,7 +209,7 @@ struct StationDetailView: View {
                     ErrorView(message: message) { await departuresModel.load(request) }
                 } else {
                     // A second-resolution clock drives the countdowns; a chosen time stays fixed
-                    TimelineView(.periodic(from: .now, by: reference != nil ? 3600 : 1)) { context in
+                    TimelineView(.periodic(from: .wholeSecond, by: reference != nil ? 3600 : 1)) { context in
                         departureRows(now: reference ?? context.date, clock: context.date)
                     }
                 }

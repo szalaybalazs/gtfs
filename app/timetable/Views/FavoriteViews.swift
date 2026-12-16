@@ -83,7 +83,7 @@ private struct LineTimesRow: View {
     @State private var onScreen = OnScreen()
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.seconds) { context in
             let groups = runs(departures, now: context.date, shownBefore: onScreen.ids)
             let runs = keyed(groups, before: onScreen.runOf)
             let breaks = dayBreaks(groups.flatMap(\.times), from: context.date, now: context.date)

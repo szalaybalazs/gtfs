@@ -218,7 +218,7 @@ struct TripHeader: View {
     @State private var info: ScheduleVia??
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+        TimelineView(.seconds) { ctx in
             let trip = model.trip
             let stops = trip?.stops ?? []
             let phase = TripPhase(stops, vehicle: model.vehicle, now: ctx.date, steady: model)

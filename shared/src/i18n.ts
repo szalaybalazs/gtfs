@@ -263,6 +263,8 @@ const en = {
   'fav.kind.line': 'Just the line',
   'fav.kind.lineStop': 'This line from this stop',
   'fav.kind.stop': 'The whole stop',
+  'fav.kind.platform': 'This platform',
+  'fav.kind.station': 'The whole stop, all platforms',
   'fav.kind.lines': 'These lines from here',
   'fav.lineCount': { one: '{n} line', other: '{n} lines' },
 
@@ -674,6 +676,8 @@ const hu: Record<MessageKey, Message> = {
   'fav.kind.line': 'Csak a járat',
   'fav.kind.lineStop': 'Ez a járat ebből a megállóból',
   'fav.kind.stop': 'Az egész megálló',
+  'fav.kind.platform': 'Ez az állás',
+  'fav.kind.station': 'Az egész megálló, minden állás',
   'fav.kind.lines': 'Ezek a járatok innen',
   'fav.lineCount': '{n} járat',
 
@@ -813,7 +817,7 @@ const hu: Record<MessageKey, Message> = {
   'plan.label.least-walking': 'Legkevesebb gyaloglás',
   'plan.label.robust': 'Kényelmes átszállás',
   'plan.label.walk': 'Gyalog',
-  'plan.label.hurry': 'Siess',
+  'plan.label.hurry': 'Sietős',
   'plan.label.no-changes': 'Átszállás nélkül',
   'plan.onMap': 'Kijelölés a térképen',
   'plan.mapPoint': 'Pont a térképen',

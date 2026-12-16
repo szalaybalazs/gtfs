@@ -772,7 +772,8 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 - **Status:** doing: causes found and removed 2026-12-16; the multi-second freeze itself was never reproduced, so wait for the phone
 - **Added:** 2026-12-16 (owner: sometimes seconds pass before a tab appears, most after the app was away)
 - **Area:** `app/`
-- **Done:** rolling numbers are drawn by Core Animation, the seconds included (busy stop page, 20 s: main thread 3.5 s -> 0.5 s); API answers are read off
+- **Done:** rolling numbers are the system's again (owner, 2026-12-16: the native look is worth it), drawn only where seen, on one clock;
+  Settings > Number test measures them on the phone; API answers are read off
   the main thread; the hidden Map tab no longer asks for vehicles; a tab tap no longer rebuilds all five pages; no location call on
   the main thread; the trip page redraws only when something moved.
 - **Next:** use it on the iPhone for some days. If it still freezes, `HangReports` has the stacks (the app's Application
@@ -873,7 +874,20 @@ Status: `todo`, `doing`, `done`. When a task is done, change its status and leav
 
 ## T-70: Planner: off the bus a stop early, to walk where it goes anyway
 
-- **Status:** doing
+- **Status:** done 2026-12-16 (not deployed)
 - **Added:** 2026-12-16 (owner's screenshot: bus 64 left at Bátori László utca 09:45, 164 m on foot to tram 56A 09:50 at Hűvösvölgy, where
   the 64 ends)
 - **Area:** `shared/src/planner/`, `app/timetable/Models/Planner/`
+- **Cause:** the search keeps one number per stop, how soon you can board there. Off the 64 at 09:45 and on foot you are ready for
+  the tram some seconds before the 64's own arrival at 09:47 plus the few steps there, so the walk won, though both catch the 09:50.
+  The tidying afterwards only looked again at where a vehicle is boarded, never at where the one before it is left. Arrivals
+  were right, the choice of stops was not. "Risky" is the rule of under 3 min to spare: 09:45 to 09:50 less the walk is 3:01 at 5 km/h, so a
+  bus some seconds late is enough.
+- **Fix:** `finish` (plan.ts, JourneyPlanner.swift) chooses each change again among all the stops the same two vehicles call at: a
+  second less to walk is worth a second to spare, nothing over 5 min to spare counts. The last ride is left where the walk is
+  shortest for the same arrival.
+- **Numbers** (1 500 random plans, estimated walks): journeys that could ride on with no more walking and no less to spare 402 of 5 024,
+  now 0 (11 changes to the same boarding stop, the others with the next vehicle boarded further along too); last rides left
+  early for nothing 9, now 0. No arrival later, no departure earlier, less walking in 597 journeys (67 s each), more in none. 10.2 ms a
+  plan before and after. Parity 368/368 (four new cases: this morning on the 64).
+- **Left:** the change at Hűvösvölgy itself stays "risky" (about 2:30 to spare, under the 3 min).

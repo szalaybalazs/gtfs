@@ -132,6 +132,8 @@ struct SettingsView: View {
             } header: {
                 Text("Acknowledgements")
             }
+            // Left for the developer: what the rolling numbers cost on this phone
+            Section { NavigationLink { NumberTestView() } label: { Text(verbatim: "Number test") } }
         }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}
