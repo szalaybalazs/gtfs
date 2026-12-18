@@ -40,7 +40,8 @@ export default function JourneyTimeline({ live, swaps, onSwap }: { live: LiveJou
   const name = (text: string) => <Text style={{ paddingVertical: 8, color: c.label, fontSize: 17, fontWeight: '600' }}>{breakable(text)}</Text>
   return (
     <View style={{ gap: 12 }}>
-      <HurryNow planned={live} />
+      {/* Only while choosing: once started, hurrying and risky changes are the journey bar's and the warnings' to say (owner, 2026-12-18) */}
+      {!swaps && <HurryNow planned={live} />}
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 }}>
         <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('plan.details')}</Text>
         {hasLive && updated != null && (
@@ -55,7 +56,7 @@ export default function JourneyTimeline({ live, swaps, onSwap }: { live: LiveJou
             {name(first.from.name ?? t('plan.myLocation'))}
           </Row>
         )}
-        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} swap={swaps?.(i)} onSwap={() => onSwap?.(i)} />))}
+        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} started={!!swaps} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} swap={swaps?.(i)} onSwap={() => onSwap?.(i)} />))}
         {!there(last) && (
           <Row time={clock(baseMs, j.arrival)} mark={end}>
             {name(last.to.name ?? t('plan.destination'))}
@@ -86,7 +87,7 @@ const Bar = ({ color, half }: { color: string; half?: 'top' | 'bottom' }) => (
   <View style={{ position: 'absolute', left: 13, width: 6, top: half === 'bottom' ? '50%' : 0, bottom: half === 'top' ? '50%' : 0, backgroundColor: color }} />
 )
 
-function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
+function Walk({ leg, baseMs, started }: { leg: WalkLeg; baseMs: number; started: boolean }) {
   const t = useT()
   const c = useColors()
   const change = leg.connection
@@ -96,6 +97,15 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
   // (the metro exit it uses, when that has a letter)
   const exit = exitText(t, leg)
   const note = (text: string, color: string, size = 15) => <Text style={{ color, fontSize: size, fontWeight: size === 15 ? '500' : '400' }}>{text}</Text>
+  // A solid chip says what it is, the sentence beside it is ordinary text: coloured text was hard to read (owner, style C)
+  const flagged = (kind: 'missed' | 'risky', text: string) => (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 4 }}>
+      <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: kind === 'risky' ? '#f59e0b' : '#dc2626' }}>
+        <Text style={{ color: kind === 'risky' ? '#000000' : '#ffffff', fontSize: 12, fontWeight: '600' }}>{t(`journey.word.${kind}`)}</Text>
+      </View>
+      <Text style={{ flex: 1, color: c.label, fontSize: 15 }}>{text}</Text>
+    </View>
+  )
   return (
     <Row
       mark={
@@ -114,9 +124,9 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
         {leg.role === 'transfer' &&
           change &&
           (missesChange(leg)
-            ? note(t('plan.missed'), c.late)
-            : isRisky(change)
-              ? note(`${t('plan.risky')}${change.ifMissedArrival != null ? `. ${t('plan.miss', { time: clock(baseMs, change.ifMissedArrival) })}` : ''}`, c.warn)
+            ? flagged('missed', t('plan.missed'))
+            : isRisky(change) && !started
+              ? flagged('risky', change.ifMissedArrival != null ? t('plan.miss', { time: clock(baseMs, change.ifMissedArrival) }) : t('plan.risky'))
               : note(t('plan.spare', { n: Math.max(0, Math.floor(change.marginS / 60)) }), c.secondary, 13))}
       </View>
     </Row>

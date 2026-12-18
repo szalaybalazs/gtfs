@@ -372,8 +372,8 @@ enum JourneyPlanner {
                 let r = rides[i], next = rides[i + 1], line = lines[r.line], to = lines[next.line]
                 let arr = line.arr[r.trip], dep = to.dep[next.trip], ahead = Int(to.start[next.trip]) - Int(line.start[r.trip])
                 func worth(_ spare: Int) -> Int { min(spare, S.robustMarginS) }
-                let walk0 = gapS(gapAt(i), spm)
-                var walk = walk0, spare = depOf(next) - arrOf(r) - walk0
+                var walk = gapS(gapAt(i), spm)
+                var spare = depOf(next) - arrOf(r) - walk
                 let least = min(spare, enough)
                 /// Per stop: where the next vehicle can be boarded there
                 var call = [Int32](repeating: -1, count: net.n)
@@ -386,7 +386,8 @@ enum JourneyPlanner {
                         let j = k < j0 ? -1 : k, q = Int(call[j < 0 ? a : Int(net.fpTo[j])])
                         if q < 0 || (j >= 0 && net.fpWalk[j] < 0) { continue }
                         let w = gapS(j, spm), m = ahead + Int(dep[q]) - Int(arr[p]) - w, gain = worth(m) - w - (worth(spare) - walk)
-                        if w > walk0 || m < (onSpot(j) ? enough : least) { continue }
+                        // (A longer walk is allowed: `gain` already charges for it; plan.ts says why)
+                        if m < (onSpot(j) ? enough : least) { continue }
                         if gain < 0 || (gain == 0 && (w > walk || (w == walk && m <= spare))) { continue }
                         rides[i].alight = p
                         rides[i + 1].board = q

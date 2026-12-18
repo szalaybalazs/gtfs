@@ -417,8 +417,8 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
     const change = (i: number) => {
       const r = rides[i], next = rides[i + 1], line = lines[r.line], to = lines[next.line]
       const arr = line.arr[r.trip], dep = to.dep[next.trip], ahead = to.start[next.trip] - line.start[r.trip]
-      const walk0 = gapS(gapAt(i)), worth = (spare: number) => Math.min(spare, S.robustMarginS)
-      let walk = walk0, spare = depOf(next) - arrOf(r) - walk
+      const worth = (spare: number) => Math.min(spare, S.robustMarginS)
+      let walk = gapS(gapAt(i)), spare = depOf(next) - arrOf(r) - walk
       const least = Math.min(spare, enough)
       /** Per stop: where the next vehicle can be boarded there */
       const call = new Int32Array(net.n).fill(-1)
@@ -431,7 +431,9 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
           const j = k < j0 ? -1 : k, q = call[j < 0 ? a : net.fpTo[j]]
           if (q < 0 || (j >= 0 && net.fpWalk[j] < 0)) continue
           const w = gapS(j), m = ahead + dep[q] - arr[p] - w, gain = worth(m) - w - (worth(spare) - walk)
-          if (w > walk0 || m < (onSpot(j) ? enough : least)) continue
+          // (A longer walk is allowed: `gain` already charges for it. Refusing it kept a 0-minute change at Déli pályaudvar
+          // when the same tram and metro also meet at Széll Kálmán tér with minutes to spare; owner, 2026-12-18)
+          if (m < (onSpot(j) ? enough : least)) continue
           if (gain < 0 || (gain === 0 && (w > walk || (w === walk && m <= spare)))) continue
           r.alight = p
           next.board = q

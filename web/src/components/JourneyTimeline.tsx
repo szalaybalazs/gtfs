@@ -24,7 +24,8 @@ export default function JourneyTimeline({ live, swaps, onSwap }: { live: LiveJou
   const hasLive = j.legs.some((l) => l.kind === 'ride' && l.live)
   return (
     <div className="space-y-3">
-      <HurryNow planned={live} />
+      {/* Only while choosing: once started, hurrying and risky changes are the journey bar's and the warnings' to say */}
+      {!swaps && <HurryNow planned={live} />}
       <div className="flex items-center justify-between px-1">
         <h2 className="text-xl font-bold">{t('plan.details')}</h2>
         {hasLive && updated != null && (
@@ -39,7 +40,7 @@ export default function JourneyTimeline({ live, swaps, onSwap }: { live: LiveJou
             <p className="py-2 text-[17px] font-semibold">{first.from.name ?? t('plan.myLocation')}</p>
           </Row>
         )}
-        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} swap={swaps?.(i)} onSwap={() => onSwap?.(i)} />))}
+        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} started={!!swaps} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} swap={swaps?.(i)} onSwap={() => onSwap?.(i)} />))}
         {!there(last) && (
           <Row time={clock(baseMs, j.arrival)} mark={<End />}>
             <p className="py-2 text-[17px] font-semibold">{last.to.name ?? t('plan.destination')}</p>
@@ -69,11 +70,17 @@ function Row({ time, tone = '', planned, mark, children }: { time?: string; tone
   )
 }
 
-const WARN = 'text-[#c2410c] dark:text-[#fb923c]'
 
-function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
+function Walk({ leg, baseMs, started }: { leg: WalkLeg; baseMs: number; started: boolean }) {
   const t = useT()
   const c = leg.connection
+  // A solid chip says what it is, the sentence beside it is ordinary text: coloured text was hard to read (owner, style C)
+  const flagged = (kind: 'missed' | 'risky', text: string) => (
+    <p className="mt-1 flex items-start gap-1.5 text-[15px]">
+      <span className={`inline-block shrink-0 rounded-full px-2 py-px text-[12px] font-semibold ${kind === 'risky' ? 'bg-[#f59e0b] text-black' : 'bg-[#dc2626] text-white'}`}>{t(`journey.word.${kind}`)}</span>
+      {text}
+    </p>
+  )
   // Changing at the same stop: no walk to show, only the time there is
   const still = leg.distanceM < 10 && leg.role === 'transfer'
   if (leg.durationS < 30 && leg.role !== 'transfer') return null
@@ -96,12 +103,9 @@ function Walk({ leg, baseMs }: { leg: WalkLeg; baseMs: number }) {
         </p>
         {leg.role === 'transfer' && c && (
           missesChange(leg) ? (
-            <p className="text-[15px] font-medium text-late">{t('plan.missed')}</p>
-          ) : isRisky(c) ? (
-            <p className={`text-[15px] font-medium ${WARN}`}>
-              {t('plan.risky')}
-              {c.ifMissedArrival != null && `. ${t('plan.miss', { time: clock(baseMs, c.ifMissedArrival) })}`}
-            </p>
+            flagged('missed', t('plan.missed'))
+          ) : isRisky(c) && !started ? (
+            flagged('risky', c.ifMissedArrival != null ? t('plan.miss', { time: clock(baseMs, c.ifMissedArrival) }) : t('plan.risky'))
           ) : (
             <p className="text-[13px] text-secondary">{t('plan.spare', { n: Math.max(0, Math.floor(c.marginS / 60)) })}</p>
           )

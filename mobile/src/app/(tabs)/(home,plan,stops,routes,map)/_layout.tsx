@@ -20,8 +20,8 @@ const OVER_MAP: ComponentProps<typeof Stack.Screen>['options'] = { presentation:
 export default function TabStack() {
   return (
     <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
-      {/* Up from its bar */}
-      <Stack.Screen name="active-journey" options={{ animation: 'slide_from_bottom' }} />
+      {/* The started journey: a sheet over whatever is showing, not a page of the tab (it leaves when the tab is left) */}
+      <Stack.Screen name="active-journey" options={{ presentation: 'formSheet', animation: 'slide_from_bottom', sheetAllowedDetents: [1], sheetCornerRadius: 20 }} />
       {/* Over the map: the system's own bottom sheet (Material's, through react-native-screens), resting at 42 % with the map
           still live above it, or pulled up to the whole page */}
       <Stack.Screen name="sheet-station/[id]" options={OVER_MAP} />

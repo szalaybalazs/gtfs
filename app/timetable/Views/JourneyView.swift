@@ -189,12 +189,13 @@ struct JourneyTimeline: View {
                 }
             }
             .padding(.bottom, -8)
-            HurryNow(journey: journey)
+            // Only while choosing: once started, hurrying and risky changes are the bar's and the warnings' to say (owner, 2026-12-18)
+            if swaps == nil { HurryNow(journey: journey) }
             Card {
                 VStack(spacing: 0) {
                     ForEach(Array(journey.legs.enumerated()), id: \.offset) { i, leg in
                         switch leg {
-                        case .walk(let w): WalkRow(walk: w, first: i == 0, last: i == journey.legs.count - 1, arrival: journey.arrival)
+                        case .walk(let w): WalkRow(started: swaps != nil, walk: w, first: i == 0, last: i == journey.legs.count - 1, arrival: journey.arrival)
                         case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey), at: i, swaps: swaps)
                         }
                     }
@@ -340,6 +341,7 @@ private struct JourneyRow<Mark: View, Content: View>: View {
 }
 
 private struct WalkRow: View {
+    var started = false
     let walk: Journey.Walk
     let first: Bool
     let last: Bool
@@ -377,16 +379,20 @@ private struct WalkRow: View {
          walk.toExit.flatMap { $0.lift ? tr("Entrance by lift") : $0.label.isEmpty ? nil : tr("Entrance \($0.label)") }].compactMap { $0 }
     }
 
+    /// A solid chip says what it is, the sentence beside it is ordinary text: coloured text was hard to read (owner, style C)
+    private func flagged(_ word: String, risky: Bool, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            TroubleChip(word: word, risky: risky)
+            Text(text).font(.app(size: 15)).foregroundStyle(Color.primary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 2)
+    }
+
     @ViewBuilder private func spare(_ c: Journey.Connection) -> some View {
         if Double(c.availableS) < walk.leastS(1.3) {
-            Label("You won’t make this change", systemImage: "exclamationmark.triangle.fill")
-                .font(.app(size: 13, weight: .medium)).foregroundStyle(Theme.late)
-        } else if c.isRisky {
-            Label {
-                Text([tr("Risky change"), c.ifMissed.map { tr("Miss it and you arrive at \(TimeFormat.clock($0))") }].compactMap { $0 }.joined(separator: ". "))
-            } icon: { Image(systemName: "exclamationmark.triangle.fill") }
-                .font(.app(size: 13, weight: .medium)).foregroundStyle(.orange)
-                .fixedSize(horizontal: false, vertical: true)
+            flagged(tr("Missed"), risky: false, tr("You won’t make this change"))
+        } else if c.isRisky, !started {
+            flagged(tr("Risky"), risky: true, c.ifMissed.map { tr("Miss it and you arrive at \(TimeFormat.clock($0))") } ?? tr("Risky change"))
         } else {
             Text(tr("\(c.marginS / 60) min to spare")).font(.app(size: 13)).foregroundStyle(Theme.secondary)
         }

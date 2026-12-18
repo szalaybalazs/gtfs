@@ -17,6 +17,7 @@ import JourneyTimeline from '../../../components/JourneyTimeline'
 import OtherWays from '../../../components/OtherWays'
 import { breakable } from '../../../lib/breakable'
 import { JOURNEY_PAGE, journeyPageIs } from '../../../lib/openJourney'
+import { SheetPage } from '../../../lib/sheet'
 import { SPACE, useColors } from '../../../theme'
 
 /** The started journey, opened from its bar or its notification: a page like any other (owner: no bottom sheet on Android) */
@@ -59,6 +60,16 @@ function Page({ a }: { a: ActiveJourney }) {
       }),
     [navigation],
   )
+  // It belongs to no tab (its bar sits above them): leaving the tab it was opened in closes it, so it isn't found there later
+  // as if it were that tab's page (owner, 2026-12-18)
+  useEffect(
+    () =>
+      navigation.getParent()?.addListener('blur', () => {
+        const state = navigation.getState()
+        if (state?.routes[state.index ?? 0]?.name === 'active-journey') navigation.goBack()
+      }),
+    [navigation],
+  )
   // Back closes the other ways on first
   useFocusEffect(
     useCallback(() => {
@@ -72,6 +83,7 @@ function Page({ a }: { a: ActiveJourney }) {
   )
   useEffect(() => scroll.current?.scrollTo({ y: 0, animated: false }), [swap])
   return (
+    <SheetPage>
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={`${clock(baseMs, j.departure)} – ${clock(baseMs, j.arrival)} · ${durationText(t, j.arrival - j.departure)}`} />
       <ScrollView ref={scroll} contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: 32, gap: SPACE.gutter }}>
@@ -109,5 +121,6 @@ function Page({ a }: { a: ActiveJourney }) {
         </GestureHandlerRootView>
       </Modal>
     </View>
+    </SheetPage>
   )
 }
