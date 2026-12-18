@@ -125,7 +125,7 @@ struct JourneyView: View {
                     .accessibilityAddTraits(.isButton)
                 if active.model?.journey.id != journey.id, journey.arrival > Date(), let goal = PlannerViewModel.shared.goal(of: journey) {
                     Button { withAnimation { active.start(journey, to: goal) } } label: {
-                        Text("Start journey").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                        Text("Start journey").font(.app(size: 17, weight: .semibold)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .background(Color(hex: "#b5179e"), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
@@ -140,7 +140,7 @@ struct JourneyView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Text(journeyMinutes(journey.arrival.timeIntervalSince(journey.departure))).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
+                Text(journeyMinutes(journey.arrival.timeIntervalSince(journey.departure))).font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
             }
         }
         .task { await model.run(walkKmh: settings.walkKmh) }
@@ -306,7 +306,8 @@ private struct JourneyCardPage: View {
 }
 
 private enum JourneyColumns {
-    static let time: CGFloat = 52, line: CGFloat = 28
+    static var time: CGFloat { 52 * TextScale.factor }
+    static let line: CGFloat = 28
 }
 
 /// A time, the line or dots beside it, then the row's own content.
@@ -321,9 +322,9 @@ private struct JourneyRow<Mark: View, Content: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .trailing, spacing: 0) {
-                Text(time.map(TimeFormat.clock) ?? "").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.color(status))
+                Text(time.map(TimeFormat.clock) ?? "").font(.app(size: 15, weight: .semibold)).foregroundStyle(Theme.color(status))
                 if let planned, status == .late || status == .early {
-                    Text(TimeFormat.clock(planned)).font(.system(size: 12)).strikethrough().foregroundStyle(Theme.secondary)
+                    Text(TimeFormat.clock(planned)).font(.app(size: 12)).strikethrough().foregroundStyle(Theme.secondary)
                 }
             }
             .monospacedDigit()
@@ -356,7 +357,7 @@ private struct WalkRow: View {
                         Image(systemName: walk.seconds < 30 ? "arrow.triangle.2.circlepath" : "figure.walk").frame(width: 18)
                         Text(walk.seconds < 30 ? tr("Change here") : ([tr("\(minutes(walk.seconds)) min walk"), "\(walk.metres) m"] + exits).joined(separator: " · "))
                     }
-                    .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
+                    .font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
                     if let c = walk.connection, walk.role == .transfer { spare(c) }
                 }
                 .padding(.vertical, 8)
@@ -377,22 +378,22 @@ private struct WalkRow: View {
     @ViewBuilder private func spare(_ c: Journey.Connection) -> some View {
         if Double(c.availableS) < walk.leastS(1.3) {
             Label("You won’t make this change", systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.late)
+                .font(.app(size: 13, weight: .medium)).foregroundStyle(Theme.late)
         } else if c.isRisky {
             Label {
                 Text([tr("Risky change"), c.ifMissed.map { tr("Miss it and you arrive at \(TimeFormat.clock($0))") }].compactMap { $0 }.joined(separator: ". "))
             } icon: { Image(systemName: "exclamationmark.triangle.fill") }
-                .font(.system(size: 13, weight: .medium)).foregroundStyle(.orange)
+                .font(.app(size: 13, weight: .medium)).foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
-            Text(tr("\(c.marginS / 60) min to spare")).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+            Text(tr("\(c.marginS / 60) min to spare")).font(.app(size: 13)).foregroundStyle(Theme.secondary)
         }
     }
 
     private func end(_ time: Date, _ name: String) -> some View {
         JourneyRow(time: time) {
             Circle().fill(Theme.accent).frame(width: 12, height: 12)
-        } content: { Text(name).font(.system(size: 17, weight: .semibold)).padding(.vertical, 8) }
+        } content: { Text(name).font(.app(size: 17, weight: .semibold)).padding(.vertical, 8) }
     }
 }
 
@@ -416,12 +417,12 @@ private struct RideRows: View {
                 HStack(spacing: 8) {
                     LineBadge(line: ride.line)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(ride.headsign ?? "").font(.system(size: 15, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(ride.headsign ?? "").font(.app(size: 15, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
                         if ride.cancelled {
-                            Text("Cancelled").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.late)
+                            Text("Cancelled").font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.late)
                         } else if ride.live {
                             HStack(spacing: 4) { LiveIcon(size: 11); Text(punctuality) }
-                                .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.color(ride.status))
+                                .font(.app(size: 13, weight: .medium)).foregroundStyle(Theme.color(ride.status))
                         }
                     }
                     Spacer(minLength: 4)
@@ -434,7 +435,7 @@ private struct RideRows: View {
         if let swaps, swaps.at(at) {
             JourneyRow { color.frame(width: 6) } content: {
                 Button { swaps.pick(at) } label: {
-                    Text("Other ways on").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
+                    Text("Other ways on").font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
                         .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.fill, in: Capsule()).contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -445,9 +446,9 @@ private struct RideRows: View {
             Button { withAnimation(.easeInOut(duration: 0.2)) { open.toggle() } } label: {
                 HStack(spacing: 4) {
                     Text(tr("\(ride.via.count + 1) stops") + " · " + journeyMinutes(ride.arrival.timeIntervalSince(ride.departure)))
-                    if !ride.via.isEmpty { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0)) }
+                    if !ride.via.isEmpty { Image(systemName: "chevron.down").font(.app(size: 11, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0)) }
                 }
-                .font(.system(size: 13)).foregroundStyle(Theme.secondary).padding(.vertical, 6).contentShape(Rectangle())
+                .font(.app(size: 13)).foregroundStyle(Theme.secondary).padding(.vertical, 6).contentShape(Rectangle())
             }
             .buttonStyle(.plain).disabled(ride.via.isEmpty)
         }
@@ -455,7 +456,7 @@ private struct RideRows: View {
             ForEach(Array(ride.via.enumerated()), id: \.offset) { _, p in
                 JourneyRow {
                     ZStack { color.frame(width: 6); Circle().fill(Theme.surface).frame(width: 4, height: 4) }
-                } content: { Text(p.name ?? "").font(.system(size: 15)).padding(.vertical, 5) }
+                } content: { Text(p.name ?? "").font(.app(size: 15)).padding(.vertical, 5) }
             }
         }
         if !options.isEmpty {
@@ -480,13 +481,13 @@ private struct RideRows: View {
                 Button { withAnimation(.easeInOut(duration: 0.2)) { othersOpen.toggle() } } label: {
                     HStack(spacing: 4) {
                         Text(tr("These go there too") + " · \(options.count)")
-                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).rotationEffect(.degrees(othersOpen ? 180 : 0))
+                        Image(systemName: "chevron.down").font(.app(size: 11, weight: .bold)).rotationEffect(.degrees(othersOpen ? 180 : 0))
                     }
-                    .font(.system(size: 13)).foregroundStyle(Theme.secondary).contentShape(Rectangle())
+                    .font(.app(size: 13)).foregroundStyle(Theme.secondary).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             } else {
-                Text("These go there too").font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                Text("These go there too").font(.app(size: 13)).foregroundStyle(Theme.secondary)
             }
             ForEach(brief && !othersOpen ? [] : options, id: \.self) { o in
                 NavigationLink(value: target(o)) {
@@ -496,12 +497,12 @@ private struct RideRows: View {
                             Text(TimeFormat.clock(o.departure)).foregroundStyle(Theme.color(o.status))
                             if o.live { LiveIcon(size: 11).foregroundStyle(Theme.color(o.status)) }
                         }
-                        .font(.system(size: 15, weight: .medium)).monospacedDigit()
+                        .font(.app(size: 15, weight: .medium)).monospacedDigit()
                         Spacer(minLength: 0)
                         // When this one gets you to the destination; not when it reaches this ride's last stop (a change, not where you go)
                         if let there = o.destinationArrival {
-                            Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.secondary)
-                            Text(tr("arrive \(TimeFormat.clock(there))")).font(.system(size: 15, weight: .medium)).monospacedDigit().lineLimit(1)
+                            Image(systemName: "arrow.right").font(.app(size: 11, weight: .bold)).foregroundStyle(Theme.secondary)
+                            Text(tr("arrive \(TimeFormat.clock(there))")).font(.app(size: 15, weight: .medium)).monospacedDigit().lineLimit(1)
                         }
                     }
                     .contentShape(Rectangle())
@@ -519,7 +520,7 @@ private struct RideRows: View {
             }
         } content: {
             NavigationLink(value: StationTarget(stationId: p.stopId ?? "", from: p.stopId)) {
-                Text(p.name ?? "").font(.system(size: 17, weight: .semibold)).multilineTextAlignment(.leading).padding(.vertical, 8).contentShape(Rectangle())
+                Text(p.name ?? "").font(.app(size: 17, weight: .semibold)).multilineTextAlignment(.leading).padding(.vertical, 8).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }

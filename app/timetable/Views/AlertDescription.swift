@@ -56,7 +56,7 @@ struct AlertDescription: View {
                 switch block {
                 case .paragraph(let s):
                     Text(Self.inline(s))
-                        .font(.system(size: 17))
+                        .font(.app(size: 17))
                         .lineSpacing(4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 case .bullet(let s):
@@ -66,7 +66,7 @@ struct AlertDescription: View {
                             .frame(width: 6, height: 6)
                             .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + 3 }
                         Text(Self.inline(s))
-                            .font(.system(size: 17))
+                            .font(.app(size: 17))
                             .lineSpacing(4)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }

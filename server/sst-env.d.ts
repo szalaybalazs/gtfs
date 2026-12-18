@@ -7,7 +7,8 @@
 declare module "sst" {
   export interface Resource {
     "Api": {
-      "type": "sst.aws.ApiGatewayV2"
+      "name": string
+      "type": "sst.aws.Function"
       "url": string
     }
     "Apk": {

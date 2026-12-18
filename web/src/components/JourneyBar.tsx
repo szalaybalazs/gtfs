@@ -110,8 +110,8 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
                 </button>
               )}
               <div className="relative isolate">
-                <Suspense fallback={<div className="h-[180px] rounded-2xl bg-surface" />}>
-                  <MiniMap height={180} preview={<JourneyMap live={live} />} expand={(shut) => <JourneyMap live={live} onClose={shut} />} />
+                <Suspense fallback={<div className="h-[220px] rounded-2xl bg-surface" />}>
+                  <MiniMap height={220} preview={<JourneyMap live={live} />} expand={(shut) => <JourneyMap live={live} onClose={shut} />} />
                 </Suspense>
               </div>
               <JourneyTimeline live={live} swaps={(at) => canSwap(j, baseMs, at, now)} onSwap={setSwap} />
@@ -132,8 +132,10 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
   const t = useT()
   const { status, list } = useRest(a, live.journey, at)
   const from = live.journey.legs[at]?.from
-  const [asked, setAsked] = useState(false)
-  const earlier = useEarlier(a, live.journey, at, list, asked)
+  /** How many times "Earlier departures" was asked for */
+  const [pages, setPages] = useState(0)
+  const asked = pages > 0
+  const earlier = useEarlier(a, live.journey, at, list, pages)
   const way = ({ rest, whole }: Way) => (
     <button
       key={`${rest.baseMs}|${rest.key}`}
@@ -155,8 +157,8 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
           {t('common.cancel')}
         </button>
       </div>
-      {!asked && status === 'done' && (
-        <button type="button" onClick={() => setAsked(true)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface px-gutter py-row text-[15px] font-semibold text-accent active:bg-fill">
+      {status === 'done' && (!asked || earlier?.more) && (
+        <button type="button" onClick={() => setPages((n) => n + 1)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface px-gutter py-row text-[15px] font-semibold text-accent active:bg-fill">
           <ChevronUpIcon className="h-4 w-4" />
           {t('journey.earlier')}
         </button>

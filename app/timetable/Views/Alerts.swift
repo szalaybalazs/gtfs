@@ -186,20 +186,20 @@ struct AlertCard: View {
     let alert: ServiceAlert
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 17, weight: .semibold)).padding(.top, 1)
+            Image(systemName: "exclamationmark.triangle").font(.app(size: 17, weight: .semibold)).padding(.top, 1)
             VStack(alignment: .leading, spacing: 4) {
                 if !alert.routes.isEmpty {
                     HFlowBadges(lines: Array(alert.routes.prefix(6)))
                 }
-                Text(alert.header).font(.system(size: 15, weight: .semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                Text(alert.header).font(.app(size: 15, weight: .semibold)).lineLimit(2).multilineTextAlignment(.leading)
                 // Counts up while on screen; one line with the period, wrapping only when it doesn't fit
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text([alert.planned ? tr("Planned (one)") : nil, alert.period, alert.updatedText(now: context.date)].compactMap { $0 }.joined(separator: " · "))
-                        .font(.system(size: 13)).opacity(0.7)
+                        .font(.app(size: 13)).opacity(0.7)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).opacity(0.5).padding(.top, 4)
+            Image(systemName: "chevron.right").font(.app(size: 13, weight: .semibold)).opacity(0.5).padding(.top, 4)
         }
         .foregroundStyle(AlertStyle.text)
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -292,8 +292,8 @@ struct AlertsSection: View {
                             HStack(spacing: 12) {
                                 Text(expanded ? tr("Show less") : [moreOngoing > 0 ? tr("\(moreOngoing) more ongoing") : nil, morePlanned > 0 ? tr("\(morePlanned) planned") : nil]
                                     .compactMap { $0 }.joined(separator: " · "))
-                                    .font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
-                                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 14, weight: .semibold)).opacity(0.6)
+                                    .font(.app(size: 17, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.app(size: 14, weight: .semibold)).opacity(0.6)
                             }
                             .foregroundStyle(AlertStyle.text)
                             .padding(.horizontal, 16).padding(.vertical, 14)
@@ -368,31 +368,31 @@ struct AlertsListView: View {
 /// The change itself: its text, with a way out to BKK's page.
 struct AlertSheet: View {
     let alert: ServiceAlert
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if !alert.routes.isEmpty { HFlowBadges(lines: Array(alert.routes.prefix(10)), large: true) }
-                    Text(alert.header).font(.system(size: 24, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-                    Text([alert.period, alert.updatedText()].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 15)).foregroundStyle(Theme.secondary)
+                    Text(alert.header).font(.app(size: 24, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                    Text([alert.period, alert.updatedText()].compactMap { $0 }.joined(separator: " · ")).font(.app(size: 15)).foregroundStyle(Theme.secondary)
                     Divider().padding(.vertical, 6)
                     if let description = alert.description, !description.isEmpty {
                         AlertDescription(text: description)
                     } else {
-                        Text(tr("No details.")).font(.system(size: 17)).foregroundStyle(Theme.secondary)
+                        Text(tr("No details.")).font(.app(size: 17)).foregroundStyle(Theme.secondary)
                     }
                     if let url = alert.pageURL {
-                        Link(destination: url) { Text("Open in browser").font(.system(size: 17, weight: .semibold)) }.padding(.top, 12)
+                        Link(destination: url) { Text("Open in browser").font(.app(size: 17, weight: .semibold)) }.padding(.top, 12)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
             }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
             .navigationBarTitleDisplayMode(.inline)
         }
+        // (no "Close": nothing is entered here, a swipe down does it, as on the system's own reading sheets)
         .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
     }
 }

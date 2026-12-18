@@ -2,8 +2,10 @@ import { memo } from 'react'
 import type { RouteSummary } from '@gone/shared/api'
 import { hex } from '@gone/shared/geo'
 import { hasSnow, withoutSnow } from '@gone/shared/snow'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
+import { Text } from './Text'
 import SnowIcon from './SnowIcon'
+import { textScale, useTextScale } from './Text'
 
 const SIZES = { sm: 24, lg: 32 } as const
 
@@ -11,7 +13,7 @@ const SIZES = { sm: 24, lg: 32 } as const
 export function badgeWidth(route: Pick<RouteSummary, 'shortName' | 'routeId'>) {
   const full = route.shortName ?? route.routeId
   const snow = hasSnow(full)
-  return (snow ? withoutSnow(full) : full).length + (snow ? 1 : 0) >= 5 ? null : SIZES.sm * 2
+  return (snow ? withoutSnow(full) : full).length + (snow ? 1 : 0) >= 5 ? null : SIZES.sm * 2 * textScale()
 }
 
 /** Line badge with BKK's proportions (2s × s, 5 px radius at s = 24), as on web (web/src/components/RouteBadge.tsx) */
@@ -24,7 +26,8 @@ function RouteBadge({
   size?: 'sm' | 'lg'
   fit?: boolean
 }) {
-  const s = SIZES[size]
+  // The badge grows with the phone's text size, and its text is sized by the badge alone: so it stays in the middle (T-72)
+  const s = SIZES[size] * useTextScale()
   const full = route.shortName ?? route.routeId
   const snow = hasSnow(full)
   const label = snow ? withoutSnow(full) : full
@@ -49,7 +52,8 @@ function RouteBadge({
     >
       <Text
         numberOfLines={1}
-        style={{ color, fontSize, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: label.length > 3 ? -0.3 : 0 }}
+        allowFontScaling={false}
+        style={{ color, fontSize, includeFontPadding: false, textAlignVertical: 'center', fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: label.length > 3 ? (-0.3 * s) / SIZES[size] : 0 }}
       >
         {label}
       </Text>

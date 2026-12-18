@@ -49,7 +49,7 @@ struct PlannerView: View {
                     endRow("To", model.to, symbol: "mappin", end: .to)
                 }
                 Button { withAnimation(.easeInOut(duration: 0.2)) { model.swap() } } label: {
-                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.accent)
+                    Image(systemName: "arrow.up.arrow.down").font(.app(size: 17, weight: .medium)).foregroundStyle(Theme.accent)
                         .frame(width: 52, height: 96).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -61,11 +61,11 @@ struct PlannerView: View {
     private func endRow(_ title: LocalizedStringKey, _ value: PlanEnd?, symbol: String, end: End) -> some View {
         Button { picking = end } label: {
             HStack(spacing: 12) {
-                Image(systemName: value == .here ? "location.fill" : symbol).font(.system(size: 15, weight: .medium))
+                Image(systemName: value == .here ? "location.fill" : symbol).font(.app(size: 15, weight: .medium))
                     .foregroundStyle(Theme.accent).frame(width: 20)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                    Text(value?.name ?? tr("Choose a place")).font(.system(size: 17, weight: value == nil ? .regular : .medium))
+                    Text(title).font(.app(size: 12)).foregroundStyle(Theme.secondary)
+                    Text(value?.name ?? tr("Choose a place")).font(.app(size: 17, weight: value == nil ? .regular : .medium))
                         .foregroundStyle(value == nil ? Theme.secondary : .primary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,9 +95,9 @@ struct PlannerView: View {
     }
     private func chipLabel(_ text: String, symbol: String) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
-            Text(text).font(.system(size: 15, weight: .medium))
-            Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.secondary)
+            Image(systemName: symbol).font(.app(size: 13, weight: .semibold))
+            Text(text).font(.app(size: 15, weight: .medium))
+            Image(systemName: "chevron.down").font(.app(size: 10, weight: .bold)).foregroundStyle(Theme.secondary)
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -141,7 +141,7 @@ struct PlannerView: View {
                 }
                 if case .arrive = model.time { EmptyView() } else if !model.ended {
                     Button { Task { await model.more(walkKmh: settings.walkKmh) } } label: {
-                        Text("Later").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
+                        Text("Later").font(.app(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
                             .frame(maxWidth: .infinity).padding(.vertical, 12)
                             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
@@ -202,7 +202,7 @@ private struct FirstRide: View {
             if ride.live { LiveIcon(size: 12).foregroundStyle(Theme.color(ride.status)) }
             Text(ride.from.name ?? "").foregroundStyle(Theme.secondary).lineLimit(1).padding(.leading, 2)
         }
-        .font(.system(size: 15)).monospacedDigit()
+        .font(.app(size: 15)).monospacedDigit()
     }
 }
 
@@ -225,7 +225,7 @@ struct JourneyCard: View {
         let j = journey
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(TimeFormat.clock(j.departure)) – \(TimeFormat.clock(j.arrival))").font(.system(size: 20, weight: .bold)).monospacedDigit()
+                Text("\(TimeFormat.clock(j.departure)) – \(TimeFormat.clock(j.arrival))").font(.app(size: 20, weight: .bold)).monospacedDigit()
                 // In the map's sheet the duration follows the times: the corner is the X's once the sheet is pulled up
                 if bare { duration }
                 Spacer(minLength: 8)
@@ -240,7 +240,7 @@ struct JourneyCard: View {
             }
             if let r = j.rides.first { FirstRide(ride: r) }
             if !bare, caption != nil || !tags.isEmpty {
-                let text = caption.map { Text($0).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
+                let text = caption.map { Text($0).font(.app(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
                 // Side by side, or the tags under the caption rather than cutting it off
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 6) { text; Spacer(minLength: 4); chips(tags) }
@@ -250,7 +250,7 @@ struct JourneyCard: View {
             if !bare { switch j.warning {
             case .hurry, .gone: if !onward { HurryNow(journey: j) }
             case .risky(let stop):
-                Label(tr("Risky change at \(stopPhrase(stop))"), systemImage: "exclamationmark.triangle.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(.orange)
+                Label(tr("Risky change at \(stopPhrase(stop))"), systemImage: "exclamationmark.triangle.fill").font(.app(size: 13, weight: .medium)).foregroundStyle(.orange)
             case nil: EmptyView()
             } }
         }
@@ -261,12 +261,12 @@ struct JourneyCard: View {
     }
 
     private var duration: some View {
-        Text(journeyMinutes(journey.arrival.timeIntervalSince(journey.departure))).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
+        Text(journeyMinutes(journey.arrival.timeIntervalSince(journey.departure))).font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
     }
 
     private func chips(_ tags: [String]) -> some View {
         ForEach(tags, id: \.self) { t in
-            Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
+            Text(t).font(.app(size: 12, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
                 .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accent.opacity(0.12), in: Capsule())
         }
     }
@@ -285,12 +285,12 @@ struct JourneyCard: View {
         HFlow(itemSpacing: 6, rowSpacing: 6) {
             ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
                 HStack(spacing: 6) {
-                    if i > 0 { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.secondary.opacity(0.6)) }
+                    if i > 0 { Image(systemName: "chevron.right").font(.app(size: 10, weight: .bold)).foregroundStyle(Theme.secondary.opacity(0.6)) }
                     switch part {
                     case .walk(let w):
                         HStack(spacing: 2) {
-                            Image(systemName: "figure.walk").font(.system(size: 14))
-                            Text("\(Int((Double(w.seconds) / 60).rounded(.up)))").font(.system(size: 13, weight: .medium)).monospacedDigit()
+                            Image(systemName: "figure.walk").font(.app(size: 14))
+                            Text("\(Int((Double(w.seconds) / 60).rounded(.up)))").font(.app(size: 13, weight: .medium)).monospacedDigit()
                         }
                         .foregroundStyle(Theme.secondary)
                     case .ride(let r):
@@ -349,7 +349,7 @@ struct HurryNow: View {
         if case .gone(let stop, let instead) = journey.warning {
             // Said plainly, nothing to hurry for
             Text([tr("You can no longer catch it at \(stopPhrase(stop))") + ".", instead.map { tr("You arrive at \(TimeFormat.clock($0)) instead") + "." }].compactMap { $0 }.joined(separator: " "))
-                .font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                .font(.app(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Theme.color(.late))
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -361,9 +361,9 @@ struct HurryNow: View {
                 let stop = stopPhrase(ride.from.name ?? ""), gain = journey.gainS.map { Int((Double($0) / 60).rounded()) } ?? 0
                 let first = gain > 0 ? tr("Reach \(stop) within \(left) min and you arrive \(gain) min earlier") : tr("Reach \(stop) within \(left) min to catch it")
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "figure.run").font(.system(size: 14, weight: .semibold))
+                    Image(systemName: "figure.run").font(.app(size: 14, weight: .semibold))
                     Text([first + ".", missed.map { tr("Miss it and you arrive at \(TimeFormat.clock($0))") + "." }].compactMap { $0 }.joined(separator: " "))
-                        .font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                        .font(.app(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(Theme.accent)
                 .padding(10)
@@ -497,7 +497,7 @@ private struct PlacePicker: View {
     @ViewBuilder private var found: some View {
         addressList
         stopList
-        if addresses.failed { Text("Addresses can’t be searched right now.").font(.system(size: 13)).foregroundStyle(Theme.secondary) }
+        if addresses.failed { Text("Addresses can’t be searched right now.").font(.app(size: 13)).foregroundStyle(Theme.secondary) }
         else if stops.isEmpty && addresses.results.isEmpty && !addresses.waiting { ContentUnavailableView.search(text: text) }
     }
 
@@ -509,7 +509,7 @@ private struct PlacePicker: View {
                     RowList(data: Array(stops.prefix(layout.stops)), id: \.stationId) { st in
                         Button { pick(.place(PlanPlace(name: st.name, lat: st.lat, lon: st.lon, stationId: st.stationId))) } label: {
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(st.name).font(.system(size: 17, weight: .medium)).lineLimit(1)
+                                Text(st.name).font(.app(size: 17, weight: .medium)).lineLimit(1)
                                 LineBadges(lines: st.routes)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10)
@@ -545,8 +545,8 @@ private struct PlacePicker: View {
             HStack(spacing: 12) {
                 Image(systemName: symbol).foregroundStyle(Theme.accent).frame(width: 20)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(.system(size: 17)).lineLimit(1)
-                    if let detail, !detail.isEmpty { Text(detail).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
+                    Text(name).font(.app(size: 17)).lineLimit(1)
+                    if let detail, !detail.isEmpty { Text(detail).font(.app(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

@@ -14,7 +14,7 @@ struct PillTab: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).font(.app(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(on ? Color.white : Color.primary)
                 .frame(maxWidth: .infinity).padding(.horizontal, 8).padding(.vertical, 10)
                 .background(on ? Theme.accent : Theme.fill, in: Capsule())

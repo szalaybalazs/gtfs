@@ -96,7 +96,7 @@ struct StopTimetable: View {
                 // Every day is its own section under its own label; the shown day's empty section says so (never a bare "Tomorrow" under "Today")
                 if !days.allSatisfy({ $0.hours.isEmpty }), let first = days.first, first.hours.isEmpty {
                     Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
-                    Text(shownDay == today ? "No more departures today" : "No departures").font(.system(size: 15)).foregroundStyle(Theme.secondary)
+                    Text(shownDay == today ? "No more departures today" : "No departures").font(.app(size: 15)).foregroundStyle(Theme.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).frame(height: stopCardHeaderHeight)
                 }
                 ForEach(days.filter { !$0.hours.isEmpty }, id: \.day) { day in
@@ -113,8 +113,8 @@ struct StopTimetable: View {
                         Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
                         HStack(alignment: .top, spacing: 0) {
                             Text(String(format: "%02d", hour.hour))
-                                .font(.system(size: 17, weight: .bold)).monospacedDigit()
-                                .frame(width: 40).padding(.vertical, 6)
+                                .font(.app(size: 17, weight: .bold)).monospacedDigit()
+                                .frame(width: 40 * TextScale.factor).padding(.vertical, 6)
                                 .frame(maxHeight: .infinity, alignment: .top)
                                 .background(Theme.fill)
                             HFlow(itemSpacing: 1, rowSpacing: 1) {
@@ -140,8 +140,8 @@ struct StopTimetable: View {
                         withAnimation(.smooth(duration: 0.3)) { showFullDay.toggle() }
                     } label: {
                         Text(showFullDay ? tr("Show less") : tr("Show full day"))
-                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
-                            .frame(maxWidth: .infinity).frame(height: 36)
+                            .font(.app(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
+                            .frame(maxWidth: .infinity).frame(minHeight: 36 * TextScale.factor)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -177,7 +177,7 @@ struct StopTimetable: View {
     }
 
     private func dayText(_ day: Int) -> some View {
-        Text(dayLabel(day)).font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
+        Text(dayLabel(day)).font(.app(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
     }
 
     private func pick(_ new: Int) {
@@ -206,7 +206,7 @@ struct StopTimetable: View {
                     Image(systemName: "clock")
                     Text(dayLabel(shownDay)).lineLimit(1)
                 }
-                .font(.system(size: 13, weight: .medium))
+                .font(.app(size: 13, weight: .medium))
                 .foregroundStyle(pickedDay == nil ? Color.primary : Theme.accent)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -216,7 +216,7 @@ struct StopTimetable: View {
                 // A toggle here (earlier hours of today stay shown), so it looks like the departures' Arrivals
                 Button { withAnimation(.smooth(duration: 0.3)) { showEarlier.toggle() } } label: {
                     Text("Earlier")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.app(size: 13, weight: .medium))
                         .foregroundStyle(showEarlier ? Color.white : Color.primary)
                         .padding(.horizontal, 10).padding(.vertical, 2)
                         .background(showEarlier ? Theme.accent : Theme.fill, in: Capsule())
@@ -267,12 +267,12 @@ struct StopTimetable: View {
             // The letter takes its line's colour: 22 and 22A share one, the letter says which variant leaves
             let c = chipColor(chip)
             let isSnow = "\u{2744}\u{2745}\u{2746}".contains(v)
-            label = label + (isSnow ? Text(Image("snow")).font(.system(size: 10)) : Text(v)).font(.system(size: 13, weight: .semibold)).foregroundStyle(isPast ? c.opacity(0.6) : c)
+            label = label + (isSnow ? Text(Image("snow")).font(.app(size: 10)) : Text(v)).font(.app(size: 13, weight: .semibold)).foregroundStyle(isPast ? c.opacity(0.6) : c)
         }
         return label
             .fixedSize()
             // Past the variants of one colour they repeat: bold minutes tell those lines apart
-            .font(.system(size: 17, weight: (chipVariant(chip)?.cycle ?? 0) > 0 ? .bold : .medium)).monospacedDigit()
+            .font(.app(size: 17, weight: (chipVariant(chip)?.cycle ?? 0) > 0 ? .bold : .medium)).monospacedDigit()
             // Wheelchair accessible: a plain underline (explained in the legend)
             .underline(chip.accessible && settings.shows(.lowFloor))
             .padding(.horizontal, 2).padding(.vertical, 2)
@@ -355,8 +355,8 @@ struct TimetableLegend: View {
         if settings.shows(.lowFloor) {
             Card {
                 HStack(spacing: 8) {
-                    Text("00").font(.system(size: 15, weight: .semibold)).underline().monospacedDigit()
-                    Text(tr("Wheelchair accessible")).font(.system(size: 14)).foregroundStyle(Theme.secondary)
+                    Text("00").font(.app(size: 15, weight: .semibold)).underline().monospacedDigit()
+                    Text(tr("Wheelchair accessible")).font(.app(size: 14)).foregroundStyle(Theme.secondary)
                     Spacer(minLength: 0)
                 }
                 .padding(16)
@@ -371,7 +371,7 @@ struct TimetableNoteButton: View {
 
     var body: some View {
         Button { shown = true } label: {
-            Image(systemName: "info.circle").font(.system(size: 16))
+            Image(systemName: "info.circle").font(.app(size: 16))
                 .foregroundStyle(Theme.secondary)
                 .frame(width: 32, height: 24)
                 .contentShape(Rectangle())
@@ -380,7 +380,7 @@ struct TimetableNoteButton: View {
         .accessibilityLabel("About these times")
         .popover(isPresented: $shown) {
             Text("Scheduled times only. Delays and cancellations are not shown here: the departures list has them.")
-                .font(.system(size: 15))
+                .font(.app(size: 15))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 260, alignment: .leading)
                 .padding(16)

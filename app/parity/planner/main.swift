@@ -123,7 +123,9 @@ for c in doc["cases"] as! [[String: Any]] {
                 let kind = switch s.step { case .leave: "leave"; case .board: "board"; case .ride: "ride"; case .walk: "walk"; case .there: "there" }
                 say("\(title) \(at) \(kind) \(s.trouble?.kind.rawValue ?? "-")", [whole])
             }
-            for e in JourneyEarlier.rides(w.net, book: w.book, j, at: at, now: now, firsts: [], q, delays: delays, look, cancelled: cancelled) { put(e.left ? "left" : "ahead", e.rest) }
+            let sooner = JourneyEarlier.rides(w.net, book: w.book, j, at: at, now: now, firsts: [], q, delays: delays, look, cancelled: cancelled, shown: [2, 3, 50][at % 3])
+            got.append("# sooner \(at) \(sooner.more)")
+            for e in sooner.list { put(e.left ? "left" : "ahead", e.rest) }
             let start = j.restFrom(at, now)!
             var ask = q
             ask.from = start.from

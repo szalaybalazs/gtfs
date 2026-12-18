@@ -131,16 +131,17 @@ final class ActiveJourney {
         }
     }
 
-    /// The vehicles before the one at `at`, those that have left and those that haven't yet, as `ways`
-    func earlier(_ model: JourneyViewModel, at: Int, others: [Way], found: (_ left: [Way], _ ahead: [Way]) -> Void) async {
+    /// The vehicles before the one at `at`, `shown` of them counted back from it: those that have left and those that haven't
+    /// yet, as `ways`; `more`: there are sooner ones
+    func earlier(_ model: JourneyViewModel, at: Int, others: [Way], shown: Int, found: (_ left: [Way], _ ahead: [Way], _ more: Bool) -> Void) async {
         var seen = [model.journey] + others.map(\.rest)
         for ask in [false, true] {
             let j = model.journey
             guard let from = j.ride(at: at)?.from, let q = await query(from: from) else { return }
-            let list = await ScheduleStore.shared.earlier(q, j, at: at, others: others.map(\.rest), seen: seen, ask: ask)
+            let (list, more) = await ScheduleStore.shared.earlier(q, j, at: at, others: others.map(\.rest), seen: seen, ask: ask, shown: shown)
             guard !Task.isCancelled else { return }
             func ways(_ left: Bool) -> [Way] { list.filter { $0.left == left }.map { Way(rest: $0.rest, whole: j.with(rest: $0.rest, at: at, Date())) } }
-            found(ways(true), ways(false))
+            found(ways(true), ways(false), more)
             seen += list.map(\.rest)
         }
     }

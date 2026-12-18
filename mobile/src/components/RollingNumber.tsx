@@ -1,6 +1,7 @@
 import { useAnimateNumbers } from '@gone/shared/animateNumbers'
 import { memo } from 'react'
-import { StyleSheet, Text, View, type TextStyle } from 'react-native'
+import { StyleSheet, View, type TextStyle } from 'react-native'
+import { Text } from './Text'
 import Animated, {
   Easing,
   LayoutAnimationConfig,

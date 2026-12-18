@@ -2,7 +2,8 @@ import type { RouteRef } from '@gone/shared/api'
 import { badgeRows } from '@gone/shared/badgeRows'
 import { useT } from '@gone/shared/i18n'
 import { useLayoutEffect, useReducer, useRef, useState } from 'react'
-import { Pressable, Text, useWindowDimensions, View, type ViewInstance } from 'react-native'
+import { Pressable, useWindowDimensions, View, type ViewInstance } from 'react-native'
+import { Text, TEXT_MAX } from './Text'
 import { SPACE, useColors } from '../theme'
 import { ChevronDownIcon, ChevronUpIcon } from './Icons'
 import RouteBadge, { badgeWidth } from './RouteBadge'
@@ -52,7 +53,7 @@ export default function LineBadges({
     }
     if (found) again()
   })
-  const scale = Math.max(1, fontScale)
+  const scale = Math.min(Math.max(1, fontScale), TEXT_MAX)
   const widths = routes.map((r) => badgeWidth(r) ?? measured.get(keyOf(r)) ?? 64)
   const { rows, hidden, folds } = badgeRows(widths, { width, gap: GAP, more: (expands ? 52 : 34) * scale, last: corner, all })
   const toggle = (text: string, label: string, Glyph: typeof ChevronUpIcon) => (
@@ -62,7 +63,7 @@ export default function LineBadges({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ expanded: all }}
-      style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 2, height: 24, paddingHorizontal: 4, opacity: pressed ? 0.5 : 1 })}
+      style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 2, height: 24 * scale, paddingHorizontal: 4, opacity: pressed ? 0.5 : 1 })}
     >
       <Text numberOfLines={1} style={{ color: c.accent, fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
         {text}

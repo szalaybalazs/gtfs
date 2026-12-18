@@ -46,7 +46,7 @@ struct LocationBar: View {
                 }
             }
             // As tall as every other row
-            .font(.system(size: 17)).lineLimit(1).minimumScaleFactor(0.8)
+            .font(.app(size: 17)).lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
         .buttonStyle(RowButtonStyle())
@@ -158,8 +158,8 @@ struct StationRow: View {
                 NavigationLink(value: StationTarget(stationId: station.stationId)) {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 0) {
-                            (Text(station.name).font(.system(size: 17, weight: .semibold))
-                             + Text(distance.map { "  " + formatDistance($0) } ?? "").font(.system(size: 17)).foregroundColor(Theme.secondary))
+                            (Text(station.name).font(.app(size: 17, weight: .semibold))
+                             + Text(distance.map { "  " + formatDistance($0) } ?? "").font(.app(size: 17)).foregroundColor(Theme.secondary))
                                 .lineLimit(1)
                             if several {
                                 // The lines are listed once, per platform below; the group shows which kinds run here
@@ -168,7 +168,7 @@ struct StationRow: View {
                                         ModeIcon(category: c)
                                     }
                                     Text(tr("\(platforms.count) platforms · \(station.routes.count) lines"))
-                                        .font(.system(size: 13)).foregroundStyle(Theme.secondary).padding(.leading, 2)
+                                        .font(.app(size: 13)).foregroundStyle(Theme.secondary).padding(.leading, 2)
                                 }
                                 .padding(.top, 4)
                             } else {
@@ -194,7 +194,7 @@ struct StationRow: View {
                                 HStack(spacing: 12) {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(platform.headsigns.isEmpty ? tr("Terminus · arrivals only") : tr("towards \(platform.headsigns.joined(separator: " / "))"))
-                                            .font(.system(size: 15, weight: .medium)).lineLimit(1)
+                                            .font(.app(size: 15, weight: .medium)).lineLimit(1)
                                         HFlow(itemSpacing: 4, rowSpacing: 4) {
                                             ForEach(platform.routes.sorted(by: lineOrder), id: \.routeId) { LineBadge(line: $0) }
                                         }

@@ -6,20 +6,26 @@ import { DEFAULT_SETTINGS, planJourneys, type Journey, type PlanQuery, type Ride
 
 /**
  * The vehicles before the one a started journey waits for (T-71): those that have left, for when you got on one of them, and
- * those still to leave sooner than the one chosen. Each goes on from where it is left with a plan of its own: a plan from the
+ * those still to leave sooner than the one chosen. They are named backwards from the one chosen, a few at a time: with the
+ * departure an hour away, the ones just before it are what you may have caught, not the ones leaving now. Each goes on from where it is left with a plan of its own: a plan from the
  * stop would skip a vehicle that a later one makes up for, and that may be the one you are on. Mirrored by iOS
  * (Models/Planner/JourneyEarlier.swift).
  */
 
-/** How long ago a vehicle may have left, how many are named of each kind, and how many ways off it are tried */
-const BACK_MS = 20 * 60_000, EACH = 4, WAYS = 4
+/** How long ago a vehicle may have left, and how many ways off it are tried */
+const BACK_MS = 20 * 60_000, WAYS = 4
+/** How many more each "Earlier departures" names */
+export const EARLIER_PAGE = 3
 
 export type Earlier = { /** from the change on, as a plan from its stop would be; seconds count from `baseMs` */ rest: Journey; left: boolean }
 
-/** `firsts`: the first rides of the plans at hand, for the stops worth going to; `to`: what a plan to the destination is asked with */
-export function earlierRides(net: Network, book: RouteBook, j: Journey, baseMs: number, at: number, now: number, firsts: RideLeg[], to: Omit<PlanQuery, 'departAt' | 'from' | 'fromStops' | 'walks'>, rt: Realtime): Earlier[] {
+/**
+ * `firsts`: the first rides of the plans at hand, for the stops worth going to; `to`: what a plan to the destination is asked
+ * with; `shown`: how many are wanted, counted back from the one chosen. `list`: soonest first; `more`: there are sooner ones.
+ */
+export function earlierRides(net: Network, book: RouteBook, j: Journey, baseMs: number, at: number, now: number, firsts: RideLeg[], to: Omit<PlanQuery, 'departAt' | 'from' | 'fromStops' | 'walks'>, rt: Realtime, shown = EARLIER_PAGE): { list: Earlier[]; more: boolean } {
   const ride = j.legs[at]
-  if (ride?.kind !== 'ride') return []
+  if (ride?.kind !== 'ride') return { list: [], more: false }
   const { there, departAt } = restFrom(j, baseMs, at, now)
   const station = (id: string) => net.station[net.data.stopNumber.get(id) ?? -1]
   const ways = new Map<string, RideLeg>()
@@ -40,18 +46,18 @@ export function earlierRides(net: Network, book: RouteBook, j: Journey, baseMs: 
   const all = [...found.values()].sort((a, b) => a[0].dep - b[0].dep || (a[0].tripId < b[0].tripId ? -1 : a[0].tripId > b[0].tripId ? 1 : 0))
   const left = (r: RideLeg) => baseMs + r.dep * 1000 <= now
   const out: Earlier[] = []
-  // Of those that left the last ones, of those still to leave the next ones
-  for (const list of [all.filter((l) => left(l[0])).slice(-EACH), all.filter((l) => !left(l[0])).slice(0, EACH)])
-    for (const rides of list) {
-      let best: Journey | null = null
-      for (const r of rides) {
-        const rest = onwardWith(net, book, r, baseMs, now, to)
-        if (rest && (!best || rest.arrival < best.arrival || (rest.arrival === best.arrival && rest.rides < best.rides))) best = rest
-      }
-      // (one that would be there by now is no journey to go on with)
-      if (best && baseMs + best.arrival * 1000 > now) out.push({ rest: best, left: left(rides[0]) })
+  // The last ones before the one chosen
+  const skipped = Math.max(0, all.length - shown)
+  for (const rides of all.slice(skipped)) {
+    let best: Journey | null = null
+    for (const r of rides) {
+      const rest = onwardWith(net, book, r, baseMs, now, to)
+      if (rest && (!best || rest.arrival < best.arrival || (rest.arrival === best.arrival && rest.rides < best.rides))) best = rest
     }
-  return out
+    // (one that would be there by now is no journey to go on with)
+    if (best && baseMs + best.arrival * 1000 > now) out.push({ rest: best, left: left(rides[0]) })
+  }
+  return { list: out, more: skipped > 0 }
 }
 
 /** On this vehicle, and from where it is left the soonest way on */

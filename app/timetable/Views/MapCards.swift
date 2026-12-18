@@ -56,7 +56,14 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     /// The last selection, kept while the sheet slides away
     @State private var shown: MapSelection?
     @State private var path = NavigationPath()
-    @State private var detent = Self.low
+    /// How high the sheet is. Not view state: the system writes it the moment the finger lets go, and a state change there
+    /// redraws the whole card in the first frame of the sheet's own animation (one frame late: a jump, seen at 60 fps).
+    /// So a drag changes nothing SwiftUI looks at, and what follows from the new height waits until the sheet is there.
+    @State private var height = Height()
+    /// Raised when we change the height ourselves: only then does SwiftUI have to read it again
+    @State private var asked = 0
+    /// Raised when the sheet was lowered by hand: back to the top of the card
+    @State private var lowered = 0
     @State private var headerOnly = false
     /// The header and about three rows
     static var low: PresentationDetent { .fraction(MapCardHeight.low) }
@@ -64,10 +71,40 @@ private struct MapCardSheet<Card: View>: ViewModifier {
     private var small: PresentationDetent { headerOnly ? Self.header : Self.low }
     private static var topID: String { "cardTop" }
 
+    private final class Height { var detent = MapCardSheet.low }
+    private var detent: PresentationDetent { height.detent }
+    private func set(_ d: PresentationDetent) {
+        guard d != height.detent else { return }
+        height.detent = d
+        asked += 1
+    }
+    /// The system's side: read when we asked for a height, written when a drag ends
+    private var dragged: Binding<PresentationDetent> {
+        Binding(get: { height.detent }, set: { d in
+            guard d != height.detent else { return }
+            height.detent = d
+            Task { @MainActor in
+                // (the sheet's own animation first: nothing of ours runs in its frames)
+                try? await Task.sleep(for: .milliseconds(450))
+                guard height.detent == d else { return }
+                if d == .large {
+                    // Raised, a stop counts as opened (they come first in search); a tap on the map alone doesn't
+                    if case .station(let id, _) = selection, let s = await StopsSnapshotStore.shared.station(id) { Usage.recordVisit("station:\(s.stationId)") }
+                } else {
+                    // Lowering the sheet leaves a page opened from a row, and goes back to the header
+                    if !path.isEmpty { path = NavigationPath() }
+                    lowered += 1
+                }
+            }
+        })
+    }
+
     func body(content: Content) -> some View {
-        content.sheet(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } }), onDismiss: {
+        // (read here, so that a height we asked for is handed to the sheet)
+        let _ = asked
+        return content.sheet(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } }), onDismiss: {
             path = NavigationPath()
-            detent = small
+            set(small)
             shown = nil
         }) {
             NavigationStack(path: $path) {
@@ -83,9 +120,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     // Lowered by its grabber while scrolled: back to the header
-                    .onChange(of: detent) { _, d in
-                        if d != .large { withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo(Self.topID, anchor: .top) } }
-                    }
+                    .onChange(of: lowered) { withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo(Self.topID, anchor: .top) } }
                     .onChange(of: selection) { proxy.scrollTo(Self.topID, anchor: .top) }
                 }
                 .environment(\.headerCloseRoom, true)
@@ -101,23 +136,18 @@ private struct MapCardSheet<Card: View>: ViewModifier {
             .onPreferenceChange(CardHeaderOnlyKey.self) { only in
                 guard only != headerOnly else { return }
                 headerOnly = only
-                if detent != .large || only { detent = only ? Self.header : Self.low }
+                if detent != .large || only { set(only ? Self.header : Self.low) }
             }
             .onChange(of: selection) { old, new in
                 // Another vehicle or stop: the same sheet, low again
                 if let new { shown = new }
                 guard old != nil, new != nil, old != new else { return }
                 path = NavigationPath()
-                detent = small
+                set(small)
             }
             // A page opened from a row needs the height; lowering the sheet leaves it
-            .onChange(of: path.count) { _, n in if n > 0 { detent = .large } }
-            .onChange(of: detent) { _, d in
-                guard d == .large else { path = NavigationPath(); return }
-                // Raised, a stop counts as opened (they come first in search); a tap on the map alone doesn't
-                if case .station(let id, _) = selection { Task { if let s = await StopsSnapshotStore.shared.station(id) { Usage.recordVisit("station:\(s.stationId)") } } }
-            }
-            .presentationDetents(headerOnly ? [Self.header] : [Self.low, .large], selection: $detent)
+            .onChange(of: path.count) { _, n in if n > 0 { set(.large) } }
+            .presentationDetents(headerOnly ? [Self.header] : [Self.low, .large], selection: dragged)
             .presentationDragIndicator(.visible)
             // The sheet's own background (not the scroll view's): it also fills under the home indicator when scrolled to the end
             .presentationBackground(Theme.canvas)
@@ -141,13 +171,13 @@ struct SheetCloseButton: View {
     }
     @ViewBuilder private var button: some View {
         if #available(iOS 26, *) {
-            Button(action: action) { Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).frame(width: 16, height: 16) }
+            Button(action: action) { Image(systemName: "xmark").font(.app(size: 12, weight: .semibold)).frame(width: 16, height: 16) }
                 .buttonStyle(.glass).buttonBorderShape(.circle).tint(nil)
                 .accessibilityLabel(tr("Close"))
         } else {
             Button(action: action) {
                 // What the system's own sheets draw before iOS 26
-                Image(systemName: "xmark.circle.fill").font(.system(size: 26)).symbolRenderingMode(.palette)
+                Image(systemName: "xmark.circle.fill").font(.app(size: 26)).symbolRenderingMode(.palette)
                     .foregroundStyle(Theme.secondary, Theme.fill)
             }
             .buttonStyle(.plain)

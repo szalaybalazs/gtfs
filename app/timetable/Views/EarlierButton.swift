@@ -45,7 +45,7 @@ struct EarlierButton: View {
             }
         } label: {
             Text("Earlier")
-                .font(.system(size: 13, weight: .medium))
+                .font(.app(size: 13, weight: .medium))
                 .foregroundStyle(flash ? Color.white : Theme.accent)
                 .padding(.horizontal, 10).padding(.vertical, 2)
                 .background(Theme.accent.opacity(flash ? 1 : 0), in: Capsule())

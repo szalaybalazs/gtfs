@@ -1,7 +1,8 @@
 import { CATEGORIES } from '@gone/shared/categories'
 import { useT } from '@gone/shared/i18n'
 import { useMapLayers } from '@gone/shared/mapLayers'
-import { Pressable, Switch, Text, View, type ViewStyle } from 'react-native'
+import { Pressable, Switch, View, type ViewStyle } from 'react-native'
+import { Text } from './Text'
 import { useColors } from '../theme'
 import CategoryIcon from './CategoryIcon'
 

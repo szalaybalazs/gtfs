@@ -340,7 +340,9 @@ function run(c: Case) {
         }
         return s;
       };
-      for (const e of earlierRides(w.net, w.book, j, base.baseMs, at, now, [], to, rt)) {
+      const sooner = earlierRides(w.net, w.book, j, base.baseMs, at, now, [], to, rt, [2, 3, 50][at % 3]);
+      expect.push(`# sooner ${at} ${sooner.more}`);
+      for (const e of sooner.list) {
         const first = e.rest.legs.find((l: any) => l.kind === "ride"), s = put(e.left ? "left" : "ahead", e.rest, base.baseMs);
         // The vehicle you say you are on is never one you can't have caught
         if (s.trouble?.kind === "missed" && s.trouble.ride.tripId === first.tripId) throw new Error(`${c.id}: ${first.tripId} was chosen and counts as missed`);

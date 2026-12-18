@@ -97,7 +97,7 @@ private struct LineTimesRow: View {
                         ForEach(fallback, id: \.routeId) { r in
                             HStack(spacing: 8) {
                                 LineBadge(line: r, fit: true)
-                                Text(pending ? "…" : "–").font(.system(size: 15)).foregroundStyle(Theme.secondary)
+                                Text(pending ? "…" : "–").font(.app(size: 15)).foregroundStyle(Theme.secondary)
                             }
                         }
                     } else {
@@ -113,7 +113,7 @@ private struct LineTimesRow: View {
                                         // The first one of the next day says so ("Tomorrow 05:12")
                                         HStack(alignment: .firstTextBaseline, spacing: 0) {
                                             if let day = breaks[d.id] {
-                                                Text(day).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.secondary).fixedSize()
+                                                Text(day).font(.app(size: 13, weight: .medium)).foregroundStyle(Theme.secondary).fixedSize()
                                             }
                                             ShortTime(departure: d, now: context.date)
                                         }
@@ -147,11 +147,11 @@ private struct DisruptionTag: View {
         Group {
             if active {
                 HStack(spacing: 4) {
-                    Image(systemName: "exclamationmark.triangle").font(.system(size: 11, weight: .semibold))
-                    Text("Disruption").font(.system(size: 12, weight: .semibold))
+                    Image(systemName: "exclamationmark.triangle").font(.app(size: 11, weight: .semibold))
+                    Text("Disruption").font(.app(size: 12, weight: .semibold))
                 }
                 .foregroundStyle(AlertStyle.text)
-                .padding(.horizontal, 6).frame(height: 20)
+                .padding(.horizontal, 6).frame(height: 20 * TextScale.factor)
                 .background(AlertStyle.background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .fixedSize()
             } else {
@@ -185,10 +185,10 @@ private struct FavoriteCardBody<Content: View>: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 8) {
-                        Text(title).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                        Text(title).font(.app(size: 17, weight: .semibold)).lineLimit(1)
                         if let alertsFor { DisruptionTag(routeIds: alertsFor.routeIds, stopIds: alertsFor.stopIds) }
                     }
-                    if let subtitle { Text(subtitle).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
+                    if let subtitle { Text(subtitle).font(.app(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if link { Chevron() }
@@ -258,7 +258,7 @@ struct FavoriteCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     LineTimesRow(departures: model.departures, pending: !model.loaded, fallback: fallback)
                     LastDepartureReader(stopIds: stopIds, routeIds: routeIds) { text in
-                        Text(text).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.secondary).padding(.top, 6)
+                        Text(text).font(.app(size: 13)).monospacedDigit().foregroundStyle(Theme.secondary).padding(.top, 6)
                     }
                 }
             }
@@ -307,10 +307,10 @@ struct FavoriteSheet: View {
                         Button { store.toggle(option) } label: {
                             VStack(spacing: 0) {
                                 HStack {
-                                    Text(title(option.kind).uppercased()).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
+                                    Text(title(option.kind).uppercased()).font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
                                     Spacer()
                                     Label(saved ? tr("Saved") : tr("Add"), systemImage: saved ? "star.fill" : "star")
-                                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(saved ? Theme.accent : Theme.secondary)
+                                        .font(.app(size: 13, weight: .semibold)).foregroundStyle(saved ? Theme.accent : Theme.secondary)
                                 }
                                 .padding(.horizontal, 16).padding(.top, 12)
                                 FavoriteCard(fav: option, link: false)

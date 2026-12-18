@@ -101,8 +101,8 @@ struct RoutesView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 8) {
                                 ModeIcon(category: g.category, size: 28)
-                                Text(g.category.title).font(.system(size: 20, weight: .bold))
-                                Text("\(g.routes.count)").font(.system(size: 15)).foregroundStyle(Theme.secondary)
+                                Text(g.category.title).font(.app(size: 20, weight: .bold))
+                                Text("\(g.routes.count)").font(.app(size: 15)).foregroundStyle(Theme.secondary)
                             }
                             .padding(.horizontal, 4).padding(.bottom, 8)
                             grid(g.routes)
@@ -111,7 +111,7 @@ struct RoutesView: View {
                                     Text("Replacement buses").fontWeight(.semibold)
                                     Text("\(g.replacements.count)").foregroundStyle(Theme.secondary)
                                 }
-                                .font(.system(size: 15)).foregroundStyle(Theme.secondary)
+                                .font(.app(size: 15)).foregroundStyle(Theme.secondary)
                                 .padding(.top, 16).padding(.bottom, 8).padding(.horizontal, 4)
                                 grid(g.replacements)
                             }
@@ -172,7 +172,7 @@ struct RoutesView: View {
         let types = LineCategory.allCases.filter { c in c == category || model.routes.contains { groupOf($0) == c } }
         return HFlow(itemSpacing: 8, rowSpacing: 8) {
             Button { category = nil } label: {
-                Text("All").font(.system(size: 14, weight: .medium))
+                Text("All").font(.app(size: 14, weight: .medium))
                     .foregroundStyle(category == nil ? Color.white : Color.primary)
                     .padding(.horizontal, 12).padding(.vertical, 4)
                     .background(category == nil ? Theme.accent : Theme.fill, in: Capsule())
@@ -187,7 +187,7 @@ struct RoutesView: View {
                 Button { category = c } label: {
                     HStack(spacing: 6) {
                         ModeIcon(category: c, size: 20, flat: on ? icon : nil)
-                        Text(c.title).font(.system(size: 14, weight: .medium))
+                        Text(c.title).font(.app(size: 14, weight: .medium))
                             .foregroundStyle(!on ? Color.primary : gradient != nil ? Color.white : onColor(bg))
                     }
                     // Same inset on the left, top and bottom: the 20 pt icon is concentric with the pill's round end

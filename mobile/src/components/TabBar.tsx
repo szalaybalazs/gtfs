@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router'
 import { useEffect, type ComponentProps } from 'react'
-import { Pressable, Text, useWindowDimensions, View } from 'react-native'
+import { Pressable, useWindowDimensions, View } from 'react-native'
+import { Text } from './Text'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useColors } from '../theme'

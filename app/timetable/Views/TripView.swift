@@ -240,7 +240,7 @@ struct TripBody: View {
                 VStack(spacing: 0) {
                     SectionTitle("Trip details")
                     Card {
-                        Text(stats).font(.system(size: 15, weight: .medium)).monospacedDigit()
+                        Text(stats).font(.app(size: 15, weight: .medium)).monospacedDigit()
                             .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                     }
                 }
@@ -299,8 +299,8 @@ private struct TripStopRow: View {
             HStack(spacing: 0) {
                 if referenceTime != nil {
                     Text(relative.map { "\($0)'" } ?? "")
-                        .font(.system(size: 13, design: .monospaced)).foregroundStyle(Theme.secondary)
-                        .frame(width: 34, alignment: .trailing)
+                        .font(.app(size: 13, design: .monospaced)).foregroundStyle(Theme.secondary)
+                        .frame(width: 34 * TextScale.factor, alignment: .trailing)
                         .padding(.leading, 8)
                         .opacity(passed ? 0.45 : 1)
                         .modifier(arrival)
@@ -327,18 +327,20 @@ private struct TripStopRow: View {
                     if let vehicle { vehicle.offset(y: 48 * vehicle.progress - 38) }
                 }
                 .padding(.trailing, 6)
-                Text(s.name).font(.system(size: 17, weight: highlighted ? .bold : .regular)).lineLimit(1)
+                Text(s.name).font(.app(size: 17, weight: highlighted ? .bold : .regular)).lineLimit(1)
+                    // (rows have one height, the vehicle moves by it: at a larger text size a long name shrinks back, at most to the default size)
+                    .minimumScaleFactor(min(1, 1 / TextScale.factor))
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 8)
                     .opacity(passed ? 0.45 : 1)
                     .modifier(arrival)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     if (status == .late || status == .early), let delay {
                         Text(TimeFormat.clock(main.addingTimeInterval(-Double(delay))))
-                            .font(.system(size: 12)).strikethrough().foregroundStyle(Theme.secondary)
+                            .font(.app(size: 12)).strikethrough().foregroundStyle(Theme.secondary)
                     }
-                    if waits { Text(TimeFormat.clock(s.arrival)).font(.system(size: 12)).opacity(0.75) }
-                    Text(TimeFormat.clock(main)).font(.system(size: 16, weight: status == .scheduled ? .regular : .semibold))
-                    if showSeconds { Text(":" + TimeFormat.seconds(main)).font(.system(size: 11)).opacity(0.7).padding(.leading, -4) }
+                    if waits { Text(TimeFormat.clock(s.arrival)).font(.app(size: 12)).opacity(0.75) }
+                    Text(TimeFormat.clock(main)).font(.app(size: 16, weight: status == .scheduled ? .regular : .semibold))
+                    if showSeconds { Text(":" + TimeFormat.seconds(main)).font(.app(size: 11)).opacity(0.7).padding(.leading, -4) }
                     if status != .scheduled { LiveIcon(size: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 } }
                 }
                 .monospacedDigit()
@@ -410,8 +412,8 @@ private struct EarlierStops<Rows: View>: View {
                     .frame(width: 28)
                     .padding(.trailing, 6)
                 HStack(spacing: 5) {
-                    Image(systemName: "chevron.up").font(.system(size: 11, weight: .semibold))
-                    Text(tr("\(count) earlier stops")).font(.system(size: 15, weight: .medium))
+                    Image(systemName: "chevron.up").font(.app(size: 11, weight: .semibold))
+                    Text(tr("\(count) earlier stops")).font(.app(size: 15, weight: .medium))
                 }
                 .foregroundStyle(Theme.accent)
                 .frame(maxWidth: .infinity, alignment: .leading)

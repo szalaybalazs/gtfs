@@ -81,13 +81,13 @@ private struct JourneyBar: View {
             Button { ActiveJourney.shared.open = true } label: {
                 HStack(spacing: 12) {
                     if let ride = now.step.ride { LineBadge(line: ride.line, pill: floating) }
-                    else { Image(systemName: "figure.walk").font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.accent).frame(minWidth: 40) }
+                    else { Image(systemName: "figure.walk").font(.app(size: 20, weight: .medium)).foregroundStyle(Theme.accent).frame(minWidth: 40) }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(text.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary)
-                        Text(text.detail).font(.system(size: 13, weight: text.tone == nil ? .regular : .medium)).foregroundStyle(text.tone ?? Theme.secondary)
+                        Text(text.title).font(.app(size: 15, weight: .semibold)).foregroundStyle(.primary)
+                        Text(text.detail).font(.app(size: 13, weight: text.tone == nil ? .regular : .medium)).foregroundStyle(text.tone ?? Theme.secondary)
                     }
                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.up").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
+                    Image(systemName: "chevron.up").font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
                 }
                 .monospacedDigit().contentShape(Rectangle())
             }
@@ -119,7 +119,7 @@ private struct WholeJourney: View {
                     VStack(spacing: 24) {
                         if let trouble = j.step(context.date).trouble { warning(trouble) }
                         JourneyMap(model: model, big: false, onSelect: { _ in full = true }, onMapTap: { full = true })
-                            .frame(height: 180)
+                            .frame(height: 220)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .accessibilityAddTraits(.isButton)
                         JourneyTimeline(model: model, swaps: JourneySwaps(at: { j.canSwap(at: $0, context.date) }, pick: { path.append(Swap(at: $0)) }))
@@ -146,7 +146,7 @@ private struct WholeJourney: View {
     /// Under the journey: at the top it was taken for the way back (owner, 2026-12-16)
     private var end: some View {
         Button { finish() } label: {
-            Text("End journey").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.late)
+            Text("End journey").font(.app(size: 17, weight: .semibold)).foregroundStyle(Theme.late)
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
@@ -165,9 +165,9 @@ private struct WholeJourney: View {
     private func warning(_ trouble: JourneyTrouble) -> some View {
         Button { path.append(Swap(at: trouble.at)) } label: {
             HStack(spacing: 12) {
-                Text(trouble.text).font(.system(size: 15, weight: .medium)).foregroundStyle(trouble.color)
+                Text(trouble.text).font(.app(size: 15, weight: .medium)).foregroundStyle(trouble.color)
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                Text("Other ways on").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
+                Text("Other ways on").font(.app(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -182,9 +182,10 @@ private struct RestList: View {
     let swap: Swap
     let done: () -> Void
     @State private var ways: [ActiveJourney.Way]?
-    /// Sooner vehicles, once asked for
-    @State private var asked = false
-    @State private var earlier: (left: [ActiveJourney.Way], ahead: [ActiveJourney.Way])?
+    /// Sooner vehicles: how many times they were asked for
+    @State private var pages = 0
+    @State private var earlier: (left: [ActiveJourney.Way], ahead: [ActiveJourney.Way], more: Bool)?
+    private var asked: Bool { pages > 0 }
     private let active = ActiveJourney.shared
 
     private var from: String { model.journey.ride(at: swap.at)?.from.name ?? "" }
@@ -192,18 +193,19 @@ private struct RestList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(tr("Other ways from \(from)")).font(.system(size: 20, weight: .bold)).padding(.horizontal, 4)
-                if asked { sooner } else if ways != nil {
-                    Button { asked = true } label: {
-                        Label("Earlier departures", systemImage: "chevron.up").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
+                Text(tr("Other ways from \(from)")).font(.app(size: 20, weight: .bold)).padding(.horizontal, 4)
+                if ways != nil, !asked || earlier?.more == true {
+                    Button { pages += 1 } label: {
+                        Label("Earlier departures", systemImage: "chevron.up").font(.app(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
                             .frame(maxWidth: .infinity).padding(.vertical, 12)
                             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
+                if asked { sooner }
                 if let ways {
                     if asked, earlier != nil, !ways.isEmpty { heading("Later") }
-                    if ways.isEmpty { Text("No other way found.").font(.system(size: 15)).foregroundStyle(Theme.secondary).padding(.horizontal, 4) }
+                    if ways.isEmpty { Text("No other way found.").font(.app(size: 15)).foregroundStyle(Theme.secondary).padding(.horizontal, 4) }
                     cards(ways)
                 } else { Card { SkeletonDepartureRows(count: 3) } }
             }
@@ -214,17 +216,17 @@ private struct RestList: View {
         .navigationTitle("Other ways on")
         .navigationBarTitleDisplayMode(.inline)
         .task { await active.ways(model, at: swap.at) { ways = $0 } }
-        .task(id: asked) { if asked { await active.earlier(model, at: swap.at, others: ways ?? []) { earlier = ($0, $1) } } }
+        .task(id: pages) { if asked { await active.earlier(model, at: swap.at, others: ways ?? [], shown: pages * JourneyEarlier.page) { earlier = ($0, $1, $2) } } }
     }
 
     /// Those that have left (you may be on one), and those you can still catch before the one chosen
     @ViewBuilder private var sooner: some View {
         if let earlier {
-            if earlier.left.isEmpty, earlier.ahead.isEmpty { Text("No earlier departures.").font(.system(size: 15)).foregroundStyle(Theme.secondary).padding(.horizontal, 4) }
+            if earlier.left.isEmpty, earlier.ahead.isEmpty { Text("No earlier departures.").font(.app(size: 15)).foregroundStyle(Theme.secondary).padding(.horizontal, 4) }
             if !earlier.left.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     heading("Already left")
-                    Text("On one of these? Choose it and your journey goes on from there.").font(.system(size: 13)).foregroundStyle(Theme.secondary).padding(.horizontal, 4)
+                    Text("On one of these? Choose it and your journey goes on from there.").font(.app(size: 13)).foregroundStyle(Theme.secondary).padding(.horizontal, 4)
                 }
                 cards(earlier.left)
             }
@@ -233,7 +235,7 @@ private struct RestList: View {
     }
 
     private func heading(_ text: LocalizedStringKey) -> some View {
-        Text(text).font(.system(size: 17, weight: .semibold)).padding(.horizontal, 4).padding(.top, 4)
+        Text(text).font(.app(size: 17, weight: .semibold)).padding(.horizontal, 4).padding(.top, 4)
     }
 
     private func cards(_ ways: [ActiveJourney.Way]) -> some View {

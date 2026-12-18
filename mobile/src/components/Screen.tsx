@@ -1,6 +1,7 @@
 import { router } from 'expo-router'
 import type { ReactNode } from 'react'
-import { Pressable, RefreshControl, ScrollView, Text, View, type ViewStyle } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, View, type ViewStyle } from 'react-native'
+import { Text } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
 import { BackIcon } from './Icons'

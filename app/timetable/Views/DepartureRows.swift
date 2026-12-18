@@ -12,7 +12,7 @@ import Flow
 private struct ArrivesTag: View {
     var body: some View {
         Text("ARRIVES")
-            .font(.system(size: 12, weight: .semibold))
+            .font(.app(size: 12, weight: .semibold))
             .foregroundStyle(Theme.secondary)
             .padding(.horizontal, 6)
             .frame(height: 18)
@@ -54,13 +54,13 @@ struct DepartureRow: View {
             if let route = d.route { LineBadge(line: route) }
             VStack(alignment: .leading, spacing: 0) {
                 if let platform {
-                    Text(platform).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary).lineLimit(1).padding(.bottom, 1)
+                    Text(platform).font(.app(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary).lineLimit(1).padding(.bottom, 1)
                 }
                 if mine {
-                    Text("YOUR TRIP").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
+                    Text("YOUR TRIP").font(.app(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
                 }
                 Text(d.headsign ?? "—")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.app(size: 17, weight: .medium))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 HFlow(itemSpacing: 6, rowSpacing: 0) {
@@ -79,7 +79,7 @@ struct DepartureRow: View {
                     }
                     .foregroundStyle(Theme.color(status))
                 }
-                .font(.system(size: 15).monospacedDigit())
+                .font(.app(size: 15).monospacedDigit())
                 .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -89,13 +89,13 @@ struct DepartureRow: View {
                 if count.unit != nil {
                     RollingText(value: count.value, size: 24, weight: .bold, color: left ? Theme.secondary : .primary, animated: settings.animateNumbers)
                 } else {
-                    Text(count.value).font(.system(size: 24, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    Text(count.value).font(.app(size: 24, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 }
-                Text(count.unit ?? " ").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                Text(count.unit ?? " ").font(.app(size: 11, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.7)
             }
             .foregroundStyle(left ? Theme.secondary : Color.primary)
             // A fixed column: a minus sign or "min ago" must not widen it and squeeze (wrap) the destination
-            .frame(width: 56, alignment: .trailing)
+            .frame(width: 56 * TextScale.factor, alignment: .trailing)
             .padding(.trailing, 14)
             .overlay(alignment: .topTrailing) {
                 if status != .scheduled {
@@ -130,7 +130,7 @@ struct BoardCountdown: View {
         VStack(alignment: .trailing, spacing: 0) {
             // Fixed height, so the unit lines stay level
             Text(text.value)
-                .font(.system(size: size, weight: .bold)).monospacedDigit()
+                .font(.app(size: size, weight: .bold)).monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .frame(height: small ? 16 : 24, alignment: .bottomTrailing)
@@ -142,7 +142,7 @@ struct BoardCountdown: View {
                     }
                 }
             Text(text.unit ?? " ")
-            .font(.system(size: small ? 10 : 11, weight: .medium))
+            .font(.app(size: small ? 10 : 11, weight: .medium))
             .foregroundStyle(Theme.secondary)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -168,7 +168,7 @@ struct LineBoardRow: View {
             if let route = d.route { LineBadge(line: route) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.headsign ?? "—")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.app(size: 17, weight: .medium))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 if d.terminates { ArrivesTag() }

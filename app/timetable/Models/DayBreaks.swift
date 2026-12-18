@@ -38,8 +38,8 @@ struct DayBanner: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "calendar").font(.system(size: 16, weight: .semibold))
-            Text(title).font(.system(size: 17, weight: .semibold))
+            Image(systemName: "calendar").font(.app(size: 16, weight: .semibold))
+            Text(title).font(.app(size: 17, weight: .semibold))
         }
         .foregroundStyle(Theme.accent)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -82,7 +82,7 @@ struct LastDepartureRow: View {
             VStack(spacing: 0) {
                 Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
                 Text(text)
-                    .font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(Theme.secondary)
+                    .font(.app(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(Theme.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 10)
             }

@@ -144,13 +144,13 @@ struct RouteDetailsView: View {
     private func header(_ route: RouteDetail) -> some View {
         Card {
             VStack(alignment: .leading, spacing: 6) {
-                Text(route.title).font(.system(size: 24, weight: .bold))
-                if !model.hint.isEmpty { Text(model.hint).font(.system(size: 15)).foregroundStyle(Theme.secondary) }
+                Text(route.title).font(.app(size: 24, weight: .bold))
+                if !model.hint.isEmpty { Text(model.hint).font(.app(size: 15)).foregroundStyle(Theme.secondary) }
                 let shown = route.flags.filter { settings.shows($0) }
                 if !shown.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(shown) { m in
-                            Image(systemName: m.symbol).font(.system(size: 18)).foregroundStyle(Theme.secondary).accessibilityLabel(m.title)
+                            Image(systemName: m.symbol).font(.app(size: 18)).foregroundStyle(Theme.secondary).accessibilityLabel(m.title)
                         }
                     }
                 }
@@ -171,7 +171,7 @@ struct RouteDetailsView: View {
                 }
             } label: {
                 HStack(spacing: 12) {
-                    Text("Stop").foregroundStyle(Theme.secondary).frame(width: 72, alignment: .leading)
+                    Text("Stop").foregroundStyle(Theme.secondary).frame(width: 72 * TextScale.factor, alignment: .leading)
                     Text(stop.name).fontWeight(.medium).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     Image("icon_updown").resizable().scaledToFit().frame(width: 18, height: 18).foregroundStyle(Theme.secondary)
                 }
@@ -238,7 +238,7 @@ struct RouteDetailsView: View {
                         if 90 * (1 + more) < 360 || all.count > list.count {
                         Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
                         Button { more += 1 } label: {
-                            Text("Show more").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
+                            Text("Show more").font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
                                 .frame(maxWidth: .infinity).padding(.vertical, 12)
                         }
                         .buttonStyle(RowButtonStyle())
@@ -316,7 +316,7 @@ struct RouteDetailsView: View {
             withAnimation { model.swapDirection() }
         } label: {
             HStack(spacing: 12) {
-                Text("Towards").foregroundStyle(Theme.secondary).frame(width: 72, alignment: .leading)
+                Text("Towards").foregroundStyle(Theme.secondary).frame(width: 72 * TextScale.factor, alignment: .leading)
                 Text(d.headsign).fontWeight(.medium).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 if model.otherDirection != nil {
                     Image("icon_swap").resizable().scaledToFit().frame(width: 20, height: 20).accessibilityLabel("Swap direction")

@@ -286,7 +286,7 @@ struct StationDetailView: View {
 
     private func chip(_ title: LocalizedStringKey, on: Bool) -> some View {
         Text(title)
-            .font(.system(size: 13, weight: .medium))
+            .font(.app(size: 13, weight: .medium))
             .foregroundStyle(on ? Color.white : Color.primary)
             .padding(.horizontal, 10).padding(.vertical, 2)
             .background(on ? Theme.accent : Theme.fill, in: Capsule())
@@ -353,7 +353,7 @@ struct StationDetailView: View {
             if all.count >= shown || more < 3 {
                 Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
                 Button { more += 1 } label: {
-                    Text("Show more").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
+                    Text("Show more").font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
                 }
                 .buttonStyle(RowButtonStyle())
@@ -395,7 +395,7 @@ struct StopDetailsSection: View {
             SectionTitle("Stop details")
             Card {
                 Text("#" + (platform.code.flatMap { $0.isEmpty ? nil : $0 } ?? platform.stopId))
-                    .font(.system(size: 15, weight: .medium, design: .monospaced))
+                    .font(.app(size: 15, weight: .medium, design: .monospaced))
                     .frame(maxWidth: .infinity, alignment: .leading).padding(16)
             }
         }
@@ -456,7 +456,7 @@ struct PlatformRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(platform.headsigns.isEmpty ? tr("Terminus · arrivals only") : tr("towards \(platform.headsigns.joined(separator: " / "))"))
-                    .font(.system(size: 15, weight: highlighted ? .bold : .medium)).lineLimit(2)
+                    .font(.app(size: 15, weight: highlighted ? .bold : .medium)).lineLimit(2)
                 LineBadges(lines: platform.routes)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -482,7 +482,7 @@ struct TimeChoiceButton: View {
                     .monospacedDigit()
             }
             .layoutPriority(1)
-            .font(.system(size: 13, weight: .medium))
+            .font(.app(size: 13, weight: .medium))
             .foregroundStyle(reference != nil ? Theme.accent : Color.primary)
         }
         .buttonStyle(.plain)
@@ -536,11 +536,11 @@ struct TimePickerSheet: View {
             // Changes apply as they're made, so closing the sheet any way keeps them; Now goes back to the live clock
             HStack {
                 Button { done(nil); dismiss() } label: {
-                    Text("Now").font(.system(size: 17))
+                    Text("Now").font(.app(size: 17))
                 }
                 Spacer()
                 Button { dismiss() } label: {
-                    Text("Done").font(.system(size: 17))
+                    Text("Done").font(.app(size: 17))
                 }
             }
             .buttonStyle(.plain).foregroundStyle(Theme.accent)

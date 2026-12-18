@@ -5,7 +5,8 @@ import type { PlanPlace } from '@gone/shared/planner/places'
 import type { Coords } from '@gone/shared/platform'
 import { Camera, Map, NativeUserLocation, type CameraRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
 import { useEffect, useRef, useState } from 'react'
-import { Modal, Pressable, Text, View, type NativeSyntheticEvent } from 'react-native'
+import { Modal, Pressable, View, type NativeSyntheticEvent } from 'react-native'
+import { Text } from './Text'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
@@ -84,7 +85,7 @@ export default function PointPicker({ title, start, onPick, onClose }: { title: 
   return (
     <Modal accessibilityLabel={title} animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, height: 52, paddingHorizontal: SPACE.gutter }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: SPACE.gutter }}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
             <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
           </Pressable>

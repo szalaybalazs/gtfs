@@ -5,7 +5,8 @@ import { addRecentPlace, useRecentPlaces, type PlanEnd, type PlanPlace } from '@
 import type { Coords } from '@gone/shared/platform'
 import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react'
-import { Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native'
+import { Text, TextInput } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
 import { ClockIcon, LocationIcon, MapIcon, PinIcon, SearchIcon } from './Icons'
@@ -105,7 +106,7 @@ export default function PlacePicker({ title, here, chosen, onPick, onClose }: { 
     <Modal animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }}>
         <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 48 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>
             <Text style={{ color: c.label, fontSize: 20, fontWeight: '700' }}>{title}</Text>
             <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
               <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>

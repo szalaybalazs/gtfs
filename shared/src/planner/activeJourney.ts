@@ -3,7 +3,7 @@ import { storage } from '../platform'
 import { KEEP_MS, realtimeNow } from '../schedule/realtime'
 import { useSchedule } from '../schedule/store'
 import { useStopsSnapshot } from '../stopsSnapshot'
-import { earlierRides } from './earlier'
+import { EARLIER_PAGE, earlierRides } from './earlier'
 import { restFrom, restKey, withRest } from './journeyMode'
 import { listed, updatedJourney } from './live'
 import type { PlanDelays } from './network'
@@ -151,18 +151,20 @@ export function useRest(a: ActiveJourney, journey: Journey, at: number): { statu
 
 export type Way = { rest: PlannedJourney; whole: PlannedJourney }
 /**
- * The vehicles before the one at `at` (earlier.ts), asked for with `on`: those that have left, and those that haven't yet.
- * `others`: the ways on already listed, for where else is worth going.
+ * The vehicles before the one at `at` (earlier.ts), counted back from it, `pages` times a few (0: not asked for): those that
+ * have left, and those that haven't yet; `more`: there are sooner ones. `others`: the ways on already listed, for where else
+ * is worth going.
  */
-export function useEarlier(a: ActiveJourney, journey: Journey, at: number, others: Way[], on: boolean): { left: Way[]; ahead: Way[] } | null {
+export type EarlierWays = { left: Way[]; ahead: Way[]; more: boolean }
+export function useEarlier(a: ActiveJourney, journey: Journey, at: number, others: Way[], pages: number): EarlierWays | null {
   const walkKmh = useWalkKmh()
   const { version } = useSchedule()
   const { stations } = useStopsSnapshot()
-  const [found, setFound] = useState<{ left: Way[]; ahead: Way[] } | null>(null)
+  const [found, setFound] = useState<EarlierWays | null>(null)
   const now = useRef({ journey, others })
   now.current = { journey, others }
   useEffect(() => {
-    if (!on) return
+    if (!pages) return
     let here = true
     const look = (stops: string[]) => {
       const net = network(stations)
@@ -174,9 +176,9 @@ export function useEarlier(a: ActiveJourney, journey: Journey, at: number, other
       // (what was best a while ago may go another way than what is best now)
       const then = listOf(planJourneys(net.net, net.book, { ...endsOf(net.net, ride.from, a.to, walkKmh), departAt: t - 20 * 60_000, delays: live }))
       const firsts = [...others.map((o) => o.rest), ...then].flatMap((p) => p.journey.legs.find((l): l is RideLeg => l.kind === 'ride') ?? [])
-      const list = earlierRides(net.net, net.book, j, baseMs, at, t, firsts, { to, settings, toStops, delays: live }, realtimeNow(stops, false).rt)
+      const { list, more } = earlierRides(net.net, net.book, j, baseMs, at, t, firsts, { to, settings, toStops, delays: live }, realtimeNow(stops, false).rt, pages * EARLIER_PAGE)
       const ways = (left: boolean) => list.filter((e) => e.left === left).map(({ rest }): Way => ({ rest: { key: journeyKey(rest), baseMs, journey: rest }, whole: withRest(j, baseMs, at, { journey: rest, baseMs }, t) }))
-      const all = { left: ways(true), ahead: ways(false) }
+      const all = { left: ways(true), ahead: ways(false), more }
       setFound(all)
       return [...new Set([...stops, ...stopsOf([...all.left, ...all.ahead].map((w) => w.rest))])].sort()
     }
@@ -188,6 +190,6 @@ export function useEarlier(a: ActiveJourney, journey: Journey, at: number, other
       here = false
       clearTimeout(id)
     }
-  }, [a, at, on, walkKmh, stations, version])
+  }, [a, at, pages, walkKmh, stations, version])
   return found
 }

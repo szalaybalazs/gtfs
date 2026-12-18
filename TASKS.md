@@ -946,6 +946,10 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   "Not left yet" (sooner than the one chosen, the next 4), each planned on from where it is left. `shared/src/planner/earlier.ts`, iOS
   `Models/Planner/JourneyEarlier.swift`. One that left before the ride to it would have come in is listed too (owner: you caught an earlier
   train); choosing it drops the part before, and the journey starts at its stop. One not left yet that you can't reach isn't listed. Tried on the iOS simulator; on web and Android not seen on screen yet.
+- **Earlier departures count back from the one chosen (owner, 2026-12-18: with the departure far off the list began now and left a gap
+  before it):** the three just before the chosen vehicle, and "Earlier departures" stays on top for three more each time, back to 20 min
+  ago. "These go there too" names two at most (one sooner, one later; it was five). The started journey's map is 220 high, as the
+  planned journey's. All three apps; in the parity check. Seen on the iOS simulator (2026-12-18), not on web or Android.
 - **One delay everywhere (owner, 2026-12-16: the lock screen said 1 min late, the app on time):** the lock screen is told the moment the
   app's journey changes, and every label goes by `RealtimeStatus` (under a minute is on time; some rounded 30 s up to "1 min late").
 - **The whole journey is an ordinary sheet on iOS (owner, 2026-12-16):** growing out of the bar was hard to close by touch and didn't feel native. A tap
@@ -970,7 +974,14 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 
 ## T-72: Text size and other accessibility settings on iOS and Android
 
-- **Status:** todo, planned for 2026-12-17
+- **Status:** doing: text size built on iOS and Android 2026-12-18; left: the "Also" list below, the widgets, a look at Android on the phone
+- **Seen on the iOS simulator at the largest ordinary size (2026-12-18):** Home, a stop, a trip, the planner, a journey, other ways on. Only a trip's
+  long stop names were cut: they now shrink back to the default size at most (rows keep one height; that fix is compiled, not looked at).
+- **Built (owner, 2026-12-18: the largest sizes needn't be supported, the ordinary ones should):** texts grow up to the largest ordinary
+  size (×1.35) and stop there. iOS: `Font.app(size:)` in place of every `.font(.system(size:))`, `TextScale.factor` for the badge and
+  the fixed columns and heights beside texts (`LineBadgeCore.swift`); a change of the setting draws the app anew (`TextSized`). Android:
+  every text is `components/Text.tsx` (`maxFontSizeMultiplier`), `RouteBadge` grows with `useTextScale()` and sizes its own text.
+  The web's sizes are pixels and stay.
 - **Added:** 2026-12-16 (owner: text size is very important; iOS doesn't break but many texts keep their size; on Android most
   grow, but line badges look bad, their text is no longer in the middle)
 - **Area:** `app/timetable/Views/` (and the widgets), `mobile/src/components/`

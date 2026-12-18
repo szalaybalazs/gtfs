@@ -168,7 +168,7 @@ struct HomeView: View {
             FavoriteCard(fav: fav, link: false)
             if fav.kind == .badges {
                 Button { editingLines = fav } label: {
-                    Label("Edit lines", systemImage: "slider.horizontal.3").font(.system(size: 15, weight: .medium))
+                    Label("Edit lines", systemImage: "slider.horizontal.3").font(.app(size: 15, weight: .medium))
                         .foregroundStyle(Theme.accent)
                         .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 14)
                 }
@@ -203,7 +203,7 @@ struct HomeView: View {
     /// Edit-mode corner badge, like the Home Screen's: a small translucent grey circle with a dark glyph, in a 44 pt target.
     private func badge(_ symbol: String) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 13, weight: .bold))
+            .font(.app(size: 13, weight: .bold))
             .foregroundStyle(Color(white: 0.15))
             .frame(width: 28, height: 28)
             .background(Circle().fill(Color(white: 0.86).opacity(0.92)))
@@ -216,7 +216,7 @@ struct HomeView: View {
         VStack(spacing: 0) {
             SectionTitle(title: "Nearby stops") {
                 // The whole list is the Stops tab
-                Button { tabSwitch.to(1) } label: { Text("See all").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.accent) }
+                Button { tabSwitch.to(1) } label: { Text("See all").font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.accent) }
                     .buttonStyle(.plain)
             }
             VStack(spacing: 12) {
@@ -371,11 +371,11 @@ struct HomeTabs: View {
     private func chip(_ title: String, on: Bool, symbol: String? = nil) -> some View {
         HStack(spacing: 6) {
             Text(verbatim: title).lineLimit(1)
-            if let symbol { Image(systemName: symbol).font(.system(size: 13, weight: .semibold)) }
+            if let symbol { Image(systemName: symbol).font(.app(size: 13, weight: .semibold)) }
         }
-        .font(.system(size: 15, weight: .medium))
+        .font(.app(size: 15, weight: .medium))
         .foregroundStyle(on ? Color.white : Color.primary)
-        .padding(.horizontal, 14).frame(height: 36)
+        .padding(.horizontal, 14).frame(height: 36 * TextScale.factor)
         .background(on ? Theme.accent : Theme.surface, in: Capsule())
         .contentShape(Capsule())
     }

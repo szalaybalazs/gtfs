@@ -76,13 +76,13 @@ struct VehicleHeader<Status: View>: View {
             HStack(spacing: 8) {
                 if let route { LineBadge(line: route) }
                 Text(headsign ?? name ?? tr("Unknown destination"))
-                    .font(.system(size: 20, weight: .bold)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.app(size: 20, weight: .bold)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     // The close button's room, on this row only
                     .padding(.trailing, closeRoom ? 30 : 0)
             }
             // Only rows with something in them
             if let v = via ?? nil {
-                Text(v).font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(1)
+                Text(v).font(.app(size: 15)).foregroundStyle(Theme.secondary).lineLimit(1)
             }
             if type != nil || plate != nil {
                 // A long type gives way, the plate never does
@@ -90,11 +90,11 @@ struct VehicleHeader<Status: View>: View {
                     if let type { Text(type) }
                     if let plate { Text(type == nil ? plate : " · \(plate)").layoutPriority(1) }
                 }
-                .font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(1)
+                .font(.app(size: 15)).foregroundStyle(Theme.secondary).lineLimit(1)
             }
             if hasStatus || updated != nil || marked {
                 HStack(spacing: 8) {
-                    status.font(.system(size: 15))
+                    status.font(.app(size: 15))
                     if marked { MarkerIcon(marker: .lowFloor, label: tr("Accessible")) }
                     Spacer(minLength: 0)
                     if let updated { RefreshedAge(updated: updated) }
@@ -120,7 +120,7 @@ struct DelayStatus: View {
                     .fontWeight(.semibold).monospacedDigit().foregroundStyle(delay > 0 ? Theme.late : Theme.early)
             }
         } else {
-            Text("Scheduled").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.secondary)
+            Text("Scheduled").font(.app(size: 13, weight: .medium)).foregroundStyle(Theme.secondary)
                 .padding(.horizontal, 10).padding(.vertical, 2).background(Theme.fill, in: Capsule())
         }
     }
@@ -145,20 +145,20 @@ struct StopHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(name ?? "Placeholder name").font(.system(size: 22, weight: .bold))
+                Text(name ?? "Placeholder name").font(.app(size: 22, weight: .bold))
                     .padding(.trailing, closeRoom ? 30 : 0)
                     .redacted(reason: name == nil ? .placeholder : [])
                 if let headsigns, !headsigns.isEmpty {
-                    Text(tr("towards \(headsigns.joined(separator: " / "))")).font(.system(size: 15)).foregroundStyle(Theme.secondary).lineLimit(2)
+                    Text(tr("towards \(headsigns.joined(separator: " / "))")).font(.app(size: 15)).foregroundStyle(Theme.secondary).lineLimit(2)
                 }
-                if let note { Text(note).font(.system(size: 15)).foregroundStyle(Theme.secondary) }
+                if let note { Text(note).font(.app(size: 15)).foregroundStyle(Theme.secondary) }
             }
             if !routes.isEmpty {
                 Group {
                     if compact {
                         HStack(spacing: 6) {
                             ForEach(LineCategory.allCases.filter { c in routes.contains { LineCategory.of($0) == c } }, id: \.self) { ModeIcon(category: $0, size: 24) }
-                            Text(tr("\(routes.count) lines")).font(.system(size: 15)).foregroundStyle(Theme.secondary).padding(.leading, 2)
+                            Text(tr("\(routes.count) lines")).font(.app(size: 15)).foregroundStyle(Theme.secondary).padding(.leading, 2)
                         }
                         .padding(.trailing, Self.corner)
                     } else {
@@ -174,7 +174,7 @@ struct StopHeader: View {
                     Text(TimeFormat.clock(time.at))
                     if time.status != .scheduled { LiveIcon(size: 14) }
                 }
-                .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.color(time.status))
+                .font(.app(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.color(time.status))
             }
         }
         .modifier(HeaderSurface())

@@ -7,7 +7,8 @@ import { useLiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { useNow } from '@gone/shared/useTimetable'
 import { Redirect, router, useFocusEffect, useNavigation } from 'expo-router'
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
-import { BackHandler, Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { BackHandler, Modal, Pressable, ScrollView, View } from 'react-native'
+import { Text } from '../../../components/Text'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import Header from '../../../components/Header'
 import { endStarted } from '../../../components/JourneyBar'
@@ -84,7 +85,7 @@ function Page({ a }: { a: ActiveJourney }) {
                 <Text style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>{t('journey.others')}</Text>
               </Pressable>
             )}
-            <View style={{ height: 180, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface }}>
+            <View style={{ height: 220, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface }}>
               <JourneyMap live={live} />
               <Pressable onPress={() => setMapOpen(true)} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
             </View>

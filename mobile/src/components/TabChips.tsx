@@ -1,6 +1,7 @@
 import type { FavoriteTab } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
-import { Pressable, ScrollView, Text } from 'react-native'
+import { Pressable, ScrollView } from 'react-native'
+import { Text } from './Text'
 import { useColors } from '../theme'
 import { PlusIcon } from './Icons'
 

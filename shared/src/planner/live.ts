@@ -161,7 +161,7 @@ export function otherRides(net: Network, book: RouteBook, ride: RideLeg, baseMs:
 }
 
 /** How long after the planned vehicle others are still worth naming, and how many of them */
-const AFTER_MS = 25 * 60_000, EARLIER = 3, LATER = 2
+const AFTER_MS = 25 * 60_000, EARLIER = 1, LATER = 1
 /** How long after you could be at a later ride's stop its vehicles are looked for, to say when another choice gets you there */
 const ONWARD_MS = 30 * 60_000
 

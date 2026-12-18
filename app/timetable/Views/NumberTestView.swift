@@ -57,7 +57,7 @@ private struct Readings: View {
             Text(verbatim: String(format: "Longest wait: %.0f ms", meter.shown.longest * 1000))
             Text(verbatim: "Over the last \(meter.shown.seconds) s").foregroundStyle(Theme.secondary)
         }
-        .font(.system(size: 15)).monospacedDigit()
+        .font(.app(size: 15)).monospacedDigit()
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

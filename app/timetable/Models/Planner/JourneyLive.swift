@@ -153,7 +153,7 @@ enum JourneyLive {
     }
 
     /// How long after the planned vehicle others are still worth naming, and how many of them
-    private static let after: TimeInterval = 25 * 60, earlierCount = 3, laterCount = 2
+    private static let after: TimeInterval = 25 * 60, earlierCount = 1, laterCount = 1
     /// How long after you could be at a later ride's stop its vehicles are looked for, to say when another choice gets you there
     private static let onward: TimeInterval = 30 * 60
 

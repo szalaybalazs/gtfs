@@ -25,9 +25,9 @@ struct RefreshedAge: View {
                 RollingText(value: text, size: 13, color: color, animated: settings.animateNumbers)
             }
             // One digit more pushes the stopwatch aside: the box keeps its width, so what moves is inside the animation
-            .frame(minWidth: 64, alignment: .trailing)
+            .frame(minWidth: 64 * TextScale.factor, alignment: .trailing)
             .animation(.snappy(duration: 0.35), value: text.count)
-            .font(.system(size: 13)).foregroundStyle(color).monospacedDigit()
+            .font(.app(size: 13)).foregroundStyle(color).monospacedDigit()
         }
     }
 }

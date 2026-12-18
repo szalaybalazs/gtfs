@@ -23,7 +23,7 @@ struct RollingText: View {
 
     var body: some View {
         let roll = animated && inFront && onScreen && !reduceMotion && RunLoop.main.currentMode != .tracking
-        Text(value).font(.system(size: size, weight: weight)).monospacedDigit().lineLimit(1).fixedSize()
+        Text(value).font(.app(size: size, weight: weight)).monospacedDigit().lineLimit(1).fixedSize()
             .foregroundStyle(color)
             .contentTransition(roll ? .numericText(countsDown: true) : .identity)
             // Short: what changes every second must come to rest in between

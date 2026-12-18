@@ -53,11 +53,11 @@ struct LineBadges: View {
 
     @ViewBuilder private func more(_ text: String, _ chevron: String) -> some View {
         let label = HStack(spacing: 3) {
-            Text(text).font(.system(size: 14, weight: .semibold)).monospacedDigit()
-            if expands { Image(systemName: chevron).font(.system(size: 11, weight: .semibold)) }
+            Text(text).font(.app(size: 14, weight: .semibold)).monospacedDigit()
+            if expands { Image(systemName: chevron).font(.app(size: 11, weight: .semibold)) }
         }
         .foregroundStyle(expands ? Theme.accent : Theme.secondary).fixedSize()
-        .padding(.horizontal, 4).frame(height: 24)
+        .padding(.horizontal, 4).frame(height: 24 * TextScale.factor)
         if expands {
             Button { withAnimation(.smooth(duration: 0.3)) { all.toggle() } } label: { label.contentShape(Rectangle().inset(by: -8)) }
                 .buttonStyle(.plain)

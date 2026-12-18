@@ -8,6 +8,22 @@
 import SwiftUI
 import UIKit
 
+/// The phone's text size (T-72). The app's texts ask for a size in points as the web does, which alone would ignore the setting:
+/// `Font.app` and `TextScale.factor` grow them with it, up to the largest ordinary size (the accessibility sizes above it
+/// stop there). The widgets keep their sizes: their room is fixed.
+enum TextScale {
+    private static let widget = Bundle.main.bundlePath.hasSuffix(".appex")
+    /// 1 at the phone's default text size, about 1.35 at the largest ordinary one
+    static var factor: CGFloat { widget ? 1 : min(UIFontMetrics.default.scaledValue(for: 100) / 100, 1.36) }
+}
+
+extension Font {
+    /// The system font at this size, grown with the phone's text size
+    static func app(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
+        .system(size: size * TextScale.factor, weight: weight, design: design)
+    }
+}
+
 /// Line badge with BKK's proportions (web/src/components/RouteBadge.tsx): a 2s x s rounded rectangle, s = 24 (32 large).
 struct LineBadge: View {
     let line: LineRef
@@ -20,7 +36,8 @@ struct LineBadge: View {
     var pill = false
 
     var body: some View {
-        let s: CGFloat = large ? 32 : 24
+        // (grows with the text, which so stays in its middle)
+        let s: CGFloat = (large ? 32 : 24) * TextScale.factor
         let name = line.shortName ?? line.routeId
         // BKK marks Christmas-season lines with a snowflake character in the name; shown as the snow icon instead
         let snow = name.contains { "\u{2744}\u{2745}\u{2746}".contains($0) }
@@ -50,7 +67,7 @@ struct LineBadge: View {
 
     /// How wide the standard badge of a line is (the same rules as `body`), to know how many fit on a row
     static func width(_ line: LineRef) -> CGFloat {
-        let s: CGFloat = 24, size = s * 0.58, flakes = "\u{2744}\u{2745}\u{2746}"
+        let s: CGFloat = 24 * TextScale.factor, size = s * 0.58, flakes = "\u{2744}\u{2745}\u{2746}"
         let name = line.shortName ?? line.routeId
         let snow = name.contains { flakes.contains($0) }
         let label = snow ? name.filter { !flakes.contains($0) }.trimmingCharacters(in: .whitespaces) : name
@@ -69,8 +86,8 @@ struct LineLabel: View {
         let snow = name.contains { flakes.contains($0) }
         let label = snow ? name.filter { !flakes.contains($0) }.trimmingCharacters(in: .whitespaces) : name
         HStack(spacing: size * 0.1) {
-            Text(label).font(.system(size: size, weight: .bold)).lineLimit(1)
-            if snow { Image("snow").resizable().scaledToFit().frame(width: size * 0.95, height: size * 0.95) }
+            Text(label).font(.app(size: size, weight: .bold)).lineLimit(1)
+            if snow { Image("snow").resizable().scaledToFit().frame(width: size * 0.95 * TextScale.factor, height: size * 0.95 * TextScale.factor) }
         }
     }
 }

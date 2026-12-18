@@ -734,7 +734,7 @@ struct StopDotContent: View {
                 }
                 if let time {
                     HStack(spacing: 3) {
-                        Text(time).font(.system(size: 11, weight: .semibold)).monospacedDigit()
+                        Text(time).font(.app(size: 11, weight: .semibold)).monospacedDigit()
                         if realtime { LiveIcon() }
                     }
                     .fixedSize()
@@ -783,7 +783,7 @@ struct StopBadges: View {
                         HStack(spacing: 4) {
                             ForEach(shown[start..<min(start + perRow, shown.count)], id: \.routeId) { r in LineBadge(line: r) }
                             if more && start + perRow >= shown.count {
-                                Text("…").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                                Text("…").font(.app(size: 14, weight: .bold)).foregroundStyle(.white)
                                     .frame(width: 30, height: 24).background(Color.gray, in: RoundedRectangle(cornerRadius: 5))
                             }
                         }
@@ -807,7 +807,7 @@ struct StopBadges: View {
                                 .background(Color(hex: r.color ?? "#000000"), in: RoundedRectangle(cornerRadius: 3))
                         }
                         if start == rowStarts.last && more {
-                            Text("…").font(.system(size: size, weight: .bold)).fixedSize().foregroundStyle(.white)
+                            Text("…").font(.app(size: size, weight: .bold)).fixedSize().foregroundStyle(.white)
                                 .padding(.horizontal, size * 0.4).frame(minHeight: size * 1.4).frame(minWidth: size * 1.4)
                                 .background(Color.gray, in: RoundedRectangle(cornerRadius: 3))
                         }

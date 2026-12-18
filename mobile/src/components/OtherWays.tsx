@@ -2,7 +2,8 @@ import { useT } from '@gone/shared/i18n'
 import { activeJourney, changeJourney, useEarlier, useRest, type ActiveJourney, type Way } from '@gone/shared/planner/activeJourney'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, View } from 'react-native'
+import { Text } from './Text'
 import { breakable } from '../lib/breakable'
 import { SPACE, useColors } from '../theme'
 import { ChevronIcon } from './Icons'
@@ -14,8 +15,10 @@ export default function OtherWays({ a, live, at, onDone }: { a: ActiveJourney; l
   const c = useColors()
   const { status, list } = useRest(a, live.journey, at)
   const from = live.journey.legs[at]?.from
-  const [asked, setAsked] = useState(false)
-  const earlier = useEarlier(a, live.journey, at, list, asked)
+  /** How many times "Earlier departures" was asked for */
+  const [pages, setPages] = useState(0)
+  const asked = pages > 0
+  const earlier = useEarlier(a, live.journey, at, list, pages)
   const way = ({ rest, whole }: Way) => (
     <Pressable
       key={`${rest.baseMs}|${rest.key}`}
@@ -38,8 +41,8 @@ export default function OtherWays({ a, live, at, onDone }: { a: ActiveJourney; l
           <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
         </Pressable>
       </View>
-      {!asked && status === 'done' && (
-        <Pressable onPress={() => setAsked(true)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row })}>
+      {status === 'done' && (!asked || earlier?.more) && (
+        <Pressable onPress={() => setPages((n) => n + 1)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row })}>
           <ChevronIcon size={14} color={c.accent} style={{ transform: [{ rotate: '-90deg' }] }} />
           <Text style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>{t('journey.earlier')}</Text>
         </Pressable>

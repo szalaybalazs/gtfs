@@ -38,8 +38,8 @@ struct PointPicker: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
-                    Text(place?.name ?? tr("Point on the map")).font(.system(size: 17, weight: .semibold))
-                    Text(place?.detail ?? " ").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                    Text(place?.name ?? tr("Point on the map")).font(.app(size: 17, weight: .semibold))
+                    Text(place?.detail ?? " ").font(.app(size: 12)).foregroundStyle(Theme.secondary)
                 }
                 .lineLimit(1)
                 .accessibilityElement(children: .combine)

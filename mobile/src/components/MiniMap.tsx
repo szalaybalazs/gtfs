@@ -1,7 +1,8 @@
 import { Camera, GeoJSONSource, Layer, Map, type LngLatBounds } from '@maplibre/maplibre-react-native'
 import { useT } from '@gone/shared/i18n'
 import { useMemo } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, View } from 'react-native'
+import { Text } from './Text'
 import { useBasemapStyle, useDark } from '../lib/basemap'
 import { useColors } from '../theme'
 

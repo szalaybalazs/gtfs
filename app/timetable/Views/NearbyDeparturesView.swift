@@ -277,7 +277,7 @@ private struct FreezeButton: View {
                     }
                 Text(frozen ? LocalizedStringKey("Unfreeze") : LocalizedStringKey("Freeze")).contentTransition(.interpolate)
             }
-            .font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
+            .font(.app(size: 15, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
             .foregroundStyle(frozen ? Color.white : Color.primary)
             .background(frozen ? Theme.accent : Theme.fill, in: Capsule())
             .animation(.easeInOut(duration: 0.3), value: frozen)
@@ -303,7 +303,7 @@ private struct NavIcon: View {
         if #available(iOS 26, *) {
             icon
         } else {
-            icon.font(.system(size: 17, weight: .regular)).imageScale(.medium).frame(width: 28, height: 28)
+            icon.font(.app(size: 17, weight: .regular)).imageScale(.medium).frame(width: 28, height: 28)
         }
     }
 }

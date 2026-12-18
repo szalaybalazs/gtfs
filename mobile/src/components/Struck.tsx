@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
+import { Text } from './Text'
 
 /**
  * A time that no longer holds, crossed out. The line is ours: the text's own is thinner than a pixel on a phone like the

@@ -42,7 +42,7 @@ struct timetableApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            TextSized { ContentView() }
                 // Asked for early, so the screens that need where you are have it
                 .task { _ = await LocationManager.shared.currentLocation() }
                 .task {
@@ -74,4 +74,12 @@ struct timetableApp: App {
             await ActiveJourney.shared.refresh()
         }
     }
+}
+
+/// The phone's text size, up to the largest ordinary one (T-72). Texts sized by `Font.app` read the setting when they are
+/// drawn, so a change of it draws the app anew.
+private struct TextSized<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    @ViewBuilder var content: Content
+    var body: some View { content.id(size).dynamicTypeSize(...DynamicTypeSize.xxxLarge) }
 }

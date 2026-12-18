@@ -1,6 +1,7 @@
 import { useT } from '@gone/shared/i18n'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Text } from './Text'
 import Animated, { Easing, FadeInUp, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { useColors } from '../theme'

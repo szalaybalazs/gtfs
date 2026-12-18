@@ -62,18 +62,18 @@ private struct ReminderSheet: View {
                                     Text(walk.map { tr("About \($0) min walk to the stop") } ?? tr("Working out the walk…")).foregroundStyle(walk == nil ? Theme.secondary : .primary)
                                     Spacer(minLength: 0)
                                 }
-                                .font(.system(size: 17)).padding(16)
+                                .font(.app(size: 17)).padding(16)
                                 Rectangle().fill(Theme.separator).frame(height: 0.5).padding(.leading, 48)
                                 Stepper(value: Binding(get: { minutes }, set: { minutes = $0; touched = true }), in: 1...120) {
-                                    Text(tr("Remind me \(minutes) min before")).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                                    Text(tr("Remind me \(minutes) min before")).font(.app(size: 17, weight: .semibold)).monospacedDigit()
                                 }
                                 .padding(16)
                             }
                         }
                         if refused {
-                            Text("Notifications are off for this app. Turn them on in Settings.").font(.system(size: 13)).foregroundStyle(Theme.late)
+                            Text("Notifications are off for this app. Turn them on in Settings.").font(.app(size: 13)).foregroundStyle(Theme.late)
                         } else if let leave, leave < Date() {
-                            Text("That time has passed: pick a later departure or fewer minutes.").font(.system(size: 13)).foregroundStyle(Theme.late)
+                            Text("That time has passed: pick a later departure or fewer minutes.").font(.app(size: 13)).foregroundStyle(Theme.late)
                         }
                     }
                 }
@@ -101,11 +101,11 @@ private struct ReminderSheet: View {
                 Button { chosen = o; if !touched { Task { await estimate() } } } label: {
                     HStack(spacing: 12) {
                         if let r = o.departure.route { LineBadge(line: r) }
-                        Text(o.departure.headsign ?? "").font(.system(size: 17)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(o.departure.headsign ?? "").font(.app(size: 17)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                         if let set = reminders.item(o.departure) {
-                            Label("\(set.minutes)'", systemImage: "bell.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
+                            Label("\(set.minutes)'", systemImage: "bell.fill").font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
                         }
-                        Text(TimeFormat.clock(o.departure.time)).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                        Text(TimeFormat.clock(o.departure.time)).font(.app(size: 17, weight: .semibold)).monospacedDigit()
                         if options.count > 1 {
                             Image(systemName: chosen?.id == o.id ? "checkmark.circle.fill" : "circle").foregroundStyle(chosen?.id == o.id ? Theme.accent : Theme.secondary.opacity(0.5))
                         }
@@ -121,11 +121,11 @@ private struct ReminderSheet: View {
         let set = chosen.map(isSet) ?? false
         VStack(spacing: 8) {
             Button { Task { await save() } } label: {
-                Text(leave.map { tr("Remind me at \(TimeFormat.clock($0))") } ?? tr("Remind me")).font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                Text(leave.map { tr("Remind me at \(TimeFormat.clock($0))") } ?? tr("Remind me")).font(.app(size: 17, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent).tint(Theme.accent).disabled(chosen == nil || (leave ?? .distantPast) < Date())
             if set {
-                Button("Remove reminder", role: .destructive) { if let chosen { reminders.cancel(chosen.departure) }; dismiss() }.font(.system(size: 15, weight: .medium))
+                Button("Remove reminder", role: .destructive) { if let chosen { reminders.cancel(chosen.departure) }; dismiss() }.font(.app(size: 15, weight: .medium))
             }
         }
     }

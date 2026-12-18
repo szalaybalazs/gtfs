@@ -108,7 +108,7 @@ struct SectionTitle<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack {
-            Text(title).font(.system(size: 20, weight: .bold))
+            Text(title).font(.app(size: 20, weight: .bold))
             if timetableNote { TimetableNoteButton() }
             Spacer(minLength: 8)
             trailing
@@ -135,7 +135,7 @@ struct Chevron: View {
     var double = false
     var body: some View {
         Image(systemName: double ? "chevron.forward.2" : "chevron.right")
-            .font(.system(size: 13, weight: .semibold))
+            .font(.app(size: 13, weight: .semibold))
             .foregroundStyle(Theme.secondary.opacity(0.6))
             .frame(width: 16)
     }
