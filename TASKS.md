@@ -1152,3 +1152,36 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   Either needs a scheduled check of the alerts on the server that publishes only the new ones (free tier).
 - **Done when:** a new disruption on a line of a tab with alerts on reaches the phone within a couple of minutes, once, and a tab set to
   weekdays stays silent at the weekend.
+
+## T-79: Found by the automated testing night (2026-12-19), not fixed
+
+- **Status:** todo (each item to be confirmed by hand first: found by agents tapping through the iOS 27.2 simulator after midnight)
+- **Added:** 2026-12-19
+- **Fixed that night, on the branch `automated-testing`:** a favourite with a group id that no longer exists opened "Stop not found";
+  other-day plans listed today's vehicles under "These go there too" (iOS and shared planner); a journey's minutes disagreed with its
+  times; "1 stops"; "Leave in 3,240 min"; "1 minute" on the lock screen; night lines black on black in dark mode.
+- **Bugs left:**
+  1. A stop page stays at landscape width after rotating to landscape and back (reproduced twice; leaving the page cures it).
+  2. Start journey on a plan left open after its first vehicle has gone starts it without a word ("Get off in 19 min"); starting a
+     journey replaces a running one without asking.
+  3. "Other ways on" for a later ride lists departures from before the journey began under "Already left: on one of these?".
+  4. The lock screen can show an old countdown while the phone sleeps (6 min shown, 9 min on waking), and stayed "0 min · Leaves
+     from" for half a minute after the departure.
+  5. After the position jumped 1.7 km the plan list kept one plan from the old place (once).
+  6. Routes: a drag that starts on a line tile did not scroll the page (synthetic touches: try with a finger).
+  7. S70 opens with the stop and "Towards" both Budapest-Nyugati, so "No departures" until swapped.
+  8. A followed trip's lock screen: the age label is cut ("<1…"), the countdown reads "24:−−".
+  9. Same From and To gives a plan "00:00 – 00:00, 1 min, Fastest, Walk".
+- **Rough edges:** "Fastest" on a card that looks slower than its neighbour; a plan with a 22 min walk listed above one that leaves at
+  the same time and arrives 12 min sooner; "These go there too" rows you cannot reach in time; "1 h 0 min"; line pages count "1404 min"
+  to tomorrow's departure (by rule they count in minutes; stop pages write hours); changing the text size or the language sends you
+  back to the tab's first page (`.id(size)` at the root); a new long-named tab is not scrolled into view and a second "Home" is
+  accepted; "–" with no word on a card whose line has nothing coming; stop search forgives no typo and finds no address; past days
+  can be picked in the timetable's calendar and snap back; the trip header's second line is a via stop with no label; Routes search
+  looks only inside the chosen kind; a full trip page has no fold under 10 passed stops and an opened fold cannot be closed again.
+- **Suggested features (the testers', ranked by me):** "No more today · first tomorrow 04:21" on favourite cards and nearby rows;
+  the journey sheet marking what is behind you; a journey for another day as a reminder with its day ("Mon 06:24") rather than a live
+  journey; ask before replacing a running journey; planned changes of the next day or two counted in Home's bar; a Follow button on
+  the map's vehicle card; "Not in service" on a grey vehicle; repair a favourite whose stop no longer resolves; typo-tolerant stop
+  search. (Using the position to notice a missed vehicle was suggested again: T-77.)
+- **Test data, not bugs:** the simulator's "Astoria M / M2" favourite points at a tram platform (F01013), so its card shows "–".
