@@ -106,7 +106,11 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
             <>
               {trouble && (
                 <button type="button" onClick={() => setSwap(trouble.at)} className="flex w-full items-center justify-between gap-3 rounded-2xl bg-surface px-gutter py-row text-left active:opacity-60">
-                  <span className={`text-[15px] font-medium ${trouble.kind === 'risky' ? 'text-[#c2410c] dark:text-[#fb923c]' : 'text-late'}`}>{troubleText(t, trouble)}</span>
+                  {/* The state as a solid chip, the sentence in the text's own colour: coloured text didn't read (owner, 2026-12-18) */}
+                  <span className="min-w-0">
+                    <span className={`inline-block rounded-full px-2 py-px text-[12px] font-semibold ${trouble.kind === 'risky' ? 'bg-[#f59e0b] text-black' : 'bg-[#dc2626] text-white'}`}>{t(`journey.word.${trouble.kind}`)}</span>
+                    <span className="mt-1.5 block text-[15px] font-medium">{troubleText(t, trouble)}</span>
+                  </span>
                   <span className="shrink-0 text-[15px] font-semibold text-accent">{t('journey.others')}</span>
                 </button>
               )}

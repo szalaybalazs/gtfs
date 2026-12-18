@@ -84,7 +84,10 @@ private struct JourneyBar: View {
                     else { Image(systemName: "figure.walk").font(.app(size: 20, weight: .medium)).foregroundStyle(Theme.accent).frame(minWidth: 40) }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(text.title).font(.app(size: 15, weight: .semibold)).foregroundStyle(.primary)
-                        Text(text.detail).font(.app(size: 13, weight: text.tone == nil ? .regular : .medium)).foregroundStyle(text.tone ?? Theme.secondary)
+                        HStack(spacing: 5) {
+                            if let tone = text.tone { Circle().fill(tone).frame(width: 8, height: 8) }
+                            Text(text.detail).font(.app(size: 13, weight: text.tone == nil ? .regular : .medium)).foregroundStyle(text.tone == nil ? Theme.secondary : Color.primary)
+                        }
                     }
                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.up").font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
@@ -173,8 +176,12 @@ private struct WholeJourney: View {
     private func warning(_ trouble: JourneyTrouble) -> some View {
         Button { path.append(Swap(at: trouble.at)) } label: {
             HStack(spacing: 12) {
-                Text(trouble.text).font(.app(size: 15, weight: .medium)).foregroundStyle(trouble.color)
-                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                // The state as a solid chip, the sentence in the text's own colour: coloured text didn't read, least of all in the dark (owner, 2026-12-18)
+                VStack(alignment: .leading, spacing: 6) {
+                    TroubleChip(word: trouble.word, risky: trouble.kind == .risky)
+                    Text(trouble.text).font(.app(size: 15, weight: .medium)).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Text("Other ways on").font(.app(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -262,7 +269,15 @@ private struct RestList: View {
 }
 
 extension JourneyTrouble {
-    var color: Color { kind == .risky ? .orange : Theme.late }
+    var color: Color { kind == .risky ? TroubleChip.amber : TroubleChip.red }
+    /// The state in a word, for the chip
+    var word: String {
+        switch kind {
+        case .cancelled: tr("Cancelled")
+        case .missed: tr("Missed")
+        case .risky: tr("Risky")
+        }
+    }
     var text: String {
         let line = ride.line.shortName ?? ride.line.routeId, stop = stopPhrase(ride.from.name ?? "")
         return switch kind {

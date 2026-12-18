@@ -33,3 +33,19 @@ extension Color {
         )
     }
 }
+
+/// What is wrong with a journey, as a word on a solid chip: white on red, black on amber. Here because the app and the lock
+/// screen's Live Activity both draw it; coloured text on the translucent card couldn't be read (owner, 2026-12-18).
+struct TroubleChip: View {
+    static let red = Color(hex: "#dc2626"), amber = Color(hex: "#f59e0b")
+
+    let word: String
+    let risky: Bool
+    var size: CGFloat = 12
+
+    var body: some View {
+        Text(word).font(.system(size: size, weight: .semibold)).foregroundStyle(risky ? Color.black : Color.white).lineLimit(1)
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(risky ? Self.amber : Self.red, in: Capsule())
+    }
+}

@@ -64,5 +64,7 @@ struct JourneyActivityAttributes: ActivityAttributes {
         /// What is wrong further on, in words; `risky`: only tight
         var trouble: String?
         var risky: Bool
+        /// The state in a word, for the chip before it
+        var troubleWord: String?
     }
 }

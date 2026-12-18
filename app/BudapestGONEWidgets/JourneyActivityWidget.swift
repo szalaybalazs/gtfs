@@ -21,7 +21,9 @@ struct JourneyActivityWidget: Widget {
                 HStack(spacing: 8) {
                     Mark(step: step)
                     if let trouble = state.trouble {
-                        Text(trouble).font(.system(size: 13, weight: .semibold)).foregroundStyle(state.risky ? .orange : .red).lineLimit(2)
+                        // (coloured text can't be read on the translucent card: a solid chip, the sentence in the text's colour)
+                        if let word = state.troubleWord { TroubleChip(word: word, risky: state.risky) }
+                        Text(trouble).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary).lineLimit(2)
                         Spacer(minLength: 0)
                     } else {
                         Text(step?.headsign ?? "").font(.system(size: 15, weight: .medium)).lineLimit(1)

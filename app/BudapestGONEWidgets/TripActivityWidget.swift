@@ -57,14 +57,18 @@ struct Delay: View {
     let delay: Int?
     var body: some View {
         let minutes = Int((Double(abs(delay ?? 0)) / 60).rounded())
-        Group {
+        // A solid dot carries the colour, the words keep the text's own: coloured text can't be read on the translucent card
+        HStack(spacing: 5) {
             if delay == nil { Text(tr("Scheduled")).foregroundStyle(.secondary) }
             // (the app's own rule: under a minute is on time)
-            else if RealtimeStatus(realtime: true, delay: delay) == .onTime { Text(tr("On time")).foregroundStyle(.green) }
-            else { Text((delay ?? 0) > 0 ? tr("\(minutes) min late") : tr("\(minutes) min early")).foregroundStyle((delay ?? 0) > 0 ? .red : .purple) }
+            else if RealtimeStatus(realtime: true, delay: delay) == .onTime { dot(Color(hex: "#22c55e")); Text(tr("On time")) }
+            else { dot((delay ?? 0) > 0 ? TroubleChip.red : Color(hex: "#a855f7")); Text((delay ?? 0) > 0 ? tr("\(minutes) min late") : tr("\(minutes) min early")) }
         }
+        .foregroundStyle(.primary)
         .font(.system(size: 13, weight: .semibold)).lineLimit(1)
     }
+
+    private func dot(_ color: Color) -> some View { Circle().fill(color).frame(width: 9, height: 9) }
 }
 
 /// How old the times are: a stopwatch and a clock the system runs by itself

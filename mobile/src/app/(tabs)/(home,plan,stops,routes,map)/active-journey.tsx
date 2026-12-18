@@ -81,7 +81,13 @@ function Page({ a }: { a: ActiveJourney }) {
           <>
             {trouble && (
               <Pressable onPress={() => setSwap(trouble.at)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, backgroundColor: c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, opacity: pressed ? 0.6 : 1 })}>
-                <Text style={{ flex: 1, color: trouble.kind === 'risky' ? c.warn : c.late, fontSize: 15, fontWeight: '500' }}>{breakable(troubleText(t, trouble))}</Text>
+                {/* The state as a solid chip, the sentence in the text's own colour: coloured text didn't read (owner, 2026-12-18) */}
+                <View style={{ flex: 1, alignItems: 'flex-start', gap: 6 }}>
+                  <View style={{ borderRadius: 999, backgroundColor: trouble.kind === 'risky' ? '#f59e0b' : '#dc2626', paddingHorizontal: 8, paddingVertical: 2 }}>
+                    <Text style={{ color: trouble.kind === 'risky' ? '#000000' : '#ffffff', fontSize: 12, fontWeight: '600' }}>{t(`journey.word.${trouble.kind}`)}</Text>
+                  </View>
+                  <Text style={{ color: c.label, fontSize: 15, fontWeight: '500' }}>{breakable(troubleText(t, trouble))}</Text>
+                </View>
                 <Text style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>{t('journey.others')}</Text>
               </Pressable>
             )}

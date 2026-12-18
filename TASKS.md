@@ -1014,11 +1014,15 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 
 ## T-76: Journey warnings that can be read; late stops that take one line
 
-- **Status:** todo: waiting for the owner's choice of sketch (1) and a screenshot (2)
+- **Status:** doing: 1 and 2 built 2026-12-18 (iOS on the phone, not yet seen with a real warning; Android and web type-checked); 3 left
 - **Added:** 2026-12-18 (owner, after the first warning on the phone: it came, and "Other ways on" opened the right page)
 - **1. Coloured text doesn't read:** red text on the warning card is hard to read when it is long, worst in dark mode; so are the green, red
   and yellow times of the lock screen's Live Activity. Another way to show the state is needed (a dot, a filled card, an icon), the same on iOS,
   Android and web. Sketches were shown in the session of 2026-12-18.
+  **Chosen: C**, a solid chip with the state's word (white on red `#dc2626`, black on amber `#f59e0b`) above the sentence in the text's own colour:
+  the warning card on all three, `TroubleChip` (in `Color.swift`, shared with the widgets) on the Live Activity. The journey bar's line and the Live
+  Activities' "On time" / "3 min late" carry a solid dot and plain text. The notification itself was fine as it is. Not changed: coloured times
+  elsewhere in the app (departure rows, the journey page's times).
 - **2. A very late vehicle's stop (done 2026-12-18, no screenshot, from the owner's words):** on a trip's page a stop where the vehicle waits showed three
   times when late (the due one crossed out, the real arrival, the real departure). The crossed-out one is gone there: real arrival, real departure
   (`stopTimes`, `TripView.swift`). If the owner meant the journey page's rows, that is still to do.

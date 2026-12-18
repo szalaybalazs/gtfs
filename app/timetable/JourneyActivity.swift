@@ -90,6 +90,6 @@ enum JourneyActivity {
         let now = at.step.ride, rides = j.rides.filter { r in now.map { r.departure >= $0.departure } ?? false }.map(\.line)
         // (an activity holds 4 KB: the first two steps are all that is ever drawn)
         return .init(steps: Array(steps.prefix(2)), rides: Array(rides.prefix(5)), arrival: j.arrival, destination: end,
-                     trouble: at.trouble?.text, risky: at.trouble?.kind == .risky)
+                     trouble: at.trouble?.text, risky: at.trouble?.kind == .risky, troubleWord: at.trouble?.word)
     }
 }
