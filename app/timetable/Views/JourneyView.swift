@@ -236,7 +236,7 @@ struct JourneyMap: View {
         } else { Theme.fill }
     }
 
-    private func color(_ r: Journey.Ride) -> Color { Color(hex: r.line.color ?? "#6b7280") }
+    private func color(_ r: Journey.Ride) -> Color { Color.line(r.line.color ?? "#6b7280") }
 
     private var lines: [MapLine] {
         model.journey.legs.enumerated().map { i, leg -> MapLine in
@@ -416,7 +416,7 @@ private struct RideRows: View {
     @State private var open = false
     @State private var othersOpen = false
 
-    private var color: Color { Color(hex: ride.line.color ?? "#6b7280") }
+    private var color: Color { Color.line(ride.line.color ?? "#6b7280") }
 
     var body: some View {
         stop(ride.from, ride.departure, ride.scheduledDeparture, ride.status, top: true)

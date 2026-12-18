@@ -61,7 +61,7 @@ struct LineBadge: View {
             .frame(width: wide ? nil : s * 2, height: s)
             .frame(minWidth: fit ? s * 1.25 : long ? s * 2 : nil)
             .fixedSize()
-            .background(Color(hex: line.color ?? "#000000"))
+            .background(Color.line(line.color ?? "#000000"))
             .clipShape(RoundedRectangle(cornerRadius: pill ? s / 2 : 5 * s / 24, style: .continuous))
     }
 

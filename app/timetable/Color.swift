@@ -7,6 +7,7 @@
 
 import Foundation
 import SwiftUI
+import UIKit
 
 extension Color {
     init(hex: String) {
@@ -47,5 +48,17 @@ struct TroubleChip: View {
         Text(word).font(.system(size: size, weight: .semibold)).foregroundStyle(risky ? Color.black : Color.white).lineLimit(1)
             .padding(.horizontal, 8).padding(.vertical, 2)
             .background(risky ? Self.amber : Self.red, in: Capsule())
+    }
+}
+
+extension Color {
+    /// A line's own colour as something drawn (a badge, a tile, a trip's line): the nearly black ones, the night buses', are
+    /// lifted to a grey in dark mode, where they were black on black (automated testing, 2026-12-19). Text colours stay as given.
+    static func line(_ hex: String) -> Color {
+        let own = UIColor(Color(hex: hex))
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        own.getRed(&r, green: &g, blue: &b, alpha: &a)
+        guard 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.12 else { return Color(own) }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.34, alpha: 1) : own })
     }
 }

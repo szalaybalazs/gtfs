@@ -182,7 +182,7 @@ struct TripBody: View {
         let started = phase.started, finished = phase.finished, fix = phase.fix
         let nextIndex = phase.nextIndex
         let reference = stops.first { $0.stopId == target.from }
-        let color = Color(hex: trip.route?.color ?? "#6b7280")
+        let color = Color.line(trip.route?.color ?? "#6b7280")
         // Seconds only when the data has them (like the web)
         let hasSeconds = stops.contains { TimeFormat.hasSeconds($0.arrival) || TimeFormat.hasSeconds($0.departure) }
         // Stops behind the vehicle are folded (see `TripView.fold`), never the one you came from

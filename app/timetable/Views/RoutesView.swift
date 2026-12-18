@@ -36,7 +36,7 @@ struct RouteTile: View {
     var body: some View {
         // The shape decides the size (full cell width, 2:1, or 112x56 compact); the label only sits on it
         RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .fill(Color(hex: line.color ?? "#000000"))
+            .fill(Color.line(line.color ?? "#000000"))
             .aspectRatio(2, contentMode: .fit)
             .frame(width: compact ? 112 : nil)
             .frame(maxWidth: compact ? nil : .infinity, maxHeight: compact ? nil : .infinity)
@@ -194,7 +194,7 @@ struct RoutesView: View {
                     .padding(.leading, 4).padding(.trailing, 12).padding(.vertical, 4)
                     .background {
                         if on, let gradient { Capsule().fill(gradient) }
-                        else { Capsule().fill(on ? Color(hex: bg) : Theme.fill) }
+                        else { Capsule().fill(on ? Color.line(bg) : Theme.fill) }
                     }
                 }
             }
