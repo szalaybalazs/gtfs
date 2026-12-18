@@ -4,7 +4,7 @@ import { useWalkKmh } from '@gone/shared/planner/places'
 import { clock, durationText } from '@gone/shared/planner/text'
 import { useLiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { selectedJourney } from '@gone/shared/planner/usePlanner'
-import { Redirect } from 'expo-router'
+import { Redirect, router } from 'expo-router'
 import { useState } from 'react'
 import { Modal, Pressable, ScrollView, View } from 'react-native'
 import { Text } from '../../../components/Text'
@@ -46,6 +46,8 @@ export default function JourneyScreen() {
             onPress={() => {
               startJourney({ key: planned!.key, baseMs, journey: j }, selected!.to)
               void journeyFollow.start()
+              // Back to the list: the journey is in the bar at the bottom now, and this page would only repeat it
+              router.back()
             }}
             accessibilityRole="button"
             style={({ pressed }) => ({ borderRadius: 14, backgroundColor: c.accent, paddingVertical: 14, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}

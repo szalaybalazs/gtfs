@@ -182,5 +182,39 @@ export function withRest(j: Journey, baseMs: number, at: number, rest: Pick<Plan
   return { key: journeyKey(journey), baseMs, journey }
 }
 
+/** A stop as a place on the map, whatever the feed calls its platforms: "Astoria M" and "Budapest, Astoria (Múzeum körút)" are Astoria */
+const placeName = (name: string) => name.replace(/^Budapest,\s*/i, '').replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+(M\+H|M|H|HÉV)$/u, '').trim().toLocaleLowerCase('hu')
+
+/** Where a journey gets on and off, ride by ride, whichever lines it takes: two journeys with one path are the same way on the map */
+export const pathKey = (j: Journey) => j.legs.flatMap((l) => (l.kind === 'ride' ? [`${placeName(l.from.name)}>${placeName(l.to.name)}`] : [])).join('|') || 'walk'
+
+/** The most ways on listed, and how many when they all go one way */
+export const WAYS_MAX = 3
+export const WAYS_ONE_PATH = 2
+
+/**
+ * The ways on worth choosing between (owner, 2026-12-18): one per path, the first of each, WAYS_MAX at most. A later
+ * departure the same way isn't another way. Only when there is one path are WAYS_ONE_PATH of its departures listed.
+ */
+export function distinctWays<T>(list: T[], journey: (t: T) => Journey): T[] {
+  const paths = new Set<string>()
+  const firsts = list.filter((t) => {
+    const k = pathKey(journey(t))
+    if (paths.has(k)) return false
+    paths.add(k)
+    return true
+  })
+  return firsts.length > 1 ? firsts.slice(0, WAYS_MAX) : list.slice(0, WAYS_ONE_PATH)
+}
+
+/** What the journey does now from the ride at `at` on, as a journey of its own: shown crossed out above the other ways */
+export function restNow(j: Journey, at: number): Journey | null {
+  const ride = j.legs[at]
+  if (ride?.kind !== 'ride') return null
+  const legs = j.legs.slice(at)
+  const walks = legs.filter((l) => l.kind === 'walk')
+  return { ...j, kind: 'safe', labels: [], hurry: null, effortS: 0, fragile: 0, departure: ride.dep, rides: legs.length - walks.length, walkS: walks.reduce((n, w) => n + (w.kind === 'walk' ? w.durationS : 0), 0), legs }
+}
+
 /** The rides from `at` on, as a key to leave out the way the journey already goes */
 export const restKey = (j: Journey, at: number) => journeyKey({ ...j, legs: j.legs.slice(at) })

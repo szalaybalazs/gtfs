@@ -112,6 +112,7 @@ struct JourneyView: View {
     @State private var full = false
     private let active = ActiveJourney.shared
     @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
 
     init(journey: Journey) { _model = State(initialValue: JourneyViewModel(journey)) }
 
@@ -124,7 +125,8 @@ struct JourneyView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .accessibilityAddTraits(.isButton)
                 if active.model?.journey.id != journey.id, journey.arrival > Date(), let goal = PlannerViewModel.shared.goal(of: journey) {
-                    Button { withAnimation { active.start(journey, to: goal) } } label: {
+                    // Back to the list: the journey is in the bar at the bottom now, and this page would only repeat it (owner, 2026-12-18)
+                    Button { withAnimation { active.start(journey, to: goal) }; dismiss() } label: {
                         Text("Start journey").font(.app(size: 17, weight: .semibold)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .background(Color(hex: "#b5179e"), in: RoundedRectangle(cornerRadius: 16, style: .continuous))

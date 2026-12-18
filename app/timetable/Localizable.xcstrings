@@ -6194,6 +6194,22 @@
         }
       }
     },
+    "Your plan" : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A terved"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O seu plano"
+          }
+        }
+      }
+    },
     "Your journey" : {
       "extractionState" : "manual",
       "localizations" : {

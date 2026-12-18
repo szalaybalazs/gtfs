@@ -193,7 +193,7 @@ final class ActiveJourney {
             guard !Task.isCancelled else { return }
             // (the way it already goes may be among them, and isn't listed)
             let same = j.restId(at)
-            found(list.filter { $0.id != same }.map { Way(rest: $0, whole: j.with(rest: $0, at: at, Date())) })
+            found(Journey.distinctWays(list.filter { $0.id != same }).map { Way(rest: $0, whole: j.with(rest: $0, at: at, Date())) })
             seen += list
         }
     }

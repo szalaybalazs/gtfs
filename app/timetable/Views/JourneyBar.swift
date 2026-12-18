@@ -211,6 +211,14 @@ private struct RestList: View {
                     .buttonStyle(.plain)
                 }
                 if asked { sooner }
+                if let now = model.journey.restNow(swap.at) {
+                    // What it does now, to compare arrivals with; crossed out once that vehicle can't be caught
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Your plan").font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary).padding(.horizontal, 4)
+                        JourneyCard(journey: now, now: .now, countdown: false, onward: true, struck: model.journey.restFrom(swap.at, Date())?.gone ?? false)
+                    }
+                    .opacity(0.7)
+                }
                 if let ways {
                     if asked, earlier != nil, !ways.isEmpty { heading("Later") }
                     if ways.isEmpty { Text("No other way found.").font(.app(size: 15)).foregroundStyle(Theme.secondary).padding(.horizontal, 4) }

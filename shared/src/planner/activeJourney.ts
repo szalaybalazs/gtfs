@@ -4,7 +4,7 @@ import { KEEP_MS, realtimeNow } from '../schedule/realtime'
 import { useSchedule } from '../schedule/store'
 import { useStopsSnapshot } from '../stopsSnapshot'
 import { EARLIER_PAGE, earlierRides } from './earlier'
-import { restFrom, restKey, withRest } from './journeyMode'
+import { distinctWays, restFrom, restKey, withRest } from './journeyMode'
 import { listed, updatedJourney } from './live'
 import type { PlanDelays } from './network'
 import { journeyKey, planJourneys, type Journey, type RideLeg } from './plan'
@@ -134,7 +134,7 @@ export function useRest(a: ActiveJourney, journey: Journey, at: number): { statu
         found = moreJourneys(net, { from, to: a.to, mode: 'depart', at: departAt, walkKmh, active: true }, found, delays)
       const same = restKey(j.current, at)
       const all = listed([...found.first, ...found.extra], walkKmh, live ? realtimeNow(stops, false).rt : null, departAt).filter((p) => p.key !== same)
-      setList(all.map((rest) => ({ rest, whole: withRest(j.current, baseMs, at, rest, Date.now()) })))
+      setList(distinctWays(all, (p) => p.journey).map((rest) => ({ rest, whole: withRest(j.current, baseMs, at, rest, Date.now()) })))
       return { live, stops: [...new Set([...stops, ...stopsOf(all)])].sort() }
     }
     const id = setTimeout(() => {

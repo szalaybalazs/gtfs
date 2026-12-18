@@ -1012,6 +1012,20 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Done when:** at the largest ordinary size nothing is cut off or overlaps on Home, a stop, a trip, the planner and a journey on both
   phones; at the largest accessibility size everything can still be read; line badges keep their text in the middle.
 
+## T-76: Journey warnings that can be read; late stops that take one line
+
+- **Status:** todo: waiting for the owner's choice of sketch (1) and a screenshot (2)
+- **Added:** 2026-12-18 (owner, after the first warning on the phone: it came, and "Other ways on" opened the right page)
+- **1. Coloured text doesn't read:** red text on the warning card is hard to read when it is long, worst in dark mode; so are the green, red
+  and yellow times of the lock screen's Live Activity. Another way to show the state is needed (a dot, a filled card, an icon), the same on iOS,
+  Android and web. Sketches were shown in the session of 2026-12-18.
+- **2. A very late vehicle's stop:** a stop with an arrival and a later departure shows both crossed out with the real ones beside them, four times
+  in all. The arrival could show only the real time. Screenshot to come from the owner.
+- **3. The journey page's layout:** "These go there too" stays, but the page is cluttered: paddings and spacing to be looked at with (1).
+- **Done 2026-12-18 (iOS, Android, web; iOS built and on the phone, the others type-checked):** "Other ways on" lists one way per path (where it
+  gets on and off, whichever lines: `distinctWays`), three at most, two departures only when there is one path; the plan it would replace is above
+  them, its times crossed out once its vehicle is gone; Start journey goes back to the list of plans.
+
 ## T-75: Android: speed and what iOS has (audit of 2026-12-18)
 
 - **Status:** doing: the safe ones done 2026-12-18 (type-checked; no build, not on the phone)

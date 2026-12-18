@@ -10,7 +10,7 @@ import { ChevronIcon, LiveIcon, WalkIcon } from './Icons'
 import RouteBadge from './RouteBadge'
 
 /** A journey in a few lines: its lines in order, the first departure, when to leave and the one warning (the plan's cards, the map's card). */
-export default function JourneySummary({ planned, now, bare, onward }: { planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** set when leaving now: "Leave in 5 min" */ now: number | null; /** In the map's card (the chosen journey): room for its close button */ bare?: boolean; /** Another way on in a started journey: no hurry notice */ onward?: boolean }) {
+export default function JourneySummary({ planned, now, bare, onward, struck }: { /** the plan it replaces, above the other ways: its times crossed out */ struck?: boolean; planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** set when leaving now: "Leave in 5 min" */ now: number | null; /** In the map's card (the chosen journey): room for its close button */ bare?: boolean; /** Another way on in a started journey: no hurry notice */ onward?: boolean }) {
   const t = useT()
   const chosen = !!bare
   const { journey: j, baseMs } = planned
@@ -28,7 +28,7 @@ export default function JourneySummary({ planned, now, bare, onward }: { planned
   return (
     <>
       <div className={`flex items-baseline justify-between gap-3 ${bare ? 'pr-10' : ''}`}>
-        <p className="text-[22px] leading-tight font-bold tabular-nums">
+        <p className={`text-[22px] leading-tight font-bold tabular-nums ${struck ? 'text-secondary line-through' : ''}`}>
           {clock(baseMs, j.departure)} – {clock(baseMs, j.arrival)}
         </p>
         <p className="shrink-0 text-[17px] text-secondary">{durationText(t, j.arrival - j.departure)}</p>

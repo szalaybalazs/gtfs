@@ -220,12 +220,15 @@ struct JourneyCard: View {
     var bare = false
     /// Another way on in a started journey: no hurry notice
     var onward = false
+    /// The plan the other ways replace: its times crossed out
+    var struck = false
 
     var body: some View {
         let j = journey
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\(TimeFormat.clock(j.departure)) – \(TimeFormat.clock(j.arrival))").font(.app(size: 20, weight: .bold)).monospacedDigit()
+                    .strikethrough(struck).foregroundStyle(struck ? Theme.secondary : Color.primary)
                 // In the map's sheet the duration follows the times: the corner is the X's once the sheet is pulled up
                 if bare { duration }
                 Spacer(minLength: 8)

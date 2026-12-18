@@ -15,7 +15,7 @@ import RouteBadge from './RouteBadge'
 import Struck from './Struck'
 
 /** A journey in a few lines: its lines in order, the first departure, when to leave and the one warning (web's JourneySummary) */
-export default function JourneySummary({ planned, now, chosen, onward }: { planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** ms, set when leaving now: "Leave in 5 min" */ now: number | null; /** The chosen journey (the map's card), not one of the options */ chosen?: boolean; /** Another way on in a started journey: no hurry notice */ onward?: boolean }) {
+export default function JourneySummary({ planned, now, chosen, onward, struck }: { /** the plan it replaces, above the other ways: its times crossed out */ struck?: boolean; planned: Pick<PlannedJourney, 'journey' | 'baseMs'>; /** ms, set when leaving now: "Leave in 5 min" */ now: number | null; /** The chosen journey (the map's card), not one of the options */ chosen?: boolean; /** Another way on in a started journey: no hurry notice */ onward?: boolean }) {
   const t = useT()
   const c = useColors()
   const { journey: j, baseMs } = planned
@@ -34,7 +34,7 @@ export default function JourneySummary({ planned, now, chosen, onward }: { plann
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-        <Text style={{ flexShrink: 1, color: c.label, fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+        <Text style={{ flexShrink: 1, color: struck ? c.secondary : c.label, textDecorationLine: struck ? 'line-through' : 'none', fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
           {clock(baseMs, j.departure)} – {clock(baseMs, j.arrival)}
         </Text>
         <Text style={{ color: c.secondary, fontSize: 17 }}>{durationText(t, j.arrival - j.departure)}</Text>

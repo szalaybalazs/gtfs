@@ -1,3 +1,4 @@
+import { restFrom, restNow } from '@gone/shared/planner/journeyMode'
 import { useT } from '@gone/shared/i18n'
 import { activeJourney, changeJourney, useEarlier, useRest, type ActiveJourney, type Way } from '@gone/shared/planner/activeJourney'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
@@ -19,6 +20,9 @@ export default function OtherWays({ a, live, at, onDone }: { a: ActiveJourney; l
   const [pages, setPages] = useState(0)
   const asked = pages > 0
   const earlier = useEarlier(a, live.journey, at, list, pages)
+  // What it does now, to compare arrivals with; crossed out once that vehicle can't be caught
+  const now = restNow(live.journey, at)
+  const gone = restFrom(live.journey, a.planned.baseMs, at, Date.now()).gone
   const way = ({ rest, whole }: Way) => (
     <Pressable
       key={`${rest.baseMs}|${rest.key}`}
@@ -63,6 +67,12 @@ export default function OtherWays({ a, live, at, onDone }: { a: ActiveJourney; l
           {heading(t('journey.ahead'))}
           {earlier.ahead.map(way)}
         </>
+      )}
+      {now && (
+        <View style={{ borderRadius: 16, backgroundColor: c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, opacity: 0.7, gap: 4 }}>
+          <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '600' }}>{t('journey.planNow')}</Text>
+          <JourneySummary onward struck={gone} planned={{ baseMs: a.planned.baseMs, journey: now }} now={null} />
+        </View>
       )}
       {asked && earlier && !!list.length && heading(t('journey.later'))}
       {status === 'loading' && [0, 1].map((i) => <View key={i} style={{ height: 112, borderRadius: 16, backgroundColor: c.surface }} />)}

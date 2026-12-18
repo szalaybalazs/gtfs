@@ -139,6 +139,39 @@ extension Journey {
                        walkM: walks.reduce(0) { $0 + $1.metres }, walkS: walks.reduce(0) { $0 + $1.seconds }, effortS: effort, gainS: effort > 0 ? rest.gainS : nil, legs: legs)
     }
 
+    /// A stop as a place on the map, whatever the feed calls its platforms (journeyMode.ts `placeName`)
+    private static func place(_ name: String?) -> String {
+        var s = name ?? ""
+        for pattern in [#"^Budapest,\s*"#, #"\s*\([^)]*\)\s*$"#, #"\s+(M\+H|M|H|HÉV)$"#] {
+            s = s.replacingOccurrences(of: pattern, with: "", options: pattern.hasPrefix("^") ? [.regularExpression, .caseInsensitive] : .regularExpression)
+        }
+        return s.trimmingCharacters(in: .whitespaces).lowercased(with: Locale(identifier: "hu"))
+    }
+
+    /// Where it gets on and off, ride by ride, whichever lines it takes: two journeys with one path are the same way on the map
+    var pathKey: String {
+        rides.isEmpty ? "walk" : rides.map { "\(Self.place($0.from.name))>\(Self.place($0.to.name))" }.joined(separator: "|")
+    }
+
+    static let waysMax = 3, waysOnePath = 2
+
+    /// The ways on worth choosing between (owner, 2026-12-18; journeyMode.ts `distinctWays`): one per path, the first of each,
+    /// `waysMax` at most. Only when there is one path are `waysOnePath` of its departures listed.
+    static func distinctWays(_ list: [Journey]) -> [Journey] {
+        var paths = Set<String>()
+        let firsts = list.filter { paths.insert($0.pathKey).inserted }
+        return firsts.count > 1 ? Array(firsts.prefix(waysMax)) : Array(list.prefix(waysOnePath))
+    }
+
+    /// What the journey does now from the ride at `at` on, as a journey of its own: shown above the other ways
+    func restNow(_ at: Int) -> Journey? {
+        guard let ride = ride(at: at) else { return nil }
+        let rest = Array(legs[at...])
+        let walks = rest.compactMap { if case .walk(let w) = $0 { w } else { nil } }
+        return Journey(hurry: false, labels: [], departure: ride.departure, arrival: arrival, walkM: walks.reduce(0) { $0 + $1.metres },
+                       walkS: walks.reduce(0) { $0 + $1.seconds }, effortS: 0, gainS: nil, legs: rest)
+    }
+
     /// The vehicles from leg `at` on, as `id` names them: to leave out the way the journey already goes
     func restId(_ at: Int) -> String {
         Journey(hurry: hurry, labels: [], departure: departure, arrival: arrival, walkM: 0, walkS: 0, effortS: 0, gainS: nil, legs: Array(legs[at...])).id

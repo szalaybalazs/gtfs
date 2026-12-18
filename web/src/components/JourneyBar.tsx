@@ -1,3 +1,4 @@
+import { restFrom, restNow } from '@gone/shared/planner/journeyMode'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '@gone/shared/i18n'
@@ -136,6 +137,9 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
   const [pages, setPages] = useState(0)
   const asked = pages > 0
   const earlier = useEarlier(a, live.journey, at, list, pages)
+  // What it does now, to compare arrivals with; crossed out once that vehicle can't be caught
+  const now = restNow(live.journey, at)
+  const gone = restFrom(live.journey, a.planned.baseMs, at, Date.now()).gone
   const way = ({ rest, whole }: Way) => (
     <button
       key={`${rest.baseMs}|${rest.key}`}
@@ -179,6 +183,12 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
           <h4 className="px-1 pt-1 text-[17px] font-semibold">{t('journey.ahead')}</h4>
           {earlier.ahead.map(way)}
         </>
+      )}
+      {now && (
+        <div className="rounded-2xl bg-surface px-gutter py-row opacity-70">
+          <p className="mb-1 text-[13px] font-semibold text-secondary">{t('journey.planNow')}</p>
+          <JourneySummary onward struck={gone} planned={{ baseMs: a.planned.baseMs, journey: now }} now={null} />
+        </div>
       )}
       {asked && earlier && !!list.length && <h4 className="px-1 pt-1 text-[17px] font-semibold">{t('journey.later')}</h4>}
       {status === 'loading' && [0, 1].map((i) => <div key={i} className="h-28 animate-pulse rounded-2xl bg-surface" />)}

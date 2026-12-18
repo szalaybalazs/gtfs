@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { Navigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import JourneyTimeline from '../components/JourneyTimeline'
 import MiniMap from '../components/MiniMap'
 import NavBar from '../components/NavBar'
@@ -17,6 +17,7 @@ const JourneyMap = lazy(() => import('../components/JourneyMap'))
 export default function JourneyPage() {
   const t = useT()
   const [selected] = useState(selectedJourney)
+  const navigate = useNavigate()
   const planned = selected?.planned ?? null
   const live = useLiveJourney(planned, useWalkKmh())
   const started = useActiveJourney()?.planned.key === planned?.key
@@ -47,6 +48,8 @@ export default function JourneyPage() {
               // For the warnings when the page is in the background
               if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission()
               startJourney({ key: planned!.key, baseMs, journey: j }, selected!.to)
+              // Back to the list: the journey is in the bar at the bottom now, and this page would only repeat it
+              navigate(-1)
             }}
             className="w-full rounded-[14px] bg-accent py-[14px] text-[17px] font-semibold text-white active:opacity-60"
           >
