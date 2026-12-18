@@ -206,7 +206,15 @@ class TripFollowService : Service() {
     if (t.journey) {
       // Drawn by us, closed and opened, with its own countdown: none in Android's header, which stays around it
       val chip = if (wrong) t.alertWord else ""
-      val big = top(R.layout.trip_follow_big, t, title, text, chip, now)
+      // Opened, what is wrong has its own line above; the sentence under it stays whole
+      val calm = if (now >= t.alightAt) text else if (waiting) t.waitingText else t.ridingText
+      val big = top(R.layout.trip_follow_big, t, title, if (wrong) calm else text, "", now)
+      big.setViewVisibility(R.id.trip_follow_alert, if (wrong) View.VISIBLE else View.GONE)
+      if (wrong) {
+        big.setTextViewText(R.id.trip_follow_alert, t.alert)
+        big.setTextColor(R.id.trip_follow_alert, if (t.alertLost) Color.WHITE else Color.BLACK)
+        big.setInt(R.id.trip_follow_alert, "setBackgroundResource", if (t.alertLost) R.drawable.trip_follow_chip_lost else R.drawable.trip_follow_chip_risky)
+      }
       val rows = t.rows.filter { it.kind == "arrive" || it.endAt > now }
       rows.forEachIndexed { i, r -> big.addView(R.id.trip_follow_rows, row(r, i == 0, i == rows.lastIndex)) }
       return b.setShowWhen(false)

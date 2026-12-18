@@ -5,6 +5,22 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
+    <!-- What is wrong, on a line of its own with a coloured background (iOS: the header strip) -->
+    <TextView
+        android:id="@+id/trip_follow_alert"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:paddingStart="10dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="4dp"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <include layout="@layout/trip_follow_small" />
 
     <LinearLayout

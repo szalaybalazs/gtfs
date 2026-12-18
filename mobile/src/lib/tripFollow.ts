@@ -243,10 +243,10 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
     alightId: alarm ? trouble.id : `${ride.tripId}|${ride.to.stopId}`,
     alight: alarm ? t('journey.others') : ride.to.name,
     // The title before it leaves and on the way; the line is the badge beside it
-    // One sentence with the badge and the minutes (as iOS): "Leaves from" / "Get off at" small, the stop under it. When
-    // something is wrong, that takes the small line and the sentence is whole below
-    waiting: trouble ? t('journey.note.from', { stop: ride.from.name }) : ride.from.name,
-    riding: trouble ? t('follow.getOff', { stop: ride.to.name }) : ride.to.name,
+    // One sentence with the badge and the minutes (as iOS): "Leaves from" / "Get off at" small, the stop under it. What is
+    // wrong has its own line above them when opened, and takes the small line when closed
+    waiting: ride.from.name,
+    riding: ride.to.name,
     arrived: t('follow.there', { stop: ride.to.name }),
     waitingText: t('journey.note.leaves'),
     ridingText: t('journey.note.off'),
