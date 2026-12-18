@@ -201,6 +201,22 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
   const wrong = trouble && troubleText(tf, trouble)
   // About the last stop before yours (the plan has no times of the stops between)
   const offAt = ride.stopsBetween > 0 ? alightAt - Math.max(45_000, Math.min(120_000, (alightAt - boardAt) / (ride.stopsBetween + 1))) : 0
+  // What is up front (iOS: JourneyActivity.swift): the line and where it goes (BKK's "via ► destination": the destination only)
+  const short = (r: RideLeg) => r.headsign?.split('►').at(-1)?.trim() || r.to.name
+  const title = `${trouble ? `${t(`journey.word.${trouble.kind}`)} · ` : ''}${ride.line} → ${short(ride)}`
+  // The rest of the way, a row per leg, from the vehicle it shows (and the walk to it); the native side drops what is over
+  const rows: { line: string; lineColor: string; lineTextColor: string; text: string; time: string; endAt: number }[] = []
+  j.legs.forEach((l, i) => {
+    if (i < step.at - (step.kind === 'ride' ? 0 : 1)) return
+    if (l.kind === 'ride') {
+      const r = rideRoute(l)
+      rows.push({ line: l.line, lineColor: hex(r.color, '#6b7280'), lineTextColor: hex(r.textColor, '#ffffff'), text: `${l.from.name} → ${l.to.name}`, time: `${clock(baseMs, l.dep)} – ${clock(baseMs, l.arr)}`, endAt: baseMs + l.arr * 1000 })
+    } else if (l.durationS >= 60) {
+      const after = j.legs[i + 1]
+      const last = i === j.legs.length - 1
+      rows.push({ line: '', lineColor: '', lineTextColor: '', text: `${t('plan.walkMin', { n: Math.round(l.durationS / 60) })}${last ? ` → ${l.to.name}` : ''}`, time: last ? clock(baseMs, j.arrival) : '', endAt: baseMs + (after?.kind === 'ride' ? after.dep : j.arrival) * 1000 })
+    }
+  })
   if (trouble && warned?.id !== trouble.id) warned = { id: trouble.id, at: now }
   if (!trouble) warned = null
   const alarm = !!trouble && now - warned!.at < WARNED_MS
@@ -216,9 +232,14 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
     warnAt: alarm ? 1 : offAt,
     alightId: alarm ? trouble.id : `${ride.tripId}|${ride.to.stopId}`,
     alight: alarm ? t('journey.others') : ride.to.name,
-    waiting: t('follow.leaves', { stop: ride.from.name }),
-    riding: t('follow.getOff', { stop: ride.to.name }),
+    waiting: title,
+    riding: title,
     arrived: t('follow.there', { stop: ride.to.name }),
+    // Under the title: where it leaves from and when, then where to get off; what is wrong goes before both
+    waitingText: t('journey.note.board', { stop: ride.from.name, time: clock(baseMs, ride.dep) }),
+    ridingText: `${t('follow.getOff', { stop: ride.to.name })} · ${clock(baseMs, ride.arr)}`,
+    alert: wrong ?? '',
+    rows,
     warning: alarm ? wrong! : t('follow.next'),
     stop: t('follow.stop'),
     channel: t('follow.channel'),

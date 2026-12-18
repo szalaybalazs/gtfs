@@ -1,48 +1,46 @@
-import { useT } from '@gone/shared/i18n'
+import { router } from 'expo-router'
 import { useCallback, useEffect, useRef, type ReactNode } from 'react'
-import { Modal, Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native'
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { scheduleOnRN } from 'react-native-worklets'
-
-const IN = { duration: 260, easing: Easing.out(Easing.cubic) }
-const OUT = { duration: 200, easing: Easing.in(Easing.cubic) }
+import type { StyleProp, ViewStyle } from 'react-native'
+import { sheetStore } from '../lib/sheet'
 
 /**
- * A sheet from the bottom: the backdrop fades while the panel slides (a Modal's own "slide" would move both). Tapping the
- * backdrop or Back closes it; call `close` (not `onClose`) so it slides away first, optionally doing something after.
+ * A sheet from the bottom, the system's own: it opens the `/sheet` page (a `formSheet`, as tall as its content, dragged
+ * down or Back to close) and leaves its content in `sheetStore` for that page to draw. Mount it to open; `onClose` is
+ * called once it is gone, however it went. Inside, call `close` (not `onClose`), optionally doing something after.
  */
 export default function BottomSheet({ onClose, style, children }: { onClose: () => void; style?: StyleProp<ViewStyle>; children: (close: (then?: () => void) => void) => ReactNode }) {
-  const t = useT()
-  const { height } = useWindowDimensions()
-  const shown = useSharedValue(0)
-  const closing = useRef(false)
+  const after = useRef<(() => void) | undefined>(undefined)
+  const latest = useRef({ onClose, children, style })
+  latest.current = { onClose, children, style }
+  const gone = useRef(false)
+  const close = useCallback((then?: () => void) => {
+    if (gone.current) return
+    after.current = then
+    if (router.canGoBack()) router.back()
+  }, [])
+  // The page is gone (closed here, dragged down, Back): tell the owner, once
+  const left = useCallback(() => {
+    if (gone.current) return
+    gone.current = true
+    sheetStore.set(null)
+    ;(after.current ?? latest.current.onClose)()
+  }, [])
   useEffect(() => {
-    shown.value = withTiming(1, IN)
-  }, [shown])
-  const close = useCallback(
-    (then?: () => void) => {
-      if (closing.current) return
-      closing.current = true
-      const done = then ?? onClose
-      shown.value = withTiming(0, OUT, () => {
-        'worklet'
-        scheduleOnRN(done)
-      })
-    },
-    [onClose, shown],
-  )
-  const dim = useAnimatedStyle(() => ({ opacity: shown.value }))
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - shown.value) * height }] }))
-  return (
-    <Modal transparent animationType="none" onRequestClose={() => close()} statusBarTranslucent navigationBarTranslucent>
-      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.3)' }, dim]}>
-          <Pressable style={{ flex: 1 }} onPress={() => close()} accessibilityLabel={t('common.close')} />
-        </Animated.View>
-        <Animated.View accessibilityViewIsModal style={[{ overflow: 'hidden' }, style, slide]}>
-          {children(close)}
-        </Animated.View>
-      </View>
-    </Modal>
-  )
+    sheetStore.set({ render: () => latest.current.children(close), style: latest.current.style, onClose: left })
+    router.push('/sheet')
+    return () => {
+      // Unmounted by its owner while still open: take the page away too
+      if (!gone.current) {
+        gone.current = true
+        sheetStore.set(null)
+        if (router.canGoBack()) router.back()
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // The owner drew again (its state changed): so does the sheet
+  useEffect(() => {
+    if (!gone.current && sheetStore.get()) sheetStore.set({ render: () => latest.current.children(close), style: latest.current.style, onClose: left })
+  })
+  return null
 }

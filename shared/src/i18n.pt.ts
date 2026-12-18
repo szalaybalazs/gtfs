@@ -393,6 +393,7 @@ export const pt: Record<MessageKey, Message> = {
   'journey.word.cancelled': 'Cancelado',
   'journey.word.missed': 'Perdido',
   'journey.word.risky': 'Arriscado',
+  'journey.note.board': 'de {stop} · parte às {time}',
   'journey.earlier': 'Partidas anteriores',
   'journey.alreadyLeft': 'Já partiram',
   'journey.alreadyLeftHint': 'Está num destes? Escolha-o e a viagem continua a partir daí.',

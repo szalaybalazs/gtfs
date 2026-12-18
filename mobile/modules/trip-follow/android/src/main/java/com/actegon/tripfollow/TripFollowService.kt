@@ -17,6 +17,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -162,9 +164,14 @@ class TripFollowService : Service() {
     val old = old(t, now)
     val there = now >= t.alightAt && !old
     val stop = PendingIntent.getService(this, 0, Intent(this, TripFollowService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+    val title = if (there) t.arrived else if (waiting) t.waiting else t.riding
+    // A started journey says where to board, then where to get off; what is wrong goes first, while the times are fresh
+    val own = if (now >= t.alightAt) "" else if (!old && t.alert.isNotEmpty()) t.alert else if (waiting) t.waitingText else t.ridingText
+    val text = own.ifEmpty { if (old) t.oldDetail else t.detail }
+    val progress = if (waiting) -1 else (1000 * (now - t.boardAt) / max(1.0, t.alightAt - t.boardAt)).toInt().coerceIn(0, 1000)
     val b = base(t, CHANNEL)
-      .setContentTitle(if (there) t.arrived else if (waiting) t.waiting else t.riding)
-      .setContentText(if (old) t.oldDetail else t.detail)
+      .setContentTitle(title)
+      .setContentText(text)
       .setLargeIcon(badge(t))
       .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
       .setOngoing(true)
@@ -176,8 +183,56 @@ class TripFollowService : Service() {
     // The countdown runs by itself
     if (now >= t.alightAt) b.setShowWhen(false)
     else b.setShowWhen(true).setWhen((if (waiting) t.boardAt else t.alightAt).toLong()).setUsesChronometer(true).setChronometerCountDown(true)
-    if (!waiting) b.setProgress(1000, (1000 * (now - t.boardAt) / max(1.0, t.alightAt - t.boardAt)).toInt().coerceIn(0, 1000), false)
+    if (!waiting) b.setProgress(1000, progress, false)
+    // Opened: the rest of the way. Android's own header (the countdown) and the Stop button stay around it.
+    val rows = t.rows.filter { it.endAt > now }
+    if (rows.isNotEmpty()) b.setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomBigContentView(route(title, text, progress, rows))
     return b.build()
+  }
+
+  /** The opened notification of a started journey: a row per leg, the line's badge in its colours */
+  private fun route(title: String, text: String, progress: Int, rows: List<Leg>): RemoteViews {
+    val big = RemoteViews(packageName, R.layout.trip_follow_big)
+    big.setTextViewText(R.id.trip_follow_title, title)
+    big.setTextViewText(R.id.trip_follow_text, text)
+    big.setViewVisibility(R.id.trip_follow_progress, if (progress < 0) View.GONE else View.VISIBLE)
+    if (progress >= 0) big.setProgressBar(R.id.trip_follow_progress, 1000, progress, false)
+    // (what fits under the two lines in the height Android gives an opened notification)
+    val shown = if (rows.size > MAX_ROWS) rows.take(MAX_ROWS - 1) else rows
+    for (r in shown) {
+      val row = RemoteViews(packageName, R.layout.trip_follow_row)
+      if (r.line.isEmpty()) row.setViewVisibility(R.id.trip_follow_badge, View.GONE)
+      else row.setImageViewBitmap(R.id.trip_follow_badge, chip(r))
+      row.setTextViewText(R.id.trip_follow_leg, r.text)
+      row.setTextViewText(R.id.trip_follow_time, r.time)
+      big.addView(R.id.trip_follow_rows, row)
+    }
+    if (shown.size < rows.size) {
+      val more = RemoteViews(packageName, R.layout.trip_follow_row)
+      more.setViewVisibility(R.id.trip_follow_badge, View.GONE)
+      more.setTextViewText(R.id.trip_follow_leg, "+${rows.size - shown.size}")
+      more.setTextViewText(R.id.trip_follow_time, rows.last().time)
+      big.addView(R.id.trip_follow_rows, more)
+    }
+    return big
+  }
+
+  /** A line's badge for a row: its number on its colour, as wide as the number needs */
+  private fun chip(r: Leg): Bitmap {
+    val d = resources.displayMetrics.density
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.typeface = Typeface.DEFAULT_BOLD
+    paint.textAlign = Paint.Align.CENTER
+    paint.textSize = 12f * d
+    val height = (18 * d).toInt()
+    val width = max(24 * d, paint.measureText(r.line) + 10 * d).toInt()
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    paint.color = colour(r.lineColor, Color.GRAY)
+    canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 5 * d, 5 * d, paint)
+    paint.color = colour(r.lineTextColor, Color.WHITE)
+    canvas.drawText(r.line, width / 2f, height / 2f - (paint.ascent() + paint.descent()) / 2, paint)
+    return bitmap
   }
 
   private fun warn(t: Followed) = post(
@@ -221,6 +276,7 @@ class TripFollowService : Service() {
     private const val WARNINGS = "trip-warning"
     private const val STOP = "com.actegon.tripfollow.STOP"
     private const val REFRESH_MS = 30_000L
+    private const val MAX_ROWS = 6
     /** "You're there" stays this long */
     private const val THERE_MS = 60_000.0
     private const val OLD_MS = 3 * 60_000L

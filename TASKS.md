@@ -1042,6 +1042,15 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   (rename, move, delete), chips dragged, "New tab", and the Lines card's lines in a sheet. Tried on the Xiaomi: edit mode, a card dragged and
   put back, the remove question, the chip's menu, the lines sheet. Not tried: dragging chips, moving to a tab, renaming, dragging in the
   lines sheet, the page scrolling by itself at the edges. The old page and Settings' "Edit favourites" row are gone.
+- **8. Android's sheets are the system's (2026-12-18, APK 202612182037 on the phone, not published):** `formSheet` pages of the tab's stack
+  (react-native-screens, Material's bottom sheet). On the Map tab a stop or a vehicle opens its real page as a sheet at 42 % with the map
+  live above, pulled up to the whole page (`sheet-station`, `sheet-trip`; the floating card stays only on the full-screen maps over a page,
+  which are Modals). Every small sheet goes through one `/sheet` page as tall as its content (`BottomSheet` leaves its content in
+  `lib/sheet.tsx`). Tried on the Xiaomi: a stop's sheet (opens, map pans above it, pulls up, X closes and unselects), the language picker
+  (pick, drag down). Not tried: a vehicle's sheet, tapping another stop with a sheet open, the time filter, alerts, favourite sheet, stop
+  picker, lines editor, the keyboard in a sheet. Known: the sheet's top corners are square, the round map buttons sit under the sheet.
+- **9. Android's journey notification (2026-12-18, compiled, never seen):** title "line → destination", text "from stop · leaves hh:mm",
+  expanded one row per leg with coloured badges (`modules/trip-follow`, `tripFollow.ts` `journeyContent`).
 - **7. Marks and their names (2026-12-18):** the call-ahead buses are BKK's "Telebusz" (GTFS pickup_type 2), the accessible mark reads
   "Accessibility"; on iOS the marks beside departures grow no further than the text. iOS started with `KEEP_AWAKE=1` keeps the screen on.
 - **Done 2026-12-18 (iOS, Android, web; iOS built and on the phone, the others type-checked):** "Other ways on" lists one way per path (where it

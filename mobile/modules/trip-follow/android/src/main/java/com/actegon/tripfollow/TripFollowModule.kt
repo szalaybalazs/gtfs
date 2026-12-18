@@ -5,7 +5,18 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
+import org.json.JSONArray
 import org.json.JSONObject
+
+/** A leg of the rest of a started journey: the line's badge (none: a walk), from → to, its times; it goes once it is over */
+class Leg : Record {
+  @Field var line: String = ""
+  @Field var lineColor: String = "#6b7280"
+  @Field var lineTextColor: String = "#ffffff"
+  @Field var text: String = ""
+  @Field var time: String = ""
+  @Field var endAt: Double = 0.0
+}
 
 /** What the notification shows. All its words come from JavaScript, in the app's language; times are epoch milliseconds. */
 class Followed : Record {
@@ -29,6 +40,12 @@ class Followed : Record {
   @Field var waiting: String = ""
   @Field var riding: String = ""
   @Field var arrived: String = ""
+  /** A started journey: the text under the title before it leaves and on the way (empty: `detail`), what is wrong (said first) */
+  @Field var waitingText: String = ""
+  @Field var ridingText: String = ""
+  @Field var alert: String = ""
+  /** A started journey: the rest of the way, shown when the notification is opened */
+  @Field var rows: List<Leg> = emptyList()
   @Field var warning: String = ""
   @Field var stop: String = ""
   /** The channels' names in Android's settings */
@@ -58,6 +75,21 @@ class Followed : Record {
     put("boardAt", boardAt)
     put("alightAt", alightAt)
     put("warnAt", warnAt)
+    put("waitingText", waitingText)
+    put("ridingText", ridingText)
+    put("alert", alert)
+    put("rows", JSONArray().apply {
+      rows.forEach { r ->
+        put(JSONObject().apply {
+          put("line", r.line)
+          put("lineColor", r.lineColor)
+          put("lineTextColor", r.lineTextColor)
+          put("text", r.text)
+          put("time", r.time)
+          put("endAt", r.endAt)
+        })
+      }
+    })
   }.toString()
 
   companion object {
@@ -82,6 +114,21 @@ class Followed : Record {
         boardAt = o.getDouble("boardAt")
         alightAt = o.getDouble("alightAt")
         warnAt = o.getDouble("warnAt")
+        waitingText = o.optString("waitingText")
+        ridingText = o.optString("ridingText")
+        alert = o.optString("alert")
+        val saved = o.optJSONArray("rows")
+        rows = (0 until (saved?.length() ?: 0)).map { i ->
+          val r = saved!!.getJSONObject(i)
+          Leg().apply {
+            line = r.optString("line")
+            lineColor = r.optString("lineColor")
+            lineTextColor = r.optString("lineTextColor")
+            text = r.optString("text")
+            time = r.optString("time")
+            endAt = r.optDouble("endAt", 0.0)
+          }
+        }
       }
     }
   }

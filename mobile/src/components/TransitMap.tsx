@@ -300,6 +300,24 @@ export default function TransitMap({
     : stopInfo
       ? { label: t('card.departures'), onPress: () => go(stationPath(stopInfo.link)) }
       : null
+  // On the Map tab the selection's page comes up as a sheet over the map (the system's, see the tab's _layout.tsx) instead of
+  // the card: at 42 % with the map live above it. Another tap swaps the sheet's page; back on the map, nothing is selected.
+  const sheets = !onClose && !compact
+  const sheetPath = !sheets ? null : selectedVehicle ? (vehicleTrip ? tripPath(vehicleTrip, serviceDateOf(selectedVehicle.tripStartDate)).replace('/trip/', '/sheet-trip/') : null) : stopInfo ? stationPath(stopInfo.link).replace('/station/', '/sheet-station/') : null
+  const sheetShown = useRef<string | null>(null)
+  useEffect(() => {
+    if (!sheetPath || sheetShown.current === sheetPath) return
+    if (sheetShown.current) router.replace(sheetPath as never)
+    else router.push(sheetPath as never)
+    sheetShown.current = sheetPath
+  }, [sheetPath])
+  useFocusEffect(
+    useCallback(() => {
+      if (!sheetShown.current) return
+      sheetShown.current = null
+      closeCard()
+    }, [closeCard]),
+  )
   useFocusEffect(
     useCallback(() => {
       if (!cardOpen && !layersOpen) return
@@ -538,7 +556,7 @@ export default function TransitMap({
       {/* The holder stays, so the card can slide out; one card for any selection, so switching only changes its content */}
       {!compact && (
         <View pointerEvents="box-none" onLayout={(e) => setCardHeight(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-          {cardOpen && (
+          {cardOpen && !sheetPath && (
             <MapCard onClose={closeCard} bottom={onClose ? insets.bottom : 0} action={cardAction}>
               {selectedVehicle ? <VehicleCard key={selectedVehicle.id} v={selectedVehicle} qc={qc} /> : <StopCard stop={stopInfo!} qc={qc} />}
             </MapCard>

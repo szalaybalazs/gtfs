@@ -32,6 +32,9 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - Home's "Edit" edits in place, as iOS's HomeView.swift (no editor page): real cards with corner badges (`EditCard` in
   `index.tsx`), reordered by a hold and a drag with `ReorderList` (any sizes; cells are absolute, placed on the UI thread from
   measured sizes; also the tab chips, sideways); the Lines card's lines in `LinesSheet`. Not yet tried on a device (2026-12-18).
+- Sheets are the system's: `formSheet` pages in the tab stack's `_layout.tsx`. `BottomSheet` (same props as before) opens the `/sheet`
+  page and leaves its content in `lib/sheet.tsx`; don't draw a sheet in a `Modal`. The Map tab opens `sheet-station` / `sheet-trip` (the
+  real pages inside `SheetPage`, which `Header` reads with `useInSheet`) at 42 % with the map still live.
 - A full-screen map over a page is a `Modal` with its own `GestureHandlerRootView` (trip page, "Stops here").
 - `metro.config.js`: forces one copy of react / @tanstack/react-query (shared/ has its own dev copies for type-checking).
 - `android/` is generated (`npx expo prebuild -p android`), not committed: change `app.json` or a config plugin instead.
@@ -87,6 +90,9 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   notification: countdown, progress, "get off at the next stop" one stop before, Stop, and its end all work without JavaScript.
 - `src/lib/tripFollow.ts` gives it words and times. The service asks for new times every 30 s by an event (`refresh`): JavaScript's own
   timers stop in the background. It may only be started with the app open; `update` changes one that runs.
+- A started journey uses the same notification (`journeyContent`): title "line → destination" (a trouble word first), text
+  where it leaves from / where to get off; opened, a custom view (`res/layout/trip_follow_big.xml`, a row per remaining leg,
+  badges drawn as bitmaps). Not yet seen on a device (2026-12-18).
 
 ## Traps
 - Hermes has no `Intl.PluralRules` (shared i18n falls back to "one is 1", right for en/hu/pt). `Intl.DateTimeFormat` with
