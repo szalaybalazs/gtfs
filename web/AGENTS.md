@@ -2,9 +2,9 @@
 
 React 19 + Vite 8 + TanStack Query + Tailwind 4 PWA, pnpm. No test runner; Storybook exists (`pnpm storybook`, always on port 5890, reserved for it; never run it on 6006).
 
-**What it is for (owner, 2026-12-18):** the owner's way to try things in a browser; people will use the iOS and Android apps. Working offline is
-not a requirement here: don't build or keep anything for the web's offline use alone. The stored schedule stays, because it is what makes
-departures appear at once and it is the code Android runs.
+**Where offline matters (owner, 2026-12-18):** iOS and Android come first for anything that has to work offline; people will use those apps, and the
+web app is mostly the owner's way to try things in a browser. The web still gets features, and what comes free from `shared/` (the stored
+schedule) stays; offline work that only the web would need comes last.
 
 ## Commands (run from web/)
 - Type-check: `npx tsc -b` (what `pnpm build` runs first). Lint: `npx oxlint <paths>` (a few existing warnings in
