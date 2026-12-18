@@ -101,7 +101,7 @@ struct StationDetailView: View {
                     .refreshable { await FreshRequest.$on.withValue(true) { await departuresModel.load(request) } }
             }
         }
-        .task(id: "\(target.stationId)|\(retry)") { await stationModel.load(id: target.stationId) }
+        .task(id: "\(target.stationId)|\(retry)") { await stationModel.load(id: target.stationId, from: target.from) }
         // Re-runs (and cancels the old refresh loop) whenever what is asked for changes
         .task(id: request) {
             guard station != nil || target.from != nil else { return }
