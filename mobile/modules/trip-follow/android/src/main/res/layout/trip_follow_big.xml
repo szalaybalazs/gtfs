@@ -5,10 +5,10 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <!-- What is wrong, on a line of its own with a coloured background (iOS: the header strip) -->
+    <!-- What is wrong, on a line of its own with a coloured background (iOS: the header strip). As wide as its words: the system leaves more room at the right of this body than at the left, and a full-width strip showed it -->
     <TextView
         android:id="@+id/trip_follow_alert"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginBottom="6dp"
         android:ellipsize="end"
