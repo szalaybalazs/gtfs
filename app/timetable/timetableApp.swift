@@ -50,6 +50,8 @@ struct timetableApp: App {
                     await ScheduleStore.shared.refreshIfNeeded()
                 }
                 .task { await TabByPlace.open() }
+                // Testing on a phone nobody is holding: started with KEEP_AWAKE=1 (devicectl ... --environment-variables), the screen stays on
+                .task { if ProcessInfo.processInfo.environment["KEEP_AWAKE"] == "1" { UIApplication.shared.isIdleTimerDisabled = true } }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
                         JourneyAwake.shared.back()

@@ -1,12 +1,8 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {
-
-    },
-    " · " : {
-
-    },
+    "" : {},
+    " · " : {},
     "-%llds" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24,12 +20,8 @@
         }
       }
     },
-    "–" : {
-
-    },
-    "…" : {
-
-    },
+    "–" : {},
+    "…" : {},
     "%@ is cancelled" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -663,9 +655,7 @@
         }
       }
     },
-    "%lld'" : {
-
-    },
+    "%lld'" : {},
     "%llds" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -734,15 +724,9 @@
         }
       }
     },
-    "00" : {
-
-    },
-    "00:00" : {
-
-    },
-    "1 km" : {
-
-    },
+    "00" : {},
+    "00:00" : {},
+    "1 km" : {},
     "About %lld min walk to the stop" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -776,7 +760,7 @@
         }
       }
     },
-    "Accessible" : {
+    "Accessibility" : {
       "extractionState" : "manual",
       "localizations" : {
         "hu" : {
@@ -788,7 +772,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acessível"
+            "value" : "Acessibilidade"
           }
         }
       }
@@ -1585,19 +1569,19 @@
         }
       }
     },
-    "Demand-responsive (stops on request)" : {
+    "Telebusz (book ahead)" : {
       "extractionState" : "manual",
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Igényvezérelt közlekedés"
+            "value" : "Telebusz (előre igényelni kell)"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Transporte a pedido (paragem mediante pedido)"
+            "value" : "Telebusz (reserva antecipada)"
           }
         }
       }
@@ -5161,9 +5145,7 @@
         }
       }
     },
-    "Tab bar icons: Mynaui Icons, MIT License, Copyright (c) Praveen Juge.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." : {
-
-    },
+    "Tab bar icons: Mynaui Icons, MIT License, Copyright (c) Praveen Juge.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE." : {},
     "Tab name" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6054,23 +6036,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Velocidade a pé"
-          }
-        }
-      }
-    },
-    "Wheelchair accessible" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Akadálymentes"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acessível a cadeira de rodas"
           }
         }
       }

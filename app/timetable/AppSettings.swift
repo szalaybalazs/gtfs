@@ -19,8 +19,8 @@ enum Marker: String, CaseIterable, Identifiable {
         switch self {
         case .frontDoor: return tr("Front-door boarding")
         case .replacement: return tr("Replacement bus")
-        case .lowFloor: return tr("Accessible")
-        case .demand: return tr("Demand-responsive (stops on request)")
+        case .lowFloor: return tr("Accessibility")
+        case .demand: return tr("Telebusz (book ahead)")
         case .circular: return tr("Circular line")
         case .bikes: return tr("Bikes allowed")
         }

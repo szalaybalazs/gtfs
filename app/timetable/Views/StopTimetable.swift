@@ -356,7 +356,7 @@ struct TimetableLegend: View {
             Card {
                 HStack(spacing: 8) {
                     Text("00").font(.app(size: 15, weight: .semibold)).underline().monospacedDigit()
-                    Text(tr("Wheelchair accessible")).font(.app(size: 14)).foregroundStyle(Theme.secondary)
+                    Text(tr("Accessibility")).font(.app(size: 14)).foregroundStyle(Theme.secondary)
                     Spacer(minLength: 0)
                 }
                 .padding(16)

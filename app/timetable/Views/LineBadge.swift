@@ -94,7 +94,8 @@ struct MarkerIcon: View {
     var body: some View {
         if settings.shows(marker) {
             Image(systemName: marker.symbol)
-                .font(.footnote)
+                // Grows with the text only as far as the text beside it does (a text style of the system's grows further)
+                .font(.app(size: 13))
                 .foregroundStyle(.secondary)
                 .accessibilityLabel(label ?? marker.title)
         }

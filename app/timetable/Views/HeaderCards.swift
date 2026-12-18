@@ -95,7 +95,7 @@ struct VehicleHeader<Status: View>: View {
             if hasStatus || updated != nil || marked {
                 HStack(spacing: 8) {
                     status.font(.app(size: 15))
-                    if marked { MarkerIcon(marker: .lowFloor, label: tr("Accessible")) }
+                    if marked { MarkerIcon(marker: .lowFloor, label: tr("Accessibility")) }
                     Spacer(minLength: 0)
                     if let updated { RefreshedAge(updated: updated) }
                 }
