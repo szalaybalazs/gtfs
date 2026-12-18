@@ -5282,6 +5282,23 @@
         }
       }
     },
+    "then" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "utána"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "depois"
+          }
+        }
+      }
+    },
     "then %@ at %@" : {
       "extractionState" : "manual",
       "localizations" : {

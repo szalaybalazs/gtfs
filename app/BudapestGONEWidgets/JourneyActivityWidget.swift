@@ -43,9 +43,9 @@ struct JourneyActivityWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if let next = rides.dropFirst().first {
-                        HStack(spacing: 4) {
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
-                            LineBadge(line: next, fit: true)
+                        HStack(spacing: 5) {
+                            Text(tr("then")).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                            LineBadge(line: next)
                         }
                         .padding(.trailing, 8).padding(.top, 6)
                     }
@@ -155,10 +155,11 @@ private struct Headline: View {
                 Text(tr("arrive \(TimeFormat.clock(state.arrival))")).font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             }
         } else {
-        HStack(alignment: .center) {
+        // (the minutes stand on the stop's line: they are that line's number)
+        HStack(alignment: .lastTextBaseline) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
-                    if let line = step?.line { LineBadge(line: line, fit: true) }
+                    if let line = step?.line { LineBadge(line: line) }
                     if waiting { Text(step?.headsign ?? "").font(.system(size: 18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75) }
                     else { Text(title).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1) }
                 }
@@ -186,11 +187,13 @@ private struct Ahead: View {
         // (off one vehicle, the next is the one shown above)
         let rides = state.rides.dropFirst(stale && state.steps.first?.kind == .ride ? 1 : 0)
         HStack(spacing: 6) {
-            // (on the last vehicle, or walking: no row of lines, it would repeat the badge above; only the arrival, lower)
+            // What comes after the vehicle above: "then", its badge, and so on. On the last vehicle only the arrival, lower
             if rides.count > 1 {
-                ForEach(Array(rides.enumerated()), id: \.offset) { i, line in
+                Text(tr("then")).foregroundStyle(.secondary)
+                ForEach(Array(rides.dropFirst().enumerated()), id: \.offset) { i, line in
                     if i > 0 { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary) }
-                    LineBadge(line: line, fit: true)
+                    // (the standard 2:1 badge while they fit: three at most)
+                    LineBadge(line: line, fit: rides.count > 4)
                 }
                 Spacer(minLength: 0)
             }

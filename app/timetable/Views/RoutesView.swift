@@ -213,7 +213,9 @@ private struct TileGridLayout: Layout {
 
     private func metrics(_ width: CGFloat) -> (columns: Int, cell: CGFloat) {
         let w = width.isFinite && width > 0 ? width : 320
-        let n = max(1, Int(((w + spacing) / (minimum + spacing)).rounded(.down)))
+        var n = max(1, Int(((w + spacing) / (minimum + spacing)).rounded(.down)))
+        // Five in a row where four would fit and five are still 52 wide (a phone; owner's trial, 2026-12-18)
+        if n == 4, (w - spacing * 4) / 5 >= 52 { n = 5 }
         return (n, (w - spacing * CGFloat(n - 1)) / CGFloat(n))
     }
 
