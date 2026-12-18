@@ -191,7 +191,10 @@ struct TripBody: View {
         let fromIndex = stops.firstIndex { $0.stopId == target.from }
         // (nor the one the vehicle last left: the fold is decided once and from a slightly different reading of where the
         // vehicle is, and with that stop folded the vehicle and the line's change of shade had no row to be drawn in)
-        func isFolded(_ i: Int) -> Bool { i != fromIndex && (nextIndex < 0 || i < nextIndex - 1) && folded?.contains(i) ?? false }
+        func couldFold(_ i: Int) -> Bool { i != fromIndex && (nextIndex < 0 || i < nextIndex - 1) && folded?.contains(i) ?? false }
+        // (and never one or two stops: "1 earlier stop" took a row to hide a row; owner, 2026-12-18)
+        let enough = stops.indices.filter(couldFold).count >= 3
+        func isFolded(_ i: Int) -> Bool { enough && couldFold(i) }
         // How far along the vehicle is between the stop it left and the next one, 0...1; the line is faded up to that point
         let p: Double = fix?.progress ?? 0
         func greyTo(_ i: Int) -> CGFloat {
@@ -262,7 +265,7 @@ private struct RowArrival: ViewModifier {
     var shown = true
     /// 0: first to come
     var order = 0
-    /// The first stop's dot: it starts small and grows as the line's drip widens
+    /// The first stop's dot: it stays where it is (EarlierStops draws a small one that grows into its place)
     var grows = false
 
     func body(content: Content) -> some View {
@@ -270,7 +273,7 @@ private struct RowArrival: ViewModifier {
         // Each a little sooner after the one before than that one was: a long list neither takes long nor ends with a dozen
         // rows arriving at once (trip.ts `stopInWait`)
         content.animation(.smooth(duration: 0.36).delay(0.04 + 0.32 * (1 - exp(-Double(order) / 5)))) {
-            $0.opacity(shown ? 1 : 0).offset(y: shown || grows ? 0 : -12).scaleEffect(shown || !grows ? 1 : 0.3)
+            $0.opacity(shown ? 1 : 0).offset(y: shown || grows ? 0 : -12)
         }
     }
 }
@@ -326,7 +329,7 @@ private struct TripStopRow: View {
                     Circle().fill(Theme.surface)
                         .overlay(Circle().strokeBorder(highlighted ? Color.primary : color, lineWidth: 2).opacity(passed ? 0.45 : 1))
                         .frame(width: highlighted ? 16 : 10, height: highlighted ? 16 : 10)
-                        .modifier(RowArrival(shown: arrival.shown, order: arrival.order, grows: first))
+                        .modifier(RowArrival(shown: arrival.shown, order: first ? 0 : arrival.order, grows: first))
                 }
                 .frame(width: 28, height: 48)
                 .overlay(alignment: .top) {
@@ -424,6 +427,18 @@ private struct EarlierStops<Rows: View>: View {
                     .onAppear { withAnimation(reduceMotion ? nil : .smooth(duration: 0.5)) { grown = true } }
             }
             if !grown { button.transition(.opacity.animation(.easeOut(duration: 0.15))) }
+            // The first stop's dot, small at the drip's point, growing down into its place as the line widens (owner, 2026-12-18).
+            // Its own: the first stop's row is the last to come out from under the top edge, and the mask would cut its dot.
+            // It goes once the row's dot has come in under it
+            if atTop && opened {
+                Circle().fill(Theme.surface).overlay(Circle().strokeBorder(color, lineWidth: 2).opacity(0.45))
+                    .opacity(grown ? 0 : 1).animation(.linear(duration: 0.12).delay(0.5), value: grown)
+                    .frame(width: 10, height: 10)
+                    .scaleEffect(grown ? 1 : 0.3)
+                    .offset(x: lineX - 1, y: grown ? 19 : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .allowsHitTesting(false)
+            }
         }
     }
 
