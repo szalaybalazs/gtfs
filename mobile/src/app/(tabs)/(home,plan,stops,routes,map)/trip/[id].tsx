@@ -308,17 +308,10 @@ function TripStopRowView({
         <View style={{ position: 'absolute', top: lineTop, height: cut - lineTop, width: 8, backgroundColor: color, opacity: 0.45 }} />
         <View style={{ position: 'absolute', top: cut, height: lineBottom - cut, width: 8, backgroundColor: color }} />
         <Arriving order={order}>
-          <View
-            style={{
-              width: highlighted ? 16 : 10,
-              height: highlighted ? 16 : 10,
-              borderRadius: 8,
-              borderWidth: 2,
-              borderColor: highlighted ? c.label : color,
-              backgroundColor: c.surface,
-              opacity: dim,
-            }}
-          />
+          {/* A passed stop's ring is paler, the dot itself stays solid: see-through, the line's end showed inside the first one */}
+          <View style={{ width: highlighted ? 16 : 10, height: highlighted ? 16 : 10, borderRadius: 8, backgroundColor: c.surface }}>
+            <View style={{ flex: 1, borderRadius: 8, borderWidth: 2, borderColor: highlighted ? c.label : color, opacity: dim }} />
+          </View>
         </Arriving>
         {vehicleProgress != null && (
           // The vehicle: its type's pictogram in the line's colour on a white disc, centred on its spot between the two stops

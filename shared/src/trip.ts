@@ -122,6 +122,12 @@ export function stopTimes(s: TripStop, first: boolean, last: boolean) {
   }
 }
 
+/**
+ * How long (ms) a folded-away stop waits before it comes in, `order` 0 being the first: each a little sooner after the one
+ * before than that one was, so a long list neither takes long nor ends with a dozen rows arriving at once (iOS: RowArrival)
+ */
+export const stopInWait = (order: number) => Math.round(40 + 320 * (1 - Math.exp(-order / 5)))
+
 /** Minutes to or from the reference stop, always positive; null on the stop itself or without one */
 export const relativeMinutes = (main: Date, referenceTime: number | null, isReference: boolean) =>
   referenceTime == null || isReference ? null : Math.round(Math.abs(main.getTime() - referenceTime) / 60_000)

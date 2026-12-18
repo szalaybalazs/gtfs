@@ -263,8 +263,10 @@ private struct RowArrival: ViewModifier {
 
     func body(content: Content) -> some View {
         // Only these two wait: the row itself moves with the list
-        content.animation(.spring(duration: 0.4, bounce: 0.15).delay(0.06 + min(0.4, 0.035 * Double(order)))) {
-            $0.opacity(shown ? 1 : 0).offset(y: shown ? 0 : -20)
+        // Each a little sooner after the one before than that one was: a long list neither takes long nor ends with a dozen
+        // rows arriving at once (trip.ts `stopInWait`)
+        content.animation(.smooth(duration: 0.36).delay(0.04 + 0.32 * (1 - exp(-Double(order) / 5)))) {
+            $0.opacity(shown ? 1 : 0).offset(y: shown ? 0 : -12)
         }
     }
 }
@@ -315,10 +317,10 @@ private struct TripStopRow: View {
                         Color.clear.frame(height: 48 - bottom)
                     }
                     .frame(width: 8)
+                    // A passed stop's ring is paler, the dot itself stays solid: see-through, the line's end showed inside the first one
                     Circle().fill(Theme.surface)
-                        .overlay(Circle().strokeBorder(highlighted ? Color.primary : color, lineWidth: 2))
+                        .overlay(Circle().strokeBorder(highlighted ? Color.primary : color, lineWidth: 2).opacity(passed ? 0.45 : 1))
                         .frame(width: highlighted ? 16 : 10, height: highlighted ? 16 : 10)
-                        .opacity(passed ? 0.45 : 1)
                         .modifier(arrival)
                 }
                 .frame(width: 28, height: 48)

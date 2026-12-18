@@ -151,7 +151,19 @@ struct AppMapView: UIViewRepresentable {
         map.isZoomEnabled = interactive
         map.isScrollEnabled = interactive
         map.isRotateEnabled = interactive
-        map.showsCompass = showsCompass
+        // The compass in the top left corner, not MapKit's own place: that is the top right, under the sheets' X (owner, 2026-12-18)
+        map.showsCompass = false
+        let compass = map.subviews.first { $0 is MKCompassButton }
+        if showsCompass, compass == nil {
+            let b = MKCompassButton(mapView: map)
+            b.compassVisibility = .adaptive
+            b.translatesAutoresizingMaskIntoConstraints = false
+            map.addSubview(b)
+            NSLayoutConstraint.activate([
+                b.leadingAnchor.constraint(equalTo: map.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+                b.topAnchor.constraint(equalTo: map.safeAreaLayoutGuide.topAnchor, constant: 12),
+            ])
+        } else if !showsCompass { compass?.removeFromSuperview() }
         map.showsScale = showsScale
         if map.showsUserLocation != showsUserLocation { map.showsUserLocation = showsUserLocation }
         if c.regionID != regionID {

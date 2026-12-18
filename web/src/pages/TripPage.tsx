@@ -1,3 +1,4 @@
+import { stopInWait } from '@gone/shared/trip'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { track } from '../lib/analytics'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
@@ -322,7 +323,7 @@ function TripStopRow({
   const lineBottom = last ? 24 : 48
   const cut = Math.min(Math.max(greyTo, lineTop), lineBottom)
   return (
-    <li className="relative" style={order == null ? undefined : ({ '--wait': `${Math.round(60 + Math.min(400, 35 * order))}ms` } as CSSProperties)}>
+    <li className="relative" style={order == null ? undefined : ({ '--wait': `${stopInWait(order)}ms` } as CSSProperties)}>
       <Link
         // Opening a stop from a trip counts its departures from when you get there (this trip's arrival), marked "Your trip"
         // (the list itself already starts a minute before, so this trip is in it)
@@ -350,8 +351,9 @@ function TripStopRow({
           <span className="absolute w-2 opacity-45" style={{ top: lineTop, height: cut - lineTop, backgroundColor: color }} />
           <span className="absolute w-2" style={{ top: cut, height: lineBottom - cut, backgroundColor: color }} />
           <span
-            className={`relative self-center rounded-full border-2 bg-surface ${highlighted ? 'h-4 w-4' : 'h-2.5 w-2.5'} ${comes} ${passed ? 'opacity-45' : ''}`}
-            style={{ borderColor: highlighted ? 'var(--color-label)' : color }}
+            className={`relative self-center rounded-full border-2 bg-surface ${highlighted ? 'h-4 w-4' : 'h-2.5 w-2.5'} ${comes}`}
+            // A passed stop's ring is paler, the dot itself stays solid: see-through, the line's end showed inside the first one
+            style={{ borderColor: highlighted ? 'var(--color-label)' : passed ? `color-mix(in srgb, ${color} 45%, var(--color-surface))` : color }}
           />
         </span>
         <span className={`mr-2 flex min-w-0 flex-1 items-center gap-1.5 ${comes} ${passed ? 'opacity-45' : ''}`}>

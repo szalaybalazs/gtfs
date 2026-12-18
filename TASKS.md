@@ -1033,6 +1033,13 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   while the app is kept awake (`JourneyAwake.running`) it is whole hours from two hours up, half minutes under three ("2½ min") and seconds in the
   last minute (`ContentState.countdown`). The last walk says "Walk to" and the place, with no time. Not asked for and not changed: the app's own
   bar ("Leave in 5 min") and Android's notification.
+- **5. Later the same day (iOS built and on the phone, not looked at; Android and web type-checked, after APK 202612181958):** a passed stop's dot
+  is solid with a paler ring (see-through, the line's end showed inside the first stop's); folded-away stops come in with waits that shrink
+  (`stopInWait`), 12 px, no bounce; the maps' compass is in the top left corner (`AppMapView`), clear of the sheets' X, and the station's full
+  map has one too; the lock screen shows the destination only, not BKK's "via ► destination".
+- **6. Android's favourites editor is its own design** (a separate page of 60 px rows with a bin and a handle; iOS and web edit on Home with the
+  real cards, corner badges, a hold to drag, chips dragged and a menu on the chosen chip; iOS asks before removing, Android doesn't). Matching
+  iOS: about 8–12 h (inline edit with real cards 3–4, hold-to-drag with cards of any height 3–4, chips 2–3, the rest 1). Not started.
 - **Done 2026-12-18 (iOS, Android, web; iOS built and on the phone, the others type-checked):** "Other ways on" lists one way per path (where it
   gets on and off, whichever lines: `distinctWays`), three at most, two departures only when there is one path; the plan it would replace is above
   them, its times crossed out once its vehicle is gone; Start journey goes back to the list of plans.

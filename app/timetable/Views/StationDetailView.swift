@@ -436,7 +436,7 @@ struct PlatformMiniMap: View {
             }
             .sheet(isPresented: $full) {
                 NavigationStack {
-                    AppMapView(initialRegion: region, regionID: "full|\(current ?? "")", stops: stops, interactive: true)
+                    AppMapView(initialRegion: region, regionID: "full|\(current ?? "")", stops: stops, interactive: true, showsCompass: true)
                         .ignoresSafeArea(edges: .bottom)
                         .toolbar(.hidden, for: .navigationBar)
                         .fullMapClose { full = false }

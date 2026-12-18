@@ -54,6 +54,13 @@ enum JourneyActivity {
 
     private static func clear() async { for a in Live.activities { await a.end(nil, dismissalPolicy: .immediate) } }
 
+    /// Where it goes only: BKK's "Alkotás utca ► Hűvösvölgy" (via, then the destination) is too long for the lock screen (owner, 2026-12-18)
+    private static func short(_ headsign: String?) -> String? {
+        guard let h = headsign, let r = h.range(of: "►") else { return headsign }
+        let end = h[r.upperBound...].trimmingCharacters(in: .whitespaces)
+        return end.isEmpty ? h : end
+    }
+
     private static func content(_ j: Journey) -> ActivityContent<JourneyActivityAttributes.ContentState> {
         let state = state(j, now: Date())
         // (a vehicle you won't catch: nothing follows by itself)
@@ -63,7 +70,7 @@ enum JourneyActivity {
     private static func state(_ j: Journey, now: Date) -> JourneyActivityAttributes.ContentState {
         let at = j.step(now), end = j.destination
         func step(_ kind: JourneyActivityAttributes.Step.Kind, _ r: Journey.Ride?, _ place: String, _ until: Date) -> JourneyActivityAttributes.Step {
-            .init(kind: kind, line: r?.line, headsign: r?.headsign, place: place, until: until, delay: r.flatMap { $0.live ? $0.delay : nil })
+            .init(kind: kind, line: r?.line, headsign: short(r?.headsign), place: place, until: until, delay: r.flatMap { $0.live ? $0.delay : nil })
         }
         var steps: [JourneyActivityAttributes.Step] = []
         func ahead(from i: Int, boarded: Bool) {

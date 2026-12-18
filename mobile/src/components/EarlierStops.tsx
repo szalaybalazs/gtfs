@@ -1,3 +1,4 @@
+import { stopInWait } from '@gone/shared/trip'
 import { useT } from '@gone/shared/i18n'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
@@ -83,7 +84,7 @@ export default function EarlierStops({
 export function Arriving({ order, style, children }: { order?: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
   if (order == null) return <View style={style}>{children}</View>
   return (
-    <Animated.View entering={FadeInUp.delay(60 + Math.min(400, 35 * order)).springify(400).dampingRatio(0.85)} style={style}>
+    <Animated.View entering={FadeInUp.delay(stopInWait(order)).duration(360).easing(Easing.bezier(0.2, 0.8, 0.2, 1))} style={style}>
       {children}
     </Animated.View>
   )
