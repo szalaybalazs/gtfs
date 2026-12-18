@@ -2247,6 +2247,23 @@
         }
       }
     },
+    "Get off %@ at" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ – leszállás itt:"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sair do %@ em"
+          }
+        }
+      }
+    },
     "Get off at the next stop" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2616,6 +2633,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lembrete de saída"
+          }
+        }
+      }
+    },
+    "Leave on foot for %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indulj gyalog ide: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saia a pé para %@"
           }
         }
       }

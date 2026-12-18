@@ -1116,3 +1116,19 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **To decide:** whether the trip page keeps a button that starts a journey with just that vehicle (from your stop to the one chosen),
   or only the planner starts one.
 - **Done when:** `TripActivityAttributes` and the follow buttons are gone on iOS and Android, and nothing a followed trip could do is lost.
+
+## T-77: "It looks like you missed it": the position, used for one thing only
+
+- **Status:** todo (to be agreed before building)
+- **Added:** 2026-12-18 (owner)
+- **Area:** `app/timetable/ActiveJourney.swift`, `JourneyAwake.swift`; `mobile/src/lib/tripFollow.ts`, `mobile/modules/trip-follow/`
+- **What:** in a started journey, around a vehicle's departure, compare where the phone is with where that vehicle is. If the vehicle has
+  left and the phone is clearly not on it, one notification: "It looks like you missed the 61. See other ways?" A touch opens the other
+  ways on, planned from where the phone is. Nothing else in a journey uses the position (owner): steps go on by the timetable and live times.
+- **Rule to start from:** both positions fresh (the vehicle's under 30 s old, the phone's under 20 s and accurate to 50 m), the vehicle more
+  than about 150 m past the stop, the phone still within about 100 m of the stop or more than 300 m from the vehicle. Never in the metro
+  (no vehicle positions, no GPS). Once per vehicle. Without the permission nothing changes.
+- **To settle:** iOS already holds background location during a journey to stay awake (`JourneyAwake`: the position is not read); Android
+  would need the permission and a location-type foreground service. False alarms are the risk: poor GPS, a bus held at the stop.
+- **Done when:** boarding late on purpose in a test (standing at the stop while the bus leaves) brings the notification within a minute on
+  iOS, its touch opens the other ways from the stop, and a normal boarding brings none on ten rides.

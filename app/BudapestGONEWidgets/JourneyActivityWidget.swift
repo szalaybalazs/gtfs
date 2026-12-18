@@ -22,8 +22,9 @@ struct JourneyActivityWidget: Widget {
                 if state.trouble != nil { Trouble(state: state).padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(state.troubleTint.opacity(0.55)) }
                 VStack(alignment: .leading, spacing: 10) {
-                    Headline(state: state, step: step)
-                    if step?.line != nil { Ahead(state: state, stale: context.isStale) }
+                    let after = state.after(step, stale: context.isStale)
+                    Headline(state: state, step: step, last: step?.line != nil && after.isEmpty)
+                    if !after.isEmpty { Ahead(state: state, after: after) }
                 }
                 .padding(.horizontal, 16).padding(.top, state.trouble == nil ? 14 : 12).padding(.bottom, 12)
             }
@@ -32,8 +33,6 @@ struct JourneyActivityWidget: Widget {
             .widgetURL(url)
         } dynamicIsland: { context in
             let state = context.state, step = state.now(context.isStale)
-            // (after this vehicle: the next one's line)
-            let rides = state.rides.dropFirst(context.isStale && state.steps.first?.kind == .ride ? 1 : 0)
             let lost = state.trouble != nil && !state.risky
             return DynamicIsland {
                 // Beside the camera: when you arrive, and the line after this one. One inset all round (16), no more for the corners
@@ -42,7 +41,7 @@ struct JourneyActivityWidget: Widget {
                         .lineLimit(1).minimumScaleFactor(0.8).padding(.leading, 8).padding(.top, 8)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if let next = rides.dropFirst().first {
+                    if let next = state.after(step, stale: context.isStale).first {
                         HStack(spacing: 5) {
                             Text(tr("then")).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
                             LineBadge(line: next)
@@ -99,6 +98,12 @@ private extension JourneyState {
     var troubleTint: Color { trouble == nil ? .clear : risky ? TroubleChip.amber : TroubleChip.red }
     /// The first step, or the second once the first has ended with nobody awake to say so; nil: you are there
     func now(_ stale: Bool) -> JourneyActivityAttributes.Step? { steps.dropFirst(stale ? 1 : 0).first }
+    /// The lines after what is shown above: after the vehicle you wait for or ride; all of them while you walk to the first
+    func after(_ step: JourneyActivityAttributes.Step?, stale: Bool) -> [LineRef] {
+        // (off one vehicle with nobody awake to say so: the next is the one shown above)
+        let left = rides.dropFirst(stale && steps.first?.kind == .ride ? 1 : 0)
+        return Array(step?.kind == .leave ? left : left.dropFirst())
+    }
 }
 
 /// How long until the step ends. Counted down by the system, also while the app sleeps: "1 hr, 30 min", then "42 min". With the
@@ -127,6 +132,8 @@ private struct Minutes: View {
 private struct Headline: View {
     let state: JourneyState
     let step: JourneyActivityAttributes.Step?
+    /// On the last vehicle: nothing comes after it
+    var last = false
 
     private var minutes: some View {
         Minutes(step: step, countdown: state.countdown).font(.system(size: 28, weight: .bold)).minimumScaleFactor(0.6).frame(maxWidth: 150, alignment: .trailing)
@@ -142,39 +149,65 @@ private struct Headline: View {
         }
     }
 
-    /// Before boarding: the line and where it is headed, then where it leaves from. On board the heading no longer matters: the
-    /// line and "Get off at", then the stop, large. So the large text is what to look for: on the vehicle's front, then on its display.
+    private var arrives: some View {
+        Text(tr("arrive \(TimeFormat.clock(state.arrival))")).font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+    }
+
+    /// A sentence around something: "Get off %@ at" gives "Get off" and "at" (a language may put it first or last)
+    private func around(_ sentence: String) -> (String, String) {
+        let parts = sentence.components(separatedBy: "%@")
+        return (parts.first?.trimmingCharacters(in: .whitespaces) ?? "", parts.dropFirst().first?.trimmingCharacters(in: .whitespaces) ?? "")
+    }
+
+    /// Each state is one sentence with its minutes (owner, 2026-12-18):
+    /// - leaving: "Leave on foot for <stop>": no vehicle yet, so it can't be taken for waiting at the stop;
+    /// - waiting: the line and where it is headed, then "Leaves from <stop>";
+    /// - on board: "Get off <small badge> at", then the stop, large: the heading no longer matters;
+    /// - the last vehicle has the arrival under its minutes (no row of lines below it); the last walk and "there" are one line.
     var body: some View {
-        let place = step?.place ?? state.destination, waiting = step?.line != nil && step?.kind != .ride
-        // The last walk, or there: one line, with the arrival beside it (a line for each was mostly empty)
+        let place = step?.place ?? state.destination
         if step?.line == nil {
             HStack(alignment: .firstTextBaseline) {
                 (Text(title + (step == nil ? "" : " ")).foregroundStyle(.secondary) + Text(step == nil ? "" : place).fontWeight(.semibold))
                     .font(.system(size: 17)).lineLimit(2).minimumScaleFactor(0.8)
                 Spacer(minLength: 8)
-                Text(tr("arrive \(TimeFormat.clock(state.arrival))")).font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                arrives
             }
         } else {
-        // (the minutes stand on the stop's line: they are that line's number)
-        HStack(alignment: .lastTextBaseline) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 7) {
-                    if let line = step?.line { LineBadge(line: line) }
-                    if waiting { Text(step?.headsign ?? "").font(.system(size: 18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75) }
-                    else { Text(title).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1) }
+            // (the minutes stand on the stop's line: they are that line's number. With the arrival under them, in the middle)
+            HStack(alignment: last ? .center : .lastTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    switch step?.kind {
+                    case .leave:
+                        let (a, b) = around(tr("Leave on foot for %@"))
+                        (Text(a.isEmpty ? "" : a + " ").foregroundStyle(.secondary) + Text(place).fontWeight(.semibold) + Text(b.isEmpty ? "" : " " + b).foregroundStyle(.secondary))
+                            .font(.system(size: 17)).lineLimit(2).minimumScaleFactor(0.8)
+                    case .ride:
+                        let (a, b) = around(tr("Get off %@ at"))
+                        HStack(spacing: 6) {
+                            if !a.isEmpty { Text(a) }
+                            if let line = step?.line { LineBadge(line: line, fit: true) }
+                            if !b.isEmpty { Text(b) }
+                        }
+                        .font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1).frame(minHeight: 24)
+                        Text(place).font(.system(size: 19, weight: .bold)).lineLimit(2).minimumScaleFactor(0.75)
+                    default:
+                        HStack(spacing: 7) {
+                            if let line = step?.line { LineBadge(line: line) }
+                            Text(step?.headsign ?? "").font(.system(size: 18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
+                        }
+                        .frame(minHeight: 24)
+                        (Text(title + " ").foregroundStyle(.secondary) + Text(place).fontWeight(.semibold))
+                            .font(.system(size: 15)).lineLimit(2).minimumScaleFactor(0.85)
+                    }
                 }
-                .frame(minHeight: 24)
-                if waiting {
-                    (Text(title + " ").foregroundStyle(.secondary) + Text(place).fontWeight(.semibold))
-                        .font(.system(size: 15)).lineLimit(2).minimumScaleFactor(0.85)
-                } else {
-                    Text(place).font(.system(size: 19, weight: .bold)).lineLimit(2).minimumScaleFactor(0.75)
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 2) {
+                    // (as a mask: iOS 27.2 draws a shortened text in the light theme's black, whatever the theme)
+                    minutes.hidden().overlay { Rectangle().fill(.primary).mask { minutes } }
+                    if last { arrives }
                 }
             }
-            Spacer(minLength: 8)
-            // (as a mask: iOS 27.2 draws a shortened text in the light theme's black, whatever the theme)
-            if step?.kind != .walk { minutes.hidden().overlay { Rectangle().fill(.primary).mask { minutes } } }
-        }
         }
     }
 }
@@ -182,23 +215,18 @@ private struct Headline: View {
 /// The vehicles from this one on, in order, and when you arrive
 private struct Ahead: View {
     let state: JourneyState
-    let stale: Bool
+    let after: [LineRef]
     var body: some View {
-        // (off one vehicle, the next is the one shown above)
-        let rides = state.rides.dropFirst(stale && state.steps.first?.kind == .ride ? 1 : 0)
         HStack(spacing: 6) {
-            // What comes after the vehicle above: "then", its badge, and so on. On the last vehicle only the arrival, lower
-            if rides.count > 1 {
-                Text(tr("then")).foregroundStyle(.secondary)
-                ForEach(Array(rides.dropFirst().enumerated()), id: \.offset) { i, line in
-                    if i > 0 { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary) }
-                    // (the standard 2:1 badge while they fit: three at most)
-                    LineBadge(line: line, fit: rides.count > 4)
-                }
-                Spacer(minLength: 0)
+            Text(tr("then")).foregroundStyle(.secondary)
+            ForEach(Array(after.enumerated()), id: \.offset) { i, line in
+                if i > 0 { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary) }
+                // (the standard 2:1 badge while they fit)
+                LineBadge(line: line, fit: after.count > 3)
             }
+            Spacer(minLength: 0)
             Text(tr("arrive \(TimeFormat.clock(state.arrival))")).foregroundStyle(.secondary)
         }
-        .font(.system(size: 13, weight: .medium)).monospacedDigit().lineLimit(1).frame(minHeight: rides.count > 1 ? 24 : 0)
+        .font(.system(size: 13, weight: .medium)).monospacedDigit().lineLimit(1).frame(minHeight: 24)
     }
 }
