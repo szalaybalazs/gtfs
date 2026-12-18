@@ -25,7 +25,7 @@ const enter = FadeInLeft.duration(300)
 const leave = FadeOutLeft.duration(260)
 
 /** A favourite's row: [badge] 1' 5'  [badge] 7' …, in time order, side-scrolling when long (web's LineTimesRow) */
-function LineTimesRow({ departures, pending, fallback }: { departures: Departure[]; pending: boolean; fallback: RouteRef[] }) {
+function LineTimesRow({ departures, pending, fallback, scrolls }: { departures: Departure[]; pending: boolean; fallback: RouteRef[]; scrolls: boolean }) {
   const c = useColors()
   const now = useNow(1_000)
   const shown = useRef(new Set<string>())
@@ -35,7 +35,7 @@ function LineTimesRow({ departures, pending, fallback }: { departures: Departure
     shown.current = new Set(groups.flatMap((g) => g.times.map(departureKey)))
   })
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, alignItems: 'center' }} style={{ marginTop: 8 }}>
+    <ScrollView horizontal scrollEnabled={scrolls} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, alignItems: 'center' }} style={{ marginTop: 8 }}>
       {pending || groups.length === 0 ? (
         fallback.map((r) => (
           <View key={r.routeId} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -88,12 +88,13 @@ export type { DepartureFavorite }
 /** This app's page names for a card's link (see favoritePath) */
 const PAGES = { route: '/route', station: '/station' }
 
-function Card({ title, subtitle, to, children, alertsFor }: { title: string; subtitle?: string | null; to: string; children: ReactNode; alertsFor: { routeIds: string[]; stopIds: string[] } }) {
+function Card({ title, subtitle, to, link, children, alertsFor }: { title: string; subtitle?: string | null; to: string; link: boolean; children: ReactNode; alertsFor: { routeIds: string[]; stopIds: string[] } }) {
   const c = useColors()
   return (
     <Pressable
       onPress={() => router.push(to as never)}
-      accessibilityRole="button"
+      disabled={!link}
+      accessibilityRole={link ? 'button' : undefined}
       style={({ pressed }) => ({ paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -115,11 +116,15 @@ function Card({ title, subtitle, to, children, alertsFor }: { title: string; sub
 const TILE_GAP = 8
 const TILE_MIN = 70
 
-/** The Lines card: large line badges, four to a row on a phone, each opening its line (web: BadgesCard) */
-export function LinesCard({ routes }: { routes: RouteRef[] }) {
+/**
+ * The Lines card: large line badges, four to a row on a phone, each opening its line (web: BadgesCard). `inset`: how much
+ * narrower than the page's cards it is drawn on each side (Home's edit mode), so the rows stay as they are.
+ */
+export function LinesCard({ routes, inset = 0 }: { routes: RouteRef[]; inset?: number }) {
   const c = useColors()
-  const inner = useWindowDimensions().width - 4 * SPACE.gutter
-  const cols = Math.max(1, Math.floor((inner + TILE_GAP) / (TILE_MIN + TILE_GAP)))
+  const inner = useWindowDimensions().width - 4 * SPACE.gutter - 2 * inset
+  // As many to a row as outside edit mode (the inset card is a little narrower): the tiles shrink, the rows stay
+  const cols = Math.max(1, Math.floor((inner + 2 * inset + TILE_GAP) / (TILE_MIN + TILE_GAP)))
   // Rounded down: a fraction too wide would push the last one to the next row
   const width = Math.floor((inner - TILE_GAP * (cols - 1)) / cols)
   return (
@@ -131,14 +136,17 @@ export function LinesCard({ routes }: { routes: RouteRef[] }) {
   )
 }
 
-/** One favourite with its next departures (all kinds but the Lines card; what it asks for and says: shared favoriteCard.ts) */
-export function FavoriteCard({ fav }: { fav: DepartureFavorite }) {
+/**
+ * One favourite with its next departures (all kinds but the Lines card; what it asks for and says: shared favoriteCard.ts).
+ * `link={false}` (Home's edit mode): it opens nothing and its times don't scroll, so a hold on it can lift the card.
+ */
+export function FavoriteCard({ fav, link = true }: { fav: DepartureFavorite; link?: boolean }) {
   const t = useT()
   const c = useColors()
   const card = useFavoriteCard(fav)
   return (
-    <Card title={card.title} subtitle={card.subtitle} to={favoritePath(card.link, PAGES)} alertsFor={card.alertsFor}>
-      <LineTimesRow departures={card.departures} pending={card.pending} fallback={card.routes} />
+    <Card title={card.title} subtitle={card.subtitle} to={favoritePath(card.link, PAGES)} link={link} alertsFor={card.alertsFor}>
+      <LineTimesRow departures={card.departures} pending={card.pending} fallback={card.routes} scrolls={link} />
       {card.last && <Text style={{ marginTop: 6, color: c.secondary, fontSize: 13 }}>{t('dep.last', { time: formatTime(card.last) })}</Text>}
     </Card>
   )

@@ -1,17 +1,41 @@
 import { router } from 'expo-router'
 import type { ReactNode } from 'react'
-import { Pressable, RefreshControl, ScrollView, View, type ViewStyle } from 'react-native'
+import { Pressable, RefreshControl, View, type ViewStyle } from 'react-native'
+import Animated, { type AnimatedRef } from 'react-native-reanimated'
 import { Text } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SPACE, useColors } from '../theme'
 import { BackIcon } from './Icons'
 
-/** A tab's page: large title, scrolling content on the grouped background, pull to refresh. `back`: opened from another page */
-export function Screen({ title, trailing, children, refreshing, onRefresh, back }: { title: string; back?: boolean; trailing?: ReactNode; children: ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
+/**
+ * A tab's page: large title, scrolling content on the grouped background, pull to refresh. `back`: opened from another page.
+ * `scrollRef` and `scrollEnabled`: for a list that is dragged into a new order on it (ReorderList).
+ */
+export function Screen({
+  title,
+  trailing,
+  children,
+  refreshing,
+  onRefresh,
+  back,
+  scrollRef,
+  scrollEnabled,
+}: {
+  title: string
+  back?: boolean
+  trailing?: ReactNode
+  children: ReactNode
+  refreshing?: boolean
+  onRefresh?: () => void
+  scrollRef?: AnimatedRef<Animated.ScrollView>
+  scrollEnabled?: boolean
+}) {
   const c = useColors()
   const insets = useSafeAreaInsets()
   return (
-    <ScrollView
+    <Animated.ScrollView
+      ref={scrollRef}
+      scrollEnabled={scrollEnabled}
       style={{ flex: 1, backgroundColor: c.canvas }}
       contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 32, paddingHorizontal: SPACE.gutter, gap: SPACE.section }}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={insets.top} /> : undefined}
@@ -26,7 +50,7 @@ export function Screen({ title, trailing, children, refreshing, onRefresh, back 
         {trailing}
       </View>
       {children}
-    </ScrollView>
+    </Animated.ScrollView>
   )
 }
 

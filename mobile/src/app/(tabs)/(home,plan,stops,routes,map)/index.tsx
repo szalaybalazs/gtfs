@@ -1,4 +1,4 @@
-import { useFavorites } from '@gone/shared/favorites'
+import { useFavorites, type Favorite } from '@gone/shared/favorites'
 import { useHomeNearby } from '@gone/shared/homeNearby'
 import { useT } from '@gone/shared/i18n'
 import { useNearbyRadius } from '@gone/shared/nearbyRadius'
@@ -6,25 +6,34 @@ import { useOpenTabByPlace } from '@gone/shared/tabByPlace'
 import { useSchedule } from '@gone/shared/schedule/store'
 import { useNearbyStations } from '@gone/shared/useNearbyStops'
 import { useQueryClient } from '@tanstack/react-query'
-import { router } from 'expo-router'
-import { useEffect, useState, type ReactNode } from 'react'
-import { Linking, Pressable, View } from 'react-native'
+import { router, useFocusEffect } from 'expo-router'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Alert, BackHandler, Linking, Pressable, View, type ViewStyle } from 'react-native'
+import Animated, { useAnimatedRef, useAnimatedStyle, useReducedMotion, withTiming, type SharedValue } from 'react-native-reanimated'
 import { Text } from '../../../components/Text'
 import { FavoriteCard, LinesCard } from '../../../components/FavoriteCards'
-import { GearIcon, LocationIcon } from '../../../components/Icons'
+import { ArrowRightIcon, GearIcon, LocationIcon, MinusIcon } from '../../../components/Icons'
+import LinesSheet from '../../../components/LinesSheet'
+import NameDialog from '../../../components/NameDialog'
+import PickerSheet from '../../../components/PickerSheet'
+import ReorderList from '../../../components/ReorderList'
 import { Message, Screen, Section } from '../../../components/Screen'
 import StationRow from '../../../components/StationRow'
 import TabChips from '../../../components/TabChips'
 import { markFresh } from '../../../platform'
-import { useColors } from '../../../theme'
+import { SPACE, useColors } from '../../../theme'
 
-/** Home: the selected tab's favourites as one list of cards in their saved order, then the stops around you */
+/**
+ * Home: the selected tab's favourites as one list of cards in their saved order, then the stops around you. "Edit" turns
+ * the page itself into the editor, as on iOS (HomeView.swift): see `EditCard` and `TabChips`.
+ */
 export default function Home() {
   const t = useT()
   const c = useColors()
   const qc = useQueryClient()
-  const { favorites, shown, tabs, tab, selectTab } = useFavorites()
-  useOpenTabByPlace()
+  const { favorites, shown, tabs, tab, selectTab, move, remove, moveToTab, addTab, renameTab, moveTab, removeTab } = useFavorites()
+  const [editing, setEditing] = useState(false)
+  useOpenTabByPlace(editing)
   const [nearby] = useHomeNearby()
   const [refreshing, setRefreshing] = useState(false)
   const [refreshes, setRefreshes] = useState(0)
@@ -35,30 +44,87 @@ export default function Home() {
     await qc.refetchQueries({ type: 'active' })
     setRefreshing(false)
   }
+  const page = useAnimatedRef<Animated.ScrollView>()
+  const [dragging, setDragging] = useState(false)
+  const [naming, setNaming] = useState<'new' | 'rename' | null>(null)
+  const [tabOptions, setTabOptions] = useState(false)
+  const [moving, setMoving] = useState<string | null>(null)
+  const [lines, setLines] = useState<string | null>(null)
+  // Back leaves edit mode first
+  useFocusEffect(
+    useCallback(() => {
+      if (!editing) return
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        setEditing(false)
+        return true
+      })
+      return () => sub.remove()
+    }, [editing]),
+  )
+  const nameOf = (x: { name: string }) => x.name || t('home.tab.main')
+  const at = tabs.findIndex((x) => x.id === tab)
+  const askRemove = (f: Favorite) =>
+    // Which one, in the question: the badge is small and the cards sit close
+    Alert.alert(t('fav.removeConfirm'), f.kind === 'badges' ? t('home.lines') : f.kind === 'lineStop' ? f.stopName : f.name, [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('fav.remove'), style: 'destructive', onPress: () => remove(f.id) },
+    ])
+  const deleteTab = () => {
+    const next = tabs.find((x) => x.id !== tab)
+    if (!next) return
+    // Nothing on it: nothing to ask about (as iOS)
+    if (shown.length === 0) return removeTab(tab)
+    Alert.alert(t('home.tab.delete'), t('home.tab.deleteHint', { name: nameOf(next) }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('home.tab.delete'), style: 'destructive', onPress: () => removeTab(tab) },
+    ])
+  }
+  const tabActions: Record<string, () => void> = {
+    rename: () => setNaming('rename'),
+    left: () => moveTab(tab, -1),
+    right: () => moveTab(tab, 1),
+    delete: deleteTab,
+  }
   return (
     <Screen
       title={t('nav.home')}
       refreshing={refreshing}
-      onRefresh={refresh}
+      // Not while editing: a pull would fight the drag
+      onRefresh={editing ? undefined : refresh}
+      scrollRef={page}
+      scrollEnabled={!dragging}
       trailing={
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Pressable onPress={() => router.push('/favorites')} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
-            <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500' }}>{t('fav.edit')}</Text>
+        editing ? (
+          <Pressable onPress={() => setEditing(false)} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
+            <Text style={{ color: c.accent, fontSize: 17, fontWeight: '600' }}>{t('common.done')}</Text>
           </Pressable>
-          <Pressable onPress={() => router.push('/settings')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('nav.settings')} style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
-            <GearIcon size={24} color={c.label} />
-          </Pressable>
-        </View>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Pressable onPress={() => setEditing(true)} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
+              <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500' }}>{t('fav.edit')}</Text>
+            </Pressable>
+            <Pressable onPress={() => router.push('/settings')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('nav.settings')} style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
+              <GearIcon size={24} color={c.label} />
+            </Pressable>
+          </View>
+        )
       }
     >
-      {/* With one tab there is nothing to choose */}
-      {tabs.length > 1 && <TabChips tabs={tabs} tab={tab} onSelect={selectTab} />}
+      {/* With one tab there is nothing to choose: no row until there are two (or while editing, to add one) */}
+      {(tabs.length > 1 || editing) && (
+        <TabChips
+          tabs={tabs}
+          tab={tab}
+          onSelect={selectTab}
+          edit={editing ? { onOptions: () => setTabOptions(true), onMove: (id, before) => moveTab(id, { before }), onAdd: () => setNaming('new') } : undefined}
+        />
+      )}
       {shown.length === 0 ? (
         <Section>
           <Text style={{ padding: 16, color: c.secondary, fontSize: 15 }}>
             {t(favorites.length === 0 ? 'home.empty' : 'home.tab.empty')}
             {/* Nothing saved at all: a way to the lines, where the stars are */}
-            {favorites.length === 0 && (
+            {favorites.length === 0 && !editing && (
               <>
                 {' '}
                 <Text onPress={() => router.navigate('/(routes)/routes')} accessibilityRole="link" style={{ color: c.accent, fontWeight: '500' }}>
@@ -68,11 +134,106 @@ export default function Home() {
             )}
           </Text>
         </Section>
+      ) : editing ? (
+        // Wider than the page's cards by what the corner badges need; the cards themselves are drawn narrower (EDIT_INSET)
+        <View style={{ marginHorizontal: EDIT_INSET - BADGE_ROOM, marginTop: -BADGE_ROOM }}>
+          <ReorderList
+            items={shown}
+            gap={0}
+            scroll={page}
+            onMove={move}
+            onDragging={setDragging}
+            render={(f, lifted) => <EditCard fav={f} lifted={lifted} onRemove={() => askRemove(f)} onMoveToTab={tabs.length > 1 ? () => setMoving(f.id) : undefined} onEditLines={() => setLines(f.id)} />}
+          />
+        </View>
       ) : (
         <View style={{ gap: 12 }}>{shown.map((f) => (f.kind === 'badges' ? <LinesCard key={f.id} routes={f.routes} /> : <FavoriteCard key={f.id} fav={f} />))}</View>
       )}
       {nearby && <NearbyStops refreshes={refreshes} />}
+      {/* The selected tab's chip in edit mode (iOS: its menu) */}
+      <PickerSheet
+        visible={tabOptions}
+        onClose={() => setTabOptions(false)}
+        groups={[
+          {
+            label: nameOf(tabs[at] ?? { name: '' }),
+            value: '',
+            options: [
+              { value: 'rename', title: t('home.tab.rename') },
+              ...(at > 0 ? [{ value: 'left', title: t('home.tab.left') }] : []),
+              ...(at < tabs.length - 1 ? [{ value: 'right', title: t('home.tab.right') }] : []),
+              ...(tabs.length > 1 ? [{ value: 'delete', title: t('home.tab.delete') }] : []),
+            ],
+            onChange: (what) => tabActions[what]?.(),
+          },
+        ]}
+      />
+      <PickerSheet
+        visible={!!moving}
+        onClose={() => setMoving(null)}
+        groups={[{ label: t('home.tab.moveTo'), value: '', options: tabs.filter((x) => x.id !== tab).map((x) => ({ value: x.id, title: nameOf(x) })), onChange: (to) => moving && moveToTab(moving, to) }]}
+      />
+      {naming && (
+        <NameDialog
+          title={t(naming === 'new' ? 'home.tab.new' : 'home.tab.rename')}
+          initial={naming === 'rename' ? (tabs[at]?.name ?? '') : ''}
+          onClose={() => setNaming(null)}
+          onDone={(name) => {
+            if (!name) return
+            if (naming === 'rename') renameTab(tab, name)
+            else addTab(name)
+          }}
+        />
+      )}
+      {lines && <LinesSheet id={lines} onClose={() => setLines(null)} />}
     </Screen>
+  )
+}
+
+/** How much narrower than the page's cards an edit-mode card is on each side, and the room its cell keeps for the badges */
+const EDIT_INSET = 8
+const BADGE_ROOM = 14
+
+/**
+ * A favourite in edit mode (iOS's editCard): its real card, slightly smaller and opening nothing, with the Home Screen's
+ * corner badges: a minus that asks before removing and, with more tabs, an arrow that moves it to another one. The badges
+ * sit inside the cell (its padding), since Android gives no touches to what hangs outside its parent.
+ */
+function EditCard({ fav, lifted, onRemove, onMoveToTab, onEditLines }: { fav: Favorite; lifted: SharedValue<string | null>; onRemove: () => void; onMoveToTab?: () => void; onEditLines: () => void }) {
+  const t = useT()
+  const c = useColors()
+  const reduced = useReducedMotion()
+  const id = fav.id
+  const shadow = useAnimatedStyle(() => ({ elevation: withTiming(lifted.value === id ? 8 : 0, { duration: reduced ? 0 : 150 }) }))
+  return (
+    <View style={{ paddingTop: BADGE_ROOM, paddingHorizontal: BADGE_ROOM }}>
+      <Animated.View style={[{ borderRadius: 16, backgroundColor: c.surface }, shadow]}>
+        {/* Nothing in the card takes a touch: a hold anywhere on it lifts it */}
+        <View pointerEvents="none">{fav.kind === 'badges' ? <LinesCard routes={fav.routes} inset={EDIT_INSET} /> : <FavoriteCard fav={fav} link={false} />}</View>
+        {fav.kind === 'badges' && (
+          <Pressable onPress={onEditLines} hitSlop={10} accessibilityRole="button" style={({ pressed }) => ({ alignSelf: 'flex-start', paddingHorizontal: SPACE.gutter, paddingTop: 2, paddingBottom: 14, opacity: pressed ? 0.5 : 1 })}>
+            <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{t('home.editLines')}</Text>
+          </Pressable>
+        )}
+      </Animated.View>
+      <Badge label={t('fav.removeConfirm')} onPress={onRemove} style={{ left: BADGE_ROOM - 22 }}>
+        <MinusIcon size={18} color="#262626" />
+      </Badge>
+      {onMoveToTab && (
+        <Badge label={t('home.tab.moveTo')} onPress={onMoveToTab} style={{ right: BADGE_ROOM - 22 }}>
+          <ArrowRightIcon size={18} color="#262626" />
+        </Badge>
+      )}
+    </View>
+  )
+}
+
+/** Edit-mode corner badge, like the Home Screen's: a small translucent grey circle with a dark glyph, in a 44 px target */
+function Badge({ label, onPress, style, children }: { label: string; onPress: () => void; style: ViewStyle; children: ReactNode }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [{ position: 'absolute', top: BADGE_ROOM - 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 }, style]}>
+      <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(219,219,219,0.92)', borderWidth: 0.5, borderColor: 'rgba(0,0,0,0.12)' }}>{children}</View>
+    </Pressable>
   )
 }
 

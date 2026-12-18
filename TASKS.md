@@ -1037,9 +1037,13 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   is solid with a paler ring (see-through, the line's end showed inside the first stop's); folded-away stops come in with waits that shrink
   (`stopInWait`), 12 px, no bounce; the maps' compass is in the top left corner (`AppMapView`), clear of the sheets' X, and the station's full
   map has one too; the lock screen shows the destination only, not BKK's "via ► destination".
-- **6. Android's favourites editor is its own design** (a separate page of 60 px rows with a bin and a handle; iOS and web edit on Home with the
-  real cards, corner badges, a hold to drag, chips dragged and a menu on the chosen chip; iOS asks before removing, Android doesn't). Matching
-  iOS: about 8–12 h (inline edit with real cards 3–4, hold-to-drag with cards of any height 3–4, chips 2–3, the rest 1). Not started.
+- **6. Android's favourites editor works like iOS's (2026-12-18, APK 202612182021 on the phone, not published):** on Home, with the real
+  cards, corner badges (minus asks first, arrow moves to a tab), a hold to drag (`ReorderList`, cards of any height), the chosen chip's menu
+  (rename, move, delete), chips dragged, "New tab", and the Lines card's lines in a sheet. Tried on the Xiaomi: edit mode, a card dragged and
+  put back, the remove question, the chip's menu, the lines sheet. Not tried: dragging chips, moving to a tab, renaming, dragging in the
+  lines sheet, the page scrolling by itself at the edges. The old page and Settings' "Edit favourites" row are gone.
+- **7. Marks and their names (2026-12-18):** the call-ahead buses are BKK's "Telebusz" (GTFS pickup_type 2), the accessible mark reads
+  "Accessibility"; on iOS the marks beside departures grow no further than the text. iOS started with `KEEP_AWAKE=1` keeps the screen on.
 - **Done 2026-12-18 (iOS, Android, web; iOS built and on the phone, the others type-checked):** "Other ways on" lists one way per path (where it
   gets on and off, whichever lines: `distinctWays`), three at most, two departures only when there is one path; the plan it would replace is above
   them, its times crossed out once its vehicle is gone; Start journey goes back to the list of plans.

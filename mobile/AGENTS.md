@@ -29,6 +29,9 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   starts its own.
 - `AfterFilter` holds an "Earlier" answer for its own page while another is in front (`router.setParams` always writes to
   the focused route). Switching tabs from code: `router.navigate('/(stops)/stops')` (not yet seen on a device).
+- Home's "Edit" edits in place, as iOS's HomeView.swift (no editor page): real cards with corner badges (`EditCard` in
+  `index.tsx`), reordered by a hold and a drag with `ReorderList` (any sizes; cells are absolute, placed on the UI thread from
+  measured sizes; also the tab chips, sideways); the Lines card's lines in `LinesSheet`. Not yet tried on a device (2026-12-18).
 - A full-screen map over a page is a `Modal` with its own `GestureHandlerRootView` (trip page, "Stops here").
 - `metro.config.js`: forces one copy of react / @tanstack/react-query (shared/ has its own dev copies for type-checking).
 - `android/` is generated (`npx expo prebuild -p android`), not committed: change `app.json` or a config plugin instead.

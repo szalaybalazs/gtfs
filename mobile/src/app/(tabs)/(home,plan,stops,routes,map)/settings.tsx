@@ -184,9 +184,6 @@ export default function Settings() {
                 <Text style={{ color: c.late, fontSize: 17, fontWeight: '500', opacity: favorites.length === 0 ? 0.4 : 1 }}>{t('common.clear')}</Text>
               </Pressable>
             </Row>
-            <Row label={t('fav.editTitle')} onPress={() => router.push('/favorites')}>
-              <Chevron />
-            </Row>
             {/* The "Departures" widget (src/widget): Android's own dialog asks where to put it */}
             <Row label={t('fav.addWidget')} onPress={() => void requestPinWidget({ widgetName: WIDGET_NAME }).catch(() => {})}>
               <Chevron />
