@@ -341,12 +341,13 @@ private struct TripStopRow: View {
                     .opacity(passed ? 0.45 : 1)
                     .modifier(arrival)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    // (not beside an arrival: three times in a row were too many; owner, 2026-12-18)
-                    if !waits, (status == .late || status == .early), let delay {
+                    // Where it waits: when it really arrives, when it was due to leave (struck), when it really leaves; never the
+                    // arrival it was due at as well (owner, 2026-12-18; trip.ts `stopTimes`)
+                    if waits { Text(TimeFormat.clock(s.arrival)).font(.app(size: 12)).opacity(0.75) }
+                    if status == .late || status == .early, let delay {
                         Text(TimeFormat.clock(main.addingTimeInterval(-Double(delay))))
                             .font(.app(size: 12)).strikethrough().foregroundStyle(Theme.secondary)
                     }
-                    if waits { Text(TimeFormat.clock(s.arrival)).font(.app(size: 12)).opacity(0.75) }
                     Text(TimeFormat.clock(main)).font(.app(size: 16, weight: status == .scheduled ? .regular : .semibold))
                     if showSeconds { Text(":" + TimeFormat.seconds(main)).font(.app(size: 11)).opacity(0.7).padding(.leading, -4) }
                     if status != .scheduled { LiveIcon(size: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 } }

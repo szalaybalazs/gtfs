@@ -360,8 +360,8 @@ function TripStopRow({
           <span className={`truncate text-[17px] ${highlighted ? 'font-bold' : ''}`}>{s.stop.name ?? s.stop.stopId}</span>
         </span>
         <span className={`flex items-baseline gap-1 text-right tabular-nums ${statusColor[status]} ${comes} ${passed ? 'opacity-45' : ''}`} title={t(statusLabel[status])}>
-          {scheduled ? <span className="text-[12px] text-secondary line-through">{formatTime(scheduled)}</span> : null}
           {waits && <span className="text-[12px] opacity-75">{formatTime(arrival)}</span>}
+          {scheduled ? <span className="text-[12px] text-secondary line-through">{formatTime(scheduled)}</span> : null}
           <span className={`text-[16px] ${status !== 'scheduled' ? 'font-semibold' : ''}`}>
             {mainParts.hm}
             {showSeconds && <span className="text-[11px] opacity-70">:{mainParts.s}</span>}

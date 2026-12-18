@@ -116,8 +116,11 @@ export function stopTimes(s: TripStop, first: boolean, last: boolean) {
     main,
     delay,
     status,
-    /** The time it was due, when it runs late or early. Not beside an arrival: three times in a row were too many (owner, 2026-12-18) */
-    scheduled: !waits && (status === 'late' || status === 'early') && delay != null ? new Date(main.getTime() - delay * 1000) : null,
+    /**
+     * The time it was due to leave, when it runs late or early. Where it waits the row reads: when it really arrives, when it
+     * was due to leave (struck), when it really leaves; never the arrival it was due at as well (owner, 2026-12-18)
+     */
+    scheduled: (status === 'late' || status === 'early') && delay != null ? new Date(main.getTime() - delay * 1000) : null,
     waits,
   }
 }

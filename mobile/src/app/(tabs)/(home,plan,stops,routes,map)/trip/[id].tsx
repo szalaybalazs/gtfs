@@ -339,8 +339,8 @@ function TripStopRowView({
           {s.stop.name ?? s.stop.stopId}
         </Text>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, opacity: dim }} accessibilityLabel={t(statusLabel[status])}>
-          {scheduled && <Struck text={formatTime(scheduled)} color={c.secondary} size={12} />}
           {waits && <Text style={{ fontSize: 12, color: tone, opacity: 0.75 }}>{formatTime(arrival)}</Text>}
+          {scheduled && <Struck text={formatTime(scheduled)} color={c.secondary} size={12} />}
           <Text style={{ fontSize: 16, color: tone, fontWeight: status !== 'scheduled' ? '600' : '400', fontVariant: ['tabular-nums'] }}>
             {parts.hm}
             {showSeconds && <Text style={{ fontSize: 11, opacity: 0.7 }}>:{parts.s}</Text>}
