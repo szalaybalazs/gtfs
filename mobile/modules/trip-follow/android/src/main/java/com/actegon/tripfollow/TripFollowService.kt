@@ -216,9 +216,10 @@ class TripFollowService : Service() {
         big.setInt(R.id.trip_follow_alert, "setBackgroundResource", if (t.alertLost) R.drawable.trip_follow_chip_lost else R.drawable.trip_follow_chip_risky)
       }
       val rows = t.rows.filter { it.kind == "arrive" || it.endAt > now }
+      // (first emptied: the system applies these steps again onto the views it already has when the notification changes)
+      big.removeAllViews(R.id.trip_follow_rows)
       rows.forEachIndexed { i, r -> big.addView(R.id.trip_follow_rows, row(r, i == 0, i == rows.lastIndex)) }
       return b.setShowWhen(false)
-        .setStyle(NotificationCompat.DecoratedCustomViewStyle())
         .setCustomContentView(top(R.layout.trip_follow_small, t, title, text, chip, now))
         .setCustomBigContentView(big)
         .build()
@@ -239,7 +240,7 @@ class TripFollowService : Service() {
    */
   private fun top(layout: Int, t: Followed, title: String, text: String, chip: String, now: Long): RemoteViews {
     val v = RemoteViews(packageName, layout)
-    v.setImageViewBitmap(R.id.trip_follow_badge, chip(t.line, t.lineColor, t.lineTextColor, 26f, 16f, 34f, 0f))
+    v.setImageViewBitmap(R.id.trip_follow_badge, chip(t.line, t.lineColor, t.lineTextColor, 24f, 14f, 48f, 48f))
     // Before boarding the heading leads and the stop follows; else a small line, then the stop
     val heading = now < t.boardAt && chip.isEmpty() && text == t.waitingText && text.isNotEmpty()
     v.setViewVisibility(R.id.trip_follow_head, if (heading) View.VISIBLE else View.GONE)
@@ -307,7 +308,7 @@ class TripFollowService : Service() {
     }
     when (r.kind) {
       "ride" -> {
-        val badge = chip(r.line, r.lineColor, r.lineTextColor, 18f, 12f, 26f, MARK_W)
+        val badge = chip(r.line, r.lineColor, r.lineTextColor, 19f, 11.5f, 38f, 38f)
         canvas.drawBitmap(badge, x - badge.width / 2f, y - badge.height / 2f, null)
       }
       "walk" -> {
@@ -331,6 +332,7 @@ class TripFollowService : Service() {
   }
 
   /** A line's badge: its number on its colour, as wide as the number needs (dp; `most`: no wider than this, 0: any width) */
+  /** A line's badge: the apps' 2:1 shape when `least` and `most` are both twice `high` (a long name's text shrinks) */
   private fun chip(line: String, background: String, foreground: String, high: Float, text: Float, least: Float, most: Float): Bitmap {
     val d = resources.displayMetrics.density
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)

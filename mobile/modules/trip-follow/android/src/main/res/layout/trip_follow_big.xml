@@ -5,12 +5,14 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <!-- What is wrong, on a line of its own with a coloured background (iOS: the header strip). As wide as its words: the system leaves more room at the right of this body than at the left, and a full-width strip showed it -->
+    <!-- What is wrong, on a line of its own with a coloured background (iOS: the header strip). The whole body is ours, without Android's header: inside that the system left more room at the right than at the left -->
     <TextView
         android:id="@+id/trip_follow_alert"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="6dp"
+        android:layout_marginStart="7dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginEnd="7dp"
         android:ellipsize="end"
         android:maxLines="2"
         android:paddingStart="10dp"
@@ -27,6 +29,8 @@
         android:id="@+id/trip_follow_rows"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginStart="7dp"
+        android:layout_marginEnd="7dp"
+        android:layout_marginBottom="8dp"
         android:orientation="vertical" />
 </LinearLayout>

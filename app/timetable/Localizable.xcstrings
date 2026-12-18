@@ -2236,7 +2236,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Leszállás itt"
+            "value" : "Leszállás itt:"
           }
         },
         "pt-PT" : {
@@ -2626,7 +2626,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Innen indul"
+            "value" : "Felszállás itt:"
           }
         },
         "pt-PT" : {
