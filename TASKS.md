@@ -1132,3 +1132,23 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   would need the permission and a location-type foreground service. False alarms are the risk: poor GPS, a bus held at the stop.
 - **Done when:** boarding late on purpose in a test (standing at the stop while the bus leaves) brings the notification within a minute on
   iOS, its touch opens the other ways from the stop, and a normal boarding brings none on ten rides.
+
+## T-78: Alerts for a favourites tab
+
+- **Status:** in progress (step 1 done on iOS, 2026-12-18)
+- **Added:** 2026-12-18 (owner)
+- **Area:** `app/timetable/Views/HomeView.swift`, `Views/Alerts.swift`, `Models/Favorites.swift`; later `server/`, `mobile/`, `web/`
+- **What:** a tab of favourites is the unit: its alerts are the ones on the lines its cards show (a stop counts for its card's lines,
+  not for every line that stops there), in force now or starting within 24 hours. Works planned for later stay on the lines' pages.
+- **Step 1, in the app (done on iOS):** Home shows the chosen tab's alerts above its favourites (`AlertsSection(within:)`), and a dot marks
+  every tab that has some (`HomeView.alerted`, read from `AlertsCache`). To do: the same on web and Android; decide whether Home should
+  show one folded bar only, so the departures stay at the top.
+- **Step 2, notifications (to be decided):** one toggle per tab, weekdays only or every day (owner: no hours, it would overcomplicate).
+  The owner does not want the server to hold anyone's favourites, nor a hash of them. Two ways that keep to that:
+  (a) a push topic per line at Google's push service: the phone subscribes itself, the server publishes "new alert on line 61" and
+  never knows who listens; a second, weekday-only topic per line does the toggle; Google holds the list per install, and iOS gains the
+  Firebase library; (b) the server keeps bare device tokens and wakes every phone silently on a new alert, the phone decides: late or
+  missing on iOS in Low Power Mode and after the app is swiped away. The phone checking by itself is out: gaps of an hour or more on iOS.
+  Either needs a scheduled check of the alerts on the server that publishes only the new ones (free tier).
+- **Done when:** a new disruption on a line of a tab with alerts on reaches the phone within a couple of minutes, once, and a tab set to
+  weekdays stays silent at the weekend.

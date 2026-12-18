@@ -195,6 +195,12 @@ final class FavoritesStore {
 
     /// The favourites of the tab Home is on
     var shown: [Favorite] { favorites(on: tab) }
+    /// The lines a tab's cards show: the ones whose alerts are that tab's (a stop counts for its card's lines, not for
+    /// every line that stops there; owner, 2026-12-18)
+    func alertRouteIds(on tab: String) -> [String] {
+        var seen = Set<String>()
+        return favorites(on: tab).flatMap { ($0.route.map { [$0] } ?? []) + ($0.routes ?? []) }.map(\.routeId).filter { seen.insert($0).inserted }
+    }
     func favorites(on tab: String) -> [Favorite] { favorites.filter { Self.tabId($0, tabs) == tab } }
     /// Every line saved as a badge
     var lines: [LineRef] { favorites.filter { $0.kind == .badges }.flatMap { $0.routes ?? [] }.map(\.line) }

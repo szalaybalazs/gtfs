@@ -100,6 +100,11 @@ struct ServiceAlert: Identifiable, Hashable, Codable {
         return ongoing.count == 2 && planned.isEmpty ? ongoing : Array(ongoing.prefix(1))
     }
 
+    /// A tab's alerts on Home: the ones in force, and the ones that start within a day. Works planned for later stay on the
+    /// lines' own pages (owner, 2026-12-18)
+    static let soon: TimeInterval = 86_400
+    func startsWithin(_ seconds: TimeInterval, _ now: Foundation.Date = Foundation.Date()) -> Bool { start.map { $0 < now.addingTimeInterval(seconds) } ?? true }
+
     /// Started and not yet over; a missing start or end counts as open (web: `anyInEffect`).
     func inEffect(_ now: Foundation.Date = Foundation.Date()) -> Bool {
         if let start, start > now { return false }
@@ -262,11 +267,14 @@ struct AlertsSection: View {
     /// Set where the section sits first in a spacing-0 stack: its own gap below it, nothing at all while empty
     /// (a zero-height first child still got the parent's spacing, since negative padding can't take it back)
     var gapBelow: CGFloat? = nil
+    /// Only the alerts that have started or start within this long
+    var within: TimeInterval? = nil
     @State private var fetched: [ServiceAlert]?
     /// Until the page's own answer is here, what was last known: the first drawing has them, so nothing is pushed down later
     private var alerts: [ServiceAlert] {
         if routeIds.isEmpty && stopIds.isEmpty { return [] }
-        return fetched ?? AlertsCache.shared.known(routeIds: routeIds, stopIds: stopIds) ?? []
+        let all = fetched ?? AlertsCache.shared.known(routeIds: routeIds, stopIds: stopIds) ?? []
+        return within.map { w in all.filter { $0.startsWithin(w) } } ?? all
     }
     @State private var open: ServiceAlert?
     /// The collapsed bar opens to every alert in place (not the full list)

@@ -21,6 +21,8 @@ struct HomeView: View {
     @State private var tabPrompt: TabPrompt?
     @State private var tabName = ""
     @State private var deletingTab: FavoriteTab?
+    /// Counts the alerts' answers: the tabs' dots are read from the cache, and are read again when it changes
+    @State private var alertsAnswered = 0
 
     private enum TabPrompt { case new, rename(FavoriteTab) }
 
@@ -35,8 +37,10 @@ struct HomeView: View {
             VStack(spacing: 24) {
                 // With one tab there is nothing to choose from: no row until there are two (or while editing, to add one)
                 if store.tabs.count > 1 || editing {
-                    HomeTabs(store: store, edit: editing ? tabMenu : nil, add: editing ? { tabName = ""; tabPrompt = .new } : nil)
+                    HomeTabs(store: store, edit: editing ? tabMenu : nil, add: editing ? { tabName = ""; tabPrompt = .new } : nil, alerted: editing ? [] : alerted)
                 }
+                // What is wrong now, or from tomorrow, on this tab's lines (T-78); a dot marks the other tabs that have some
+                if !editing { AlertsSection(routeIds: store.alertRouteIds(on: store.tab), within: ServiceAlert.soon).id(store.tab) }
                 favourites
                     .id(store.tab)
                     .transition(.opacity)
@@ -44,6 +48,11 @@ struct HomeView: View {
             }
             .animation(.easeInOut(duration: 0.2), value: store.tab)
             .animation(.easeInOut(duration: 0.25), value: editing)
+        }
+        .task(id: store.tabs.flatMap { store.alertRouteIds(on: $0.id) }) {
+            let all = Array(Set(store.tabs.flatMap { store.alertRouteIds(on: $0.id) }))
+            guard !all.isEmpty else { return }
+            await ServiceAlert.follow(routeIds: all, stopIds: []) { if $0 != nil { alertsAnswered += 1 } }
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -128,6 +137,15 @@ struct HomeView: View {
             if case .lines = b { before = false; return ("lines", b) }
             return (before ? "above" : "below", b)
         }
+    }
+
+    /// The tabs with an alert on one of their lines
+    private var alerted: Set<String> {
+        _ = alertsAnswered
+        return Set(store.tabs.map(\.id).filter { tab in
+            let lines = store.alertRouteIds(on: tab)
+            return !lines.isEmpty && AlertsCache.shared.known(routeIds: lines, stopIds: [])?.contains { $0.startsWithin(ServiceAlert.soon) } == true
+        })
     }
 
     @ViewBuilder private var favourites: some View {
@@ -241,6 +259,8 @@ struct HomeTabs: View {
     let store: FavoritesStore
     var edit: ((FavoriteTab) -> AnyView)?
     var add: (() -> Void)?
+    /// Tabs to mark with a dot: an alert on one of their lines
+    var alerted: Set<String> = []
 
     private static let spacing: CGFloat = 8
     @State private var space = UUID()
@@ -319,7 +339,7 @@ struct HomeTabs: View {
                 .onTapGesture { store.selectTab(t.id) }
                 .accessibilityAddTraits(.isButton)
         } else {
-            Button { store.selectTab(t.id) } label: { chip(t.title, on: on) }
+            Button { store.selectTab(t.id) } label: { chip(t.title, on: on, dot: alerted.contains(t.id)) }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
         }
@@ -368,9 +388,10 @@ struct HomeTabs: View {
         }
     }
 
-    private func chip(_ title: String, on: Bool, symbol: String? = nil) -> some View {
+    private func chip(_ title: String, on: Bool, symbol: String? = nil, dot: Bool = false) -> some View {
         HStack(spacing: 6) {
             Text(verbatim: title).lineLimit(1)
+            if dot { Circle().fill(Color(red: 1, green: 0.76, blue: 0.1)).frame(width: 8, height: 8).accessibilityLabel(Text("Service changes")) }
             if let symbol { Image(systemName: symbol).font(.app(size: 13, weight: .semibold)) }
         }
         .font(.app(size: 15, weight: .medium))
