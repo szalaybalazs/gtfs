@@ -52,7 +52,8 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   told at every change of the journey while the app is awake (`show()`),
   asleep it can only go from its first step to its second (the stale date). `JourneyAwake` keeps the app awake during a journey
   (background location, started with the app in front; the position isn't used), so live times, the lock screen and
-  `ActiveJourney.warn`'s notifications go on; `JourneyAwake.behind` stops what only the screen needs (the map's vehicles). iOS ends it at every
+  `ActiveJourney.warn`'s notifications go on, with `/realtime` asked every 2 minutes while behind (`ScheduleStore.setSlow`; owner, 2026-12-18:
+  every 10 s was excessive); `JourneyAwake.behind` stops what only the screen needs (the map's vehicles). iOS ends it at every
   install; the app starts it again when next opened. To see the iOS 18 bar on a newer simulator, put
   a higher version into `JourneyBar.swift`'s checks for a build.
 - The stop timetable shows scheduled times only (`ScheduleEngine.timetable`, shared: `schedule/timetable.ts`), refreshed

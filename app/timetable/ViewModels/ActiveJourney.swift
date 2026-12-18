@@ -154,7 +154,8 @@ final class ActiveJourney {
             await warn()
             // (asleep nobody saves it: what a new launch in the background goes on from)
             if JourneyAwake.shared.behind { keep() }
-            try? await Task.sleep(for: .seconds(10))
+            // (behind, live times come every two minutes: looking at them more often than this tells nothing new)
+            try? await Task.sleep(for: .seconds(JourneyAwake.shared.behind ? 30 : 10))
         }
         _ = await live
     }

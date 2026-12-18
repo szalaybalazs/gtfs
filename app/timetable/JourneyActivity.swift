@@ -93,12 +93,13 @@ enum JourneyActivity {
     }
 
     /// Whole hours from two hours up, half minutes under three, seconds in the last minute: only while the app is kept awake
-    /// (it is asked every 10 s then), since asleep nobody would change it on and it would stand still. A walk has none.
+    /// and in front, since nobody else would change it on and it would stand still. A walk has none.
     private static func countdown(_ step: JourneyActivityAttributes.Step?) -> String? {
         guard let step, step.kind != .walk, JourneyAwake.shared.running else { return nil }
         let s = step.until.timeIntervalSinceNow
         if s >= 2 * 3600 { return "h" }
-        if s >= 180 || s <= 0 { return nil }
+        // (behind, the app looks every two minutes: half minutes and seconds would stand still)
+        if s >= 180 || s <= 0 || JourneyAwake.shared.behind { return nil }
         if s < 60 { return "s" }
         let c = Countdown.upcoming(s)
         return [c.value, c.unit].compactMap { $0 }.joined(separator: " ")

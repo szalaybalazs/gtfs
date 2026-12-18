@@ -40,11 +40,15 @@ final class JourneyAwake: NSObject, CLLocationManagerDelegate {
     /// In front again: begun in the background (iOS woke the app) it didn't count, so it is begun anew
     func front() {
         behind = false
+        Task { await ScheduleStore.shared.setSlow(false) }
         if on { manager.stopUpdatingLocation(); on = false }
         sync()
     }
 
-    func back() { behind = true }
+    func back() {
+        behind = true
+        Task { await ScheduleStore.shared.setSlow(true) }
+    }
 
     private func sync() {
         let want = wanted && [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus)

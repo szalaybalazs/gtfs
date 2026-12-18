@@ -547,6 +547,11 @@ actor ScheduleStore {
     /// Plans are not made with deltas older than this (nor does an older answer keep a newer one out).
     static let staleSeconds: TimeInterval = 90
     private static let refreshSeconds: TimeInterval = 10
+    /// With the app behind and a journey keeping it awake: every 10 s was excessive (owner, 2026-12-18)
+    private static let slowSeconds: TimeInterval = 120
+    private var slow = false
+    /// The app went behind or came back. Back in front, `refreshRealtimeNow` asks for everything again.
+    func setSlow(_ on: Bool) { slow = on }
 
     /// Yields whenever there are newer deltas for any of these stops, until the consumer stops listening.
     func watch(_ stops: [String]) -> AsyncStream<Void> {
@@ -623,7 +628,7 @@ actor ScheduleStore {
             let batch = idle.filter { s in
                 if (rtDue[s] ?? .distantPast) <= now { return true }
                 // Not due, but old enough to come along (a failing stop waits out its delay)
-                return rtFailures[s] == nil && now.timeIntervalSince(rtByStop[s]?.received ?? .distantPast) > 4
+                return rtFailures[s] == nil && now.timeIntervalSince(rtByStop[s]?.received ?? .distantPast) > (slow ? Self.slowSeconds / 2 : 4)
             }.sorted()
             for start in stride(from: 0, to: batch.count, by: 60) {
                 let chunk = Array(batch[start..<min(start + 60, batch.count)])
@@ -663,7 +668,7 @@ actor ScheduleStore {
         for u in rt.updates { per[u.stopId]?.append(u) }
         for (s, list) in per {
             rtFailures[s] = nil
-            rtDue[s] = now.addingTimeInterval(Self.refreshSeconds)
+            rtDue[s] = now.addingTimeInterval(slow ? Self.slowSeconds : Self.refreshSeconds)
             if let held = rtByStop[s], held.at > rt.at, now.timeIntervalSince(held.received) <= Self.staleSeconds { continue }
             rtByStop[s] = StopDeltas(at: rt.at, received: now, updates: list)
         }

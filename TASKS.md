@@ -977,7 +977,8 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   `location` background mode), so iOS keeps it awake: live times every 10 s, the lock screen always right, and `ActiveJourney.warn`
   sends one notification per change of what is wrong (risky, missed, cancelled; the same thing not twice within 5 min; none with the
   app in front), with "Other ways on" on it (`budapestgone://journey?ways=<leg>`). Needs "While Using the App" and a journey started
-  with the app in front; without either it is as before. The map's vehicles are not asked for while the app is behind. In the
+  with the app in front; without either it is as before. Behind, live times are asked every 2 minutes, not every 10 s (owner, 2026-12-18): a
+  warning can be up to about 2.5 minutes late. The map's vehicles are not asked for while the app is behind. In the
   simulator: a journey starts, and `/realtime` was still asked every 10 s a minute after going to the background. **Not seen:** the
   notification itself, its button, the battery it costs, whether iOS 18.6 keeps the app awake for a whole journey.
 - **Was left on iOS:** a notification when a change turns risky or missed, once per change of state, with "Other ways on" on it.
