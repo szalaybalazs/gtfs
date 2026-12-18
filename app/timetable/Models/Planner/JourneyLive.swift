@@ -159,6 +159,9 @@ enum JourneyLive {
 
     /// For each ride still ahead (by its place in the legs): what else you could take there, sooner or later than planned, each
     /// with when it gets you to the destination (`destinationArrival`). `stops`: every stop whose real times matter to this answer.
+    /// No further back than this before a ride: a plan for another day was looked up from now, in today's timetable, and
+    /// listed this morning's 08:00 beside Monday's 06:22 (automated testing, 2026-12-19; live.ts `BACK_MS`)
+    private static let back: TimeInterval = 4 * 3600
     static func options(_ net: PlannerNetwork, book: RouteBook, _ j: Journey, now: Date, _ look: Lookup, cancelled: Cancelled) -> (found: [Int: [Journey.Ride]], stops: Set<String>) {
         var found: [Int: [Journey.Ride]] = [:], stops = Set<String>(), previous: Journey.Ride?
         for (i, leg) in j.legs.enumerated() {
@@ -167,7 +170,7 @@ enum JourneyLive {
             stops.formUnion([r.from.stopId, r.to.stopId].compactMap { $0 })
             guard r.departure > now else { continue }
             // At the stop as soon as the vehicle before gets there; at the first one, now
-            let all = options(net, book: book, r, from: max(now, previous?.arrival ?? now), until: r.departure.addingTimeInterval(after), look, cancelled: cancelled)
+            let all = options(net, book: book, r, from: max(now, previous?.arrival ?? now, r.departure.addingTimeInterval(-back)), until: r.departure.addingTimeInterval(after), look, cancelled: cancelled)
             stops.formUnion(all.compactMap(\.from.stopId))
             // Not the ones a later vehicle overtakes by more than two minutes
             let useful = all.filter { o in !(all + (r.cancelled ? [] : [r])).contains { $0.departure >= o.departure && $0.arrival.addingTimeInterval(120) < o.arrival } }

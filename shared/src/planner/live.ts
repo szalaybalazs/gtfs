@@ -162,6 +162,8 @@ export function otherRides(net: Network, book: RouteBook, ride: RideLeg, baseMs:
 
 /** How long after the planned vehicle others are still worth naming, and how many of them */
 const AFTER_MS = 25 * 60_000, EARLIER = 1, LATER = 1
+/** No further back than this before a ride (iOS: `JourneyLive.back`): a plan for another day is not looked up from now. */
+const BACK_MS = 4 * 3600_000
 /** How long after you could be at a later ride's stop its vehicles are looked for, to say when another choice gets you there */
 const ONWARD_MS = 30 * 60_000
 
@@ -180,7 +182,7 @@ export function journeyOptions(net: Network, book: RouteBook, j: Journey, baseMs
     const leaves = baseMs + r.dep * 1000
     if (leaves <= now) return
     // At the stop as soon as the vehicle before gets there; at the first one, now
-    const all = otherRides(net, book, r, baseMs, Math.max(now, before ? baseMs + before.arr * 1000 : now), leaves + AFTER_MS, rt)
+    const all = otherRides(net, book, r, baseMs, Math.max(now, before ? baseMs + before.arr * 1000 : now, leaves - BACK_MS), leaves + AFTER_MS, rt)
     for (const o of all) stops.add(o.from.stopId)
     // Not the ones a later vehicle overtakes by more than two minutes
     const others = r.cancelled ? all : [...all, r]
