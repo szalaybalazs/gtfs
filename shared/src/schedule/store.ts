@@ -5,7 +5,7 @@ import { viaOf } from '../via'
 import { decodePack, FORMAT, newTables, routeString, routeTripIds, routeTrips } from './decode'
 import { indexSchedule, localDate, realtimeStops, RouteBook, serviceBase, type ScheduleData } from './engine'
 import { limitRealtime } from './realtime'
-import type { RouteRef } from '../api'
+import type { RouteRef, RouteSummary } from '../api'
 
 /**
  * The offline schedule (server/docs/schedule-format.md), kept by the platform (`ScheduleFiles`: IndexedDB on web, files on
@@ -33,6 +33,8 @@ type Manifest = {
   walks?: { key: string }
   /** Metro exits, for the planner (absent: every stop is a point) */
   exits?: { key: string }
+  /** The Routes page's lines with descriptions and marks (absent: asked from the API) */
+  routes?: { key: string }
 }
 
 const CHECK_EVERY = 30 * 60_000
@@ -50,8 +52,10 @@ type State = {
   walks: ArrayBuffer | null
   /** The metro exits file (planner/exits.ts decodes it) */
   exits: ArrayBuffer | null
+  /** The Routes page's lines as the API lists them, in its order (null: the schedule has no such file) */
+  routesList: RouteSummary[] | null
 }
-let state: State = { data: null, book: null, bytes: 0, builtAt: null, busy: false, lines: null, walks: null, exits: null }
+let state: State = { data: null, book: null, bytes: 0, builtAt: null, busy: false, lines: null, walks: null, exits: null, routesList: null }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<State>) => {
   state = { ...state, ...patch }
@@ -80,17 +84,31 @@ async function kvPut(key: string, value: unknown) {
 
 const MAX_TRIES = 3
 const packsOf = (m: Manifest) => Object.keys(m.packs).sort().map((name) => m.packs[name].key)
-const filesOf = (m: Manifest) => [m.stations.key, ...(m.lines ? [m.lines.key] : []), ...(m.walks ? [m.walks.key] : []), ...(m.exits ? [m.exits.key] : []), ...packsOf(m)]
+const filesOf = (m: Manifest) => [m.stations.key, ...(m.lines ? [m.lines.key] : []), ...(m.walks ? [m.walks.key] : []), ...(m.exits ? [m.exits.key] : []), ...(m.routes ? [m.routes.key] : []), ...packsOf(m)]
 
 // ---- decoding a version
 
 const json = <T>(b: ArrayBuffer) => JSON.parse(new TextDecoder().decode(b)) as T
-function build(m: Manifest, files: Map<string, ArrayBuffer>): { data: ScheduleData; book: RouteBook; lines: ArrayBuffer | null; walks: ArrayBuffer | null; exits: ArrayBuffer | null } {
+const FLAGS = ['lowFloor', 'circular', 'demandResponsive', 'frontDoor', 'replacement'] as const
+/** schedule/routes: `{v: 1, routes: [[lineId, shortName, color, textColor, type, longName, desc, flags]]}` (docs/schedule-format.md); null if unreadable */
+function routesList(b: ArrayBuffer): RouteSummary[] | null {
+  try {
+    const doc = json<{ v: number; routes: [string, string | null, string | null, string | null, string | null, string | null, string | null, number | null][] }>(b)
+    if (doc.v !== 1) return null
+    return doc.routes.map(([routeId, shortName, color, textColor, type, longName, desc, bits]) => ({
+      routeId, shortName, color, textColor, type: type as RouteSummary['type'], longName, desc,
+      flags: bits == null ? null : (Object.fromEntries(FLAGS.map((k, i) => [k, (bits & (1 << i)) !== 0])) as RouteSummary['flags']),
+    }))
+  } catch {
+    return null
+  }
+}
+function build(m: Manifest, files: Map<string, ArrayBuffer>): { data: ScheduleData; book: RouteBook; lines: ArrayBuffer | null; walks: ArrayBuffer | null; exits: ArrayBuffer | null; routesList: RouteSummary[] | null } {
   // Every pack into the same tables: one schedule for the departures engine, the timetable and the planner
   const tables = newTables()
   for (const key of packsOf(m)) decodePack(new Uint8Array(files.get(key)!), tables)
   const data = indexSchedule(m.version, m.builtAt, tables)
-  return { data, book: new RouteBook(tables.meta, tables.routes.map((r) => r.routeId)), lines: m.lines ? files.get(m.lines.key)! : null, walks: m.walks ? files.get(m.walks.key)! : null, exits: m.exits ? files.get(m.exits.key)! : null }
+  return { data, book: new RouteBook(tables.meta, tables.routes.map((r) => r.routeId)), lines: m.lines ? files.get(m.lines.key)! : null, walks: m.walks ? files.get(m.walks.key)! : null, exits: m.exits ? files.get(m.exits.key)! : null, routesList: m.routes ? routesList(files.get(m.routes.key)!) : null }
 }
 /** The stop groups for lists, search and nearby (same download, same lifetime as the packs). Throws if unreadable. */
 const installStops = (m: Manifest, files: Map<string, ArrayBuffer>) =>
@@ -193,7 +211,7 @@ function checkVersion() {
  * until the departures that the packs allow have been drawn (a few frames).
  */
 const STOPS_AFTER_MS = 60
-const NOTHING: Partial<State> = { data: null, book: null, bytes: 0, builtAt: null, lines: null, walks: null, exits: null }
+const NOTHING: Partial<State> = { data: null, book: null, bytes: 0, builtAt: null, lines: null, walks: null, exits: null, routesList: null }
 
 /** Makes the stored packs usable; what it returns reads the stored stops after them (nothing when there is no whole copy). */
 async function loadStored(): Promise<(() => Promise<void>) | undefined> {
@@ -362,6 +380,9 @@ export function useScheduleVia(
 export const scheduleWalks = () => state.walks
 /** The metro exits file of the schedule held (null: none; every stop is a point) */
 export const scheduleExits = () => state.exits
+/** The Routes page's lines of the schedule held (null: none, or no schedule yet) */
+export const scheduleRoutesList = () => state.routesList
+export const useScheduleRoutesList = () => useSyncExternalStore(subscribe, scheduleRoutesList)
 
 export function scheduleEngine() {
   // A live-only trip's destination is named from the stops snapshot (null until it is loaded)

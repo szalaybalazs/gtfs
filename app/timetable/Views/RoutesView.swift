@@ -131,7 +131,7 @@ struct RoutesView: View {
             }
         }
         .task {
-            if !model.loaded || model.routes.allSatisfy({ $0.desc == nil }) { await model.load() }
+            if !model.current { await model.load() }
             // Favourite lines are the likeliest next tap: have their pages ready
             for r in store.lines { RouteCache.prefetch(r.routeId) }
         }

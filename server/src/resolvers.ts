@@ -17,6 +17,7 @@ import { buildRouteLines } from "./common/routeLines";
 import { runDirections, type RunStop } from "./common/directions";
 import { regionalVariantIndex, routeVariantIndex, trainLabel, type VariantIndex } from "./common/routeVariants";
 import { tripHeadsign } from "./common/headsign";
+import { bkkRouteRows, lineFlags, regionalRouteRows } from "./common/routesList";
 import { score } from "./search";
 import { getAlerts } from "./alerts";
 
@@ -89,32 +90,11 @@ const formatRoute = (r: any) => {
   };
 };
 
-/** Budapest's suburban trains (MÁV's named lines: S50, G43, Z72 ...; one route per train, so one entry per name) and the
- *  Volán lines with a stop in Budapest. Long-distance trains have no line name and are left out. */
-const BUDAPEST = "s.stop_lat BETWEEN 47.35 AND 47.62 AND s.stop_lon BETWEEN 18.92 AND 19.33";
+const dbAll = (sql: string, ...params: unknown[]) => db.query(sql).all(...(params as any[])) as any[];
+
+/** The Routes page's lines after BKK's (common/routesList.ts, which the offline routes file shares) */
 function regionalLines(): any[] {
-  return memo("regionalLines", () => {
-    const trains = db
-      .query(
-        `SELECT * FROM routes WHERE route_id IN (SELECT MIN(route_id) FROM routes WHERE agency_id = '198'
-         AND route_short_name GLOB '[A-Z]*' GROUP BY route_short_name)`
-      )
-      .all() as any[];
-    const buses = db
-      .query(
-        `SELECT * FROM routes WHERE route_id IN (SELECT MIN(r.route_id) FROM routes r WHERE r.agency_id = 'hkir_V' AND EXISTS (
-           SELECT 1 FROM trips t JOIN stop_times st ON st.trip_id = t.trip_id JOIN stops s ON s.stop_id = st.stop_id
-           WHERE t.route_id = r.route_id AND ${BUDAPEST}) GROUP BY r.route_short_name)`
-      )
-      .all() as any[];
-    // The Children's Railway has no line name in the feed (its routes are "Sz 30129" ...): one line, "GyV"
-    const gyv = db.query(`SELECT * FROM routes WHERE route_id = (SELECT MIN(route_id) FROM routes WHERE agency_id = '1743')`).get() as any;
-    return [
-      ...(gyv ? [{ ...formatRoute({ ...gyv, route_short_name: "GyV", route_long_name: "Gyermekvasút" }), color: gyv.route_color || "1C4281", textColor: gyv.route_text_color || "FFFFFF" }] : []),
-      ...trains.map((r) => ({ ...formatRoute(r), color: r.route_color || "1C4281", textColor: r.route_text_color || "FFFFFF" })),
-      ...buses.map(formatRoute),
-    ];
-  });
+  return memo("regionalLines", () => regionalRouteRows(dbAll).map(formatRoute));
 }
 
 const formatStopTime = (st: any) => {
@@ -711,15 +691,7 @@ export const resolvers = {
     // Any variant of the line counts (e.g. a temporary 61 that's front-door only)
     flags: (parent: any) => {
       const index = routeFlagsIndex();
-      const rows = routeVariants(parent.route_id).map((id) => index.get(id)).filter(Boolean);
-      const any = (k: string) => rows.some((r: any) => !!r[k]);
-      return {
-        lowFloor: rows.length > 0 && rows.every((r: any) => !!r.low_floor),
-        circular: any("circular"),
-        demandResponsive: any("demand"),
-        frontDoor: any("front_door"),
-        replacement: /^(VP|MP)/i.test(String(parent.route_id)),
-      };
+      return lineFlags(String(parent.route_id), routeVariants(parent.route_id).map((id) => index.get(id)).filter(Boolean));
     },
     agency: async (parent: any) => {
       return formatAgency(
@@ -930,12 +902,9 @@ export const resolvers = {
       args: { limit: number; page: number }
     ) => {
       const { limit, page } = paging(args);
-      const rows = db
-        .query(
-          "SELECT *, COUNT(*) OVER() AS total_count FROM routes WHERE agency_id = 'BKK' ORDER BY route_sort_order LIMIT ? OFFSET ?"
-        )
-        .all(limit, page * limit) as any[];
-      const total = rows[0]?.total_count ?? 0;
+      const all = memo("bkkRouteRows", () => bkkRouteRows(dbAll));
+      const rows = all.slice(page * limit, (page + 1) * limit);
+      const total = rows.length ? all.length : 0;
       // One entry per line: variants collapse into their canonical route (counts stay raw so paging is stable)
       const routes = rows.map(formatRoute).filter((r: any) => r.routeId === r.route_id);
       // After BKK's: the trains and Volán buses serving Budapest, one entry per line (the Lines page lists them all at once)

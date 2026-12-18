@@ -12,15 +12,11 @@ public class RouteByIdQuery: GraphQLQuery {
 
   public var routeId: ID
 
-  public init(
-    routeId: ID
-  ) {
+  public init(routeId: ID) {
     self.routeId = routeId
   }
 
-  public var __variables: Variables? { [
-    "routeId": routeId
-  ] }
+  public var __variables: Variables? { ["routeId": routeId] }
 
   public struct Data: TimetableAPI.SelectionSet {
     public let __data: DataDict
@@ -61,6 +57,7 @@ public class RouteByIdQuery: GraphQLQuery {
       public var color: String? { __data["color"] }
       public var textColor: String? { __data["textColor"] }
       public var type: GraphQLEnum<TimetableAPI.RouteType>? { __data["type"] }
+      /// Legend markers (from the nightly import; all false until it has run)
       public var flags: Flags { __data["flags"] }
       public var directions: [Direction]? { __data["directions"] }
 
@@ -81,10 +78,15 @@ public class RouteByIdQuery: GraphQLQuery {
           .field("replacement", Bool.self),
         ] }
 
+        /// Every vehicle is low-floor
         public var lowFloor: Bool { __data["lowFloor"] }
+        /// Ends where it starts (körjárat)
         public var circular: Bool { __data["circular"] }
+        /// Some stops are on request only (igényvezérelt)
         public var demandResponsive: Bool { __data["demandResponsive"] }
+        /// Some trips board by the front door only
         public var frontDoor: Bool { __data["frontDoor"] }
+        /// Replacement bus (pótlóbusz) for a tram or metro line
         public var replacement: Bool { __data["replacement"] }
       }
 
@@ -104,7 +106,9 @@ public class RouteByIdQuery: GraphQLQuery {
           .field("stops", [Stop].self),
         ] }
 
+        /// For a train or Volán line, up to three end stops joined by ' / '
         public var headsign: String { __data["headsign"] }
+        /// Every headsign its trips have, for matching departures to the direction
         public var headsigns: [String] { __data["headsigns"] }
         public var directionId: Int { __data["directionId"] }
         public var stops: [Stop] { __data["stops"] }

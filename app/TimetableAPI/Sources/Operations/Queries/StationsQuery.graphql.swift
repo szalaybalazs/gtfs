@@ -131,7 +131,7 @@ public class StationsQuery: GraphQLQuery {
             .field("lat", Double?.self),
             .field("lon", Double?.self),
             .field("headsigns", [String].self),
-            .field("routes", [Route].self),
+            .field("routes", [Route?]?.self),
           ] }
 
           public var stopId: TimetableAPI.ID { __data["stopId"] }
@@ -139,8 +139,9 @@ public class StationsQuery: GraphQLQuery {
           public var code: String? { __data["code"] }
           public var lat: Double? { __data["lat"] }
           public var lon: Double? { __data["lon"] }
+          /// Where vehicles leaving this stop go, most frequent first
           public var headsigns: [String] { __data["headsigns"] }
-          public var routes: [Route] { __data["routes"] }
+          public var routes: [Route?]? { __data["routes"] }
 
           /// Stations.Datum.Stop.Route
           ///

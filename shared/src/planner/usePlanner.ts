@@ -96,6 +96,21 @@ export function liveFor(stops: string[], list: PlannedJourney[], held: Live): Li
   return { ...liveDelays(rt, routes), sig }
 }
 
+/**
+ * Builds the planner's network a while after the schedule and the stops are on the device, with the app at rest: the Plan
+ * tab's first answer then doesn't wait for it (about 0.1 s on a Mac, several times that on a phone). Android calls it once,
+ * at its root; `network` keeps what it built.
+ */
+export function useWarmPlanner(afterMs = 4_000) {
+  const schedule = useSchedule()
+  const { stations } = useStopsSnapshot()
+  useEffect(() => {
+    if (!schedule.ready || !stations.length) return
+    const id = setTimeout(() => network(stations), afterMs)
+    return () => clearTimeout(id)
+  }, [schedule.ready, schedule.version, stations, afterMs])
+}
+
 /** `at`: when the first list leaves from (ms); `later`: where "Later" got to (null: nowhere yet) */
 export type Found = { key: string; at: number; first: PlannedJourney[]; extra: PlannedJourney[]; later: LaterFrom | null; ended: boolean }
 const withRides = (l: PlannedJourney[]) => l.filter((p) => p.journey.rides > 0)

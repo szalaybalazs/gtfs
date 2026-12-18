@@ -9,6 +9,7 @@
 import BackgroundTasks
 import Foundation
 import Observation
+import UserNotifications
 
 @MainActor
 @Observable
@@ -25,13 +26,16 @@ final class ActiveJourney {
 
     /// From outside the app: the app first, as it was left, then the sheet (opened while the app still appears, it showed a frame
     /// or two late). Already open, it stays and goes back to its first page.
-    func show(after wait: Duration) {
-        if open { home += 1; return }
+    func show(after wait: Duration, ways at: Int? = nil) {
+        asked = at
+        if open { if at == nil { home += 1 }; return }
         Task {
             try? await Task.sleep(for: wait)
             if model != nil { open = true }
         }
     }
+    /// The ride whose other ways on were asked for from a warning: the open journey goes to them
+    var asked: Int?
     /// Where it goes: for planning the rest again
     @ObservationIgnored private var to: PlanPlace?
     private static let key = "active-journey-v1"
@@ -46,13 +50,20 @@ final class ActiveJourney {
         }
         to = s.to
         model = JourneyViewModel(s.journey)
+        JourneyAwake.shared.set(true)
     }
 
     func start(_ j: Journey, to: PlanPlace) {
         self.to = to
         model = JourneyViewModel(j)
         keep()
-        Task { await JourneyActivity.start() }
+        JourneyAwake.shared.set(true)
+        Task {
+            await JourneyActivity.start()
+            // (asked now, with the app in front: a warning can't ask)
+            _ = await Reminders.allowed()
+            await warn()
+        }
     }
 
     /// Another way on from a change; the destination stays
@@ -66,7 +77,59 @@ final class ActiveJourney {
         model = nil
         to = nil
         UserDefaults.standard.removeObject(forKey: Self.key)
+        JourneyAwake.shared.set(false)
+        forgetWarning()
         Task { await JourneyActivity.end() }
+    }
+
+    // MARK: Warnings
+
+    static let warningId = "journey-trouble", waysAction = "journey-ways"
+    private static let warnedKey = "journey-warned", sentKey = "journey-warning-sent"
+    /// The same thing going wrong again (a change tight, fine, tight) is not said twice within this long
+    private static let quiet: TimeInterval = 300
+
+    /// "Other ways on" on the warning itself
+    static func register() {
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: warningId, actions: [UNNotificationAction(identifier: waysAction, title: tr("Other ways on"), options: [.foreground])], intentIdentifiers: [])
+        ])
+    }
+
+    private func forgetWarning() {
+        UserDefaults.standard.removeObject(forKey: Self.warnedKey)
+        UserDefaults.standard.removeObject(forKey: Self.sentKey)
+        let center = UNUserNotificationCenter.current()
+        center.removeDeliveredNotifications(withIdentifiers: [Self.warningId])
+        center.removePendingNotificationRequests(withIdentifiers: [Self.warningId])
+    }
+
+    /// A notification when a change turns risky or missed or a vehicle is cancelled: once per change of what is wrong (kept
+    /// between launches: iOS may start the app anew in the background). With the app in front it is on the screen already.
+    func warn() async {
+        guard let model else { return }
+        let d = UserDefaults.standard
+        let trouble = model.journey.step(Date()).trouble
+        let id = trouble.map { "\($0.kind.rawValue)|\($0.ride.tripId)|\($0.ride.serviceDate)|\($0.ride.from.stopId ?? "")" }
+        guard id != d.string(forKey: Self.warnedKey) else { return }
+        d.set(id, forKey: Self.warnedKey)
+        let center = UNUserNotificationCenter.current()
+        guard let trouble, let id else {
+            // Nothing wrong any more: the warning would mislead
+            center.removeDeliveredNotifications(withIdentifiers: [Self.warningId])
+            return
+        }
+        guard JourneyAwake.shared.behind else { return }
+        if let sent = d.array(forKey: Self.sentKey), sent.first as? String == id, let at = sent.last as? Date, at.timeIntervalSinceNow > -Self.quiet { return }
+        guard await center.notificationSettings().authorizationStatus == .authorized else { return }
+        let content = UNMutableNotificationContent()
+        content.title = tr("Your journey")
+        content.body = trouble.text
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        content.categoryIdentifier = Self.warningId
+        content.userInfo = ["url": "\(SharedDefaults.urlScheme)://journey", "ways": "\(SharedDefaults.urlScheme)://journey?ways=\(trouble.at)"]
+        if (try? await center.add(UNNotificationRequest(identifier: Self.warningId, content: content, trigger: nil))) != nil { d.set([id, Date()], forKey: Self.sentKey) }
     }
 
     /// The journey as it now stands: what a restart goes on from
@@ -88,6 +151,9 @@ final class ActiveJourney {
         while !Task.isCancelled, self.model === model {
             if model.journey.arrival.addingTimeInterval(Self.over) < Date() { end(); break }
             await JourneyActivity.update()
+            await warn()
+            // (asleep nobody saves it: what a new launch in the background goes on from)
+            if JourneyAwake.shared.behind { keep() }
             try? await Task.sleep(for: .seconds(10))
         }
         _ = await live
@@ -101,6 +167,7 @@ final class ActiveJourney {
         guard self.model === model else { return }
         keep()
         await JourneyActivity.update()
+        await warn()
     }
 
     /// Asks iOS to wake the app now and then during the journey, as for a followed trip (it decides when)

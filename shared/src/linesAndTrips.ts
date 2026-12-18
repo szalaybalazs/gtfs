@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { gql, ROUTE_QUERY, TRIP_PATH_QUERY, TRIP_QUERY, type RouteDetails, type RouteFlags, type TripDetails, type TripPath } from './api'
+import { gql, ROUTE_QUERY, TRIP_PATH_QUERY, TRIP_QUERY, type RouteDetails, type RouteFlags, type RouteSummary, type TripDetails, type TripPath } from './api'
 import { storage, useActive } from './platform'
 import { pathLines, ridePath, type LngLat, type PathLine } from './planner/ridePath'
 import { tripKey, tripPathKey } from './prefetch'
 import { localDate } from './schedule/engine'
 import { KEEP_MS, realtimeNow } from './schedule/realtime'
 import { scheduleDirections, scheduleTrip, type StopPlace } from './schedule/routes'
-import { scheduleEngine, useSchedule, useScheduleLines } from './schedule/store'
+import { scheduleEngine, scheduleRoutesList, useSchedule, useScheduleLines } from './schedule/store'
 import { snapshotStation, useStopsSnapshot } from './stopsSnapshot'
 import { TRIP_REFRESH_MS } from './useTimetable'
 
@@ -19,7 +19,8 @@ import { TRIP_REFRESH_MS } from './useTimetable'
 const platformOf = (stopId: string) => snapshotStation(stopId)?.stops?.find((s) => s.stopId === stopId)
 function placeOf(stopId: string): StopPlace | null {
   const s = platformOf(stopId)
-  return s && s.lat != null && s.lon != null ? { name: s.name ?? stopId, lat: s.lat, lon: s.lon } : null
+  // (the feed's own name, as the API has it: "Fővám tér M", so nothing changes when its answer comes)
+  return s && s.lat != null && s.lon != null ? { name: s.feedName ?? s.name ?? stopId, lat: s.lat, lon: s.lon } : null
 }
 
 // ---- a line
@@ -30,6 +31,17 @@ type Route = NonNullable<RouteDetails['route']>
 type Extras = { longName: string | null; desc: string | null; flags: RouteFlags | null }
 const EXTRAS_KEY = 'line-extras-v1'
 function extras(): Record<string, Extras> {
+  return { ...listed(), ...kept() }
+}
+/** The same from the stored Routes list, for a line never opened with a connection */
+let listedFor: { list: RouteSummary[]; map: Record<string, Extras> } | null = null
+function listed(): Record<string, Extras> {
+  const list = scheduleRoutesList()
+  if (!list) return {}
+  if (listedFor?.list !== list) listedFor = { list, map: Object.fromEntries(list.map((r) => [r.routeId, { longName: r.longName, desc: r.desc, flags: r.flags ?? null }])) }
+  return listedFor.map
+}
+function kept(): Record<string, Extras> {
   try {
     return (JSON.parse(storage.getItem(EXTRAS_KEY) ?? '{}') as Record<string, Extras> | null) ?? {}
   } catch {
@@ -42,7 +54,7 @@ async function fetchLine(routeId: string): Promise<RouteDetails> {
   const r = answer.route
   if (r) {
     try {
-      storage.setItem(EXTRAS_KEY, JSON.stringify({ ...extras(), [routeId]: { longName: r.longName, desc: r.desc, flags: r.flags ?? null } satisfies Extras }))
+      storage.setItem(EXTRAS_KEY, JSON.stringify({ ...kept(), [routeId]: { longName: r.longName, desc: r.desc, flags: r.flags ?? null } satisfies Extras }))
     } catch {
       // No room: asked again the next time
     }
@@ -125,10 +137,14 @@ export function useTrip(ask: TripAsk) {
     queryKey: tripKey(tripId, date),
     queryFn: () => gql<TripDetails>(TRIP_QUERY, { id: tripId, serviceDate: date }),
     refetchInterval: TRIP_REFRESH_MS,
+    // A page left and opened again shows its last answer at once, for as long as live times are kept (iOS: LastAnswers)
+    gcTime: KEEP_MS,
   })
   const { version } = useSchedule()
   const { ready } = useStopsSnapshot()
-  const answered = !!query.data?.trip
+  // An answer older than live times are kept (back from a long while in the background) is no longer shown as live: the
+  // timetable with what /realtime still holds, until the new answer comes
+  const answered = !!query.data?.trip && Date.now() - query.dataUpdatedAt <= KEEP_MS
   const [tick, setTick] = useState(0)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const local = useMemo(() => (answered || !ready ? null : storedTrip(ask)), [answered, tripId, date, routeId, stopId, version, ready, tick])
@@ -149,7 +165,7 @@ export function useTrip(ask: TripAsk) {
       clearInterval(every)
     }
   }, [follow, stops])
-  return { query, trip: query.data?.trip ?? local ?? query.data?.trip, updatedAt: answered ? query.dataUpdatedAt : null }
+  return { query, trip: (answered ? query.data?.trip : null) ?? local ?? query.data?.trip, updatedAt: answered ? query.dataUpdatedAt : null }
 }
 
 /** Parsed once per stored file, whichever page draws a way */

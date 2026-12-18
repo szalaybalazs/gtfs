@@ -41,7 +41,9 @@ const cleanHeadsign = (h: string) => h.replace(/\s*\[Elsőajtós\]/i, "").trim()
 
 /**
  * Shape (v3): { v, routes: [[routeId, shortName, color, textColor, type]], headsigns: [text…],
- *   stations: [[stationId, name, lat, lon, [route index…], [[stopId, code, dLat, dLon, [headsign index…], [route index…]]…]]] }.
+ *   stations: [[stationId, name, lat, lon, [route index…], [[stopId, code, dLat, dLon, [headsign index…], [route index…], name?]…]]] }.
+ * A stop's own `name` is the feed's ("Fővám tér M"), there only when it isn't the station's: what the API calls the stop on a
+ * line's or a trip's page (T-59).
  * routeId is the public (line) id; lines collapse to one badge per (agency, label, colour). Stop positions are offsets from
  * the station in 1e-5° (about 1 m). Without the import's stop_routes table, no lines (hasRoutes false).
  */
@@ -67,7 +69,7 @@ export const buildStopsSnapshot = (all: All) => {
       else if (!list.includes(h)) list.push(h);
     }
   const stops = new Map<string, any>();
-  for (const s of all("SELECT stop_id, stop_code, stop_lat, stop_lon FROM stops")) stops.set(s.stop_id, s);
+  for (const s of all("SELECT stop_id, stop_code, stop_name, stop_lat, stop_lon FROM stops")) stops.set(s.stop_id, s);
 
   const routes: (string | null)[][] = [];
   const routeIndex = new Map<string, number>();
@@ -125,6 +127,7 @@ export const buildStopsSnapshot = (all: All) => {
         s ? Math.round((s.stop_lon - st.lon) * 1e5) : null,
         (headsigns.get(sid) ?? []).map(headsignRef),
         linesAt([sid]),
+        ...(s?.stop_name && s.stop_name !== st.name ? [s.stop_name] : []),
       ];
     }),
   ]);

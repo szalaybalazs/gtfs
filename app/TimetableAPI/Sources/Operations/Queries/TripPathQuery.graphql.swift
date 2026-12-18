@@ -67,10 +67,10 @@ public class TripPathQuery: GraphQLQuery {
         public static var __parentType: any ApolloAPI.ParentType { TimetableAPI.Objects.LineStringGeometry }
         public static var __selections: [ApolloAPI.Selection] { [
           .field("__typename", String.self),
-          .field("coordinates", [[Double]?]?.self),
+          .field("coordinates", [TimetableAPI.Coordinates?]?.self),
         ] }
 
-        public var coordinates: [[Double]?]? { __data["coordinates"] }
+        public var coordinates: [TimetableAPI.Coordinates?]? { __data["coordinates"] }
       }
     }
   }

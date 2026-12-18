@@ -7,7 +7,7 @@ public class DeparturesQuery: GraphQLQuery {
   public static let operationName: String = "Departures"
   public static let operationDocument: ApolloAPI.OperationDocument = .init(
     definition: .init(
-      #"query Departures($stopIds: [ID!]!, $routeIds: [ID!], $limit: Int, $hours: Int, $after: DateTime, $arrivals: Boolean, $perLine: Int, $atLeast: Int) { departures(stopIds: $stopIds, routeIds: $routeIds, limit: $limit, hours: $hours, after: $after, arrivals: $arrivals, perLine: $perLine, atLeast: $atLeast) { __typename tripId serviceDate stopId headsign arrival departure arrivalDelay departureDelay realtime wheelchairAccessible bikesAllowed frontDoor onRequest terminates route { __typename routeId shortName color textColor type } } }"#
+      #"query Departures($stopIds: [ID!]!, $routeIds: [ID!], $limit: Int, $hours: Int, $after: DateTime, $arrivals: Boolean, $perLine: Int, $atLeast: Int) { departures( stopIds: $stopIds routeIds: $routeIds limit: $limit hours: $hours after: $after arrivals: $arrivals perLine: $perLine atLeast: $atLeast ) { __typename tripId serviceDate stopId headsign arrival departure arrivalDelay departureDelay realtime wheelchairAccessible bikesAllowed frontDoor onRequest terminates route { __typename routeId shortName color textColor type } } }"#
     ))
 
   public var stopIds: [ID]
@@ -68,6 +68,7 @@ public class DeparturesQuery: GraphQLQuery {
       ]),
     ] }
 
+    /// Next departures from any of the stops, across all routes (with arrivals: true, also trips that end there, marked terminates; with perLine, at most that many per line and direction; with atLeast, when fewer than that are within 'hours', the next atLeast within 36 h)
     public var departures: [Departure] { __data["departures"] }
 
     /// Departure
@@ -108,8 +109,11 @@ public class DeparturesQuery: GraphQLQuery {
       public var realtime: Bool { __data["realtime"] }
       public var wheelchairAccessible: GraphQLEnum<TimetableAPI.WheelchairBoarding> { __data["wheelchairAccessible"] }
       public var bikesAllowed: GraphQLEnum<TimetableAPI.BikesAllowed> { __data["bikesAllowed"] }
+      /// Board by the front door only on this trip (BKK's [Elsőajtós])
       public var frontDoor: Bool { __data["frontDoor"] }
+      /// Stops here only on request (call ahead / signal the driver)
       public var onRequest: Bool { __data["onRequest"] }
+      /// The trip ends at this stop: an arrival, not a departure
       public var terminates: Bool { __data["terminates"] }
       public var route: Route? { __data["route"] }
 

@@ -4,6 +4,7 @@
 import ApolloAPI
 
 public extension Objects {
+  /// BKK service alert: works, diversions, replacement services
   static let Alert = ApolloAPI.Object(
     typename: "Alert",
     implementedInterfaces: [],

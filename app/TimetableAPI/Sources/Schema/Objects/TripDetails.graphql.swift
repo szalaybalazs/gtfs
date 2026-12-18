@@ -4,6 +4,7 @@
 import ApolloAPI
 
 public extension Objects {
+  /// A trip on one service day, with realtime where available
   static let TripDetails = ApolloAPI.Object(
     typename: "TripDetails",
     implementedInterfaces: [],

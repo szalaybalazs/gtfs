@@ -54,11 +54,11 @@ export function frecency(key: string, store: Store = load()) {
 export function rank<T>(items: T[], query: string, text: (t: T) => string[], key: (t: T) => string, score: (q: string, s: string) => number) {
   const store = load()
   return items
-    .map((item, i) => {
+    .flatMap((item, i) => {
       const match = Math.max(0, ...text(item).map((s) => score(query, s)))
-      return { item, i, match, total: match + 20 * Math.log2(1 + frecency(key(item), store)) }
+      // (how often it is opened only for what matches: most of thousands of stops don't, at every key)
+      return match > 0 ? [{ item, i, match, total: match + 20 * Math.log2(1 + frecency(key(item), store)) }] : []
     })
-    .filter((x) => x.match > 0)
     .sort((a, b) => b.total - a.total || a.i - b.i)
     .map((x) => x.item)
 }

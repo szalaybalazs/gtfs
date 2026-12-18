@@ -159,8 +159,9 @@ final class TripViewModel {
             // only an answer settles it
             if !pathLoaded, let d = try? await client.fetch(TripPathQuery(id: tripId, serviceDate: .some(serviceDate))), !Task.isCancelled {
                 pathLoaded = true
-                let way = (d.trip?.path?.coordinates ?? []).compactMap { c -> CLLocationCoordinate2D? in
-                    guard let c, c.count >= 2 else { return nil }
+                let points: [Coordinates?] = (d.trip?.path?.coordinates ?? nil) ?? []
+                let way = points.compactMap { p -> CLLocationCoordinate2D? in
+                    guard let c = p?.values, c.count >= 2 else { return nil }
                     return CLLocationCoordinate2D(latitude: c[1], longitude: c[0])
                 }
                 if way.count > 1 || path.isEmpty { show(path: way) }

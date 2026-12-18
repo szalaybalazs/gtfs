@@ -1,0 +1,1 @@
+query NearbyStations($lat: Float!, $lon: Float!, $radius: Float!) { stationsByRadius(lat: $lat, lon: $lon, radius: $radius) { stationId name lat lon routes { routeId shortName color textColor type } stops { stopId name code lat lon headsigns routes { routeId shortName color textColor type } } } }

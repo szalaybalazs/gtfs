@@ -141,6 +141,14 @@ private struct WholeJourney: View {
         .task(id: ObjectIdentifier(model)) { await model.walks() }
         .journeyFullMap(model, isPresented: $full)
         .onChange(of: active.home) { full = false; path = NavigationPath() }
+        .onChange(of: active.asked, initial: true) {
+            guard let at = active.asked else { return }
+            active.asked = nil
+            guard model.journey.canSwap(at: at, Date()) else { return }
+            full = false
+            path = NavigationPath()
+            path.append(Swap(at: at))
+        }
     }
 
     /// Under the journey: at the top it was taken for the way back (owner, 2026-12-16)

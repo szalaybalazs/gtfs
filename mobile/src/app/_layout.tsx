@@ -1,4 +1,5 @@
 // First: the shared code's Android platform (storage, schedule files, API origin) before any shared module runs
+import { useWarmPlanner } from '@gone/shared/planner/usePlanner'
 import '../platform'
 import { initLocale } from '@gone/shared/i18n'
 import { startSchedule } from '@gone/shared/schedule/store'
@@ -32,6 +33,8 @@ const queryClient = new QueryClient({
 export default function RootLayout() {
   // The position (and the permission, the first time) as the app opens: the map and the nearby stops have it when opened
   useEffect(locateAtStart, [])
+  // The planner's network a few seconds in, while nothing else is going on: the Plan tab answers at once
+  useWarmPlanner()
   // Refetch when the app comes back, as the web app does on tab focus
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {

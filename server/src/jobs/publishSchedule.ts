@@ -3,6 +3,7 @@ import zlib from "node:zlib";
 import { GetObjectCommand, PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { FORMAT, PACKS, buildSchedule, type Db, type PackRule } from "../common/schedule.ts";
 import { buildStopsSnapshot } from "../common/stopsSnapshot.ts";
+import { buildRoutesList } from "../common/routesList.ts";
 import { logEvent } from "../common/log.ts";
 import { buildRouteLines } from "../common/routeLines.ts";
 import { lineIndex } from "../common/routeVariants.ts";
@@ -15,6 +16,7 @@ import { encodeExits, exitAccess, mergeOsmEntrances, readExits } from "../common
 //   schedule/lines/<hash>.br    line shapes for the map (GeoJSON, common/routeLines.ts): BKK, HÉV, trains
 //   schedule/regional/<hash>.br the same for Volán buses (the whole country; clients load it when that layer is on)
 //   schedule/walks/<hash>.br    walking metres between nearby stops, from OpenStreetMap (common/walks.ts), for the planner
+//   schedule/routes/<hash>.br   the Routes page's lines with their descriptions and marks (JSON, common/routesList.ts)
 //   schedule/exits/<hash>.br    metro exits: where, which letter, seconds to each platform and between lines (JSON, common/exits.ts)
 //   schedule/manifest.json      what the current version is made of (short cache): clients fetch this, then only what changed
 //   history/<time>.json, history/latest.json   one summary per import (what changed), the data to analyse update frequency
@@ -44,6 +46,8 @@ type Manifest = {
   stations: { key: string; bytes: number };
   lines: { key: string; bytes: number };
   regionalLines: { key: string; bytes: number };
+  /** The Routes page's lines, as the API's `routes` query lists them (absent in versions before 2026-12-18) */
+  routes?: { key: string; bytes: number; lines: number };
   /** Absent when the walking graph could not be had: clients then estimate every walk */
   walks?: { key: string; bytes: number; pairs: number };
   /** Absent when the feed has no entrances and pathways: clients then treat a metro platform as a point */
@@ -107,6 +111,11 @@ export const publishSchedule = async (opts: {
   const stationsBody = brotli(Buffer.from(JSON.stringify(snapshot)));
   const stationsKey = `schedule/stations/${hashOf(stationsBody)}.br`;
   files.push({ key: stationsKey, body: stationsBody, type: "application/json", cache: IMMUTABLE });
+
+  const routesList = buildRoutesList(db.all);
+  const routesBody = brotli(Buffer.from(JSON.stringify(routesList)));
+  const routes = { key: `schedule/routes/${hashOf(routesBody)}.br`, bytes: routesBody.length, lines: routesList.routes.length };
+  files.push({ key: routes.key, body: routesBody, type: "application/json", cache: IMMUTABLE });
 
   // The same shapes the GraphQL `routeLines` field serves, under the same (canonical) line ids
   const { canonical } = lineIndex(db.all("SELECT * FROM routes ORDER BY route_id"));
@@ -177,7 +186,7 @@ export const publishSchedule = async (opts: {
     }
   }
 
-  const version = hashOf(Buffer.from(Object.values(packs).map((p) => p.key).join(",") + stationsKey + lines.key + regionalLines.key + (walks?.key ?? "") + (exits?.key ?? "")));
+  const version = hashOf(Buffer.from(Object.values(packs).map((p) => p.key).join(",") + stationsKey + lines.key + regionalLines.key + routes.key + (walks?.key ?? "") + (exits?.key ?? "")));
   const manifest: Manifest = {
     format: FORMAT,
     version,
@@ -189,6 +198,7 @@ export const publishSchedule = async (opts: {
     stations: { key: stationsKey, bytes: stationsBody.length },
     lines,
     regionalLines,
+    routes,
     ...(walks ? { walks } : {}),
     ...(exits ? { exits } : {}),
   };
@@ -217,6 +227,9 @@ export const publishSchedule = async (opts: {
     linesChanged: prevManifest?.lines?.key !== lines.key,
     regionalLinesBytes: regionalLines.bytes,
     stationsChanged: prevManifest?.stations?.key !== stationsKey,
+    routesBytes: routes.bytes,
+    routesLines: routes.lines,
+    routesChanged: prevManifest?.routes?.key !== routes.key,
     walksBytes: walks?.bytes ?? null,
     walks: walksStats,
     walksChanged: prevManifest?.walks?.key !== walks?.key,

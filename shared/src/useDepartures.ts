@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Departure, Departures } from './api'
 import { departuresViaApi, mergeDepartures, offlinePartNow, splitStops } from './schedule/departures'
 import { useActive } from './platform'
+import { KEEP_MS } from './schedule/realtime'
 import { storedScheduleLoaded, useSchedule } from './schedule/store'
 import { REFRESH_MS } from './useTimetable'
 
@@ -68,6 +69,8 @@ export function useDepartures(
   const restQuery = useQuery({
     subscribed: active,
     staleTime: 5_000,
+    // (a list left and opened again shows its last rows at once, for as long as live times are kept)
+    gcTime: KEEP_MS,
     queryKey: ['departures-api', rest, routeIds, limit, afterIso, arrivals, perLine, atLeast, hours],
     queryFn: () => departuresViaApi({ ...vars, stopIds: rest! }),
     enabled: enabled && !!rest,

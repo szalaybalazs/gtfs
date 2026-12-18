@@ -14,15 +14,24 @@ const partsFormatter = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 })
 
+/** The parts by minute: every row of every list asks for the same few minutes again at each tick, and Intl is slow on a phone */
+const partsByMinute = new Map<number, { date: string; hour: string; minute: string }>()
+
 export function localParts(date: Date) {
+  const key = Math.floor(date.getTime() / 60_000)
+  const known = partsByMinute.get(key)
+  if (known) return known
   const parts = Object.fromEntries(
     partsFormatter.formatToParts(date).map((p) => [p.type, p.value]),
   )
-  return {
+  const out = {
     date: `${parts.year}-${parts.month}-${parts.day}`,
     hour: parts.hour,
     minute: parts.minute,
   }
+  if (partsByMinute.size > 2_000) partsByMinute.clear()
+  partsByMinute.set(key, out)
+  return out
 }
 
 /** Key identifying the local calendar hour a date falls into. */

@@ -25,10 +25,12 @@ struct ScheduleManifest: Codable {
     let walks: Ref?
     /// Metro exits, for the planner (absent: every stop is a point)
     let exits: Ref?
+    /// The Routes page's lines with descriptions and marks (absent: asked from the API)
+    let routes: Ref?
 
     /// In a fixed order: the planner's ties depend on it
     var packFiles: [String] { packs.keys.sorted().map { packs[$0]!.key } }
-    var files: [String] { [stations.key] + (lines.map { [$0.key] } ?? []) + (walks.map { [$0.key] } ?? []) + (exits.map { [$0.key] } ?? []) + packFiles }
+    var files: [String] { [stations.key] + (lines.map { [$0.key] } ?? []) + (walks.map { [$0.key] } ?? []) + (exits.map { [$0.key] } ?? []) + (routes.map { [$0.key] } ?? []) + packFiles }
 }
 
 enum ScheduleFiles {

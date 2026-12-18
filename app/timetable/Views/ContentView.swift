@@ -47,7 +47,12 @@ struct ContentView: View {
         .id(settings.language)
         .onOpenURL { url in
             // The journey on the lock screen or in the Dynamic Island
-            if url.host == "journey" { ActiveJourney.shared.show(after: .milliseconds(400)); return }
+            if url.host == "journey" {
+                // (from a warning's button: the other ways on from that ride)
+                let ways = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "ways" }?.value.flatMap { Int($0) }
+                ActiveJourney.shared.show(after: .milliseconds(400), ways: ways)
+                return
+            }
             // A widget, the followed trip or a notification tapped: its page on the Home tab
             let station = StationTarget(url: url), trip = TripTarget(url: url)
             guard station != nil || trip != nil else { return }

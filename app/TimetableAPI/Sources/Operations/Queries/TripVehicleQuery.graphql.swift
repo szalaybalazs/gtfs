@@ -82,6 +82,7 @@ public class TripVehicleQuery: GraphQLQuery {
         public var bearing: Double? { __data["bearing"] }
         public var vehicleLabel: String? { __data["vehicleLabel"] }
         public var vehicleLicensePlate: String? { __data["vehicleLicensePlate"] }
+        /// Vehicle model, e.g. Mercedes-Benz Citaro C2G (BKK only)
         public var vehicleModel: String? { __data["vehicleModel"] }
         public var vehicleWheelchairAccessible: Bool? { __data["vehicleWheelchairAccessible"] }
         public var timestamp: TimetableAPI.DateTime? { __data["timestamp"] }

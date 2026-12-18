@@ -14,7 +14,7 @@ type Raw = {
   v: number
   routes: [string, string, string | null, string | null, string | null][]
   headsigns: string[]
-  stations: [string, string, number, number, number[], [string, string | null, number, number, number[], number[]][]][]
+  stations: [string, string, number, number, number[], [string, string | null, number, number, number[], number[], string?][]][]
 }
 
 export type SnapshotStation = Station
@@ -43,9 +43,10 @@ function parse(raw: Raw, version: string): Omit<State, 'pending'> {
     lat,
     lon,
     routes: pick(idx),
-    stops: stops.map(([stopId, code, dLat, dLon, hs, rs]) => ({
+    stops: stops.map(([stopId, code, dLat, dLon, hs, rs, own]) => ({
       stopId,
       name,
+      ...(own ? { feedName: own } : {}),
       code,
       lat: lat + dLat / 1e5,
       lon: lon + dLon / 1e5,

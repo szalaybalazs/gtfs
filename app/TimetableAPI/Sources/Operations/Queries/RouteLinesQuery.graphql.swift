@@ -27,6 +27,7 @@ public class RouteLinesQuery: GraphQLQuery {
       .field("routeLines", String.self, arguments: ["types": .variable("types")]),
     ] }
 
+    /// BKK lines as a GeoJSON FeatureCollection (JSON string): one simplified path per line and direction, for the map's Lines layer
     public var routeLines: String { __data["routeLines"] }
   }
 }

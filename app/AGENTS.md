@@ -12,8 +12,9 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   it needs must be in those files, or the pbxproj must change. The offline schedule reaches `DeparturesViewModel` through its
   `offline` hook: `ScheduleStore` in the app, `StoredDepartures` in the widgets (decodes only the routes of the stops asked for, for the
   ~30 MB limit; asks the API first when the app hasn't checked the schedule for two days).
-- GraphQL: operations in `timetable/gql/*.graphql`, generated Swift in `TimetableAPI/` (`apollo-ios-cli`, config
-  `apollo-codegen-config.json`).
+- GraphQL: operations in `timetable/gql/*.graphql`, generated Swift in `TimetableAPI/` (`./apollo-ios-cli generate` here, config
+  `apollo-codegen-config.json`; works since 2026-12-18, T-29). `gql/schema.graphqls` is the server's schema written out: copy it again (its first
+  lines say how) before changing a query. `Coordinates` is a hand-written scalar (`CustomScalars/Coordinates.swift`), not regenerated.
 
 ## Offline schedule (Models/Schedule/)
 - `ScheduleFiles`: where the files are (App Group container, `schedule/`, named by content key, `/` -> `_`), the manifest and the
@@ -49,7 +50,9 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   `Models/Planner/JourneyMode.swift` mirror `shared/src/planner/journeyMode.ts`. The bar is the system's `tabViewBottomAccessory` from iOS
   26.1, a plain one under each tab's pages before (`journeyBarBelow`; hidden while typing). `JourneyActivity` is its Live Activity:
   told at every change of the journey while the app is awake (`show()`),
-  asleep it can only go from its first step to its second (the stale date). iOS ends it at every
+  asleep it can only go from its first step to its second (the stale date). `JourneyAwake` keeps the app awake during a journey
+  (background location, started with the app in front; the position isn't used), so live times, the lock screen and
+  `ActiveJourney.warn`'s notifications go on; `JourneyAwake.behind` stops what only the screen needs (the map's vehicles). iOS ends it at every
   install; the app starts it again when next opened. To see the iOS 18 bar on a newer simulator, put
   a higher version into `JourneyBar.swift`'s checks for a build.
 - The stop timetable shows scheduled times only (`ScheduleEngine.timetable`, shared: `schedule/timetable.ts`), refreshed

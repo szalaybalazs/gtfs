@@ -80,6 +80,8 @@ struct Platform: Identifiable, Hashable {
     let lon: Double?
     let headsigns: [String]
     let routes: [LineRef]
+    /// The stop's own name in the feed where it isn't the group's ("Fővám tér M"): what the API calls it on a line's or a trip's page
+    var feedName: String? = nil
     var id: String { stopId }
 
     /// Nothing leaves here: a terminus platform.

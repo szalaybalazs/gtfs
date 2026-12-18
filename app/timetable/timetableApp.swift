@@ -36,6 +36,7 @@ struct timetableApp: App {
         DeparturesViewModel.lastAnswer = { await LastAnswers.shared.last($0) }
         DeparturesViewModel.saveAnswer = { await LastAnswers.shared.save($0, $1) }
         UNUserNotificationCenter.current().delegate = Reminders.shared
+        ActiveJourney.register()
         TripFollower.shared.restore()
         HangReports.shared.start()
     }
@@ -51,11 +52,13 @@ struct timetableApp: App {
                 .task { await TabByPlace.open() }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
+                        JourneyAwake.shared.back()
                         TripFollower.shared.scheduleRefresh()
                         ActiveJourney.shared.scheduleRefresh()
                         TabByPlace.left = true
                     }
                     if phase == .active {
+                        JourneyAwake.shared.front()
                         Task { await TripFollower.shared.update() }
                         Task { await ActiveJourney.shared.refresh() }
                         Task { await ScheduleStore.shared.refreshRealtimeNow() }

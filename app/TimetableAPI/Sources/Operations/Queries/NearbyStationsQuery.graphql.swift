@@ -36,19 +36,19 @@ public class NearbyStationsQuery: GraphQLQuery {
 
     public static var __parentType: any ApolloAPI.ParentType { TimetableAPI.Objects.Query }
     public static var __selections: [ApolloAPI.Selection] { [
-      .field("stationsByRadius", [StationsByRadius].self, arguments: [
+      .field("stationsByRadius", [StationsByRadiu].self, arguments: [
         "lat": .variable("lat"),
         "lon": .variable("lon"),
         "radius": .variable("radius")
       ]),
     ] }
 
-    public var stationsByRadius: [StationsByRadius] { __data["stationsByRadius"] }
+    public var stationsByRadius: [StationsByRadiu] { __data["stationsByRadius"] }
 
-    /// StationsByRadius
+    /// StationsByRadiu
     ///
     /// Parent Type: `Station`
-    public struct StationsByRadius: TimetableAPI.SelectionSet {
+    public struct StationsByRadiu: TimetableAPI.SelectionSet {
       public let __data: DataDict
       public init(_dataDict: DataDict) { __data = _dataDict }
 
@@ -70,7 +70,7 @@ public class NearbyStationsQuery: GraphQLQuery {
       public var routes: [Route] { __data["routes"] }
       public var stops: [Stop] { __data["stops"] }
 
-      /// StationsByRadius.Route
+      /// StationsByRadiu.Route
       ///
       /// Parent Type: `Route`
       public struct Route: TimetableAPI.SelectionSet {
@@ -94,7 +94,7 @@ public class NearbyStationsQuery: GraphQLQuery {
         public var type: GraphQLEnum<TimetableAPI.RouteType>? { __data["type"] }
       }
 
-      /// StationsByRadius.Stop
+      /// StationsByRadiu.Stop
       ///
       /// Parent Type: `Stop`
       public struct Stop: TimetableAPI.SelectionSet {
@@ -110,7 +110,7 @@ public class NearbyStationsQuery: GraphQLQuery {
           .field("lat", Double?.self),
           .field("lon", Double?.self),
           .field("headsigns", [String].self),
-          .field("routes", [Route].self),
+          .field("routes", [Route?]?.self),
         ] }
 
         public var stopId: TimetableAPI.ID { __data["stopId"] }
@@ -118,10 +118,11 @@ public class NearbyStationsQuery: GraphQLQuery {
         public var code: String? { __data["code"] }
         public var lat: Double? { __data["lat"] }
         public var lon: Double? { __data["lon"] }
+        /// Where vehicles leaving this stop go, most frequent first
         public var headsigns: [String] { __data["headsigns"] }
-        public var routes: [Route] { __data["routes"] }
+        public var routes: [Route?]? { __data["routes"] }
 
-        /// StationsByRadius.Stop.Route
+        /// StationsByRadiu.Stop.Route
         ///
         /// Parent Type: `Route`
         public struct Route: TimetableAPI.SelectionSet {

@@ -22,7 +22,8 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
    notification, earlier departures, the hurry notice. The web's journey changes haven't been seen on screen either.
 2. Ride a real journey with a change.
 3. Deploy and import: the shapes (T-63) and merged stops (T-64) wait for it. Favourites on merged Volán stops must be saved again.
-4. T-72 (text size), then T-71's iOS warnings while the app sleeps, T-74, T-73.
+4. T-72's rest (VoiceOver names, touch areas, contrast), T-74, T-73, T-75's rest. Done 2026-12-18: T-29, T-30, T-59, T-71's iOS warnings (after a deploy and an import
+   for T-30 and T-59; the warnings need a ride).
 
 ## T-1: Share the offline schedule with the iOS widgets
 
@@ -276,7 +277,7 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 
 ## T-18: Timetable colours for several lines at one stop
 
-- **Status:** todo
+- **Status:** done (found 2026-12-18): timetables use one fixed palette (`TIMETABLE_PALETTE`, commit f04618d), no variations of the route colour any more
 - **Added:** 2026-11-28
 - **Area:** `shared/src/lineVariants.ts`, iOS `LineVariants.swift`, timetable views
 - **Problem:** lines of one colour get variations of that route colour, and there is not enough contrast between them.
@@ -420,7 +421,10 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 
 ## T-29: iOS: GraphQL code generation is broken
 
-- **Status:** todo
+- **Status:** done 2026-12-18: `./apollo-ios-cli generate` (in `app/`) runs from the committed files. `schema.graphqls` is the server's schema written out (how: its first lines);
+  `Station`, `Stations` and `NearbyStations` have their `.graphql` files again (taken from the generated Swift). The true schema differs from the old copy in three
+  places the app now follows: a stop's `routes` may be null, `Coordinates` is a scalar of its own (`CustomScalars/Coordinates.swift`: `[lon, lat]`), and the type of
+  `stationsByRadius` is named `StationsByRadiu`. The stale `timetableTests/` are deleted. Seen in the simulator: a trip with its path, Routes, a stop
 - **Added:** 2026-11-29 (from Gemini's code review)
 - **Area:** `app/timetable/gql/`, `app/apollo-codegen-config.json`
 - **Problem:** the generated `StationQuery`, `StationsQuery` and `NearbyStationsQuery` have no `.graphql` operation files, and
@@ -431,7 +435,10 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 
 ## T-30: Routes page from the offline schedule, without a server request each time
 
-- **Status:** todo
+- **Status:** done in code 2026-12-18 on all three, live after the next deploy and import: `schedule/routes/<hash>.br` (9 KB, 693 lines) is the API's `routes` list, built by
+  the same code (`server/src/common/routesList.ts`), plus the HÉV's lines, with long names, descriptions and marks. The apps list it with no request, and a line never
+  opened online gets its title and marks from it. A manifest without it: the API as before. `server/scripts/check-routes-list.ts` compares file and API (identical).
+  Not done: the unplanned replacement line (a `liveRouteId` the list lacks forcing a schedule check); it appears at the next check after an import, 30 min at most
 - **Added:** 2026-11-29 (owner)
 - **Area:** `app/` (`RoutesViewModel`, `ScheduleStore`), `server/` (route table), later `web/` and Android
 - **Today:** lines show from the offline route table at once, then `RoutesQuery` is sent on every load, mainly for the
@@ -817,7 +824,9 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 
 ## T-59: Stop names lose BKK's " M" / " H" when built from the stored files
 
-- **Status:** todo
+- **Status:** done in code 2026-12-18 on all three, live after the next deploy and import: a stop's own name is in the snapshot where it isn't the group's (1,684 of 48,200
+  stops, +5 KB), and line and trip pages built from the stored files use it. Lists, search and the planner keep the group's name. Checked against the API's names by
+  `server/scripts/check-routes-list.ts`
 - **Added:** 2026-12-16
 - **Area:** `server/src/common/stopsSnapshot.ts`, the clients' decoders
 - **Problem:** the stops snapshot has one name per stop group, so a line or trip page first reads "Fővám tér" and becomes
@@ -922,7 +931,7 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 
 ## T-71: Journey mode: start a journey and be guided through it
 
-- **Status:** web, Android and iOS built 2026-12-16 (not ridden yet); left: warnings on iOS while the app sleeps
+- **Status:** web, Android and iOS built 2026-12-16 (not ridden yet); iOS warnings while the app sleeps built 2026-12-18, not seen on a phone
 - **Added:** 2026-12-16 (owner, after DB Navigator's)
 - **Area:** `shared/`, `web/`, `mobile/` first (owner, 2026-12-16: easier to work on), then `app/`
 - **What the owner described:** "Start" on a journey puts a bar above the tab bar, on every tab. It slides up into the whole journey:
@@ -964,7 +973,14 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   web and Android keep a journey's live times 10 min, as iOS. Journey mode is now part of `app/parity/planner/run.sh`.
 - **Hurry notice (owner, 2026-12-17), all three:** "Reach the stop within 3 min" goes once even a fast walk from where you start can't catch
   the vehicle (it counted down to 0), and is never on a started journey or its other ways on. Not seen on web or Android yet.
-- **Left on iOS:** a notification when a change turns risky or missed, once per change of state, with "Other ways on" on it.
+- **Warnings on iOS (2026-12-18):** while a journey runs the app asks for the position in the background (`JourneyAwake.swift`, the
+  `location` background mode), so iOS keeps it awake: live times every 10 s, the lock screen always right, and `ActiveJourney.warn`
+  sends one notification per change of what is wrong (risky, missed, cancelled; the same thing not twice within 5 min; none with the
+  app in front), with "Other ways on" on it (`budapestgone://journey?ways=<leg>`). Needs "While Using the App" and a journey started
+  with the app in front; without either it is as before. The map's vehicles are not asked for while the app is behind. In the
+  simulator: a journey starts, and `/realtime` was still asked every 10 s a minute after going to the background. **Not seen:** the
+  notification itself, its button, the battery it costs, whether iOS 18.6 keeps the app awake for a whole journey.
+- **Was left on iOS:** a notification when a change turns risky or missed, once per change of state, with "Other ways on" on it.
 - **The hard part of that:** a sleeping app hears nothing. Two ways:
   - The app stays awake with background location while a journey runs (as navigation apps do): no server and no AWS cost, and it
     knows when you are at a stop; costs battery, shows iOS's location mark, needs the `location` background mode. Try this first.
@@ -995,6 +1011,21 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   stops; live and late times not told apart by colour alone; touch areas of at least 44 pt / 48 dp.
 - **Done when:** at the largest ordinary size nothing is cut off or overlaps on Home, a stop, a trip, the planner and a journey on both
   phones; at the largest accessibility size everything can still be read; line badges keep their text in the middle.
+
+## T-75: Android: speed and what iOS has (audit of 2026-12-18)
+
+- **Status:** doing: the safe ones done 2026-12-18 (type-checked; no build, not on the phone)
+- **Added:** 2026-12-18 (owner: Android surely has speed to gain; iOS's recent work may not all be there; address search and routing must work and be fast)
+- **Found:** back from the background a departures list already kept its rows and live times (10 min, as iOS). Every ticket T-56 to T-72 has its Android part
+  except the ones below. Address search and routing read as working end to end.
+- **Done:** a trip's answer older than 10 min is no longer shown as live (the timetable with what `/realtime` holds, until the new answer); a trip page and other
+  operators' departures left and opened again keep their last answer 10 min (`gcTime`, it was 5); the trip page's rows are drawn anew only when their own props change
+  and its stats once per answer (it redrew all of it every second); `localParts` keeps the minute it worked out (Intl ran for every row at every tick); stop search
+  reckons how often a stop is opened only for the stops that match; Photon gets 3 s, then the phone's own lookup (it had no limit); the planner's network is built
+  4 s after launch (`useWarmPlanner`), not at the Plan tab's first opening; the widget's configuration screen uses the app's `Text`.
+- **Left, each needs a look on the phone first:** reading the 5.9 MB stops file with the native `File.text()` instead of decoding it in JavaScript; one shared 1 s
+  clock for lists and cards (iOS: T-57); `inlineRequires` and React Compiler; planning a question once instead of up to six times as walks and live times come in.
+- **Done when:** the Redmi 9A opens a trip and the Plan tab without a visible wait, measured before and after.
 
 ## T-73: Our own address search, instead of Photon
 

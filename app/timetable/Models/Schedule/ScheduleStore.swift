@@ -217,6 +217,22 @@ actor ScheduleStore {
         return Array(byId.values)
     }
 
+    /// The Routes page's lines as the API lists them, with descriptions and marks (schedule/routes, built at import by the
+    /// code behind the API's `routes`); nil: the stored schedule has no such file
+    nonisolated static func routesList() -> [RouteInfo]? {
+        guard let key = ScheduleFiles.manifest()?.routes?.key, let d = ScheduleFiles.data(key),
+              let root = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], (root["v"] as? Int) == 1,
+              let rows = root["routes"] as? [[Any]] else { return nil }
+        let marks: [Marker] = [.lowFloor, .circular, .demand, .frontDoor, .replacement]
+        return rows.compactMap { r in
+            guard r.count >= 8, let id = r[0] as? String else { return nil }
+            let bits = r[7] as? Int
+            return RouteInfo(line: LineRef(routeId: id, shortName: r[1] as? String, color: r[2] as? String, textColor: r[3] as? String, type: r[4] as? String),
+                             desc: r[6] as? String, longName: r[5] as? String,
+                             marks: bits.map { b in marks.enumerated().filter { b & (1 << $0.offset) != 0 }.map(\.element) })
+        }
+    }
+
     // MARK: Departures
 
     /// A trip's stops, BKK vias (stop headsign before "►") and scheduled departures (s from its service day's start);

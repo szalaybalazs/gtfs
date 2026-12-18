@@ -56,10 +56,36 @@ function toPlace(f: Feature): PlanPlace | null {
   return detail ? { name, detail, lat, lon } : { name, lat, lon }
 }
 
+/** Photon answers in well under a second, or not at all (it refused connections on 2026-12-16): no waiting for the system to give up */
+const TIMEOUT_MS = 3_000
+/** `ask` with a signal that ends with the caller's or after TIMEOUT_MS; the race ends the wait even where fetch ignores the signal */
+async function inTime<T>(ask: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const giveUp = new AbortController()
+  const stop = () => giveUp.abort()
+  if (signal?.aborted) stop()
+  signal?.addEventListener('abort', stop)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      stop()
+      reject(new Error('photon: timed out'))
+    }, TIMEOUT_MS)
+  })
+  const answer = ask(giveUp.signal)
+  // Given up on: its late failure is nobody's to handle
+  answer.catch(() => {})
+  try {
+    return await Promise.race([answer, late])
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
+}
+
 /** Places matching `text`, best first; none for a text under PLACE_MIN_CHARS. Rejects when no one could be asked, or when aborted. */
 export async function searchPlaces(text: string, signal?: AbortSignal): Promise<PlanPlace[]> {
   try {
-    return await photon(text, signal)
+    return await inTime((s) => photon(text, s), signal)
   } catch (e) {
     if (!device || signal?.aborted) throw e
     // (not kept in the cache: Photon knows more, next time)
@@ -103,7 +129,7 @@ export const mapPoint = (name: string, lat: number, lon: number): PlanPlace => (
 /** The address at a point picked on the map; null when there is none near. Rejects when no one could be asked, or when aborted. */
 export async function placeAt(lat: number, lon: number, signal?: AbortSignal): Promise<PlanPlace | null> {
   try {
-    return await photonAt(lat, lon, signal)
+    return await inTime((s) => photonAt(lat, lon, s), signal)
   } catch (e) {
     if (!device || signal?.aborted) throw e
     return device.at(lat, lon)

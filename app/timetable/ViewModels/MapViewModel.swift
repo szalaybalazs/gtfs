@@ -63,6 +63,8 @@ final class MapViewModel {
     init(client: GraphQLClient = Network.shared) { self.client = client }
 
     func loadVehicles(_ region: MKCoordinateRegion) async {
+        // Kept awake by a journey with the screen off (JourneyAwake): nobody sees them
+        guard !JourneyAwake.shared.behind else { return }
         // A margin around the view, so a small pan or zooming out already finds its vehicles (wider when close in: there are few)
         let m = max(1.4, min(4, 0.03 / max(region.span.latitudeDelta, 0.001)))
         let bbox = BboxInput(

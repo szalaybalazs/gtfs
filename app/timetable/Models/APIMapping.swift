@@ -28,8 +28,8 @@ extension DeparturesQuery.Data.Departure.Route: RouteRefLike {}
 extension AlertsQuery.Data.Alert.Route: RouteRefLike {}
 extension StationQuery.Data.Station.Route: RouteRefLike {}
 extension StationQuery.Data.Station.Stop.Route: RouteRefLike {}
-extension NearbyStationsQuery.Data.StationsByRadius.Route: RouteRefLike {}
-extension NearbyStationsQuery.Data.StationsByRadius.Stop.Route: RouteRefLike {}
+extension NearbyStationsQuery.Data.StationsByRadiu.Route: RouteRefLike {}
+extension NearbyStationsQuery.Data.StationsByRadiu.Stop.Route: RouteRefLike {}
 extension StationsQuery.Data.Stations.Datum.Route: RouteRefLike {}
 extension StationsQuery.Data.Stations.Datum.Stop.Route: RouteRefLike {}
 extension TripQuery.Data.Trip.Route: RouteRefLike {}
@@ -73,16 +73,16 @@ extension Station {
                   routes: s.routes.map(\.line),
                   platforms: s.stops.map { p in
                       Platform(stopId: p.stopId, name: p.name, code: p.code, lat: p.lat, lon: p.lon,
-                               headsigns: p.headsigns, routes: p.routes.map(\.line))
+                               headsigns: p.headsigns, routes: (p.routes ?? []).compactMap { $0?.line })
                   })
     }
 
-    init(_ s: NearbyStationsQuery.Data.StationsByRadius) {
+    init(_ s: NearbyStationsQuery.Data.StationsByRadiu) {
         self.init(stationId: s.stationId, name: s.name, lat: s.lat, lon: s.lon,
                   routes: s.routes.map(\.line),
                   platforms: s.stops.map { p in
                       Platform(stopId: p.stopId, name: p.name, code: p.code, lat: p.lat, lon: p.lon,
-                               headsigns: p.headsigns, routes: p.routes.map(\.line))
+                               headsigns: p.headsigns, routes: (p.routes ?? []).compactMap { $0?.line })
                   })
     }
 
@@ -91,7 +91,7 @@ extension Station {
                   routes: s.routes.map(\.line),
                   platforms: s.stops.map { p in
                       Platform(stopId: p.stopId, name: p.name, code: p.code, lat: p.lat, lon: p.lon,
-                               headsigns: p.headsigns, routes: p.routes.map(\.line))
+                               headsigns: p.headsigns, routes: (p.routes ?? []).compactMap { $0?.line })
                   })
     }
 }

@@ -43,6 +43,7 @@ public class AlertsQuery: GraphQLQuery {
       ]),
     ] }
 
+    /// Current and upcoming alerts touching any of these lines or stops (all when both are empty)
     public var alerts: [Alert] { __data["alerts"] }
 
     /// Alert
@@ -73,6 +74,7 @@ public class AlertsQuery: GraphQLQuery {
       public var url: String? { __data["url"] }
       public var start: TimetableAPI.DateTime? { __data["start"] }
       public var end: TimetableAPI.DateTime? { __data["end"] }
+      /// When BKK last changed the notice
       public var updated: TimetableAPI.DateTime? { __data["updated"] }
       public var effect: String? { __data["effect"] }
       public var stopIds: [TimetableAPI.ID] { __data["stopIds"] }

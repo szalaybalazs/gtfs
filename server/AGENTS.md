@@ -76,6 +76,8 @@ SST v3 app on AWS (eu-central-1), Node/TypeScript, pnpm. The format of the offli
   more than 48 h into their trip, + 12 cases with synthetic realtime fed through both paths. Must print
   `1650/1650 cases identical` (the count moves with the cases). Run after changing the
   resolver, the encoder or either engine. Takes ~2 min.
+- `npx tsx scripts/check-routes-list.ts`: the offline Routes list (`common/routesList.ts`, `schedule/routes`) against the API's `routes` query row by row, and
+  the stops snapshot's stop names against the API's. Must end `identical` (~10 s). Run after changing either.
 - `npx tsx scripts/check-schedule-roundtrip.ts`: every trip of the packs, decoded by the apps' decoder, against the database's stop
   times, and the covered flags against the trips left out. Run after changing the encoder or the decoder (~30 s).
 - `npx tsx scripts/serve-schedule.ts`: local stand-in for `/schedule/*` (built through the real publish code, S3 calls captured)

@@ -31,7 +31,7 @@ import {
 } from '@gone/shared/trip'
 import { useNow } from '@gone/shared/useTimetable'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { Text } from '../../../../components/Text'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -122,7 +122,8 @@ export default function TripScreen() {
     [trip, path, color, nextIndex, from, tripId, stops],
   )
   const bounds = useMemo(() => tripBounds(stops), [stops])
-  const stats = trip ? tripStats(trip, { coordinates: path }, t) : null
+  // (measures the whole path: once per answer, not at every 1 s tick)
+  const stats = useMemo(() => (trip ? tripStats(trip, { coordinates: path }, t) : null), [trip, path, t])
 
   const refresh = () => {
     markFresh()
@@ -242,7 +243,10 @@ export default function TripScreen() {
   )
 }
 
-function TripStopRow({
+/** Drawn anew only when its own props change: the page ticks every second, and all but a row or two stay as they are */
+const TripStopRow = memo(TripStopRowView)
+
+function TripStopRowView({
   stop: s,
   first,
   last,

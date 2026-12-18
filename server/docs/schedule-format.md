@@ -8,9 +8,10 @@ Decoded by `shared/src/schedule/decode.ts` (web, Android) and its Swift port. Re
 
 | Path | Cache | What |
 |---|---|---|
-| `schedule/manifest.json` | 30 s | The current version: `{format: 2, version, builtAt, feed, firstDay, lastDay, packs: {bkk: {key, bytes, routes, trips, stops}, rail: {…}, volan: {…}}, stations: {key, bytes}, lines: {key, bytes}, regionalLines: {key, bytes}, walks?: {key, bytes, pairs}, exits?: {key, bytes, exits, platforms}}` |
+| `schedule/manifest.json` | 30 s | The current version: `{format: 2, version, builtAt, feed, firstDay, lastDay, packs: {bkk: {key, bytes, routes, trips, stops}, rail: {…}, volan: {…}}, stations: {key, bytes}, lines: {key, bytes}, regionalLines: {key, bytes}, routes?: {key, bytes, lines}, walks?: {key, bytes, pairs}, exits?: {key, bytes, exits, platforms}}` |
 | `schedule/p/<hash>.br` | immutable | One pack (below). Brotli (quality 11, window 24), served with `Content-Encoding: br` |
 | `schedule/stations/<hash>.br` | immutable | Stops snapshot (every operator's stop groups, stops, directions, lines), JSON v3, see below |
+| `schedule/routes/<hash>.br` | immutable | The Routes page's lines with descriptions and marks, JSON v1, see below |
 | `schedule/lines/<hash>.br` | immutable | Line shapes for the map: a GeoJSON FeatureCollection, simplified paths of BKK and HÉV lines per direction and of every train line in the country (track that only fast trains skip straight across is left out), properties `{routeId, name, type, color}` (`src/common/routeLines.ts`). ~100 KB |
 | `schedule/regional/<hash>.br` | immutable | The same for Volán (`regionalLines` in the manifest), ~236 KB. Not part of an update: an app downloads it when the map shows Volán lines |
 | `schedule/walks/<hash>.br` | immutable | Walking metres between nearby stops, for the journey planner (below). ~67 KB. Absent when the import had no walking graph: clients then estimate every walk |
@@ -133,9 +134,19 @@ its variants. A live route the realtime feed names counts as known when it has a
 ## Stations (stops snapshot)
 Built at import by `src/common/stopsSnapshot.ts`, covering every operator,
 not only the schedule's. `{v: 3, routes: [[lineId, shortName, color, textColor, type]], headsigns: [text…], stations:
-[[stationId, name, lat, lon, [route index…], [[stopId, code, dLat, dLon, [headsign index…], [route index…]]…]]]}`; stop
-positions are offsets from the station in 1e-5°. Deterministic (ordered queries, no version or time inside), so its key changes
+[[stationId, name, lat, lon, [route index…], [[stopId, code, dLat, dLon, [headsign index…], [route index…], name?]…]]]}`; stop
+positions are offsets from the station in 1e-5°. A stop's own `name` is the feed's ("Fővám tér M"), present only where it is
+not the station's: the name the API gives the stop on a line's or a trip's page (+5 KB). Deterministic (ordered queries, no version or time inside), so its key changes
 only when its content does. Lines come from the import's `stop_routes` table, directions from `stop_headsigns`.
+
+## Routes list
+Built at import by `src/common/routesList.ts`, the code behind the API's `routes` query, so the two can't differ
+(`scripts/check-routes-list.ts` compares them). `{v: 1, routes: [[lineId, shortName, color, textColor, type, longName, desc,
+flags]]}`: BKK's lines in the feed's order, the Children's Railway, MÁV's named suburban lines, the Volán lines with a stop in
+Budapest, then the HÉV's (the API leaves those out). `flags`: bit 0 low floor, 1 circular, 2 on demand, 3 front door, 4
+replacement, as `Route.flags`; null without the import's `route_flags` table. ~9 KB, 693 lines. Clients list it instead of
+asking the API, add the lines only the packs have, and use its description and marks for a line never opened online. A
+manifest without `routes` (before 2026-12-18): they ask the API as before.
 
 ## Walks
 Built at import by `src/common/walks.ts` from an OpenStreetMap walking graph (`src/jobs/walkGraph.ts`: BBBike's Budapest extract,

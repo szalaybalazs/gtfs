@@ -12,15 +12,11 @@ public class StationQuery: GraphQLQuery {
 
   public var id: ID
 
-  public init(
-    id: ID
-  ) {
+  public init(id: ID) {
     self.id = id
   }
 
-  public var __variables: Variables? { [
-    "id": id
-  ] }
+  public var __variables: Variables? { ["id": id] }
 
   public struct Data: TimetableAPI.SelectionSet {
     public let __data: DataDict
@@ -28,9 +24,7 @@ public class StationQuery: GraphQLQuery {
 
     public static var __parentType: any ApolloAPI.ParentType { TimetableAPI.Objects.Query }
     public static var __selections: [ApolloAPI.Selection] { [
-      .field("station", Station?.self, arguments: [
-        "id": .variable("id")
-      ]),
+      .field("station", Station?.self, arguments: ["id": .variable("id")]),
     ] }
 
     public var station: Station? { __data["station"] }
@@ -100,7 +94,7 @@ public class StationQuery: GraphQLQuery {
           .field("lat", Double?.self),
           .field("lon", Double?.self),
           .field("headsigns", [String].self),
-          .field("routes", [Route].self),
+          .field("routes", [Route?]?.self),
         ] }
 
         public var stopId: TimetableAPI.ID { __data["stopId"] }
@@ -108,8 +102,9 @@ public class StationQuery: GraphQLQuery {
         public var code: String? { __data["code"] }
         public var lat: Double? { __data["lat"] }
         public var lon: Double? { __data["lon"] }
+        /// Where vehicles leaving this stop go, most frequent first
         public var headsigns: [String] { __data["headsigns"] }
-        public var routes: [Route] { __data["routes"] }
+        public var routes: [Route?]? { __data["routes"] }
 
         /// Station.Stop.Route
         ///

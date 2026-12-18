@@ -1,265 +1,376 @@
-"""
-Indicates exactly one field must be supplied and this field must not be `null`.
-"""
-directive @oneOf on INPUT_OBJECT
+# The server's schema (server/src/schema.ts), written out by: cd server && npx tsx -e "import {typeDefs} from './src/schema'; console.log(typeDefs)"
+# Copy it again before changing a query, then run ./apollo-ios-cli generate here in app/ (T-29).
+  scalar JSON
+  scalar Date
+  scalar Time
+  scalar DateTime
+  scalar Coordinates
+  type PointGeometry {
+    type: String!
+    coordinates: Coordinates!
+  }
+  type PointProps {
+    id: Int!
+    lat: Float
+    lon: Float
+  }
+  type PointObject {
+    type: String!
+    geometry: PointGeometry
+    properties: PointProps
+  }
+  type LineStringGeometry {
+    type: String!
+    coordinates: [Coordinates]
+  }
+  type FeatureCollection {
+    type: String!
+    features: [PointObject]
+  }
 
-scalar JSON
+  enum ScheduleRelationship {
+    SCHEDULED
+    NO_DATA
+  }
 
-"""
-A date string, such as 2007-12-03, compliant with the `full-date` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.
-"""
-scalar Date
+  enum RouteType {
+    TRAM
+    SUBWAY
+    RAIL
+    BUS
+    FERRY
+    CABLE_TRAM
+    AERIAL_LIFT
+    FUNICULAR
+    TROLLEYBUS
+    MONORAIL
+  }
 
-"""
-A time string at UTC, such as 10:15:30Z, compliant with the `full-time` format outlined in section 5.6 of the RFC 3339profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.
-"""
-scalar Time
+  enum LocationType {
+    STOP
+    STATION
+    ENTRANCE_EXIT
+    GENERIC_NODE
+    BOARDING_AREA
+  }
 
-"""
-A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `date-time` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.
-"""
-scalar DateTime
+  enum WheelchairBoarding {
+    UNKNOWN
+    AVAILABLE
+    UNAVAILABLE
+  }
 
-scalar Coordinates
+  enum BikesAllowed {
+    UNKNOWN
+    ALLOWED
+    NOT_ALLOWED
+  }
 
-type PointGeometry {
-  type: String!
-  coordinates: Coordinates!
-}
+  type Agency {
+    agencyId: ID!
+    name: String
+    url: String
+    timezone: String
+    lang: String
+    phone: String
+    fareUrl: String
 
-type PointProps {
-  id: Int!
-  lat: Float
-  lon: Float
-}
+    # Custom fields
+    routes: [Route]
+  }
 
-type PointObject {
-  type: String!
-  geometry: PointGeometry
-  properties: PointProps
-}
+  type TimetableEntry {
+    arrival: DateTime!
+    departure: DateTime!
+    serviceId: ID!
+    tripId: ID!
+    wheelchairAccessible: WheelchairBoarding!
+    bikesAllowed: BikesAllowed!
 
-type LineStringGeometry {
-  type: String!
-  coordinates: [Coordinates]
-}
+    arrivalDelay: Int
+    departureDelay: Int
+    scheduleRelationship: ScheduleRelationship
 
-type FeatureCollection {
-  type: String!
-  features: [PointObject]
-}
+    # Custom fields
+    isNext: Boolean!
+    isPast: Boolean!
+    serviceDate: String
+    headsign: String
+  }
 
-enum ScheduleRelationship {
-  SCHEDULED
-  NO_DATA
-}
+  "Stops grouped by name and proximity (the feed has no parent stations)"
+  type Station {
+    stationId: ID!
+    name: String!
+    lat: Float!
+    lon: Float!
+    stops: [Stop!]!
+    routes: [Route!]!
+  }
+  "A stop group and which of the requested lines stop there"
+  type SharedStation {
+    station: Station!
+    routes: [Route!]!
+    distance: Float
+  }
+  type StationPaginated {
+    page: Int!
+    pages: Int!
+    total: Int!
+    data: [Station!]!
+  }
 
-enum RouteType {
-  TRAM
-  SUBWAY
-  RAIL
-  BUS
-  FERRY
-  CABLE_TRAM
-  AERIAL_LIFT
-  FUNICULAR
-  TROLLEYBUS
-  MONORAIL
-}
+  "One vehicle leaving one stop"
+  type Departure {
+    tripId: ID!
+    serviceDate: String!
+    stopId: ID!
+    route: Route
+    headsign: String
+    "A stop roughly halfway to the destination, for 'via ▶ destination'"
+    via: String
+    arrival: DateTime!
+    departure: DateTime!
+    arrivalDelay: Int
+    departureDelay: Int
+    realtime: Boolean!
+    wheelchairAccessible: WheelchairBoarding!
+    bikesAllowed: BikesAllowed!
+    "Board by the front door only on this trip (BKK's [Elsőajtós])"
+    frontDoor: Boolean!
+    "Stops here only on request (call ahead / signal the driver)"
+    onRequest: Boolean!
+    "The trip ends at this stop: an arrival, not a departure"
+    terminates: Boolean!
+  }
 
-enum LocationType {
-  STOP
-  STATION
-  ENTRANCE_EXIT
-  GENERIC_NODE
-  BOARDING_AREA
-}
+  type TripStop {
+    stop: Stop!
+    stopSequence: Int!
+    arrival: DateTime!
+    departure: DateTime!
+    arrivalDelay: Int
+    departureDelay: Int
+    realtime: Boolean!
+  }
+  "BKK service alert: works, diversions, replacement services"
+  type Alert {
+    id: ID!
+    header: String!
+    description: String
+    url: String
+    start: DateTime
+    end: DateTime
+    "When BKK last changed the notice"
+    updated: DateTime
+    effect: String
+    routes: [Route!]!
+    stopIds: [ID!]!
+  }
 
-enum WheelchairBoarding {
-  UNKNOWN
-  AVAILABLE
-  UNAVAILABLE
-}
+  "A trip on one service day, with realtime where available"
+  type TripDetails {
+    tripId: ID!
+    serviceDate: String!
+    headsign: String
+    directionId: Int
+    route: Route
+    stops: [TripStop!]!
+    vehicle: VehiclePosition
+    path: LineStringGeometry
+  }
 
-enum BikesAllowed {
-  UNKNOWN
-  ALLOWED
-  NOT_ALLOWED
-}
 
-type Agency {
-  agencyId: ID!
-  name: String
-  url: String
-  timezone: String
-  lang: String
-  phone: String
-  fareUrl: String
-  routes: [Route]
-  stops: [Stop]
-}
+  type Route {
+    routeId: ID!
+    agency: Agency
+    shortName: String
+    longName: String
+    desc: String
+    type: RouteType
+    url: String
+    color: String
+    textColor: String
 
-type TimetableEntry {
-  arrival: DateTime!
-  departure: DateTime!
-  serviceId: ID!
-  tripId: ID!
-  serviceDate: String
-  headsign: String
-  wheelchairAccessible: WheelchairBoarding!
-  bikesAllowed: BikesAllowed!
-  arrivalDelay: Int
-  departureDelay: Int
-  scheduleRelationship: ScheduleRelationship
-  isNext: Boolean!
-  isPast: Boolean!
-}
+    # Custom fields
+    stops: [Stop]!
+    closestStop(lat: Float, lon: Float): Stop
+    directions: [Direction!]
+    "Legend markers (from the nightly import; all false until it has run)"
+    flags: RouteFlags!
+  }
 
-type Route {
-  routeId: ID!
-  agency: Agency
-  shortName: String
-  longName: String
-  desc: String
-  type: RouteType
-  url: String
-  color: String
-  textColor: String
-  trips: [Trip]
-  stops: [Stop]!
-  closestStop(lat: Float, lon: Float): Stop
-  directions: [Direction!]
-}
+  type RouteFlags {
+    "Every vehicle is low-floor"
+    lowFloor: Boolean!
+    "Ends where it starts (körjárat)"
+    circular: Boolean!
+    "Some stops are on request only (igényvezérelt)"
+    demandResponsive: Boolean!
+    "Some trips board by the front door only"
+    frontDoor: Boolean!
+    "Replacement bus (pótlóbusz) for a tram or metro line"
+    replacement: Boolean!
+  }
 
-type Direction {
-  directionId: Int!
-  headsign: String!
-  stops: [Stop!]!
-}
+  type Direction {
+    directionId: Int!
+    "For a train or Volán line, up to three end stops joined by ' / '"
+    headsign: String!
+    "Every headsign its trips have, for matching departures to the direction"
+    headsigns: [String!]!
+    stops: [Stop!]!
+  }
 
-type RoutePaginated {
-  data: [Route!]!
-  total: Int
-  page: Int
-  limit: Int
-  pages: Int
-}
+  type RoutePaginated {
+    data: [Route!]!
+    total: Int
+    page: Int
+    limit: Int
+    pages: Int
+  }
 
-type Stop {
-  stopId: ID!
-  code: String
-  name: String
-  desc: String
-  lat: Float
-  lon: Float
-  zoneId: ID
-  url: String
-  locationType: LocationType
-  parentStation: ID
-  timezone: String
-  wheelchairBoarding: Int
-  routes: [Route]
-  trips: [Trip]
-}
+  type Stop {
+    stopId: ID!
+    code: String
+    name: String
+    desc: String
+    lat: Float
+    lon: Float
+    zoneId: ID
+    url: String
+    locationType: LocationType
+    parentStation: ID
+    timezone: String
+    wheelchairBoarding: Int
 
-type StopPaginated {
-  data: [Stop!]!
-  total: Int
-  page: Int
-  limit: Int
-  pages: Int
-}
+    # Custom fields
+    routes: [Route]
+    station: Station
+    "Where vehicles leaving this stop go, most frequent first"
+    headsigns: [String!]!
+  }
 
-type Trip {
-  route: Route
-  serviceId: ID!
-  tripId: ID!
-  headsign: String
-  directionId: Int
-  blockId: ID
-  shapeId: ID
-  agency: Agency
-  stops: [Stop]
-  stopTimes: [StopTime]
-  path: LineStringGeometry
-}
+  type StopPaginated {
+    data: [Stop!]!
+    total: Int
+    page: Int
+    limit: Int
+    pages: Int
+  }
 
-type StopTime {
-  trip: Trip
-  arrivalTime: String
-  departureTime: String
-  stop: Stop
-  stopSequence: Int
-  pickupType: Int
-  dropOffType: Int
-  shapeDistTraveled: Float
-}
+  type Trip {
+    route: Route
+    serviceId: ID!
+    tripId: ID!
+    headsign: String
+    directionId: Int
+    blockId: ID
+    shapeId: ID
 
-type VehiclePosition {
-  id: ID!
-  bearing: Float
-  latitude: Float
-  longitude: Float
-  speed: Float
-  currentStopSequence: Int
-  trip: Trip
-  tripStartDate: String
-  tripStartTime: String
-  congestationLevel: String
-  occupancyStatus: String
-  occupationPercentage: Float
-  vehicleId: ID
-  vehicleLabel: String
-  vehicleLicensePlate: String
-  vehicleWheelchairAccessible: Boolean
-  timestamp: DateTime
-  createdTimestamp: DateTime
-  expirationTimestamp: DateTime
-}
+    # Custom fields
+    agency: Agency
+    stops: [Stop]
+    stopTimes: [StopTime]
+    path: LineStringGeometry
+  }
 
-type Calendar {
-  serviceId: ID!
-  monday: Int
-  tuesday: Int
-  wednesday: Int
-  thursday: Int
-  friday: Int
-  saturday: Int
-  sunday: Int
-  startDate: String
-  endDate: String
-}
+  type StopTime {
+    trip: Trip
+    arrivalTime: String
+    departureTime: String
+    stop: Stop
+    stopSequence: Int
+    pickupType: Int
+    dropOffType: Int
+    shapeDistTraveled: Float
+  }
 
-input BboxInput {
-  minLat: Float!
-  minLon: Float!
-  maxLat: Float!
-  maxLon: Float!
-}
+  type VehiclePosition {
+    id: ID!
+    "Vehicle model, e.g. Mercedes-Benz Citaro C2G (BKK only)"
+    vehicleModel: String
+    bearing:  Float
+    latitude: Float
+    longitude: Float
+    speed: Float
+    currentStopSequence: Int
+    trip: Trip
+    tripStartDate: String
+    tripStartTime: String
+    congestationLevel: String
+    occupancyStatus: String
+    occupationPercentage: Float
+    vehicleId: ID
+    vehicleLabel: String
+    vehicleLicensePlate: String
+    vehicleWheelchairAccessible: Boolean
+    timestamp: DateTime
+    createdTimestamp: DateTime
+    expirationTimestamp: DateTime
+  }
+ 
 
-type AgencyPaginated {
-  data: [Agency!]!
-  total: Int
-  page: Int
-  limit: Int
-  pages: Int
-}
+  type Calendar {
+    serviceId: ID!
+    monday: Int
+    tuesday: Int
+    wednesday: Int
+    thursday: Int
+    friday: Int
+    saturday: Int
+    sunday: Int
+    startDate: String
+    endDate: String
+  }
 
-input RangeInput {
-  start: Date!
-  end: Date!
-}
+  input BboxInput {
+    minLat: Float!
+    minLon: Float!
+    maxLat: Float!
+    maxLon: Float!
+  }
 
-type Query {
-  agencies(limit: Int, page: Int): AgencyPaginated!
-  agency(id: ID!): Agency
-  routes(limit: Int, page: Int): RoutePaginated!
-  route(id: ID!): Route
-  stops(limit: Int, page: Int): StopPaginated!
-  stopsByBbox(bbox: BboxInput!): [Stop]!
-  stopsByRadius(lat: Float!, lon: Float!, radius: Float!): [Stop]!
-  stop(id: ID!): Stop
-  vehiclePositions: [VehiclePosition]!
-  shapes: FeatureCollection!
-  timetable(stopId: ID!, routeId: ID!, range: RangeInput): [TimetableEntry!]!
-}
+  type AgencyPaginated {
+    data: [Agency!]!
+    total: Int
+    page: Int
+    limit: Int
+    pages: Int
+  }
+
+  input RangeInput {
+    start: Date!
+    end: Date!
+  }
+
+  type Query {
+    agencies(limit: Int, page: Int): AgencyPaginated!
+    agency(id: ID!): Agency
+    routes(limit: Int, page: Int): RoutePaginated!
+    route(id: ID!): Route
+
+    stops(limit: Int, page: Int): StopPaginated!
+    stopsByBbox(bbox: BboxInput!): [Stop]!
+    stopsByRadius(lat: Float!, lon: Float!, radius: Float!): [Stop]!
+    stop(id: ID!): Stop
+
+    vehiclePositions(bbox: BboxInput): [VehiclePosition]!
+
+    "BKK lines as a GeoJSON FeatureCollection (JSON string): one simplified path per line and direction, for the map's Lines layer"
+    routeLines(types: [RouteType!]): String!
+
+    timetable(stopId: ID!, routeId: ID!, range: RangeInput): [TimetableEntry!]!
+
+    stations(limit: Int, page: Int, search: String): StationPaginated!
+    station(id: ID!): Station
+    stationsByRadius(lat: Float!, lon: Float!, radius: Float!): [Station!]!
+    "Stop groups served by at least two of the lines (all of them first), nearest first"
+    sharedStations(routeIds: [ID!]!, lat: Float, lon: Float): [SharedStation!]!
+    "Next departures from any of the stops, across all routes (with arrivals: true, also trips that end there, marked terminates; with perLine, at most that many per line and direction; with atLeast, when fewer than that are within 'hours', the next atLeast within 36 h)"
+    departures(stopIds: [ID!]!, routeIds: [ID!], limit: Int, hours: Int, atLeast: Int, after: DateTime, arrivals: Boolean, perLine: Int): [Departure!]!
+    trip(id: ID!, serviceDate: String): TripDetails
+    "Current and upcoming alerts touching any of these lines or stops (all when both are empty)"
+    alerts(routeIds: [ID!], stopIds: [ID!], lang: String): [Alert!]!
+  }
+

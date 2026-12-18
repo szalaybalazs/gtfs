@@ -113,7 +113,9 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     /// A tapped notification opens its trip.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let text = response.notification.request.content.userInfo["url"] as? String, let url = URL(string: text) else { return }
+        let info = response.notification.request.content.userInfo
+        // (a journey's warning: its button goes straight to the other ways on)
+        guard let text = info[response.actionIdentifier == ActiveJourney.waysAction ? "ways" : "url"] as? String, let url = URL(string: text) else { return }
         await MainActor.run { UIApplication.shared.open(url) }
     }
 }

@@ -1,0 +1,1 @@
+query Stations($limit: Int, $page: Int, $search: String) { stations(limit: $limit, page: $page, search: $search) { page pages total data { stationId name lat lon routes { routeId shortName color textColor type } stops { stopId name code lat lon headsigns routes { routeId shortName color textColor type } } } } }

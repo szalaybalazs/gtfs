@@ -166,11 +166,16 @@ final class RouteDetailsViewModel {
         return [directions.first?.stops.first?.name, directions.first?.stops.last?.name].compactMap { $0 }.joined(separator: " / ")
     }
 
+    /// In the order the API's answer is shown
+    private static func order(_ m: [Marker]) -> [Marker] { [.frontDoor, .replacement, .lowFloor, .demand, .circular].filter(m.contains) }
+
     private func showStored() async {
         guard route == nil, let stored = await ScheduleStore.shared.line(routeId), route == nil else { return }
         let known = Self.extras(routeId), first = stored.directions[0]
-        route = RouteDetail(line: stored.line, title: known?.title ?? Self.title(stored.directions),
-                            flags: known?.marks.compactMap(Marker.init) ?? [], directions: stored.directions)
+        // (never opened with a connection: the stored Routes list has the same title and marks)
+        let listed = known == nil ? RoutesViewModel.stored(routeId) : nil
+        route = RouteDetail(line: stored.line, title: known?.title ?? listed?.desc ?? listed?.longName ?? Self.title(stored.directions),
+                            flags: known?.marks.compactMap(Marker.init) ?? Self.order(listed?.marks ?? []), directions: stored.directions)
         directionId = first.directionId
         if !state.isLoading { state = .idle }
     }

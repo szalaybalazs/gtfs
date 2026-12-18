@@ -82,7 +82,7 @@ actor StopsSnapshotStore {
                       let dla = (p[2] as? NSNumber)?.doubleValue, let dlo = (p[3] as? NSNumber)?.doubleValue else { return nil }
                 let hs = (p[4] as? [Int] ?? []).compactMap { $0 >= 0 && $0 < heads.count ? heads[$0] : nil }
                 return Platform(stopId: sid, name: name, code: p[1] as? String, lat: lat + dla / 1e5, lon: lon + dlo / 1e5,
-                                headsigns: hs, routes: lines(p[5]))
+                                headsigns: hs, routes: lines(p[5]), feedName: p.count > 6 ? p[6] as? String : nil)
             }
             out.append(Station(stationId: id, name: name, lat: lat, lon: lon, routes: lines(s[4]), platforms: platforms))
         }
@@ -108,7 +108,7 @@ actor StopsSnapshotStore {
         if let places, places.version == version { return places.map }
         var map: [String: StopPlace] = [:]
         for st in stations {
-            for p in st.platforms { map[p.stopId] = StopPlace(name: p.name ?? st.name, stationId: st.stationId, lat: p.lat ?? st.lat, lon: p.lon ?? st.lon) }
+            for p in st.platforms { map[p.stopId] = StopPlace(name: p.feedName ?? p.name ?? st.name, stationId: st.stationId, lat: p.lat ?? st.lat, lon: p.lon ?? st.lon) }
         }
         places = (version, map)
         return map

@@ -274,7 +274,8 @@ export type Station = {
   lat: number
   lon: number
   routes: RouteRef[]
-  stops?: (StopSummary & { routes?: (RouteRef | null)[] | null; headsigns?: string[] })[]
+  /** `feedName`: the stop's own name in the feed where it isn't the group's ("Fővám tér M"), from the stops snapshot only */
+  stops?: (StopSummary & { routes?: (RouteRef | null)[] | null; headsigns?: string[]; feedName?: string })[]
 }
 
 export type StationsPage = { stations: { page: number; pages: number; total: number; data: Station[] } }

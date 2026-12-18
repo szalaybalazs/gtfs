@@ -4,6 +4,7 @@
 import ApolloAPI
 
 public extension Objects {
+  /// One vehicle leaving one stop
   static let Departure = ApolloAPI.Object(
     typename: "Departure",
     implementedInterfaces: [],

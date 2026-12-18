@@ -77,7 +77,7 @@ public class RoutesQuery: GraphQLQuery {
           .field("textColor", String?.self),
           .field("shortName", String?.self),
           .field("routeId", TimetableAPI.ID.self),
-            .field("type", GraphQLEnum<TimetableAPI.RouteType>?.self),
+          .field("type", GraphQLEnum<TimetableAPI.RouteType>?.self),
         ] }
 
         public var longName: String? { __data["longName"] }
@@ -87,7 +87,6 @@ public class RoutesQuery: GraphQLQuery {
         public var shortName: String? { __data["shortName"] }
         public var routeId: TimetableAPI.ID { __data["routeId"] }
         public var type: GraphQLEnum<TimetableAPI.RouteType>? { __data["type"] }
-
       }
     }
   }
