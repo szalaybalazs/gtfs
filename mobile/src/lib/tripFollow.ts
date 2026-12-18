@@ -51,6 +51,8 @@ export function restoreFollowed() {
   })
   try {
     journeyShown = !!activeJourney() && native.running() && !storage.getItem(KEY)
+    // A journey whose notification is gone (the app was ended or installed again): it comes back with the app open
+    journeyWaits = !!activeJourney() && !native.running() && !storage.getItem(KEY)
     const saved = JSON.parse(storage.getItem(KEY) ?? 'null') as Followed | null
     save(saved && native.running() ? saved : null)
   } catch {
@@ -183,7 +185,7 @@ const rideId = (r: RideLeg) => `${r.tripId}|${r.serviceDate}`
 let warned: { id: string; at: number } | null = null
 const WARNED_MS = 90_000
 /** The opened notification's rows */
-const MAX_ROWS = 6
+const MAX_ROWS = 8
 
 /**
  * The vehicle you are on or the next one to board; null: none left, or it is too early. A change that goes wrong uses the
@@ -205,7 +207,6 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
   const offAt = ride.stopsBetween > 0 ? alightAt - Math.max(45_000, Math.min(120_000, (alightAt - boardAt) / (ride.stopsBetween + 1))) : 0
   // What is up front (iOS: JourneyActivity.swift): where it goes (BKK's "via ► destination": the destination only), then where to
   // get off; the line is the badge beside it
-  const short = (r: RideLeg) => r.headsign?.split('►').at(-1)?.trim() || r.to.name
   // The rest of the way, a row per leg, from the vehicle it shows (and the walk to it), then arriving; the native side drops what is over
   type Row = { kind: 'ride' | 'walk' | 'more' | 'arrive'; line: string; lineColor: string; lineTextColor: string; text: string; time: string; endAt: number }
   const legs: Row[] = []
@@ -214,7 +215,8 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
     if (l.kind === 'ride') {
       const r = rideRoute(l)
       legs.push({ kind: 'ride', line: l.line, lineColor: hex(r.color, '#6b7280'), lineTextColor: hex(r.textColor, '#ffffff'), text: `${l.from.name} → ${l.to.name}`, time: clock(baseMs, l.dep), endAt: baseMs + l.arr * 1000 })
-    } else if (l.durationS >= 60) {
+    // (a walk between two vehicles is left out: every vehicle must fit, and the next row's time says it)
+    } else if (l.durationS >= 60 && l.role !== 'transfer') {
       const after = j.legs[i + 1]
       legs.push({ kind: 'walk', line: '', lineColor: '', lineTextColor: '', text: t('plan.walkMin', { n: Math.round(l.durationS / 60) }), time: clock(baseMs, l.start), endAt: baseMs + (after?.kind === 'ride' ? after.dep : j.arrival) * 1000 })
     }
@@ -241,12 +243,13 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
     alightId: alarm ? trouble.id : `${ride.tripId}|${ride.to.stopId}`,
     alight: alarm ? t('journey.others') : ride.to.name,
     // The title before it leaves and on the way; the line is the badge beside it
-    waiting: `→ ${short(ride)}`,
-    riding: t('follow.getOff', { stop: ride.to.name }),
+    // One sentence with the badge and the minutes (as iOS): "Leaves from" / "Get off at" small, the stop under it. When
+    // something is wrong, that takes the small line and the sentence is whole below
+    waiting: trouble ? t('journey.note.from', { stop: ride.from.name }) : ride.from.name,
+    riding: trouble ? t('follow.getOff', { stop: ride.to.name }) : ride.to.name,
     arrived: t('follow.there', { stop: ride.to.name }),
-    // Under the title: where it leaves from, then what comes after it; what is wrong goes before both, after its word on a chip
-    waitingText: t('journey.note.from', { stop: ride.from.name }),
-    ridingText: plan,
+    waitingText: t('journey.note.leaves'),
+    ridingText: t('journey.note.off'),
     alert: wrong ?? '',
     alertWord: trouble ? t(`journey.word.${trouble.kind}`) : '',
     alertLost: !!trouble && trouble.kind !== 'risky',

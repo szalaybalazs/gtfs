@@ -203,9 +203,8 @@ class TripFollowService : Service() {
       .setSilent(true)
       .setRequestPromotedOngoing(true)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-      .addAction(0, t.stop, stop)
     if (t.journey) {
-      // Drawn by us, closed and opened, with its own countdown: none in Android's header, which stays around it with the Stop button
+      // Drawn by us, closed and opened, with its own countdown: none in Android's header, which stays around it
       val chip = if (wrong) t.alertWord else ""
       val big = top(R.layout.trip_follow_big, t, title, text, chip, now)
       val rows = t.rows.filter { it.kind == "arrive" || it.endAt > now }
@@ -216,6 +215,8 @@ class TripFollowService : Service() {
         .setCustomBigContentView(big)
         .build()
     }
+    // (a followed trip only: a journey is ended on its page, which a touch opens; owner, 2026-12-18)
+    b.addAction(0, t.stop, stop)
     b.setLargeIcon(badge(t))
     // The countdown runs by itself
     if (now >= t.alightAt) b.setShowWhen(false)

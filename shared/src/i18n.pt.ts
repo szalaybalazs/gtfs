@@ -394,6 +394,8 @@ export const pt: Record<MessageKey, Message> = {
   'journey.word.missed': 'Perdido',
   'journey.word.risky': 'Arriscado',
   'journey.note.from': 'de {stop}',
+  'journey.note.leaves': 'Parte de',
+  'journey.note.off': 'Sair em',
   'journey.note.more': { one: '… mais {n} transbordo', other: '… mais {n} transbordos' },
   'journey.earlier': 'Partidas anteriores',
   'journey.alreadyLeft': 'Já partiram',
