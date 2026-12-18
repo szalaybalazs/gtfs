@@ -182,6 +182,8 @@ const rideId = (r: RideLeg) => `${r.tripId}|${r.serviceDate}`
 /** The last thing that went wrong and when it was warned about: sent once, and shown for this long */
 let warned: { id: string; at: number } | null = null
 const WARNED_MS = 90_000
+/** The opened notification's rows */
+const MAX_ROWS = 6
 
 /**
  * The vehicle you are on or the next one to board; null: none left, or it is too early. A change that goes wrong uses the
@@ -201,22 +203,28 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
   const wrong = trouble && troubleText(tf, trouble)
   // About the last stop before yours (the plan has no times of the stops between)
   const offAt = ride.stopsBetween > 0 ? alightAt - Math.max(45_000, Math.min(120_000, (alightAt - boardAt) / (ride.stopsBetween + 1))) : 0
-  // What is up front (iOS: JourneyActivity.swift): the line and where it goes (BKK's "via ► destination": the destination only)
+  // What is up front (iOS: JourneyActivity.swift): where it goes (BKK's "via ► destination": the destination only), then where to
+  // get off; the line is the badge beside it
   const short = (r: RideLeg) => r.headsign?.split('►').at(-1)?.trim() || r.to.name
-  const title = `${trouble ? `${t(`journey.word.${trouble.kind}`)} · ` : ''}${ride.line} → ${short(ride)}`
-  // The rest of the way, a row per leg, from the vehicle it shows (and the walk to it); the native side drops what is over
-  const rows: { line: string; lineColor: string; lineTextColor: string; text: string; time: string; endAt: number }[] = []
+  // The rest of the way, a row per leg, from the vehicle it shows (and the walk to it), then arriving; the native side drops what is over
+  type Row = { kind: 'ride' | 'walk' | 'more' | 'arrive'; line: string; lineColor: string; lineTextColor: string; text: string; time: string; endAt: number }
+  const legs: Row[] = []
   j.legs.forEach((l, i) => {
     if (i < step.at - (step.kind === 'ride' ? 0 : 1)) return
     if (l.kind === 'ride') {
       const r = rideRoute(l)
-      rows.push({ line: l.line, lineColor: hex(r.color, '#6b7280'), lineTextColor: hex(r.textColor, '#ffffff'), text: `${l.from.name} → ${l.to.name}`, time: `${clock(baseMs, l.dep)} – ${clock(baseMs, l.arr)}`, endAt: baseMs + l.arr * 1000 })
+      legs.push({ kind: 'ride', line: l.line, lineColor: hex(r.color, '#6b7280'), lineTextColor: hex(r.textColor, '#ffffff'), text: `${l.from.name} → ${l.to.name}`, time: clock(baseMs, l.dep), endAt: baseMs + l.arr * 1000 })
     } else if (l.durationS >= 60) {
       const after = j.legs[i + 1]
-      const last = i === j.legs.length - 1
-      rows.push({ line: '', lineColor: '', lineTextColor: '', text: `${t('plan.walkMin', { n: Math.round(l.durationS / 60) })}${last ? ` → ${l.to.name}` : ''}`, time: last ? clock(baseMs, j.arrival) : '', endAt: baseMs + (after?.kind === 'ride' ? after.dep : j.arrival) * 1000 })
+      legs.push({ kind: 'walk', line: '', lineColor: '', lineTextColor: '', text: t('plan.walkMin', { n: Math.round(l.durationS / 60) }), time: clock(baseMs, l.start), endAt: baseMs + (after?.kind === 'ride' ? after.dep : j.arrival) * 1000 })
     }
   })
+  // (what fits in the height Android gives an opened notification: the next legs, how many changes are left out, arriving)
+  const fits = legs.length > MAX_ROWS - 1 ? legs.slice(0, MAX_ROWS - 2) : legs
+  const out = legs.slice(fits.length)
+  const rows: Row[] = [...fits]
+  if (out.length) rows.push({ kind: 'more', line: '', lineColor: '', lineTextColor: '', text: t('journey.note.more', { n: out.filter((r) => r.kind === 'ride').length }), time: '', endAt: out.at(-1)!.endAt })
+  rows.push({ kind: 'arrive', line: '', lineColor: '', lineTextColor: '', text: j.legs.at(-1)?.to.name ?? '', time: clock(baseMs, j.arrival), endAt: 0 })
   if (trouble && warned?.id !== trouble.id) warned = { id: trouble.id, at: now }
   if (!trouble) warned = null
   const alarm = !!trouble && now - warned!.at < WARNED_MS
@@ -232,13 +240,21 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
     warnAt: alarm ? 1 : offAt,
     alightId: alarm ? trouble.id : `${ride.tripId}|${ride.to.stopId}`,
     alight: alarm ? t('journey.others') : ride.to.name,
-    waiting: title,
-    riding: title,
+    // The title before it leaves and on the way; the line is the badge beside it
+    waiting: `→ ${short(ride)}`,
+    riding: t('follow.getOff', { stop: ride.to.name }),
     arrived: t('follow.there', { stop: ride.to.name }),
-    // Under the title: where it leaves from and when, then where to get off; what is wrong goes before both
-    waitingText: t('journey.note.board', { stop: ride.from.name, time: clock(baseMs, ride.dep) }),
-    ridingText: `${t('follow.getOff', { stop: ride.to.name })} · ${clock(baseMs, ride.arr)}`,
+    // Under the title: where it leaves from, then what comes after it; what is wrong goes before both, after its word on a chip
+    waitingText: t('journey.note.from', { stop: ride.from.name }),
+    ridingText: plan,
     alert: wrong ?? '',
+    alertWord: trouble ? t(`journey.word.${trouble.kind}`) : '',
+    alertLost: !!trouble && trouble.kind !== 'risky',
+    // The countdown beside them: minutes, or the time on the clock from an hour up
+    journey: true,
+    minutes: t('unit.min'),
+    boardTime: clock(baseMs, ride.dep),
+    alightTime: clock(baseMs, ride.arr),
     rows,
     warning: alarm ? wrong! : t('follow.next'),
     stop: t('follow.stop'),

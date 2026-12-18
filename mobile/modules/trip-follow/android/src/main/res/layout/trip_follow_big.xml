@@ -5,29 +5,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/trip_follow_title"
-        style="@style/TextAppearance.Compat.Notification.Title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:singleLine="true" />
-
-    <TextView
-        android:id="@+id/trip_follow_text"
-        style="@style/TextAppearance.Compat.Notification"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:singleLine="true" />
-
-    <ProgressBar
-        android:id="@+id/trip_follow_progress"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:visibility="gone" />
+    <include layout="@layout/trip_follow_small" />
 
     <LinearLayout
         android:id="@+id/trip_follow_rows"

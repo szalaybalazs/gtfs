@@ -8,8 +8,10 @@ import expo.modules.kotlin.records.Record
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A leg of the rest of a started journey: the line's badge (none: a walk), from → to, its times; it goes once it is over */
+/** A row of the rest of a started journey: a ride (the line's badge, from → to), a walk, "… 2 more changes" or arriving; when it starts. It goes once it is over. */
 class Leg : Record {
+  /** ride, walk, more, arrive */
+  @Field var kind: String = "ride"
   @Field var line: String = ""
   @Field var lineColor: String = "#6b7280"
   @Field var lineTextColor: String = "#ffffff"
@@ -44,6 +46,14 @@ class Followed : Record {
   @Field var waitingText: String = ""
   @Field var ridingText: String = ""
   @Field var alert: String = ""
+  /** What is wrong in a word, for a chip before `alert`: red (it won't be caught) or amber (it is tight) */
+  @Field var alertWord: String = ""
+  @Field var alertLost: Boolean = false
+  /** A started journey: drawn by us, with the countdown large in "min" (`minutes`), or as these times on the clock from an hour up */
+  @Field var journey: Boolean = false
+  @Field var minutes: String = ""
+  @Field var boardTime: String = ""
+  @Field var alightTime: String = ""
   /** A started journey: the rest of the way, shown when the notification is opened */
   @Field var rows: List<Leg> = emptyList()
   @Field var warning: String = ""
@@ -78,9 +88,16 @@ class Followed : Record {
     put("waitingText", waitingText)
     put("ridingText", ridingText)
     put("alert", alert)
+    put("alertWord", alertWord)
+    put("alertLost", alertLost)
+    put("journey", journey)
+    put("minutes", minutes)
+    put("boardTime", boardTime)
+    put("alightTime", alightTime)
     put("rows", JSONArray().apply {
       rows.forEach { r ->
         put(JSONObject().apply {
+          put("kind", r.kind)
           put("line", r.line)
           put("lineColor", r.lineColor)
           put("lineTextColor", r.lineTextColor)
@@ -117,10 +134,17 @@ class Followed : Record {
         waitingText = o.optString("waitingText")
         ridingText = o.optString("ridingText")
         alert = o.optString("alert")
+        alertWord = o.optString("alertWord")
+        alertLost = o.optBoolean("alertLost")
+        journey = o.optBoolean("journey")
+        minutes = o.optString("minutes")
+        boardTime = o.optString("boardTime")
+        alightTime = o.optString("alightTime")
         val saved = o.optJSONArray("rows")
         rows = (0 until (saved?.length() ?: 0)).map { i ->
           val r = saved!!.getJSONObject(i)
           Leg().apply {
+            kind = r.optString("kind", "ride")
             line = r.optString("line")
             lineColor = r.optString("lineColor")
             lineTextColor = r.optString("lineTextColor")
