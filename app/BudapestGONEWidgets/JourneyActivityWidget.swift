@@ -52,9 +52,9 @@ struct JourneyActivityWidget: Widget {
             } compactLeading: {
                 if let line = step?.line { LineBadge(line: line, fit: true, pill: true).scaleEffect(0.9) } else { Image(systemName: "figure.walk") }
             } compactTrailing: {
-                Minutes(step: step).font(.system(size: 14, weight: .semibold)).frame(maxWidth: 52)
+                Minutes(step: step, countdown: state.countdown, short: true).font(.system(size: 14, weight: .semibold)).frame(maxWidth: 52)
             } minimal: {
-                Minutes(step: step).font(.system(size: 11, weight: .semibold)).minimumScaleFactor(0.6)
+                Minutes(step: step, countdown: state.countdown, short: true).font(.system(size: 11, weight: .semibold)).minimumScaleFactor(0.6)
             }
             .widgetURL(url)
         }
@@ -73,14 +73,25 @@ private struct Mark: View {
     }
 }
 
-/// "5 min", counted down by the system in whole minutes, also while the app sleeps
+/// How long until the step ends. Counted down by the system, also while the app sleeps: "1 hr, 30 min", then "42 min". With the
+/// app awake (`countdown`, see ContentState): "3 hr" from two hours up, "2½ min" under three minutes, seconds in the last one.
+/// The last walk has none: nobody walks to the second, and there is no hurry any more (owner, 2026-12-18).
 private struct Minutes: View {
     let step: JourneyActivityAttributes.Step?
+    var countdown: String? = nil
+    /// The island's small ends: one field only
+    var short = false
     var body: some View {
-        if let end = step?.until {
-            Text(.currentDate, format: .timer(countingDownIn: end.addingTimeInterval(-12 * 3600)..<end, showsHours: false, maxFieldCount: 1, maxPrecision: .seconds(60)))
-                .textVariant(.sizeDependent).monospacedDigit().lineLimit(1).multilineTextAlignment(.trailing)
-                .environment(\.locale, L10n.locale)
+        if step?.kind == .walk { Image(systemName: "figure.walk") }
+        else if let end = step?.until {
+            if let countdown, countdown != "h", countdown != "s" { Text(countdown).monospacedDigit().lineLimit(1) }
+            else {
+                let hours = countdown == "h", seconds = countdown == "s"
+                Text(.currentDate, format: .timer(countingDownIn: end.addingTimeInterval(-12 * 3600)..<end, showsHours: !seconds, maxFieldCount: hours || seconds || short ? 1 : 2,
+                                                  maxPrecision: .seconds(hours ? 3600 : seconds ? 1 : 60)))
+                    .textVariant(.sizeDependent).monospacedDigit().lineLimit(1).multilineTextAlignment(.trailing)
+                    .environment(\.locale, L10n.locale)
+            }
         } else { Image(systemName: "checkmark") }
     }
 }
@@ -90,7 +101,7 @@ private struct Headline: View {
     let step: JourneyActivityAttributes.Step?
 
     private var minutes: some View {
-        Minutes(step: step).font(.system(size: 28, weight: .bold)).frame(maxWidth: 104, alignment: .trailing)
+        Minutes(step: step, countdown: state.countdown).font(.system(size: 28, weight: .bold)).minimumScaleFactor(0.6).frame(maxWidth: 150, alignment: .trailing)
     }
 
     private var title: String {
@@ -111,7 +122,7 @@ private struct Headline: View {
             }
             Spacer(minLength: 8)
             // (as a mask: iOS 27.2 draws a shortened text in the light theme's black, whatever the theme)
-            minutes.hidden().overlay { Rectangle().fill(.primary).mask { minutes } }
+            if step?.kind != .walk { minutes.hidden().overlay { Rectangle().fill(.primary).mask { minutes } } }
         }
     }
 }

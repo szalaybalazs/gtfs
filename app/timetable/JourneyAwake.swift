@@ -18,6 +18,8 @@ final class JourneyAwake: NSObject, CLLocationManagerDelegate {
     private var wanted = false, on = false
     /// The app is not in front: nothing is drawn, so nothing is asked that only the screen needs
     private(set) var behind = false
+    /// The app is kept awake now: what it alone can keep right on the lock screen may be shown (JourneyActivity's countdown)
+    var running: Bool { on }
 
     override init() {
         super.init()

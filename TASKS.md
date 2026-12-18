@@ -1027,6 +1027,11 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   times when late (the due one crossed out, the real arrival, the real departure). The crossed-out one is gone there: real arrival, real departure
   (`stopTimes`, `TripView.swift`). If the owner meant the journey page's rows, that is still to do.
 - **3. The journey page's layout:** "These go there too" stays, but the page is cluttered: paddings and spacing to be looked at with (1).
+- **4. The lock screen's steps (iOS, built 2026-12-18, not seen on the phone):** no "Leave for" step: from the start it says where the first
+  vehicle leaves from and counts down to its departure. The countdown is the system's ("1 hr, 30 min", then "42 min"), right with the app asleep;
+  while the app is kept awake (`JourneyAwake.running`) it is whole hours from two hours up, half minutes under three ("2½ min") and seconds in the
+  last minute (`ContentState.countdown`). The last walk says "Walk to" and the place, with no time. Not asked for and not changed: the app's own
+  bar ("Leave in 5 min") and Android's notification.
 - **Done 2026-12-18 (iOS, Android, web; iOS built and on the phone, the others type-checked):** "Other ways on" lists one way per path (where it
   gets on and off, whichever lines: `distinctWays`), three at most, two departures only when there is one path; the plan it would replace is above
   them, its times crossed out once its vehicle is gone; Start journey goes back to the list of plans.

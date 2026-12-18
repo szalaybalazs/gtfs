@@ -77,12 +77,11 @@ enum JourneyActivity {
             if j.arrival > steps.last?.until ?? now { steps.append(step(.walk, nil, end, j.arrival)) }
         }
         switch at.step {
-        case .leave(let i, let r, let until):
-            steps.append(step(.leave, r, r?.from.name ?? end, until))
-            if r == nil { steps.append(step(.walk, nil, end, j.arrival)) } else { ahead(from: i, boarded: false) }
-        case .board(let i, let r, _):
+        // Not when to leave: when the vehicle leaves from its stop, and how long until then (owner, 2026-12-18)
+        case .leave(let i, let r?, _), .board(let i, let r, _):
             ahead(from: i, boarded: false)
             if let t = at.trouble, t.at == i, t.kind != .risky { steps = [step(.board, r, r.from.name ?? "", r.departure)] }
+        case .leave(_, nil, _): steps.append(step(.walk, nil, end, j.arrival))
         case .ride(let i, _, _): ahead(from: i, boarded: true)
         case .walk(let until): steps.append(step(.walk, nil, end, until))
         case .there: break
@@ -90,6 +89,18 @@ enum JourneyActivity {
         let now = at.step.ride, rides = j.rides.filter { r in now.map { r.departure >= $0.departure } ?? false }.map(\.line)
         // (an activity holds 4 KB: the first two steps are all that is ever drawn)
         return .init(steps: Array(steps.prefix(2)), rides: Array(rides.prefix(5)), arrival: j.arrival, destination: end,
-                     trouble: at.trouble?.text, risky: at.trouble?.kind == .risky, troubleWord: at.trouble?.word)
+                     trouble: at.trouble?.text, risky: at.trouble?.kind == .risky, troubleWord: at.trouble?.word, countdown: countdown(steps.first))
+    }
+
+    /// Whole hours from two hours up, half minutes under three, seconds in the last minute: only while the app is kept awake
+    /// (it is asked every 10 s then), since asleep nobody would change it on and it would stand still. A walk has none.
+    private static func countdown(_ step: JourneyActivityAttributes.Step?) -> String? {
+        guard let step, step.kind != .walk, JourneyAwake.shared.running else { return nil }
+        let s = step.until.timeIntervalSinceNow
+        if s >= 2 * 3600 { return "h" }
+        if s >= 180 || s <= 0 { return nil }
+        if s < 60 { return "s" }
+        let c = Countdown.upcoming(s)
+        return [c.value, c.unit].compactMap { $0 }.joined(separator: " ")
     }
 }
