@@ -40,7 +40,7 @@ struct HomeView: View {
                     HomeTabs(store: store, edit: editing ? tabMenu : nil, add: editing ? { tabName = ""; tabPrompt = .new } : nil, alerted: editing ? [] : alerted)
                 }
                 // What is wrong now, or from tomorrow, on this tab's lines (T-78); a dot marks the other tabs that have some
-                if !editing { AlertsSection(routeIds: store.alertRouteIds(on: store.tab), within: ServiceAlert.soon).id(store.tab) }
+                if !editing { AlertsSection(routeIds: store.alertRouteIds(on: store.tab), within: ServiceAlert.soon, folded: true).id(store.tab) }
                 favourites
                     .id(store.tab)
                     .transition(.opacity)

@@ -269,6 +269,8 @@ struct AlertsSection: View {
     var gapBelow: CGFloat? = nil
     /// Only the alerts that have started or start within this long
     var within: TimeInterval? = nil
+    /// Home: nothing open until asked, one bar that says how many there are, so the departures stay at the top (owner, 2026-12-18)
+    var folded = false
     @State private var fetched: [ServiceAlert]?
     /// Until the page's own answer is here, what was last known: the first drawing has them, so nothing is pushed down later
     private var alerts: [ServiceAlert] {
@@ -286,7 +288,7 @@ struct AlertsSection: View {
         return VStack(spacing: 8) {
             if !alerts.isEmpty {
                 let (ongoing, planned) = ServiceAlert.split(alerts)
-                let shown = ServiceAlert.shown(ongoing: ongoing, planned: planned)
+                let shown = folded ? [] : ServiceAlert.shown(ongoing: ongoing, planned: planned)
                 let shownIds = Set(shown.map(\.id))
                 let moreOngoing = ongoing.filter { !shownIds.contains($0.id) }.count
                 let morePlanned = planned.filter { !shownIds.contains($0.id) }.count
@@ -298,7 +300,7 @@ struct AlertsSection: View {
                     if moreOngoing + morePlanned > 0 {
                         Button { withAnimation(.smooth(duration: 0.3)) { expanded.toggle() } } label: {
                             HStack(spacing: 12) {
-                                Text(expanded ? tr("Show less") : [moreOngoing > 0 ? tr("\(moreOngoing) more ongoing") : nil, morePlanned > 0 ? tr("\(morePlanned) planned") : nil]
+                                Text(expanded ? tr("Show less") : folded ? tr("\(alerts.count) service changes") : [moreOngoing > 0 ? tr("\(moreOngoing) more ongoing") : nil, morePlanned > 0 ? tr("\(morePlanned) planned") : nil]
                                     .compactMap { $0 }.joined(separator: " · "))
                                     .font(.app(size: 17, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
                                 Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.app(size: 14, weight: .semibold)).opacity(0.6)
