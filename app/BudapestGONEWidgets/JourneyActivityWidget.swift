@@ -23,7 +23,7 @@ struct JourneyActivityWidget: Widget {
                     .background(state.troubleTint.opacity(0.55)) }
                 VStack(alignment: .leading, spacing: 10) {
                     Headline(state: state, step: step)
-                    Ahead(state: state, stale: context.isStale)
+                    if step?.line != nil { Ahead(state: state, stale: context.isStale) }
                 }
                 .padding(.horizontal, 16).padding(.top, state.trouble == nil ? 14 : 12).padding(.bottom, 12)
             }
@@ -146,6 +146,15 @@ private struct Headline: View {
     /// line and "Get off at", then the stop, large. So the large text is what to look for: on the vehicle's front, then on its display.
     var body: some View {
         let place = step?.place ?? state.destination, waiting = step?.line != nil && step?.kind != .ride
+        // The last walk, or there: one line, with the arrival beside it (a line for each was mostly empty)
+        if step?.line == nil {
+            HStack(alignment: .firstTextBaseline) {
+                (Text(title + (step == nil ? "" : " ")).foregroundStyle(.secondary) + Text(step == nil ? "" : place).fontWeight(.semibold))
+                    .font(.system(size: 17)).lineLimit(2).minimumScaleFactor(0.8)
+                Spacer(minLength: 8)
+                Text(tr("arrive \(TimeFormat.clock(state.arrival))")).font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+            }
+        } else {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
@@ -165,6 +174,7 @@ private struct Headline: View {
             // (as a mask: iOS 27.2 draws a shortened text in the light theme's black, whatever the theme)
             if step?.kind != .walk { minutes.hidden().overlay { Rectangle().fill(.primary).mask { minutes } } }
         }
+        }
     }
 }
 
@@ -176,13 +186,16 @@ private struct Ahead: View {
         // (off one vehicle, the next is the one shown above)
         let rides = state.rides.dropFirst(stale && state.steps.first?.kind == .ride ? 1 : 0)
         HStack(spacing: 6) {
-            ForEach(Array(rides.enumerated()), id: \.offset) { i, line in
-                if i > 0 { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary) }
-                LineBadge(line: line, fit: true)
+            // (on the last vehicle, or walking: no row of lines, it would repeat the badge above; only the arrival, lower)
+            if rides.count > 1 {
+                ForEach(Array(rides.enumerated()), id: \.offset) { i, line in
+                    if i > 0 { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary) }
+                    LineBadge(line: line, fit: true)
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
             Text(tr("arrive \(TimeFormat.clock(state.arrival))")).foregroundStyle(.secondary)
         }
-        .font(.system(size: 13, weight: .medium)).monospacedDigit().lineLimit(1).frame(minHeight: 24)
+        .font(.system(size: 13, weight: .medium)).monospacedDigit().lineLimit(1).frame(minHeight: rides.count > 1 ? 24 : 0)
     }
 }

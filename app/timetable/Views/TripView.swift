@@ -312,8 +312,9 @@ private struct TripStopRow: View {
                     let cut = min(max(greyTo, top), bottom)
                     VStack(spacing: 0) {
                         Color.clear.frame(height: top)
-                        color.opacity(0.45).frame(height: cut - top)
-                        color.frame(height: bottom - cut)
+                        // (the line starts round at the first stop: it is seen before the stop's dot comes in over it)
+                        color.opacity(0.45).frame(height: cut - top).clipShape(UnevenRoundedRectangle(topLeadingRadius: first ? 4 : 0, topTrailingRadius: first ? 4 : 0))
+                        color.frame(height: bottom - cut).clipShape(UnevenRoundedRectangle(topLeadingRadius: first && cut <= top ? 4 : 0, topTrailingRadius: first && cut <= top ? 4 : 0))
                         Color.clear.frame(height: 48 - bottom)
                     }
                     .frame(width: 8)
@@ -402,18 +403,36 @@ private struct EarlierStops<Rows: View>: View {
                 VStack(spacing: 0) { rows(grown || reduceMotion) }
                     .frame(height: grown ? Self.rowHeight * CGFloat(count) : Self.closedHeight, alignment: .bottom)
                     .clipped()
+                    // The line's upper end, while the rows come: the same drip the closed fold shows, in the same place, drawn back
+                    // as they arrive. One line all the way: the fold's own is gone at once (two over each other were darker)
+                    .mask {
+                        HStack(spacing: 0) {
+                            Rectangle().frame(width: lineX - 4)
+                            VStack(spacing: 0) {
+                                Drip().frame(width: 8, height: atTop && !grown ? Self.closedHeight : 0)
+                                Rectangle()
+                            }
+                            .frame(width: 16)
+                            Rectangle()
+                        }
+                    }
                     .onAppear { withAnimation(reduceMotion ? nil : .smooth(duration: 0.5)) { grown = true } }
             }
             if !grown { button.transition(.opacity.animation(.easeOut(duration: 0.15))) }
         }
     }
 
+    /// Where the line's 8 points start in a row
+    private var lineX: CGFloat { (indented ? 8 + 34 * TextScale.factor : 12) + 10 }
+
     private var button: some View {
         Button { opened = true } label: {
             HStack(spacing: 0) {
-                if indented { Color.clear.frame(width: 34).padding(.leading, 8) }
-                LinearGradient(colors: [color.opacity(atTop ? 0 : 0.45), color.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                if indented { Color.clear.frame(width: 34 * TextScale.factor).padding(.leading, 8) }
+                // At the top of the list the line begins as a drip: a point that widens to the line (owner, 2026-12-18)
+                Group { if atTop { Drip().fill(color.opacity(0.45)) } else { color.opacity(0.45) } }
                     .frame(width: 8, height: Self.closedHeight)
+                    .opacity(opened ? 0 : 1)
                     .frame(width: 28)
                     .padding(.trailing, 6)
                 HStack(spacing: 5) {
@@ -428,5 +447,21 @@ private struct EarlierStops<Rows: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowButtonStyle())
+    }
+}
+
+/// A line's beginning: a round point at the top that widens to the full width at the bottom, quickly at first
+private struct Drip: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        guard r.height > 0 else { return p }
+        let tip = min(1.2, r.width / 2), h = r.height
+        p.move(to: CGPoint(x: r.midX - tip, y: r.minY + tip))
+        p.addArc(center: CGPoint(x: r.midX, y: r.minY + tip), radius: tip, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+        p.addCurve(to: CGPoint(x: r.maxX, y: r.maxY), control1: CGPoint(x: r.midX + tip, y: r.minY + h * 0.55), control2: CGPoint(x: r.maxX, y: r.minY + h * 0.6))
+        p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        p.addCurve(to: CGPoint(x: r.midX - tip, y: r.minY + tip), control1: CGPoint(x: r.minX, y: r.minY + h * 0.6), control2: CGPoint(x: r.midX - tip, y: r.minY + h * 0.55))
+        p.closeSubpath()
+        return p
     }
 }
