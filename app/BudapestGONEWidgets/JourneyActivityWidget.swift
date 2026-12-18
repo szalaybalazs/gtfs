@@ -135,8 +135,10 @@ private struct Headline: View {
     /// On the last vehicle: nothing comes after it
     var last = false
 
+    /// (no wider than "12 min" and hardly shrinking: with room for them, shrunk or not, the system's countdown writes whole words,
+    /// "7 minutes", "0 seconds": seen in the simulator, 2026-12-18)
     private var minutes: some View {
-        Minutes(step: step, countdown: state.countdown).font(.system(size: 28, weight: .bold)).minimumScaleFactor(0.6).frame(maxWidth: 150, alignment: .trailing)
+        Minutes(step: step, countdown: state.countdown).font(.system(size: 28, weight: .bold)).minimumScaleFactor(0.9).frame(minWidth: 84, maxWidth: 112, alignment: .trailing)
     }
 
     private var title: String {
@@ -160,7 +162,7 @@ private struct Headline: View {
     }
 
     /// Each state is one sentence with its minutes (owner, 2026-12-18):
-    /// - leaving: a walker and "Leave for", then the stop, large: no vehicle yet, so it can't be taken for waiting at the stop;
+    /// - leaving: "Start walking to", then the stop, large: no vehicle yet, so it can't be taken for waiting at the stop;
     /// - waiting: the line and where it is headed, then "Leaves from <stop>";
     /// - on board: "Get off <small badge> at", then the stop, large: the heading no longer matters;
     /// - the last vehicle has the arrival under its minutes (no row of lines below it); the last walk and "there" are one line.
@@ -179,11 +181,7 @@ private struct Headline: View {
                 VStack(alignment: .leading, spacing: 3) {
                     switch step?.kind {
                     case .leave:
-                        HStack(spacing: 6) {
-                            Image(systemName: "figure.walk").font(.system(size: 15, weight: .semibold))
-                            Text(tr("Leave for"))
-                        }
-                        .font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1).frame(minHeight: 24)
+                        Text(tr("Start walking to")).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1).frame(minHeight: 24)
                         Text(place).font(.system(size: 19, weight: .bold)).lineLimit(2).minimumScaleFactor(0.75)
                     case .ride:
                         let (a, b) = around(tr("Get off %@ at"))
@@ -204,6 +202,8 @@ private struct Headline: View {
                             .font(.system(size: 15)).lineLimit(2).minimumScaleFactor(0.85)
                     }
                 }
+                // (first: the countdown takes all the width it is offered, and a stop's name wrapped beside an empty half)
+                .layoutPriority(1)
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
                     // (as a mask: iOS 27.2 draws a shortened text in the light theme's black, whatever the theme)
