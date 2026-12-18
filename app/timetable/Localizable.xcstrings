@@ -2575,7 +2575,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Indulás gyalog ide:"
+            "value" : "Indulás ide"
           }
         },
         "pt-PT" : {
@@ -4938,6 +4938,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Iniciar viagem"
+          }
+        }
+      }
+    },
+    "Start walking to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indulás gyalog ide:"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comece a caminhar até"
           }
         }
       }
