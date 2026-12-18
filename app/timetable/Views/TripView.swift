@@ -466,8 +466,14 @@ private struct EarlierStops<Rows: View>: View {
             .padding(.leading, indented ? 0 : 12)
             .contentShape(Rectangle())
         }
-        .buttonStyle(RowButtonStyle())
+        // (no pressed look: the row's grey showed through the drip and stayed over it as the stops came; the list opening
+        // at once is the answer to the touch)
+        .buttonStyle(Still())
     }
+}
+
+private struct Still: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
 /// A line's beginning: a round point at the top that widens to the full width at the bottom, quickly at first
