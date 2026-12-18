@@ -1054,7 +1054,7 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 
 ## T-73: Our own address search, instead of Photon
 
-- **Status:** idea
+- **Status:** parked 2026-12-18 (sized up and options weighed, see below; other features first)
 - **Added:** 2026-12-16
 - **Area:** `server/src/jobs/`, `shared/src/planner/placeSearch.ts`
 - **Why:** photon.komoot.io refused connections twice on 2026-12-16, with minutes of answering in between. The web then has no
@@ -1073,6 +1073,15 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   phone's own lookup (Android) or Apple Maps (iOS) when online; Photon is the same data and can go. The BBBike extract (61.6 MB) covers only
   18.76–19.41, 47.33–47.66 (no Szentendre, Vác, Százhalombatta). `osmPbf.ts` reads no relations: no town boundaries to tell two Petőfi utca
   apart (`addr:city`, postcode or the nearest place node instead). ODbL: "© OpenStreetMap contributors" in the app. About 5 days, 2 more for iOS.
+- **If addresses only need to work online (options weighed 2026-12-18, quotas from memory: check before building):**
+  1. Apple Maps Server API (the favourite): the same results as iOS, businesses included, free with the Apple developer account (about 25,000
+     requests a day); needs a signed token, so a small Lambda handing out short-lived ones. To check first: Apple's terms for use from an Android app.
+  2. Google Places Autocomplete: the best coverage of businesses; a free monthly allowance, but a billing account with a card.
+  3. Geoapify, LocationIQ, MapTiler: free tiers of a few thousand requests a day; the same OpenStreetMap data as Photon, so more reliable, not better.
+  4. HERE: good businesses, a free tier, untried in Budapest.
+  Not Nominatim's public server (its policy forbids search as you type). A middle way: the offline file for streets and house numbers (about
+  1.5 MB) and Apple's search online for businesses.
+- **Owner, 2026-12-18:** parked: keep these in mind, other features first.
 - **Done when:** "Hajós utca 12" is found on Android in airplane mode as it is typed, and Photon is gone or only a fallback.
 
 ## T-74: Following one trip becomes part of the plan
