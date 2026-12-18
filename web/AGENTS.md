@@ -2,6 +2,10 @@
 
 React 19 + Vite 8 + TanStack Query + Tailwind 4 PWA, pnpm. No test runner; Storybook exists (`pnpm storybook`, always on port 5890, reserved for it; never run it on 6006).
 
+**What it is for (owner, 2026-12-18):** the owner's way to try things in a browser; people will use the iOS and Android apps. Working offline is
+not a requirement here: don't build or keep anything for the web's offline use alone. The stored schedule stays, because it is what makes
+departures appear at once and it is the code Android runs.
+
 ## Commands (run from web/)
 - Type-check: `npx tsc -b` (what `pnpm build` runs first). Lint: `npx oxlint <paths>` (a few existing warnings in
   `useGeolocation.ts`, `glmap.ts`).

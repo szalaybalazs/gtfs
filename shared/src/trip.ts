@@ -109,15 +109,16 @@ export function stopTimes(s: TripStop, first: boolean, last: boolean) {
   const main = last ? arrival : departure
   const delay = last ? (s.arrivalDelay ?? s.departureDelay) : (s.departureDelay ?? s.arrivalDelay)
   const status: RealtimeStatus = realtimeStatus(s.realtime, delay)
+  // Show the arrival too when the vehicle waits here for a minute or more
+  const waits = !last && !first && departure.getTime() - arrival.getTime() >= 60_000
   return {
     arrival,
     main,
     delay,
     status,
-    /** The time it was due, when it runs late or early */
-    scheduled: (status === 'late' || status === 'early') && delay != null ? new Date(main.getTime() - delay * 1000) : null,
-    // Show the arrival too when the vehicle waits here for a minute or more
-    waits: !last && !first && departure.getTime() - arrival.getTime() >= 60_000,
+    /** The time it was due, when it runs late or early. Not beside an arrival: three times in a row were too many (owner, 2026-12-18) */
+    scheduled: !waits && (status === 'late' || status === 'early') && delay != null ? new Date(main.getTime() - delay * 1000) : null,
+    waits,
   }
 }
 

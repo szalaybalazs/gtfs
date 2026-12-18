@@ -1019,8 +1019,9 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **1. Coloured text doesn't read:** red text on the warning card is hard to read when it is long, worst in dark mode; so are the green, red
   and yellow times of the lock screen's Live Activity. Another way to show the state is needed (a dot, a filled card, an icon), the same on iOS,
   Android and web. Sketches were shown in the session of 2026-12-18.
-- **2. A very late vehicle's stop:** a stop with an arrival and a later departure shows both crossed out with the real ones beside them, four times
-  in all. The arrival could show only the real time. Screenshot to come from the owner.
+- **2. A very late vehicle's stop (done 2026-12-18, no screenshot, from the owner's words):** on a trip's page a stop where the vehicle waits showed three
+  times when late (the due one crossed out, the real arrival, the real departure). The crossed-out one is gone there: real arrival, real departure
+  (`stopTimes`, `TripView.swift`). If the owner meant the journey page's rows, that is still to do.
 - **3. The journey page's layout:** "These go there too" stays, but the page is cluttered: paddings and spacing to be looked at with (1).
 - **Done 2026-12-18 (iOS, Android, web; iOS built and on the phone, the others type-checked):** "Other ways on" lists one way per path (where it
   gets on and off, whichever lines: `distinctWays`), three at most, two departures only when there is one path; the plan it would replace is above
@@ -1051,7 +1052,9 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Idea:** the import already reads OpenStreetMap's Budapest extract about once a month for the walks. Take the streets, house numbers
   and named places from it too and publish them as one more schedule file: searched on the device, offline, as fast as stops, no AWS cost.
   Measure the size first (a guess: under 1 MB for streets and house numbers).
-- **Done when:** "Hajós utca 12" is found on web and Android in airplane mode, and Photon is gone or only a fallback.
+- **Owner, 2026-12-18:** Photon cuts out too often on Android to rely on at all. The phone's own lookup can't replace it alone: it answers whole
+  addresses only, one answer, nothing while typing, and it needs the network too. This file is the way; the web needs it only as far as it comes free.
+- **Done when:** "Hajós utca 12" is found on Android in airplane mode as it is typed, and Photon is gone or only a fallback.
 
 ## T-74: Following one trip becomes part of the plan
 

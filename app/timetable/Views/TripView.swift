@@ -334,7 +334,8 @@ private struct TripStopRow: View {
                     .opacity(passed ? 0.45 : 1)
                     .modifier(arrival)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    if (status == .late || status == .early), let delay {
+                    // (not beside an arrival: three times in a row were too many; owner, 2026-12-18)
+                    if !waits, (status == .late || status == .early), let delay {
                         Text(TimeFormat.clock(main.addingTimeInterval(-Double(delay))))
                             .font(.app(size: 12)).strikethrough().foregroundStyle(Theme.secondary)
                     }
