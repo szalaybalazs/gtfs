@@ -1064,6 +1064,15 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   Measure the size first (a guess: under 1 MB for streets and house numbers).
 - **Owner, 2026-12-18:** Photon cuts out too often on Android to rely on at all. The phone's own lookup can't replace it alone: it answers whole
   addresses only, one answer, nothing while typing, and it needs the network too. This file is the way; the web needs it only as far as it comes free.
+- **Sized up 2026-12-18 (a sub-agent; counts measured with Overpass, sizes estimated but for the names):** size is no obstacle. In Photon's box
+  (18.6–19.7, 47.1–47.9): 315,327 house numbers, 14,260 street names (55 KB brotli, measured), 51,917 named places. Streets about 0.5 MB brotli;
+  with every house number about 1.5 MB; with named places and their kind about 2.1–2.5 MB (3.5–4 MB in memory): under the owner's 10 MB for
+  always-on, so no opt-in. One binary file, typed arrays, no JSON; a prefix search over folded words; the number looked up in its street's block,
+  else the nearest of the same parity, else the street's middle marked as about. What limits it is the data: house numbers on about 60–70 % of
+  Budapest's buildings (about 40 % around it), places perhaps a third to a half of the shops, so businesses are helped, not solved: then the
+  phone's own lookup (Android) or Apple Maps (iOS) when online; Photon is the same data and can go. The BBBike extract (61.6 MB) covers only
+  18.76–19.41, 47.33–47.66 (no Szentendre, Vác, Százhalombatta). `osmPbf.ts` reads no relations: no town boundaries to tell two Petőfi utca
+  apart (`addr:city`, postcode or the nearest place node instead). ODbL: "© OpenStreetMap contributors" in the app. About 5 days, 2 more for iOS.
 - **Done when:** "Hajós utca 12" is found on Android in airplane mode as it is typed, and Photon is gone or only a fallback.
 
 ## T-74: Following one trip becomes part of the plan
