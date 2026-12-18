@@ -27,8 +27,7 @@ def card(lang, kind, line, head, place, mins, after, trouble=None):
         s = f'{L("Walk to")} <b>{place}</b>' if kind == 'walk' else L('You’re there')
         return f'<div class=ls>{ban}<div class=in><div class="top base"><div class="l s17">{s}</div>{arrive}</div></div></div>'
     if kind == 'leave':
-        a, b = (L('Leave on foot for %@') + ' ').split('%@')[:2]
-        inner = f'<div class=s17>{a}<b>{place}</b>{b}</div>'
+        inner = f'<div class=h1><span class=g>{L("Start walking to")}</span></div><div class=big2>{place}</div>'
     elif kind == 'ride':
         a, b = (L('Get off %@ at') + ' ').split('%@')[:2]
         inner = f'<div class=h1><span class=g>{a.strip()}</span>{bd(line, True)}<span class=g>{b.strip()}</span></div><div class=big2>{place}</div>'

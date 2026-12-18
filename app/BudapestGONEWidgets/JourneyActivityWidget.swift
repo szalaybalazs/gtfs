@@ -160,7 +160,7 @@ private struct Headline: View {
     }
 
     /// Each state is one sentence with its minutes (owner, 2026-12-18):
-    /// - leaving: "Leave on foot for <stop>": no vehicle yet, so it can't be taken for waiting at the stop;
+    /// - leaving: "Start walking to", then the stop, large: no vehicle yet, so it can't be taken for waiting at the stop;
     /// - waiting: the line and where it is headed, then "Leaves from <stop>";
     /// - on board: "Get off <small badge> at", then the stop, large: the heading no longer matters;
     /// - the last vehicle has the arrival under its minutes (no row of lines below it); the last walk and "there" are one line.
@@ -179,9 +179,8 @@ private struct Headline: View {
                 VStack(alignment: .leading, spacing: 3) {
                     switch step?.kind {
                     case .leave:
-                        let (a, b) = around(tr("Leave on foot for %@"))
-                        (Text(a.isEmpty ? "" : a + " ").foregroundStyle(.secondary) + Text(place).fontWeight(.semibold) + Text(b.isEmpty ? "" : " " + b).foregroundStyle(.secondary))
-                            .font(.system(size: 17)).lineLimit(2).minimumScaleFactor(0.8)
+                        Text(tr("Start walking to")).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1).frame(minHeight: 24)
+                        Text(place).font(.system(size: 19, weight: .bold)).lineLimit(2).minimumScaleFactor(0.75)
                     case .ride:
                         let (a, b) = around(tr("Get off %@ at"))
                         HStack(spacing: 6) {

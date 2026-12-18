@@ -2637,23 +2637,6 @@
         }
       }
     },
-    "Leave on foot for %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Indulj gyalog ide: %@"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saia a pé para %@"
-          }
-        }
-      }
-    },
     "Leaves from" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4955,6 +4938,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Iniciar viagem"
+          }
+        }
+      }
+    },
+    "Start walking to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indulás gyalog ide:"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comece a caminhar até"
           }
         }
       }
