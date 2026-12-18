@@ -157,6 +157,12 @@ struct PlannerView: View {
 }
 
 /// "1 h 12 min" from an hour on (a whole journey's length), else "32 min".
+/// From one shown time to another: by the minutes shown, so "06:03 – 06:13" is 10 min whatever their seconds are
+/// (it read 9 min; automated testing, 2026-12-19)
+func journeyMinutes(from a: Date, to b: Date) -> String {
+    journeyMinutes((b.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60 - (a.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+}
+
 func journeyMinutes(_ seconds: TimeInterval) -> String {
     let m = max(1, Int((seconds / 60).rounded()))
     return m >= 60 ? tr("\(m / 60) h \(m % 60) min") : tr("\(m) min")
@@ -264,7 +270,7 @@ struct JourneyCard: View {
     }
 
     private var duration: some View {
-        Text(journeyMinutes(journey.arrival.timeIntervalSince(journey.departure))).font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
+        Text(journeyMinutes(from: journey.departure, to: journey.arrival)).font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
     }
 
     private func chips(_ tags: [String]) -> some View {

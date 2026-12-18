@@ -135,10 +135,10 @@ private struct Headline: View {
     /// On the last vehicle: nothing comes after it
     var last = false
 
-    /// (no wider than "12 min" and hardly shrinking: with room for them, shrunk or not, the system's countdown writes whole words,
+    /// (no wider than "12 min" and never shrinking, since "1 minute" fitted at 0.9: with room for them, shrunk or not, the system's countdown writes whole words,
     /// "7 minutes", "0 seconds": seen in the simulator, 2026-12-18)
     private var minutes: some View {
-        Minutes(step: step, countdown: state.countdown).font(.system(size: 28, weight: .bold)).minimumScaleFactor(0.9).frame(minWidth: 84, maxWidth: 112, alignment: .trailing)
+        Minutes(step: step, countdown: state.countdown).font(.system(size: 28, weight: .bold)).frame(minWidth: 84, maxWidth: 112, alignment: .trailing)
     }
 
     private var title: String {

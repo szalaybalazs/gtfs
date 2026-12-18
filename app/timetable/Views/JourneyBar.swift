@@ -302,7 +302,8 @@ extension Journey {
         switch state.step {
         case .leave(_, let ride, let until):
             let n = left(until)
-            title = n <= 0 ? tr("Leave now") : tr("Leave in \(n) min")
+            // (hours away, a journey for another day: the time, not "Leave in 3,240 min")
+            title = n <= 0 ? tr("Leave now") : n >= 120 ? tr("Leave at \(TimeFormat.clock(until))") : tr("Leave in \(n) min")
             detail = ride.map { "\(TimeFormat.clock($0.departure)) · \($0.from.name ?? "")" } ?? to
         case .board(let at, let ride, let walk):
             let n = left(ride.departure)

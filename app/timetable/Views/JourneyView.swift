@@ -453,7 +453,7 @@ private struct RideRows: View {
         JourneyRow { color.frame(width: 6) } content: {
             Button { withAnimation(.easeInOut(duration: 0.2)) { open.toggle() } } label: {
                 HStack(spacing: 4) {
-                    Text(tr("\(ride.via.count + 1) stops") + " · " + journeyMinutes(ride.arrival.timeIntervalSince(ride.departure)))
+                    Text(tr("\(ride.via.count + 1) stops") + " · " + journeyMinutes(from: ride.departure, to: ride.arrival))
                     if !ride.via.isEmpty { Image(systemName: "chevron.down").font(.app(size: 11, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0)) }
                 }
                 .font(.app(size: 13)).foregroundStyle(Theme.secondary).padding(.vertical, 6).contentShape(Rectangle())
