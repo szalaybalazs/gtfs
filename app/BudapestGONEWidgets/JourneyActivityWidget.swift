@@ -17,60 +17,88 @@ struct JourneyActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: JourneyActivityAttributes.self) { context in
             let state = context.state, step = state.now(context.isStale)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Mark(step: step)
-                    if let trouble = state.trouble {
-                        // (coloured text can't be read on the translucent card: a solid chip, the sentence in the text's colour)
-                        if let word = state.troubleWord { TroubleChip(word: word, risky: state.risky) }
-                        Text(trouble).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary).lineLimit(2)
-                        Spacer(minLength: 0)
-                    } else {
-                        Text(step?.headsign ?? "").font(.system(size: 15, weight: .medium)).lineLimit(1)
-                        Spacer(minLength: 8)
-                        if step?.line != nil { Delay(delay: step?.delay) }
-                    }
+            // What is wrong is a header of its own: beside the vehicle's badge it read as if that vehicle were the one missed
+            VStack(alignment: .leading, spacing: 0) {
+                if state.trouble != nil { Trouble(state: state).padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(state.troubleTint.opacity(0.55)) }
+                VStack(alignment: .leading, spacing: 10) {
+                    Headline(state: state, step: step)
+                    Ahead(state: state, stale: context.isStale)
                 }
-                Headline(state: state, step: step)
-                Ahead(state: state, stale: context.isStale)
+                .padding(.horizontal, 16).padding(.top, state.trouble == nil ? 14 : 12).padding(.bottom, 12)
             }
-            .padding(16)
             .activityBackgroundTint(Color(.systemBackground).opacity(0.35))
             .activitySystemActionForegroundColor(.primary)
             .widgetURL(url)
         } dynamicIsland: { context in
             let state = context.state, step = state.now(context.isStale)
+            // (after this vehicle: the next one's line)
+            let rides = state.rides.dropFirst(context.isStale && state.steps.first?.kind == .ride ? 1 : 0)
+            let lost = state.trouble != nil && !state.risky
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Mark(step: step).padding(.leading, 12).padding(.top, 6) }
-                DynamicIslandExpandedRegion(.trailing) { if step?.line != nil { Delay(delay: step?.delay).padding(.trailing, 12).padding(.top, 8) } }
-                DynamicIslandExpandedRegion(.center) { Text(step?.headsign ?? "").font(.system(size: 15, weight: .medium)).lineLimit(1) }
+                // Beside the camera: when you arrive, and the line after this one. One inset all round (16), no more for the corners
+                DynamicIslandExpandedRegion(.leading) {
+                    Text(tr("arrive \(TimeFormat.clock(state.arrival))")).font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.8).padding(.leading, 8).padding(.top, 8)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    if let next = rides.dropFirst().first {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
+                            LineBadge(line: next, fit: true)
+                        }
+                        .padding(.trailing, 8).padding(.top, 6)
+                    }
+                }
                 DynamicIslandExpandedRegion(.bottom) {
-                    // (clear of the island's round corners, which are larger than the lock screen card's)
-                    VStack(alignment: .leading, spacing: 8) { Headline(state: state, step: step); Ahead(state: state, stale: context.isStale) }
-                        .padding(.horizontal, 12).padding(.bottom, 10)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Headline(state: state, step: step)
+                        // (the island's corners are 44 round and the inset is 16: 28 follows them)
+                        if state.trouble != nil { Trouble(state: state).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(state.troubleTint.opacity(0.6), in: RoundedRectangle(cornerRadius: 28, style: .continuous)) }
+                    }
+                    .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 8)
                 }
             } compactLeading: {
                 if let line = step?.line { LineBadge(line: line, fit: true, pill: true).scaleEffect(0.9) } else { Image(systemName: "figure.walk") }
             } compactTrailing: {
-                Minutes(step: step, countdown: state.countdown, short: true).font(.system(size: 14, weight: .semibold)).frame(maxWidth: 52)
+                // A change that is lost takes the minutes' place: that is what has to be seen (owner, 2026-12-18)
+                if lost { Lost() }
+                else { Minutes(step: step, countdown: state.countdown, short: true).font(.system(size: 14, weight: .semibold)).frame(maxWidth: 52) }
             } minimal: {
-                Minutes(step: step, countdown: state.countdown, short: true).font(.system(size: 11, weight: .semibold)).minimumScaleFactor(0.6)
+                if lost { Lost() }
+                else { Minutes(step: step, countdown: state.countdown, short: true).font(.system(size: 11, weight: .semibold)).minimumScaleFactor(0.6) }
             }
             .widgetURL(url)
         }
     }
 }
 
-private extension JourneyState {
-    /// The first step, or the second once the first has ended with nobody awake to say so; nil: you are there
-    func now(_ stale: Bool) -> JourneyActivityAttributes.Step? { steps.dropFirst(stale ? 1 : 0).first }
+/// The red mark of a lost change in the island's small forms
+private struct Lost: View {
+    var body: some View {
+        Image(systemName: "exclamationmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(.white)
+            .frame(width: 20, height: 20).background(TroubleChip.red, in: Circle())
+    }
 }
 
-private struct Mark: View {
-    let step: JourneyActivityAttributes.Step?
+/// What is wrong, if anything: its word on a chip, then the sentence in the text's colour (coloured text can't be read on the card)
+private struct Trouble: View {
+    let state: JourneyState
     var body: some View {
-        if let line = step?.line { LineBadge(line: line) } else { Image(systemName: step == nil ? "checkmark" : "figure.walk").font(.system(size: 17, weight: .semibold)).frame(height: 24) }
+        if let trouble = state.trouble {
+            HStack(spacing: 8) {
+                if let word = state.troubleWord { TroubleChip(word: word, risky: state.risky) }
+                Text(trouble).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary).lineLimit(2).minimumScaleFactor(0.85)
+            }
+        }
     }
+}
+
+private extension JourneyState {
+    var troubleTint: Color { trouble == nil ? .clear : risky ? TroubleChip.amber : TroubleChip.red }
+    /// The first step, or the second once the first has ended with nobody awake to say so; nil: you are there
+    func now(_ stale: Bool) -> JourneyActivityAttributes.Step? { steps.dropFirst(stale ? 1 : 0).first }
 }
 
 /// How long until the step ends. Counted down by the system, also while the app sleeps: "1 hr, 30 min", then "42 min". With the
@@ -114,11 +142,24 @@ private struct Headline: View {
         }
     }
 
+    /// Before boarding: the line and where it is headed, then where it leaves from. On board the heading no longer matters: the
+    /// line and "Get off at", then the stop, large. So the large text is what to look for: on the vehicle's front, then on its display.
     var body: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 13)).foregroundStyle(.secondary)
-                Text(step?.place ?? state.destination).font(.system(size: 20, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+        let place = step?.place ?? state.destination, waiting = step?.line != nil && step?.kind != .ride
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 7) {
+                    if let line = step?.line { LineBadge(line: line, fit: true) }
+                    if waiting { Text(step?.headsign ?? "").font(.system(size: 18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75) }
+                    else { Text(title).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                .frame(minHeight: 24)
+                if waiting {
+                    (Text(title + " ").foregroundStyle(.secondary) + Text(place).fontWeight(.semibold))
+                        .font(.system(size: 15)).lineLimit(2).minimumScaleFactor(0.85)
+                } else {
+                    Text(place).font(.system(size: 19, weight: .bold)).lineLimit(2).minimumScaleFactor(0.75)
+                }
             }
             Spacer(minLength: 8)
             // (as a mask: iOS 27.2 draws a shortened text in the light theme's black, whatever the theme)

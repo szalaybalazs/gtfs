@@ -245,10 +245,11 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
     // The title before it leaves and on the way; the line is the badge beside it
     // One sentence with the badge and the minutes (as iOS): "Leaves from" / "Get off at" small, the stop under it. What is
     // wrong has its own line above them when opened, and takes the small line when closed
-    waiting: ride.from.name,
+    waiting: `${t('journey.note.leaves')} ${ride.from.name}`,
     riding: ride.to.name,
     arrived: t('follow.there', { stop: ride.to.name }),
-    waitingText: t('journey.note.leaves'),
+    // (before boarding: where it is headed, BKK's "via ► destination" cut to the destination, above where it leaves from)
+    waitingText: ride.headsign?.split('►').at(-1)?.trim() || ride.to.name,
     ridingText: t('journey.note.off'),
     alert: wrong ?? '',
     alertWord: trouble ? t(`journey.word.${trouble.kind}`) : '',

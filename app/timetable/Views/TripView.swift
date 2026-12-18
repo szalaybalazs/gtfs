@@ -347,6 +347,8 @@ private struct TripStopRow: View {
                     if status != .scheduled { LiveIcon(size: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 } }
                 }
                 .monospacedDigit()
+                // (the times never wrap: the name gives way)
+                .lineLimit(1).fixedSize()
                 .foregroundStyle(Theme.color(status))
                 .padding(.trailing, 12)
                 .opacity(passed ? 0.45 : 1)

@@ -240,6 +240,14 @@ class TripFollowService : Service() {
   private fun top(layout: Int, t: Followed, title: String, text: String, chip: String, now: Long): RemoteViews {
     val v = RemoteViews(packageName, layout)
     v.setImageViewBitmap(R.id.trip_follow_badge, chip(t.line, t.lineColor, t.lineTextColor, 26f, 16f, 34f, 0f))
+    // Before boarding the heading leads and the stop follows; else a small line, then the stop
+    val heading = now < t.boardAt && chip.isEmpty() && text == t.waitingText && text.isNotEmpty()
+    v.setViewVisibility(R.id.trip_follow_head, if (heading) View.VISIBLE else View.GONE)
+    v.setViewVisibility(R.id.trip_follow_from, if (heading) View.VISIBLE else View.GONE)
+    v.setViewVisibility(R.id.trip_follow_title, if (heading) View.GONE else View.VISIBLE)
+    v.setViewVisibility(R.id.trip_follow_text, if (heading) View.GONE else View.VISIBLE)
+    v.setTextViewText(R.id.trip_follow_head, text)
+    v.setTextViewText(R.id.trip_follow_from, title)
     v.setTextViewText(R.id.trip_follow_title, title)
     v.setTextViewText(R.id.trip_follow_text, text)
     v.setViewVisibility(R.id.trip_follow_chip, if (chip.isEmpty()) View.GONE else View.VISIBLE)
