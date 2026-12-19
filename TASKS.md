@@ -1192,3 +1192,21 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   in dark mode the journey bar is hard to read over yellow tiles. Suggested: an in-app mark for a followed trip with a stop button;
   remember the Plan destination across a relaunch.
 - **Test data, not bugs:** the simulator's "Astoria M / M2" favourite points at a tram platform (F01013), so its card shows "–".
+
+## T-80: Share a journey
+
+- **Status:** todo (to be agreed before building)
+- **Added:** 2026-12-20 (owner)
+- **Area:** `shared/src/planner/` (a journey to and from a link), `web/src/pages/JourneyPage.tsx` + `web/src/main.tsx` (a route that opens a
+  link); share buttons on iOS (`ShareLink`), Android (`Share.share`) and the web (`navigator.share`)
+- **What:** a Share button on a planned journey and on a started one. It sends a link; whoever opens it sees the whole journey (each leg,
+  vehicle, change, walk) with its live times, the same page the planner shows.
+- **Idea to start from (no server, nothing stored):** the link holds the journey itself, e.g. `/j?d=<service date>&l=<trip id>.<from
+  stop>.<to stop>~…` plus the walks' ends. The web app rebuilds it from the static schedule and keeps it live from `/realtime`, like any
+  journey. Today the web journey page only reads the planner's in-memory selection (a reload goes back to `/plan`), so it needs this anyway.
+- **To decide:**
+  1. Who opens it: anyone in a browser (the web app; works without our apps), or the apps open it too (universal link / app link).
+  2. Started journey: only the plan, or also which step you are on now ("on the 61, 4 stops to go").
+  3. Message text next to the link (e.g. "I arrive at Széll Kálmán tér at 17:42"), which changes if the journey is late.
+- **Done when:** sharing a planned and a started journey from each app gives a link that opens the same journey with live times in a
+  phone browser where our app was never opened, and a journey of yesterday says it is over.
