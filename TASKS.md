@@ -1184,4 +1184,11 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   journey; ask before replacing a running journey; planned changes of the next day or two counted in Home's bar; a Follow button on
   the map's vehicle card; "Not in service" on a grey vehicle; repair a favourite whose stop no longer resolves; typo-tolerant stop
   search. (Using the position to notice a missed vehicle was suggested again: T-77.)
+- **Round 4 (re-check of the fixes, 01:00):** all seven seen working except the lock screen of a journey days away, which still
+  read "12 hr"; it now shows the day and time (built, not seen). New: tapping the Live Activity opened the other installed build
+  (`com.actegon.timetable`, Debug) since both claim the URL scheme, a simulator-only matter; a journey keeps "My location" in the
+  language it was planned in; walk chips on a plan card differ from the text by a minute ("4" beside "3 min walk"); the line page
+  wrote "-55 sec" for a bus just gone; "Get off at" lists the boarding stop first; the map's layers menu jumps after each toggle;
+  in dark mode the journey bar is hard to read over yellow tiles. Suggested: an in-app mark for a followed trip with a stop button;
+  remember the Plan destination across a relaunch.
 - **Test data, not bugs:** the simulator's "Astoria M / M2" favourite points at a tram platform (F01013), so its card shows "–".
