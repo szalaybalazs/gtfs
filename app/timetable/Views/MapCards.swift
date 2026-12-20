@@ -99,6 +99,15 @@ private struct MapCardSheet<Card: View>: ViewModifier {
         })
     }
 
+    /// The sheet's page stack. A page opened from a row asks for the whole height in the same update as the push, so the sheet
+    /// grows while the page slides in (not after it has landed in the low sheet), and the page is first laid out at full height.
+    private var pushed: Binding<NavigationPath> {
+        Binding(get: { path }, set: { p in
+            if p.count > path.count { set(.large) }
+            path = p
+        })
+    }
+
     func body(content: Content) -> some View {
         // (read here, so that a height we asked for is handed to the sheet)
         let _ = asked
@@ -107,7 +116,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
             set(small)
             shown = nil
         }) {
-            NavigationStack(path: $path) {
+            NavigationStack(path: pushed) {
                 ScrollViewReader { proxy in
                     ScrollView {
                         if let shown = selection ?? shown {
