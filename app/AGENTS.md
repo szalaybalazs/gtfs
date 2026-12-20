@@ -84,7 +84,10 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 - The trip page's stats line and map box are worked out in `TripViewModel` when the trip or path arrives, and a station's
   rows are grouped in `StationRows` when they change: not in the views, which redraw every second. The trip's stop list redraws
   only when the vehicle moved on (`TripBody.keepTime`).
-- Map sheet (`MapCards.swift`): the system's detents (42% and large), drag and scroll; no buttons or gestures of our own.
+- Map sheet (`MapCards.swift`): the system's detents (42% and large), drag and scroll; no buttons or gestures of our own. Its height
+  lives in the UIKit sheet only (`SheetControl.swift`): SwiftUI's detent `selection` binding drifted from the real sheet on iOS 18
+  (a row tapped mid-flick left the page low). A pushed page raises it with `animateChanges`; at full height the sheet is
+  `isModalInPresentation`, or a hard flick down (≈4,400 pt/s) started a dismissal that was called off and sprang back to full.
 - Main thread: `Network` parses answers on its own queue (one at a time: URLSession's delegate needs the order); a hidden Map tab
   knows it by `tabShown` and asks for nothing. `HangReports` keeps MetricKit's last 10 hang reports in Application Support/hangs.
 

@@ -50,70 +50,34 @@ extension View {
 
 /// One page at both heights: nothing in it knows how high the sheet is, so dragging changes no view. (It used to swap its
 /// look part-way: background, header, a button turning into the heading. Each swap redrew the page under the finger.)
+/// Its height lives in the system's sheet alone (`SheetControl`): SwiftUI only lists the heights it may take.
 private struct MapCardSheet<Card: View>: ViewModifier {
     @Binding var selection: MapSelection?
     let card: (MapSelection) -> Card
     /// The last selection, kept while the sheet slides away
     @State private var shown: MapSelection?
     @State private var path = NavigationPath()
-    /// How high the sheet is. Not view state: the system writes it the moment the finger lets go, and a state change there
-    /// redraws the whole card in the first frame of the sheet's own animation (one frame late: a jump, seen at 60 fps).
-    /// So a drag changes nothing SwiftUI looks at, and what follows from the new height waits until the sheet is there.
-    @State private var height = Height()
-    /// Raised when we change the height ourselves: only then does SwiftUI have to read it again
-    @State private var asked = 0
-    /// Raised when the sheet was lowered by hand: back to the top of the card
+    @State private var control = SheetControl()
+    /// Raised when the sheet came down to its low height: back to the top of the card
     @State private var lowered = 0
     @State private var headerOnly = false
     /// The header and about three rows
     static var low: PresentationDetent { .fraction(MapCardHeight.low) }
     static var header: PresentationDetent { .height(170) }
-    private var small: PresentationDetent { headerOnly ? Self.header : Self.low }
     private static var topID: String { "cardTop" }
 
-    private final class Height { var detent = MapCardSheet.low }
-    private var detent: PresentationDetent { height.detent }
-    private func set(_ d: PresentationDetent) {
-        guard d != height.detent else { return }
-        height.detent = d
-        asked += 1
-    }
-    /// The system's side: read when we asked for a height, written when a drag ends
-    private var dragged: Binding<PresentationDetent> {
-        Binding(get: { height.detent }, set: { d in
-            guard d != height.detent else { return }
-            height.detent = d
-            Task { @MainActor in
-                // (the sheet's own animation first: nothing of ours runs in its frames)
-                try? await Task.sleep(for: .milliseconds(450))
-                guard height.detent == d else { return }
-                if d == .large {
-                    // Raised, a stop counts as opened (they come first in search); a tap on the map alone doesn't
-                    if case .station(let id, _) = selection, let s = await StopsSnapshotStore.shared.station(id) { Usage.recordVisit("station:\(s.stationId)") }
-                } else {
-                    // Lowering the sheet leaves a page opened from a row, and goes back to the header
-                    if !path.isEmpty { path = NavigationPath() }
-                    lowered += 1
-                }
-            }
-        })
-    }
-
-    /// The sheet's page stack. A page opened from a row asks for the whole height in the same update as the push, so the sheet
-    /// grows while the page slides in (not after it has landed in the low sheet), and the page is first laid out at full height.
+    /// The sheet's page stack. A page opened from a row raises the sheet in the same update as the push, so it grows while
+    /// the page slides in (also when the tap lands while the sheet still settles from a flick).
     private var pushed: Binding<NavigationPath> {
         Binding(get: { path }, set: { p in
-            if p.count > path.count { set(.large) }
+            if p.count > path.count { control.raise() }
             path = p
         })
     }
 
     func body(content: Content) -> some View {
-        // (read here, so that a height we asked for is handed to the sheet)
-        let _ = asked
-        return content.sheet(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } }), onDismiss: {
+        content.sheet(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } }), onDismiss: {
             path = NavigationPath()
-            set(small)
             shown = nil
         }) {
             NavigationStack(path: pushed) {
@@ -128,7 +92,7 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                         }
                     }
                     .scrollBounceBehavior(.basedOnSize)
-                    // Lowered by its grabber while scrolled: back to the header
+                    // Lowered while scrolled: back to the header
                     .onChange(of: lowered) { withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo(Self.topID, anchor: .top) } }
                     .onChange(of: selection) { proxy.scrollTo(Self.topID, anchor: .top) }
                 }
@@ -141,26 +105,38 @@ private struct MapCardSheet<Card: View>: ViewModifier {
                 .toolbar(.hidden, for: .navigationBar)
                 .transitDestinations()
             }
-            .onAppear { shown = selection }
+            .background(SheetProbe(control: control))
+            .onAppear {
+                shown = selection
+                control.onSettled = { large in
+                    if large {
+                        // Raised, a stop counts as opened (they come first in search); a tap on the map alone doesn't
+                        if case .station(let id, _) = selection {
+                            Task { if let s = await StopsSnapshotStore.shared.station(id) { Usage.recordVisit("station:\(s.stationId)") } }
+                        }
+                    } else {
+                        // Lowered: a page opened from a row stays (Back leaves it); the card itself goes back to its header
+                        lowered += 1
+                    }
+                }
+            }
             .onPreferenceChange(CardHeaderOnlyKey.self) { only in
                 guard only != headerOnly else { return }
                 headerOnly = only
-                if detent != .large || only { set(only ? Self.header : Self.low) }
             }
             .onChange(of: selection) { old, new in
                 // Another vehicle or stop: the same sheet, low again
                 if let new { shown = new }
                 guard old != nil, new != nil, old != new else { return }
                 path = NavigationPath()
-                set(small)
+                control.lower()
             }
-            // A page opened from a row needs the height; lowering the sheet leaves it
-            .onChange(of: path.count) { _, n in if n > 0 { set(.large) } }
-            .presentationDetents(headerOnly ? [Self.header] : [Self.low, .large], selection: dragged)
+            // Only the header (a vehicle on no trip): one low height. Otherwise low, or pulled up to the whole page.
+            .presentationDetents(headerOnly ? [Self.header] : [Self.low, .large])
             .presentationDragIndicator(.visible)
             // The sheet's own background (not the scroll view's): it also fills under the home indicator when scrolled to the end
             .presentationBackground(Theme.canvas)
-            .presentationBackgroundInteraction(.enabled(upThrough: small))
+            .presentationBackgroundInteraction(.enabled(upThrough: headerOnly ? Self.header : Self.low))
         }
     }
 }
