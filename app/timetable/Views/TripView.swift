@@ -265,15 +265,13 @@ private struct RowArrival: ViewModifier {
     var shown = true
     /// 0: first to come
     var order = 0
-    /// The first stop's dot: it stays where it is (EarlierStops draws a small one that grows into its place)
-    var grows = false
 
     func body(content: Content) -> some View {
         // Only these two wait: the row itself moves with the list
         // Each a little sooner after the one before than that one was: a long list neither takes long nor ends with a dozen
         // rows arriving at once (trip.ts `stopInWait`)
         content.animation(.smooth(duration: 0.36).delay(0.04 + 0.32 * (1 - exp(-Double(order) / 5)))) {
-            $0.opacity(shown ? 1 : 0).offset(y: shown || grows ? 0 : -12)
+            $0.opacity(shown ? 1 : 0).offset(y: shown ? 0 : -12)
         }
     }
 }
@@ -329,7 +327,7 @@ private struct TripStopRow: View {
                     Circle().fill(Theme.surface)
                         .overlay(Circle().strokeBorder(highlighted ? Color.primary : color, lineWidth: 2).opacity(passed ? 0.45 : 1))
                         .frame(width: highlighted ? 16 : 10, height: highlighted ? 16 : 10)
-                        .modifier(RowArrival(shown: arrival.shown, order: first ? 0 : arrival.order, grows: first))
+                        .modifier(RowArrival(shown: arrival.shown, order: arrival.order))
                 }
                 .frame(width: 28, height: 48)
                 .overlay(alignment: .top) {
@@ -427,18 +425,6 @@ private struct EarlierStops<Rows: View>: View {
                     .onAppear { withAnimation(reduceMotion ? nil : .smooth(duration: 0.5)) { grown = true } }
             }
             if !grown { button.transition(.opacity.animation(.easeOut(duration: 0.15))) }
-            // The first stop's dot, small at the drip's point, growing down into its place as the line widens (owner, 2026-12-18).
-            // Its own: the first stop's row is the last to come out from under the top edge, and the mask would cut its dot.
-            // It goes once the row's dot has come in under it
-            if atTop && opened {
-                Circle().fill(Theme.surface).overlay(Circle().strokeBorder(color, lineWidth: 2).opacity(0.45))
-                    .opacity(grown ? 0 : 1).animation(.linear(duration: 0.12).delay(0.5), value: grown)
-                    .frame(width: 10, height: 10)
-                    .scaleEffect(grown ? 1 : 0.3)
-                    .offset(x: lineX - 1, y: grown ? 19 : 0)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .allowsHitTesting(false)
-            }
         }
     }
 
