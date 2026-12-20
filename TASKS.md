@@ -463,6 +463,11 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   logcat just before: Back key, `instanceHandle is null, event of type topWillStartRenderingFrame will be dropped` (the trip
   page's map view already unmounted), the map's SurfaceTexture disconnected, then the crash 5 ms later. So: a MapLibre
   run-loop callback firing after its map view was destroyed. Not caused by memory pressure.
+- **Likely cause (2026-12-20, not confirmed on a device):** maplibre-native#4710 (open): `Map::Impl` keeps using itself after a
+  `MapObserver` callback (onWillStartRenderingFrame / onDidFinishRenderingFrame) during which the map view is torn down; seen
+  on TextureViews. Both of our crashes were TextureView maps (T-24's `MiniMap`, here the trip page's compact `TransitMap`).
+  Mitigation: the trip page drops its preview map at `beforeRemove` (idle, ~300 ms before the screen detaches). If it still
+  crashes: switch the compact maps to `androidView="surface"`, or wait for the maplibre-native fix.
 
 ## T-32: Stop map: show the lines through the stop and their vehicles
 

@@ -30,7 +30,7 @@ import {
   vehicleMark,
 } from '@gone/shared/trip'
 import { useNow } from '@gone/shared/useTimetable'
-import { router, useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { Text } from '../../../../components/Text'
@@ -74,6 +74,12 @@ export default function TripScreen() {
   const foldEnd = fold?.trip === foldKey ? fold.end : undefined
   const setFoldEnd = (end: number | null) => setFold({ trip: foldKey, end })
   const [mapOpen, setMapOpen] = useState(false)
+  // T-31: going back destroyed the preview's native map (a TextureView) while it could still be drawing a frame, and
+  // libmaplibre crashed (SIGSEGV, maplibre-native#4710). The map is dropped as soon as the page starts to leave: it is idle
+  // then and gone ~300 ms before the card's slide-out ends, so its teardown no longer coincides with the screen's detach
+  const navigation = useNavigation()
+  const [leaving, setLeaving] = useState(false)
+  useEffect(() => (navigation as { addListener: (e: string, f: () => void) => () => void }).addListener('beforeRemove', () => setLeaving(true)), [navigation])
   const [refreshing, setRefreshing] = useState(false)
 
   // The tapped row's line also finds the trip in the stored schedule at once (kept: the preview itself may be dropped later)
@@ -223,7 +229,7 @@ export default function TripScreen() {
               <Text style={{ paddingHorizontal: 4, paddingBottom: 8, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('common.map')}</Text>
               {/* As on web: the trip's map in compact form (its vehicle, heading and stops as on the full map); tapping opens it */}
               <View style={{ height: 260, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface }}>
-                {overlay && <TransitMap compact paused={mapOpen} trip={overlay} bounds={bounds} />}
+                {overlay && !leaving && <TransitMap compact paused={mapOpen} trip={overlay} bounds={bounds} />}
                 <Pressable onPress={() => setMapOpen(true)} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
                   <View style={{ position: 'absolute', right: 8, bottom: 8, borderRadius: 999, backgroundColor: c.surface, opacity: 0.92, paddingHorizontal: 12, paddingVertical: 4, elevation: 2 }}>
                     <Text style={{ color: c.label, fontSize: 13, fontWeight: '600' }}>{t('map.tapToExplore')}</Text>
