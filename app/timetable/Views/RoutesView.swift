@@ -35,7 +35,7 @@ struct RouteTile: View {
 
     var body: some View {
         // The shape decides the size (full cell width, 2:1, or 112x56 compact); the label only sits on it
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
+        BadgeShape()
             .fill(Color.line(line.color ?? "#000000"))
             .aspectRatio(2, contentMode: .fit)
             .frame(width: compact ? 112 : nil)
@@ -121,7 +121,7 @@ struct RoutesView: View {
                 if !model.loaded && model.state.errorMessage == nil {
                     TileGrid {
                         ForEach(0..<24, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.fill)
+                            BadgeShape().fill(Theme.fill)
                         }
                     }
                     .skeleton()

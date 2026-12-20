@@ -107,7 +107,7 @@ export default function RoutesPage() {
             <div className="mb-3 h-7 w-32 animate-pulse rounded-md bg-fill" />
             <div className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-2">
               {Array.from({ length: 24 }, (_, i) => (
-                <div key={i} className="aspect-[2/1] animate-pulse rounded-[10px] bg-fill" />
+                <div key={i} className="aspect-[2/1] animate-pulse rounded-[10.4167%/20.8333%] bg-fill" />
               ))}
             </div>
           </section>

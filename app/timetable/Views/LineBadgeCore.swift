@@ -24,6 +24,13 @@ extension Font {
     }
 }
 
+/// A badge's rounded rectangle at any size: corners 5/24 of its height (BKK's), so a tile or skeleton keeps the badge's look
+struct BadgeShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        RoundedRectangle(cornerRadius: rect.height * 5 / 24, style: .continuous).path(in: rect)
+    }
+}
+
 /// Line badge with BKK's proportions (web/src/components/RouteBadge.tsx): a 2s x s rounded rectangle, s = 24 (32 large).
 struct LineBadge: View {
     let line: LineRef

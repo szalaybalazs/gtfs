@@ -31,13 +31,15 @@ export default function RouteTile({
 }) {
   const c = useColors()
   const height = width / 2
+  // The badge's corners at any size: 5/24 of the height
+  const radius = (height * 5) / 24
   const label = route.shortName ?? route.routeId
   const snow = hasSnow(label)
   const color = hex(route.textColor, '#ffffff')
   return (
     <View style={{ width, height }}>
       {/* Selected: an accent ring with a gap around the tile (web's ring-offset), drawn outside it so nothing moves */}
-      {selected && <View pointerEvents="none" style={{ position: 'absolute', top: -5, left: -5, right: -5, bottom: -5, borderRadius: 15, borderWidth: 3, borderColor: c.accent }} />}
+      {selected && <View pointerEvents="none" style={{ position: 'absolute', top: -5, left: -5, right: -5, bottom: -5, borderRadius: radius + 5, borderWidth: 3, borderColor: c.accent }} />}
       <Pressable
         onPress={() => (selecting && onSelect ? onSelect() : router.push(`/route/${encodeURIComponent(route.routeId)}`))}
         onLongPress={
@@ -54,7 +56,7 @@ export default function RouteTile({
         accessibilityState={selecting ? { selected: !!selected } : undefined}
         style={({ pressed }) => ({
           flex: 1,
-          borderRadius: 10,
+          borderRadius: radius,
           backgroundColor: hex(route.color, '#000000'),
           flexDirection: 'row',
           alignItems: 'center',

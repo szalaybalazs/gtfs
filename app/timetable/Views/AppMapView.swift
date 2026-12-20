@@ -796,7 +796,7 @@ struct StopBadges: View {
                             ForEach(shown[start..<min(start + perRow, shown.count)], id: \.routeId) { r in LineBadge(line: r) }
                             if more && start + perRow >= shown.count {
                                 Text("…").font(.app(size: 14, weight: .bold)).foregroundStyle(.white)
-                                    .frame(width: 30, height: 24).background(Color.gray, in: RoundedRectangle(cornerRadius: 5))
+                                    .frame(width: 30 * TextScale.factor, height: 24 * TextScale.factor).background(Color.gray, in: BadgeShape())
                             }
                         }
                     }
@@ -816,12 +816,12 @@ struct StopBadges: View {
                             LineLabel(name: r.shortName ?? "", size: size).fixedSize()
                                 .foregroundStyle(Color(hex: r.textColor ?? "#ffffff"))
                                 .padding(.horizontal, size * 0.4).frame(minHeight: size * 1.4).frame(minWidth: size * 1.4)
-                                .background(Color(hex: r.color ?? "#000000"), in: RoundedRectangle(cornerRadius: 3))
+                                .background(Color(hex: r.color ?? "#000000"), in: BadgeShape())
                         }
                         if start == rowStarts.last && more {
                             Text("…").font(.app(size: size, weight: .bold)).fixedSize().foregroundStyle(.white)
                                 .padding(.horizontal, size * 0.4).frame(minHeight: size * 1.4).frame(minWidth: size * 1.4)
-                                .background(Color.gray, in: RoundedRectangle(cornerRadius: 3))
+                                .background(Color.gray, in: BadgeShape())
                         }
                     }
                 }

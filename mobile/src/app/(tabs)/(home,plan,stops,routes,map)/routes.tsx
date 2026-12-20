@@ -108,7 +108,7 @@ export default function Routes() {
       <View style={{ width: 128, height: 28, borderRadius: 6, backgroundColor: c.fill }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>
         {Array.from({ length: cols * 4 }, (_, i) => (
-          <View key={i} style={{ width: tileWidth, height: tileWidth / 2, borderRadius: 10, backgroundColor: c.fill }} />
+          <View key={i} style={{ width: tileWidth, height: tileWidth / 2, borderRadius: (tileWidth * 5) / 48, backgroundColor: c.fill }} />
         ))}
       </View>
     </View>

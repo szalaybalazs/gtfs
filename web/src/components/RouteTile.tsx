@@ -69,8 +69,8 @@ export default function RouteTile({
           onSelect()
         }
       }}
-      // Same proportions as the badge (2:1, 5/24 radius), just larger
-      className={`relative flex aspect-[2/1] w-full items-center justify-center rounded-[10px] px-1 text-lg font-bold select-none [-webkit-touch-callout:none] active:opacity-70 ${selected ? 'ring-[3px] ring-accent ring-offset-2 ring-offset-canvas' : ''} ${selecting && !selected ? 'opacity-60' : ''}`}
+      // Same proportions as the badge (2:1, corners 5/24 of the height at any size: 10.42% of the width / 20.83% of the height), just larger
+      className={`relative flex aspect-[2/1] w-full items-center justify-center rounded-[10.4167%/20.8333%] px-1 text-lg font-bold select-none [-webkit-touch-callout:none] active:opacity-70 ${selected ? 'ring-[3px] ring-accent ring-offset-2 ring-offset-canvas' : ''} ${selecting && !selected ? 'opacity-60' : ''}`}
       style={{ backgroundColor: hex(route.color, '#000000'), color: hex(route.textColor, '#ffffff') }}
     >
       <span className="inline-flex items-center truncate">
