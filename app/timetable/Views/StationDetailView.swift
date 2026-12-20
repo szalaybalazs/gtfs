@@ -63,6 +63,15 @@ struct StationDetailView: View {
     private var board: Bool { canBoard && settings.departuresView == .lines }
     private var shown: Int { (target.from != nil ? 10 : 20) + more * 20 }
 
+    /// Rows while departures load: about as many as will come, so the sections below don't jump up or down. Counted on the
+    /// timetable (Budapest stops, a Wednesday, the next 3 hours, 2026-12-20): in the day the median stop group fills its 20
+    /// rows and three in four have 10 or more, which already reach below the screen; after 22:00 the median is 6.
+    /// (Too spread to be worth estimating per stop: the standard deviation is about 6.5 rows by day.)
+    private static var skeletonRows: Int {
+        let hour = Calendar.current.component(.hour, from: Foundation.Date())
+        return hour >= 22 || hour < 5 ? 6 : 10
+    }
+
     private var request: DeparturesRequest {
         let ids = target.from.map { [$0] } ?? platforms.map(\.stopId)
         return DeparturesRequest(
@@ -143,7 +152,7 @@ struct StationDetailView: View {
                 }
                 VStack(spacing: 0) {
                     SectionTitle("Departures")
-                    Card { SkeletonDepartureRows(count: 6) }
+                    Card { SkeletonDepartureRows(count: Self.skeletonRows) }
                 }
             }
         }
@@ -204,7 +213,7 @@ struct StationDetailView: View {
                 timeControls
                 Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
                 if !departuresModel.loaded, departuresModel.state.errorMessage == nil {
-                    SkeletonDepartureRows(count: 5)
+                    SkeletonDepartureRows(count: Self.skeletonRows)
                 } else if let message = departuresModel.state.errorMessage, departuresModel.departures.isEmpty {
                     ErrorView(message: message) { await departuresModel.load(request) }
                 } else {
