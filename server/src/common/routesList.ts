@@ -1,5 +1,5 @@
 import { routeTypeName } from "../constants.ts";
-import { lineIndex, trainLabel } from "./routeVariants.ts";
+import { lineIndex, routeColors, trainLabel } from "./routeVariants.ts";
 
 // The lines of the Routes page, shared by the API's `routes` query (src/resolvers.ts) and the offline file the publisher
 // writes (schedule/routes/<hash>.br, docs/schedule-format.md): one list, so the stored one can't differ from the live one.
@@ -7,7 +7,6 @@ import { lineIndex, trainLabel } from "./routeVariants.ts";
 export type All = (sql: string, ...params: unknown[]) => any[];
 
 const BUDAPEST = "s.stop_lat BETWEEN 47.35 AND 47.62 AND s.stop_lon BETWEEN 18.92 AND 19.33";
-const TRAIN_COLOR = "1C4281";
 
 /** BKK's routes in the feed's order (variants of a line included: the caller keeps the line's own row) */
 export const bkkRouteRows = (all: All, agency = "BKK"): any[] => all("SELECT * FROM routes WHERE agency_id = ? ORDER BY route_sort_order", agency);
@@ -28,7 +27,7 @@ export const regionalRouteRows = (all: All): any[] => {
        WHERE t.route_id = r.route_id AND ${BUDAPEST}) GROUP BY r.route_short_name)`
   );
   const gyv = all(`SELECT * FROM routes WHERE route_id = (SELECT MIN(route_id) FROM routes WHERE agency_id = '1743')`)[0];
-  const train = (r: any) => ({ ...r, route_color: r.route_color || TRAIN_COLOR, route_text_color: r.route_text_color || "FFFFFF" });
+  const train = (r: any) => { const c = routeColors(r); return { ...r, route_color: c.color, route_text_color: c.textColor }; };
   return [...(gyv ? [train({ ...gyv, route_short_name: "GyV", route_long_name: "Gyermekvasút" })] : []), ...trains.map(train), ...buses];
 };
 

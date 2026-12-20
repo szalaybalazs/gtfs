@@ -15,7 +15,7 @@ import { snakeToCamel } from "./common/camel";
 import { distanceM, stationIndex, type Station } from "./stations";
 import { buildRouteLines } from "./common/routeLines";
 import { runDirections, type RunStop } from "./common/directions";
-import { regionalVariantIndex, routeVariantIndex, trainLabel, type VariantIndex } from "./common/routeVariants";
+import { regionalVariantIndex, routeColors, routeVariantIndex, trainLabel, type VariantIndex } from "./common/routeVariants";
 import { tripHeadsign } from "./common/headsign";
 import { bkkRouteRows, lineFlags, regionalRouteRows } from "./common/routesList";
 import { score } from "./search";
@@ -85,8 +85,8 @@ const formatRoute = (r: any) => {
     desc: r.route_desc,
     type: routeTypeName(r.route_type),
     url: r.route_url,
-    color: r.route_color,
-    textColor: r.route_text_color,
+    color: routeColors(r).color,
+    textColor: routeColors(r).textColor,
   };
 };
 
@@ -1175,7 +1175,12 @@ export const resolvers = {
       const routes = new Set(expandRoutes(routeIds ?? []));
       const stops = new Set(stopIds ?? []);
       const pick = (t: Record<string, string>) => t[lang] ?? t.en ?? t.hu ?? Object.values(t)[0] ?? "";
+      // BKK's alerts sometimes name a line by its id with an "F" in front ("F4720" for the 72, "FH5" for the H5; 14 of 68
+      // line mentions on 2026-12-20): the timetable's own id, when only that one is known
+      const known = routeIdSet();
+      const lineOf = (id: string) => (!known.has(id) && id.startsWith("F") && known.has(id.slice(1)) ? id.slice(1) : id);
       return (await getAlerts())
+        .map((a) => ({ ...a, routeIds: [...new Set(a.routeIds.map(lineOf))] }))
         .filter((a) => !a.end || a.end > now)
         .filter((a) => (routes.size === 0 && stops.size === 0) || a.routeIds.some((r) => routes.has(r)) || a.stopIds.some((st) => stops.has(st)))
         .sort((a, b) => (a.start ?? 0) - (b.start ?? 0))

@@ -1,5 +1,5 @@
 import { routeTypeName } from "../constants.ts";
-import { routeVariantIndex, trainLabel } from "./routeVariants.ts";
+import { routeColors, routeVariantIndex, trainLabel } from "./routeVariants.ts";
 import { buildStations, STATION_STOPS_SQL, type StopRow } from "./stations.ts";
 
 // The stops snapshot the apps keep: every stop group with its stops, positions, directions and lines (all operators).
@@ -79,7 +79,8 @@ export const buildStopsSnapshot = (all: All) => {
     if (i === undefined) {
       i = routes.length;
       routeIndex.set(id, i);
-      routes.push([id, trainLabel(r), r.route_color ?? null, r.route_text_color ?? null, routeTypeName(r.route_type) ?? null]);
+      const c = routeColors(r);
+      routes.push([id, trainLabel(r), c.color, c.textColor, routeTypeName(r.route_type) ?? null]);
     }
     return i;
   };

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { routeTypeName } from "../constants.ts";
-import { lineIndex, trainLabel } from "./routeVariants.ts";
+import { lineIndex, routeColors, trainLabel } from "./routeVariants.ts";
 import { tripHeadsign } from "./headsign.ts";
 
 // Offline schedule, format 2: a few self-contained "packs" (BKK + HÉV, trains, Volán around Budapest).
@@ -300,7 +300,8 @@ const encodePack = (o: {
   const rows = [...o.routeRows].sort((a, b) => byText(String(a.route_id), String(b.route_id)));
   const routeTable = rows.map((r): RouteTableRow => {
     const id = String(r.route_id);
-    return [id, o.lineOf(id), trainLabel(r), routeTypeName(r.route_type) ?? null, r.route_color ?? null, r.route_text_color ?? null];
+    const c = routeColors(r);
+    return [id, o.lineOf(id), trainLabel(r), routeTypeName(r.route_type) ?? null, c.color, c.textColor];
   });
   const models = rows.map((r) => o.routes.get(String(r.route_id)));
 

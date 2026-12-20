@@ -61,6 +61,18 @@ export const lineIndex = (rows: RouteRow[]): VariantIndex => {
   return { canonical: new Map([...regional.canonical, ...bkk.canonical]), variants: new Map([...regional.variants, ...bkk.variants]) };
 };
 
+const RAIL_AGENCIES = new Set(["198", "134", "1743"]);
+const TRAIN_COLOR = "1C4281";
+
+/**
+ * A route's colours as every client shows them: a train the feed gives no colour (all of the Gyermekvasút's, most of MÁV's
+ * long-distance ones) is train blue with white text, on the Routes page, in the packs, in the stops snapshot and in the API alike.
+ */
+export const routeColors = (r: { agency_id?: unknown; route_color?: unknown; route_text_color?: unknown }): { color: string | null; textColor: string | null } =>
+  RAIL_AGENCIES.has(String(r.agency_id))
+    ? { color: String(r.route_color || TRAIN_COLOR), textColor: String(r.route_text_color || "FFFFFF") }
+    : { color: (r.route_color as string) ?? null, textColor: (r.route_text_color as string) ?? null };
+
 /**
  * Rail feeds (MÁV, GYSEV, Gyermekvasút) add every train as its own route with no short name and a long name like
  * "Sz 30129" or "IC 989 ARRABONA". Label those by train type instead of showing a number per train.
