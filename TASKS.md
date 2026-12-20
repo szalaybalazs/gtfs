@@ -452,12 +452,17 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 
 ## T-31: Android: crash going back from a trip opened via a station
 
-- **Status:** todo: waiting for a crash report (owner, 2026-11-29: probably memory, stop reproducing)
+- **Status:** todo: reproduced again 2026-12-20 (log below)
 - **Added:** 2026-11-29
 - **Area:** `mobile/` (maps on the station and trip pages)
 - **Seen:** Home favourite Deák Ferenc tér → station → departure → trip → Back, on the Redmi 9A: SIGSEGV (null pointer) in
   `libmaplibre.so`, main thread, from its run-loop callback. Crash reports (`app_crash` in the Apk Lambda's log) should
   show it if it recurs.
+- **Seen again 2026-12-20 11:46** (owner, Redmi, build of 2026-12-18): Map tab → station sheet pulled to full → departure →
+  trip → Back, second try. Same SIGSEGV (null pointer, fault addr 0) in `libmaplibre.so` on the main thread's looper. In
+  logcat just before: Back key, `instanceHandle is null, event of type topWillStartRenderingFrame will be dropped` (the trip
+  page's map view already unmounted), the map's SurfaceTexture disconnected, then the crash 5 ms later. So: a MapLibre
+  run-loop callback firing after its map view was destroyed. Not caused by memory pressure.
 
 ## T-32: Stop map: show the lines through the stop and their vehicles
 
