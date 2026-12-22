@@ -145,7 +145,7 @@ enum JourneyLive {
                     from: point(Int(line.stops[i])), to: point(Int(line.stops[j])), via: line.stops[(i + 1)..<j].map { point(Int($0)) },
                     departure: Date(timeIntervalSince1970: base + Double(line.start[t] + Int(line.dep[t][i]))),
                     arrival: Date(timeIntervalSince1970: base + Double(line.start[t] + Int(line.arr[t][j]))), delay: 0, arrivalDelay: 0, live: false,
-                    fromSeq: line.call(i), toSeq: line.call(j)), look, cancelled: cancelled)
+                    fromSeq: line.call(i), toSeq: line.call(j), terminus: j == line.stops.count - 1), look, cancelled: cancelled)
                 if !r.cancelled, r.departure >= from, r.departure <= until { out["\(id)|\(date)"] = r }
             }
         }

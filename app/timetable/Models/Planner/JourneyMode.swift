@@ -50,6 +50,9 @@ extension Journey {
         return walk.role == .transfer && (c.fragile || c.needS > 0) ? .init(kind: .risky, at: i, ride: ride) : nil
     }
 
+    /// The ride at `i` is cancelled or can't be caught (one that has left with you on it is not)
+    func lost(at i: Int) -> Bool { trouble(at: i).map { $0.kind != .risky } ?? false }
+
     /// Where you are. A vehicle that is cancelled or that you can't have caught is never ridden: it waits for another choice.
     func step(_ now: Date) -> (step: JourneyStep, trouble: JourneyTrouble?) {
         var trouble: JourneyTrouble?, step: JourneyStep?

@@ -317,7 +317,7 @@ struct FavoriteSheet: View {
                             }
                             .background(Theme.surface)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(saved ? Theme.accent : .clear, lineWidth: 2))
+                            .squeezeHighlight(saved)
                         }
                         .buttonStyle(.plain)
                     }

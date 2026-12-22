@@ -394,7 +394,8 @@ private struct EarlierStops<Rows: View>: View {
     let count: Int
     let color: Color
     let indented: Bool
-    /// At the top of the list its line fades in from nothing; under a stop that stays shown it joins that stop's
+    /// At the top of the list its line begins as a drip; under a stop that stays shown (the one you got on at) that stop's line
+    /// runs out into a point and the drip begins below it: stops are missing here
     let atTop: Bool
     @ViewBuilder let rows: (_ shown: Bool) -> Rows
     @State private var opened = false
@@ -415,7 +416,7 @@ private struct EarlierStops<Rows: View>: View {
                         HStack(spacing: 0) {
                             Rectangle().frame(width: lineX - 4)
                             VStack(spacing: 0) {
-                                Drip().frame(width: 8, height: atTop && !grown ? Self.closedHeight : 0)
+                                start.frame(width: 8, height: grown ? 0 : Self.closedHeight)
                                 Rectangle()
                             }
                             .frame(width: 16)
@@ -428,6 +429,8 @@ private struct EarlierStops<Rows: View>: View {
         }
     }
 
+    private var start: AnyShape { atTop ? AnyShape(Drip()) : AnyShape(Pinch()) }
+
     /// Where the line's 8 points start in a row
     private var lineX: CGFloat { (indented ? 8 + 34 * TextScale.factor : 12) + 10 }
 
@@ -436,7 +439,7 @@ private struct EarlierStops<Rows: View>: View {
             HStack(spacing: 0) {
                 if indented { Color.clear.frame(width: 34 * TextScale.factor).padding(.leading, 8) }
                 // At the top of the list the line begins as a drip: a point that widens to the line (owner, 2026-12-18)
-                Group { if atTop { Drip().fill(color.opacity(0.45)) } else { color.opacity(0.45) } }
+                start.fill(color.opacity(0.45))
                     .frame(width: 8, height: Self.closedHeight)
                     .opacity(opened ? 0 : 1)
                     .frame(width: 28)
@@ -460,6 +463,18 @@ private struct EarlierStops<Rows: View>: View {
 
 private struct Still: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+/// A line that runs out into a point and begins again as a drip
+private struct Pinch: Shape {
+    func path(in r: CGRect) -> Path {
+        guard r.height > 0 else { return Path() }
+        let half = CGRect(x: r.minX, y: r.midY + r.height * 0.03, width: r.width, height: r.height * 0.47)
+        let below = Drip().path(in: half)
+        var p = below
+        p.addPath(below, transform: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 2 * r.midY))
+        return p
+    }
 }
 
 /// A line's beginning: a round point at the top that widens to the full width at the bottom, quickly at first

@@ -196,7 +196,8 @@ struct JourneyTimeline: View {
                     ForEach(Array(journey.legs.enumerated()), id: \.offset) { i, leg in
                         switch leg {
                         case .walk(let w): WalkRow(started: swaps != nil, walk: w, first: i == 0, last: i == journey.legs.count - 1, arrival: journey.arrival)
-                        case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey), at: i, swaps: swaps)
+                        case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey), at: i, swaps: swaps,
+                                                    mark: journey.lost(at: i) ? TroubleChip.red : swaps != nil && r == journey.step(Date()).step.ride ? Theme.accent : nil)
                         }
                     }
                 }
@@ -413,6 +414,8 @@ private struct RideRows: View {
     /// Its place in the legs
     let at: Int
     let swaps: JourneySwaps?
+    /// The border of its badge: the vehicle to take now, or one that can't be caught
+    let mark: Color?
     @State private var open = false
     @State private var othersOpen = false
 
@@ -423,7 +426,7 @@ private struct RideRows: View {
         JourneyRow { color.frame(width: 6) } content: {
             NavigationLink(value: target(ride)) {
                 HStack(spacing: 8) {
-                    LineBadge(line: ride.line)
+                    LineBadge(line: ride.line).squeezeHighlight(mark != nil, color: mark ?? .clear, radius: 5, gap: 1)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ride.headsign ?? "").font(.app(size: 15, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
                         if ride.cancelled {

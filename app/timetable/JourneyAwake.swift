@@ -5,7 +5,7 @@
 //  Keeps the app running while a journey is under way (T-71), as navigation apps do: with the position asked for in the
 //  background iOS doesn't put the app to sleep, so the live times keep coming, the lock screen stays right and a change that
 //  turns risky or missed is warned about (ActiveJourney.warn). No server and no AWS cost; it costs battery, and iOS shows its
-//  location mark. Only with "While Using the App" allowed and only if begun with the app in front: otherwise the journey is
+//  location mark. Kilometres are near enough, so that iOS can answer from the phone masts with the GPS off. Only with "While Using the App" allowed and only if begun with the app in front: otherwise the journey is
 //  as before, brought up to date when iOS wakes the app. The position itself isn't used.
 //
 
@@ -24,11 +24,11 @@ final class JourneyAwake: NSObject, CLLocationManagerDelegate {
     override init() {
         super.init()
         manager.delegate = self
-        // (coarse and rarely told: it is only there to stay awake)
-        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        manager.distanceFilter = 100
+        // (as coarse as it gets and rarely told: it is only there to stay awake. A hundred metres kept the GPS on all the way)
+        manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        manager.distanceFilter = 3000
         manager.pausesLocationUpdatesAutomatically = false
-        manager.activityType = .otherNavigation
+        manager.activityType = .other
     }
 
     /// A journey began or ended

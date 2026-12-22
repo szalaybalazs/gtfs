@@ -102,6 +102,8 @@ struct Journey: Codable, Hashable, Sendable, Identifiable {
         /// Which call of the trip (1-based: the feed's stop sequence) when it calls at that stop twice, else 0
         var fromSeq = 0
         var toSeq = 0
+        /// You get off at the trip's last stop. nil: not known (a journey stored before this was)
+        var terminus: Bool? = nil
         /// Only on the other vehicles of a ride (`JourneyLive.options`): when you are at the destination taking this one, the
         /// journey's walks as they are, then the first vehicle you can catch between each later ride's own two stops. nil: not known
         var destinationArrival: Date?
@@ -313,7 +315,7 @@ enum JourneyPlanner {
                     departure: at(depOf(r)), arrival: at(arrOf(r)),
                     delay: depOf(r) - (start + Int(route.dep[f][r.board])), arrivalDelay: arrOf(r) - (start + Int(route.arr[f][r.alight])),
                     live: t < ids.count && delays?.knows(ids[t], date.replacingOccurrences(of: "-", with: "")) == true,
-                    fromSeq: line.call(r.board), toSeq: line.call(r.alight))))
+                    fromSeq: line.call(r.board), toSeq: line.call(r.alight), terminus: r.alight == pattern.stops.count - 1)))
             }
             if let last = j.rides.last {
                 legs.append(.walk(.init(role: .egress, from: point(j.egrStop), to: q.toStops.contains(net.data.stops[j.egrStop]) ? point(j.egrStop) : q.to, metres: metres(j.egrM), seconds: j.arr - arrOf(last),

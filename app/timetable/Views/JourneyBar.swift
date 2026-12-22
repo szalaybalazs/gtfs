@@ -42,7 +42,7 @@ private struct JourneyMode: ViewModifier {
     @ViewBuilder private func accessory(_ content: Content) -> some View {
         if #available(iOS 26.1, *) {
             content.tabViewBottomAccessory(isEnabled: active.model != nil) {
-                if let m = active.model { JourneyBar(model: m, floating: true).padding(.leading, 10).padding(.trailing, 16).matchedTransitionSource(id: "journey", in: space) }
+                if let m = active.model { JourneyBar(model: m).padding(.leading, 16).padding(.trailing, 16).matchedTransitionSource(id: "journey", in: space) }
             }
         } else { content }
     }
@@ -72,15 +72,13 @@ private struct PlainJourneyBar: View {
 /// What to do now and by when; where, or what is wrong.
 private struct JourneyBar: View {
     let model: JourneyViewModel
-    /// In the system's bar with round ends: the badge at its end follows the curve
-    var floating = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 10)) { context in
             let j = model.journey, now = j.step(context.date), text = j.text(now, context.date)
             Button { ActiveJourney.shared.open = true } label: {
                 HStack(spacing: 12) {
-                    if let ride = now.step.ride { LineBadge(line: ride.line, pill: floating) }
+                    if let ride = now.step.ride { LineBadge(line: ride.line).squeezeHighlight(true, color: now.trouble.map { $0.kind != .risky && $0.ride == ride } ?? false ? TroubleChip.red : Theme.accent, radius: 5, gap: 1) }
                     else { Image(systemName: "figure.walk").font(.app(size: 20, weight: .medium)).foregroundStyle(Theme.accent).frame(minWidth: 40) }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(text.title).font(.app(size: 15, weight: .semibold)).foregroundStyle(.primary)
@@ -199,6 +197,8 @@ private struct RestList: View {
     @State private var ways: [ActiveJourney.Way]?
     /// Sooner vehicles: how many times they were asked for
     @State private var pages = 0
+    /// The way just tapped: the border moves to it from the plan before the list closes
+    @State private var picked: String?
     @State private var earlier: (left: [ActiveJourney.Way], ahead: [ActiveJourney.Way], more: Bool)?
     private var asked: Bool { pages > 0 }
     private let active = ActiveJourney.shared
@@ -219,12 +219,13 @@ private struct RestList: View {
                 }
                 if asked { sooner }
                 if let now = model.journey.restNow(swap.at) {
-                    // What it does now, to compare arrivals with; crossed out once that vehicle can't be caught
+                    // What it does now, to compare arrivals with: the one chosen until another is
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Your plan").font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary).padding(.horizontal, 4)
-                        JourneyCard(journey: now, now: .now, countdown: false, onward: true, struck: model.journey.restFrom(swap.at, Date())?.gone ?? false)
+                        JourneyCard(journey: now, now: .now, countdown: false, onward: true, lost: Set(model.journey.legs.indices.filter { $0 >= swap.at && model.journey.lost(at: $0) }.map { $0 - swap.at }))
+                            .squeezeHighlight(picked == nil)
+                            .accessibilityAddTraits(picked == nil ? .isSelected : [])
                     }
-                    .opacity(0.7)
                 }
                 if let ways {
                     if asked, earlier != nil, !ways.isEmpty { heading("Later") }
@@ -257,13 +258,24 @@ private struct RestList: View {
         } else { Card { SkeletonDepartureRows(count: 2) } }
     }
 
+    private func pick(_ way: ActiveJourney.Way) {
+        guard picked == nil else { return }
+        picked = way.id
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            active.take(way, for: model)
+            done()
+        }
+    }
+
     private func heading(_ text: LocalizedStringKey) -> some View {
         Text(text).font(.app(size: 17, weight: .semibold)).padding(.horizontal, 4).padding(.top, 4)
     }
 
     private func cards(_ ways: [ActiveJourney.Way]) -> some View {
         ForEach(ways) { way in
-            Button { active.take(way, for: model); done() } label: { JourneyCard(journey: way.rest, now: .now, countdown: false, onward: true) }.buttonStyle(.plain)
+            Button { pick(way) } label: { JourneyCard(journey: way.rest, now: .now, countdown: false, onward: true).squeezeHighlight(picked == way.id) }
+                .buttonStyle(.plain)
         }
     }
 }

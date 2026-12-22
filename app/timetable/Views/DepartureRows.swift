@@ -118,6 +118,7 @@ struct BoardCountdown: View {
     let now: Date
     var small = false
     var fixed = false
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         let d = departure
@@ -129,10 +130,14 @@ struct BoardCountdown: View {
         let size: CGFloat = small ? 16 : 24
         VStack(alignment: .trailing, spacing: 0) {
             // Fixed height, so the unit lines stay level
-            Text(text.value)
-                .font(.app(size: size, weight: .bold)).monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+            Group {
+                // Numbers roll, the seconds included, as on the timeline; three digits may have to shrink to the column, which rolling ones can't
+                if text.value.count <= 2 {
+                    RollingText(value: text.value, size: size, weight: .bold, color: small ? Theme.secondary : .primary, animated: settings.animateNumbers)
+                } else {
+                    Text(text.value).font(.app(size: size, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                }
+            }
                 .frame(height: small ? 16 : 24, alignment: .bottomTrailing)
                 .overlay(alignment: .topTrailing) {
                     // Live mark right after the number, hanging into the gap between columns so it never shifts the digits

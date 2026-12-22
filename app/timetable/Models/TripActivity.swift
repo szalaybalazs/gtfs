@@ -51,8 +51,8 @@ struct JourneyActivityAttributes: ActivityAttributes {
         /// Where to be: the stop it leaves from, the one to get off at, the destination
         let place: String
         let until: Date
-        /// Seconds late; nil: nothing live is known
-        let delay: Int?
+        /// The stop to get off at is the vehicle's last
+        let terminus: Bool
     }
     struct ContentState: Codable, Hashable {
         /// What to do now, then what comes after it; empty: you are there

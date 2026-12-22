@@ -2341,6 +2341,23 @@
         }
       }
     },
+    "Get off %@ at the terminus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ – leszállás a végállomáson:"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sair do %@ no terminal"
+          }
+        }
+      }
+    },
     "Get off at the next stop" : {
       "extractionState" : "manual",
       "localizations" : {

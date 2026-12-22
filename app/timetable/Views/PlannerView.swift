@@ -226,15 +226,14 @@ struct JourneyCard: View {
     var bare = false
     /// Another way on in a started journey: no hurry notice
     var onward = false
-    /// The plan the other ways replace: its times crossed out
-    var struck = false
+    /// The places in the legs of the vehicles that can't be caught: a red border on each
+    var lost: Set<Int> = []
 
     var body: some View {
         let j = journey
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("\(TimeFormat.clock(j.departure)) – \(TimeFormat.clock(j.arrival))").font(.app(size: 20, weight: .bold)).monospacedDigit()
-                    .strikethrough(struck).foregroundStyle(struck ? Theme.secondary : Color.primary)
                 // In the map's sheet the duration follows the times: the corner is the X's once the sheet is pulled up
                 if bare { duration }
                 Spacer(minLength: 8)
@@ -292,7 +291,8 @@ struct JourneyCard: View {
     /// Walks of two minutes and more, and the lines
     private var legs: some View {
         HFlow(itemSpacing: 6, rowSpacing: 6) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
+            ForEach(Array(parts.enumerated()), id: \.offset) { i, item in
+                let (at, part) = item
                 HStack(spacing: 6) {
                     if i > 0 { Image(systemName: "chevron.right").font(.app(size: 10, weight: .bold)).foregroundStyle(Theme.secondary.opacity(0.6)) }
                     switch part {
@@ -305,15 +305,17 @@ struct JourneyCard: View {
                     case .ride(let r):
                         LineBadge(line: r.line)
                             .overlay(alignment: .topTrailing) {
-                                if r.delay >= 60 { Circle().fill(Theme.late).frame(width: 8, height: 8).offset(x: 3, y: -3) }
+                                if r.delay >= 60, !lost.contains(at) { Circle().fill(Theme.late).frame(width: 8, height: 8).offset(x: 3, y: -3) }
                             }
+                            .squeezeHighlight(lost.contains(at), color: TroubleChip.red, radius: 5, gap: 1)
                     }
                 }
             }
         }
     }
-    private var parts: [Journey.Leg] {
-        journey.legs.filter { if case .walk(let w) = $0 { w.seconds >= 120 || w.role == .direct } else { true } }
+    /// With each one's place in the legs
+    private var parts: [(Int, Journey.Leg)] {
+        Array(journey.legs.enumerated()).map { ($0.offset, $0.element) }.filter { if case .walk(let w) = $0.1 { w.seconds >= 120 || w.role == .direct } else { true } }
     }
 }
 

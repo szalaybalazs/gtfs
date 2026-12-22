@@ -49,7 +49,22 @@ enum JourneyActivity {
             return
         }
         let new = content(j)
-        if a.content.state != new.state { await a.update(new) }
+        if worthTelling(a.content.state, new.state) { await a.update(new) }
+    }
+
+    /// Every update is drawn anew by the widget and the system, on a locked phone too. Live times move by a few seconds at nearly
+    /// every look: that alone is told only near the step's end, where it shows.
+    private static func worthTelling(_ old: JourneyActivityAttributes.ContentState, _ new: JourneyActivityAttributes.ContentState) -> Bool {
+        guard old != new else { return false }
+        guard let a = old.steps.first, let b = new.steps.first, old.steps.count == new.steps.count else { return true }
+        if min(a.until, b.until).timeIntervalSinceNow < 180 { return true }
+        // The same but for the times?
+        var same = new
+        same.arrival = old.arrival
+        same.steps = zip(old.steps, new.steps).map { o, n in .init(kind: n.kind, line: n.line, headsign: n.headsign, place: n.place, until: o.until, terminus: n.terminus) }
+        guard same == old else { return true }
+        return zip(old.steps, new.steps).contains { abs($0.until.timeIntervalSince($1.until)) >= 20 }
+            || TimeFormat.clock(old.arrival) != TimeFormat.clock(new.arrival)
     }
 
     private static func clear() async { for a in Live.activities { await a.end(nil, dismissalPolicy: .immediate) } }
@@ -70,7 +85,7 @@ enum JourneyActivity {
     private static func state(_ j: Journey, now: Date) -> JourneyActivityAttributes.ContentState {
         let at = j.step(now), end = j.destination
         func step(_ kind: JourneyActivityAttributes.Step.Kind, _ r: Journey.Ride?, _ place: String, _ until: Date) -> JourneyActivityAttributes.Step {
-            .init(kind: kind, line: r?.line, headsign: short(r?.headsign), place: place, until: until, delay: r.flatMap { $0.live ? $0.delay : nil })
+            .init(kind: kind, line: r?.line, headsign: short(r?.headsign), place: place, until: until, terminus: kind == .ride && r?.terminus == true)
         }
         var steps: [JourneyActivityAttributes.Step] = []
         func ahead(from i: Int, boarded: Bool) {

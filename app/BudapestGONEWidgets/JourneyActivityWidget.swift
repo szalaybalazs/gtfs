@@ -20,7 +20,9 @@ struct JourneyActivityWidget: Widget {
             // What is wrong is a header of its own: beside the vehicle's badge it read as if that vehicle were the one missed
             VStack(alignment: .leading, spacing: 0) {
                 if state.trouble != nil { Trouble(state: state).padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(state.troubleTint.opacity(0.55)) }
+                    // (on past the top: while the card grows from one line to two the system centres this in the old height or the new,
+                    // and a strip of the card showed above the colour. The card's own shape cuts it off)
+                    .background { state.troubleTint.opacity(0.55).padding(.top, -60) } }
                 VStack(alignment: .leading, spacing: 10) {
                     let after = state.after(step, stale: context.isStale)
                     Headline(state: state, step: step, last: step?.line != nil && after.isEmpty)
@@ -89,6 +91,7 @@ private struct Trouble: View {
             HStack(spacing: 8) {
                 if let word = state.troubleWord { TroubleChip(word: word, risky: state.risky) }
                 Text(trouble).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary).lineLimit(2).minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -188,11 +191,11 @@ private struct Headline: View {
                         Text(tr("Start walking to")).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1).frame(minHeight: 24)
                         Text(place).font(.system(size: 19, weight: .bold)).lineLimit(2).minimumScaleFactor(0.75)
                     case .ride:
-                        let (a, b) = around(tr("Get off %@ at"))
+                        let (a, b) = around(step?.terminus == true ? tr("Get off %@ at the terminus") : tr("Get off %@ at"))
                         HStack(spacing: 6) {
                             if !a.isEmpty { Text(a) }
                             if let line = step?.line { LineBadge(line: line, fit: true) }
-                            if !b.isEmpty { Text(b) }
+                            if !b.isEmpty { Text(b).minimumScaleFactor(0.75) }
                         }
                         .font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1).frame(minHeight: 24)
                         Text(place).font(.system(size: 19, weight: .bold)).lineLimit(2).minimumScaleFactor(0.75)
@@ -211,7 +214,8 @@ private struct Headline: View {
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 2) {
                     // (as a mask: iOS 27.2 draws a shortened text in the light theme's black, whatever the theme)
-                    minutes.hidden().overlay { Rectangle().fill(.primary).mask { minutes } }
+                    // (only there: it is a second running countdown, and before iOS 26 there is nothing to work around)
+                    if #available(iOS 26, *) { minutes.hidden().overlay { Rectangle().fill(.primary).mask { minutes } } } else { minutes }
                     if last { arrives }
                 }
             }

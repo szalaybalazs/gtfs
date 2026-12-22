@@ -112,10 +112,15 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
 
     /// A tapped notification opens its trip.
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let info = response.notification.request.content.userInfo
-        // (a journey's warning: its button goes straight to the other ways on)
-        guard let text = info[response.actionIdentifier == ActiveJourney.waysAction ? "ways" : "url"] as? String, let url = URL(string: text) else { return }
-        await MainActor.run { UIApplication.shared.open(url) }
+    /// (with the handler, not `async`: that one told UIKit it was done from a background thread, and UIKit ends the app for it;
+    /// crash on the phone, 2026-12-21)
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo, action = response.actionIdentifier
+        let link = info["url"] as? String, ways = info["ways"] as? String
+        DispatchQueue.main.async {
+            // (a journey's warning: its button goes straight to the other ways on)
+            if let text = action == ActiveJourney.waysAction ? ways : link, let url = URL(string: text) { UIApplication.shared.open(url) }
+            done()
+        }
     }
 }
