@@ -349,7 +349,7 @@ struct MapView: View {
                 }
             }
         } label: {
-            Image("icon_layers").resizable().scaledToFit().frame(width: 22, height: 22).foregroundStyle(Theme.accent)
+            Image(systemName: "square.stack.3d.up").font(.system(size: 18, weight: .medium)).frame(width: 22, height: 22).foregroundStyle(Theme.accent)
                 .frame(width: 44, height: 44)
         }
         .menuActionDismissBehavior(.disabled)

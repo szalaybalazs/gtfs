@@ -173,7 +173,7 @@ struct RouteDetailsView: View {
                 HStack(spacing: 12) {
                     Text("Stop").foregroundStyle(Theme.secondary).frame(width: 72 * TextScale.factor, alignment: .leading)
                     Text(stop.name).fontWeight(.medium).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    Image("icon_updown").resizable().scaledToFit().frame(width: 18, height: 18).foregroundStyle(Theme.secondary)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 14, weight: .medium)).frame(width: 18, height: 18).foregroundStyle(Theme.secondary)
                 }
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 16)
@@ -181,7 +181,7 @@ struct RouteDetailsView: View {
             }
             Button { Task { await model.useNearest() } } label: {
                 // Solid while locating (web: LocationIcon filled)
-                Image(model.locating ? "icon_location_solid" : "icon_location").resizable().scaledToFit().frame(width: 20, height: 20)
+                Image(systemName: model.locating ? "location.fill" : "location").font(.system(size: 17, weight: .medium)).frame(width: 20, height: 20)
                     .foregroundStyle(Theme.accent)
                     .frame(width: RouteControl.height)
                     .routeControl()
@@ -287,15 +287,15 @@ struct RouteDetailsView: View {
     /// Timetable or time order, as on the station page; the dot slides under the chosen icon.
     private var viewSwitch: some View {
         let modes: [(timetable: Bool, icon: String, label: LocalizedStringKey)] = [
-            (true, "icon_gridone", "Timetable"),
-            (false, "icon_menu", "Timeline"),
+            (true, "tablecells", "Timetable"),
+            (false, "line.3.horizontal", "Timeline"),
         ]
         return HStack(spacing: 4) {
             ForEach(modes, id: \.icon) { mode in
                 Button {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { timetableOn = mode.timetable }
                 } label: {
-                    Image(mode.icon).resizable().scaledToFit().frame(width: 20, height: 20)
+                    Image(systemName: mode.icon).font(.system(size: 16, weight: .medium)).frame(width: 20, height: 20)
                         .foregroundStyle(timetableOn == mode.timetable ? Theme.accent : Theme.secondary.opacity(0.7))
                         .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
@@ -319,7 +319,7 @@ struct RouteDetailsView: View {
                 Text("Towards").foregroundStyle(Theme.secondary).frame(width: 72 * TextScale.factor, alignment: .leading)
                 Text(d.headsign).fontWeight(.medium).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 if model.otherDirection != nil {
-                    Image("icon_swap").resizable().scaledToFit().frame(width: 20, height: 20).accessibilityLabel("Swap direction")
+                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 15, weight: .medium)).frame(width: 20, height: 20).accessibilityLabel("Swap direction")
                 }
             }
             .padding(.horizontal, 16)

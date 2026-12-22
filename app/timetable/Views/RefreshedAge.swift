@@ -20,8 +20,7 @@ struct RefreshedAge: View {
             let text = age < 60 ? "\(age)s" : "\(age / 60) \(tr("min"))"
             let color = age >= Self.oldSeconds ? Theme.late : Theme.secondary
             HStack(spacing: 5) {
-                // Mynaui clock, like the rest of the app's icons
-                Image("icon_clock").resizable().scaledToFit().frame(width: 13, height: 13)
+                Image(systemName: "clock").font(.system(size: 11, weight: .medium)).frame(width: 13, height: 13)
                 RollingText(value: text, size: 13, color: color, animated: settings.animateNumbers)
             }
             // One digit more pushes the stopwatch aside: the box keeps its width, so what moves is inside the animation

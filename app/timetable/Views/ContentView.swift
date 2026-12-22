@@ -27,15 +27,15 @@ struct ContentView: View {
     var body: some View {
         TabView(selection: selection) {
             NavigationStack(path: $paths[0]) { HomeTab() }.journeyBarBelow()
-                .tabItem { Label { Text("Home") } icon: { Image(tab == 0 ? "tab_home_solid" : "tab_home") } }.tag(0)
+                .tabItem { Label { Text("Home") } icon: { TabIcon(symbol: "house", selected: tab == 0) } }.tag(0)
             NavigationStack(path: $paths[1]) { StopsTab() }.journeyBarBelow()
-                .tabItem { Label { Text("Stops") } icon: { Image(tab == 1 ? "tab_pin_solid" : "tab_pin") } }.tag(1)
+                .tabItem { Label { Text("Stops") } icon: { TabIcon(symbol: "mappin.circle", selected: tab == 1) } }.tag(1)
             NavigationStack(path: $paths[2]) { RoutesTab() }.journeyBarBelow()
-                .tabItem { Label { Text("Routes") } icon: { Image(tab == 2 ? "tab_routes_solid" : "tab_routes") } }.tag(2)
+                .tabItem { Label { Text("Routes") } icon: { TabIcon(symbol: "tram", selected: tab == 2) } }.tag(2)
             NavigationStack(path: $paths[3]) { MapTab(shown: tab == 3) }.journeyBarBelow()
-                .tabItem { Label { Text("Map") } icon: { Image(tab == 3 ? "tab_map_solid" : "tab_map") } }.tag(3)
+                .tabItem { Label { Text("Map") } icon: { TabIcon(symbol: "map", selected: tab == 3) } }.tag(3)
             NavigationStack(path: $paths[4]) { PlanTab() }.journeyBarBelow()
-                .tabItem { Label { Text("Plan") } icon: { Image(tab == 4 ? "tab_plan_solid" : "tab_plan") } }.tag(4)
+                .tabItem { Label { Text("Plan") } icon: { TabIcon(symbol: "arrow.triangle.turn.up.right.diamond", selected: tab == 4) } }.tag(4)
         }
         .journeyMode()
         .brandTint()
@@ -95,5 +95,14 @@ extension EnvironmentValues {
     var navigationPath: Binding<NavigationPath> {
         get { self[NavigationPathKey.self] }
         set { self[NavigationPathKey.self] = newValue }
+    }
+}
+
+/// Filled only on the chosen tab: left alone, the tab bar fills every symbol.
+private struct TabIcon: View {
+    let symbol: String
+    let selected: Bool
+    var body: some View {
+        Image(systemName: selected ? symbol + ".fill" : symbol).environment(\.symbolVariants, .none)
     }
 }
