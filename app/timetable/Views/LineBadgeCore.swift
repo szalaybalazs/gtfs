@@ -61,7 +61,7 @@ struct LineBadge: View {
                 .monospacedDigit()
                 .tracking(label.count > 3 ? -size * 0.02 : 0)
                 .lineLimit(1)
-            if snow { Image(systemName: "snowflake").font(.system(size: size * 0.85, weight: .bold)).frame(width: size * 0.95, height: size * 0.95) }
+            if snow { Image("snow").resizable().scaledToFit().frame(width: size * 0.95, height: size * 0.95) }
         }
             .foregroundStyle(Color(hex: line.textColor ?? "#ffffff"))
             .padding(.horizontal, wide ? s * 0.25 : 0)
@@ -94,7 +94,7 @@ struct LineLabel: View {
         let label = snow ? name.filter { !flakes.contains($0) }.trimmingCharacters(in: .whitespaces) : name
         HStack(spacing: size * 0.1) {
             Text(label).font(.app(size: size, weight: .bold)).lineLimit(1)
-            if snow { Image(systemName: "snowflake").font(.app(size: size * 0.85, weight: .bold)).frame(width: size * 0.95 * TextScale.factor, height: size * 0.95 * TextScale.factor) }
+            if snow { Image("snow").resizable().scaledToFit().frame(width: size * 0.95 * TextScale.factor, height: size * 0.95 * TextScale.factor) }
         }
     }
 }

@@ -80,7 +80,7 @@ struct StationsView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink { NearbyDeparturesView() } label: { Image(systemName: "target") }
+                NavigationLink { NearbyDeparturesView() } label: { Image("icon_range") }
                     .accessibilityLabel("Departures around you")
             }
         }

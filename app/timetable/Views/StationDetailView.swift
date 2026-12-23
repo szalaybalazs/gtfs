@@ -237,14 +237,14 @@ struct StationDetailView: View {
     private var canTimetable: Bool { (target.from != nil || multi) && !timetableSources.isEmpty }
     private var timetableOn: Bool { showTimetable && canTimetable }
 
-    /// Plain icons by the heading, left to right: timetable, time order, lines board, in the web's order.
+    /// Plain Mynaui icons by the heading, left to right: timetable (grid-one), time order (menu), lines board (square-half), as on the web.
     /// The chosen view is accent-coloured with a dot under it that slides across.
     private var viewSwitch: some View {
         enum Mode: Hashable { case board, timeline, timetable }
         var modes: [(Mode, String, LocalizedStringKey)] = []
-        if canTimetable { modes.append((.timetable, "tablecells", "Timetable")) }
-        modes.append((.timeline, "line.3.horizontal", "Timeline"))
-        if canBoard { modes.append((.board, "square.split.2x1", "Lines view")) }
+        if canTimetable { modes.append((.timetable, "icon_gridone", "Timetable")) }
+        modes.append((.timeline, "icon_menu", "Timeline"))
+        if canBoard { modes.append((.board, "icon_squarehalf", "Lines view")) }
         let current: Mode = timetableOn ? .timetable : (board ? .board : .timeline)
         let index = modes.firstIndex { $0.0 == current } ?? 0
         return HStack(spacing: 4) {
@@ -256,7 +256,7 @@ struct StationDetailView: View {
                         if mode == .timeline { settings.departuresView = .timeline }
                     }
                 } label: {
-                    Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(width: 20, height: 20)
+                    Image(symbol).resizable().scaledToFit().frame(width: 20, height: 20)
                         .foregroundStyle(mode == current ? Theme.accent : Theme.secondary.opacity(0.7))
                         .frame(width: 32, height: 32)
                 }
