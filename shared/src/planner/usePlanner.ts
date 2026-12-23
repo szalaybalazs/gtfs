@@ -154,11 +154,16 @@ export function usePlanner(q: PlannerQuery) {
   latest.current.q = q
   latest.current.found = found
 
+  /** When it was last planned (ms) */
+  const plannedAt = useRef(0)
   const [tick, setTick] = useState(0)
   useEffect(() => {
     if (!q.active || q.mode === 'arrive' || !key) return
     // "Leave at" too, while it is within the time delays are known for
     const soon = () => q.mode === 'now' || (q.at != null && Math.abs(q.at - Date.now()) < LIVE_WITHIN_MS)
+    // Back on the page after a while: at once, or what has left meanwhile stands there for another 30 s
+    const last = latest.current.found
+    if (last?.key === key && Date.now() - plannedAt.current > REFRESH_MS && soon()) setTick((n) => n + 1)
     const id = setInterval(() => soon() && setTick((n) => n + 1), REFRESH_MS)
     return () => clearInterval(id)
   }, [q.active, q.mode, q.at, key])
@@ -170,6 +175,7 @@ export function usePlanner(q: PlannerQuery) {
     const id = setTimeout(() => {
       const { from, to, mode, at, walkKmh } = latest.current.q
       if (!from || !to) return
+      plannedAt.current = Date.now()
       const when = mode === 'now' || at == null ? Date.now() : at
       const plan = (live: Live) => {
         const ends = endsOf(net.net, from, to, walkKmh)
@@ -326,7 +332,8 @@ export function hurryUntil({ journey: j, baseMs }: Pick<PlannedJourney, 'journey
 
 /** "Reach the stop within 11 min and you arrive 5 min earlier. Miss it and you arrive at 18:34." */
 export function hurryText(t: TFunction, { journey: j, baseMs }: Pick<PlannedJourney, 'journey' | 'baseMs'>, w: JourneyWarning, now: number, clock: (seconds: number) => string) {
-  const n = Math.max(0, Math.floor(w.dep / 60 - Math.max((now - baseMs) / 1000, j.departure) / 60))
+  // (at least 1: "be there in 0 minutes" says nothing; the notice goes when it can't be made, `hurryUntil`)
+  const n = Math.max(1, Math.floor(w.dep / 60 - Math.max((now - baseMs) / 1000, j.departure) / 60))
   const gain = w.gainS == null ? 0 : Math.round(w.gainS / 60)
   const stop = stopPhrase(t.locale, w.stop, 'reach')
   const first = gain > 0 ? t('plan.reachGain', { n, stop, gain }) : t('plan.reach', { n, stop })

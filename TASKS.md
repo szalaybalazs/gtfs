@@ -1367,7 +1367,8 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Order on pages:** service changes come after the thing itself: on a line's page and a trip's page the line / trip card and the stops first, notices below.
 - **One scale:** now 14 font sizes (10 to 34) and 15+ spacings. Make tokens for text, spacing and radius in `mobile/src/theme.ts`, and use only those.
   Text and paddings smaller where they are too big, so more fits on the screen; touch targets stay 48 dp.
-- **Service change sheet:** as tall as its text, at most half the screen at first, clear of the round corners (done on iPhone and web).
+- **Service change sheet:** always full height, short or long, so they all look the same (owner, 2026-12-23; as on the iPhone); its badge and title clear of
+  the round corners.
 - **Sheets:** every one the system's own bottom sheet (`formSheet`), the same everywhere. Replace what is left of our own (`Modal`, hand-drawn drags) where
   it costs more than the system's.
 - **Speed:** measured on the Redmi 9A (release build, `dumpsys gfxinfo`), before and after; no page worse.
@@ -1385,3 +1386,5 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   One shared component on the browser's `<dialog>` (Escape, focus and the backdrop come from the browser): in the middle on a wide screen,
   at the bottom on a narrow one, no dragging.
 - **Goes:** `useDragDown`, `useSheetHistory`, the map card's drag code, the `sheet` props of the stop group and trip pages.
+- **Web only:** Android keeps its own system sheets, the map's with the whole stop page included. Pages are drawn in each app, `shared/` holds only logic and
+  texts: take out of it only what Android doesn't use either, and type-check `mobile/` afterwards.

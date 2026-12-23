@@ -38,12 +38,13 @@ export default function ViaStops({ open, color, count, children }: { open: boole
   const rows = useAnimatedStyle(() => ({ opacity: opening.value ? 1 : Math.max(0, 1 - ms.value / 120) }))
   const line = useAnimatedProps(() => {
     const { grown, filled } = viaAt(ms.value, count, opening.value)
-    return { d: strungLine(full * grown, filled, !opening.value) }
+    return { d: strungLine(full * grown + 1, filled, !opening.value) }
   }, [full, count])
   if (!there) return null
   return (
     <Animated.View style={[{ overflow: 'hidden' }, box]}>
-      <Svg width={6} height={full} style={{ position: 'absolute', top: 0, left: 77 }}>
+      {/* (whole pixels and one more: a fractional height left the last row of pixels unpainted) */}
+      <Svg width={6} height={Math.ceil(full) + 1} style={{ position: 'absolute', top: 0, left: 77 }}>
         <AnimatedPath animatedProps={line} fill={color} />
       </Svg>
       <Animated.View onLayout={(e) => setFull(e.nativeEvent.layout.height)} style={[{ position: 'absolute', top: 0, left: 0, right: 0 }, rows]}>
