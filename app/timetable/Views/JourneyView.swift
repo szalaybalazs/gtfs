@@ -55,13 +55,18 @@ final class JourneyViewModel {
     }
 
     private func look(_ walkKmh: Double) async -> Set<String> {
-        let now = await ScheduleStore.shared.now(journey, walkKmh: walkKmh)
+        let before = journey
+        let now = await ScheduleStore.shared.now(before, walkKmh: walkKmh)
         guard !Task.isCancelled else { return now.stops }
-        if now.journey != journey { journey = now.journey }
+        // (caught in the meantime: the next look has it)
+        if journey == before, now.journey != journey { journey = now.journey }
         if now.options != options { options = now.options }
         if let at = now.updated { updated = at }
         return now.stops
     }
+
+    /// You are on the ride at `at` after all
+    func caught(_ at: Int) { journey = journey.caught(at) }
 
     /// One look at the newest times, for a moment awake in the background
     func refresh(walkKmh: Double) async {
@@ -224,15 +229,18 @@ struct JourneyMap: View {
     let onSelect: (MapSelection) -> Void
     var onMapTap: (() -> Void)?
     /// Close enough for the stops passed on the way not to cover the times
-    @State private var close = false
+    private var close: Bool { span < 0.05 }
+    /// The latitudes in view, to about a seventh: where the labels have room depends on it
+    @State private var span = 1.0
+    private static let spans = (0..<48).map { 0.003 * pow(1.15, Double($0)) }
 
     var body: some View {
         if let region = big ? model.wideRegion : model.region {
-            AppMapView(initialRegion: region, regionID: "\(model.paths.count)", covered: big ? MapCardHeight.low : 0, lines: lines, stops: stops,
+            AppMapView(initialRegion: region, regionID: "\(model.paths.count)", lines: lines, stops: stops,
                        vehicles: model.vehicles.map { MapVehicle(id: $0.id, coordinate: $0.coordinate, bearing: $0.bearing, line: $0.route) },
                        selectedVehicleId: { if case .vehicle(let id)? = selection { id } else { nil } }(),
                        interactive: big, showsUserLocation: true, showsCompass: big,
-                       spanSteps: [0.05], onSpan: { close = $0 < 0.05 },
+                       spanSteps: big ? Self.spans : [], onSpan: { if big { span = $0 } },
                        onTapStop: { onSelect($0.selection) }, onTapVehicle: { onSelect($0.selection) }, onTapMap: onMapTap)
         } else { Theme.fill }
     }
@@ -251,40 +259,69 @@ struct JourneyMap: View {
         }
     }
 
+    /// What the full map says without a card (owner, 2026-12-23): at each stop you board at when, on what and for how long; at a
+    /// change when you get there too ("08:28 → 08:31"), in one label, as its two stops are often side by side; at the end when
+    /// you are there.
     private var stops: [MapStop] {
         var out: [MapStop] = []
-        for (i, r) in model.journey.rides.enumerated() {
-            func stop(_ p: JourneyPoint, _ n: Int, _ time: Date?) {
+        let rides = model.journey.rides
+        let last: Journey.Walk? = if case .walk(let w)? = model.journey.legs.last { w } else { nil }
+        for (i, r) in rides.enumerated() {
+            func stop(_ p: JourneyPoint, _ n: Int, _ time: String?, main: Bool = true, ride: MapRideNote? = nil) {
                 let sel = MapSelection.station(p.stopId ?? "", stopId: p.stopId)
-                out.append(MapStop(id: "\(i)-\(n)", coordinate: p.coordinate, selection: sel, tint: color(r), filled: time != nil, dot: time == nil ? 7 : 13,
-                                   time: big ? time.map(TimeFormat.clock) : nil, realtime: r.live, selected: selection == sel, tappable: big))
+                out.append(MapStop(id: "\(i)-\(n)", coordinate: p.coordinate, selection: sel, tint: color(r), filled: main, dot: main ? 13 : 7,
+                                   time: big ? time : nil, realtime: r.live, ride: big ? ride : nil, selected: selection == sel, tappable: big))
             }
-            if big, close { for (n, p) in r.via.enumerated() { stop(p, n + 1, nil) } }
-            stop(r.from, 0, r.departure)
-            stop(r.to, r.via.count + 1, r.arrival)
+            if big, close { for (n, p) in r.via.enumerated() { stop(p, n + 1, nil, main: false) } }
+            let leaves = TimeFormat.clock(r.departure), before = i > 0 ? TimeFormat.clock(rides[i - 1].arrival) : nil
+            // (getting off first: the next label lies over its dot where the two stops are one)
+            let end = i == rides.count - 1 && (last?.metres ?? 0) >= 100
+            stop(r.to, r.via.count + 1, end ? TimeFormat.clock(r.arrival) : nil)
+            stop(r.from, 0, before.map { "\($0) → \(leaves)" } ?? leaves, ride: MapRideNote(line: r.line, minutes: max(1, Int((r.arrival.timeIntervalSince(r.departure) / 60).rounded()))))
         }
-        if case .walk(let w)? = model.journey.legs.last {
-            out.append(MapStop(id: "end", coordinate: w.to.coordinate, selection: .journey, tint: Theme.accent, dot: 16))
+        if let w = last {
+            out.append(MapStop(id: "end", coordinate: w.to.coordinate, selection: .journey, tint: Theme.accent, dot: 16, time: big ? TimeFormat.clock(model.journey.arrival) : nil, tappable: false))
+        }
+        return big ? apart(out) : out
+    }
+
+    /// Labels out of each other's way: under the dot, over it, or a row further, wherever the fewest labels and dots are covered
+    private func apart(_ stops: [MapStop]) -> [MapStop] {
+        let scale = UIScreen.main.bounds.height * 0.92 / span, text = TextScale.factor
+        func at(_ s: MapStop) -> CGPoint { CGPoint(x: s.coordinate.longitude * cos(s.coordinate.latitude * .pi / 180) * scale, y: -s.coordinate.latitude * scale) }
+        let dots = stops.filter { $0.dot > 10 }.map { (id: $0.id, at: at($0)) }
+        var taken: [CGRect] = [], out = stops
+        for (i, s) in stops.enumerated() {
+            guard let time = s.time else { continue }
+            let p = at(s), size = CGSize(width: (time.count > 5 ? 108 : s.ride == nil ? 50 : 82) * text, height: (s.ride == nil ? 18 : 36) * text)
+            let row = 38 * text, over = -(size.height + 18)
+            func box(_ lift: CGFloat) -> CGRect { CGRect(x: p.x - size.width / 2, y: p.y + 9 + lift, width: size.width, height: size.height) }
+            func cost(_ b: CGRect) -> Int {
+                taken.filter { $0.intersects(b) }.count * 10 + dots.filter { $0.id != s.id && b.insetBy(dx: -4, dy: -4).contains($0.at) && hypot($0.at.x - p.x, $0.at.y - p.y) > 8 }.count
+            }
+            let lift = [0, over, row, over - row, 2 * row, over - 2 * row].min { cost(box($0)) < cost(box($1)) } ?? 0
+            out[i].lift = lift
+            taken.append(box(lift))
         }
         return out
     }
 }
 
-/// The whole screen: the journey in the sheet, or the stop or vehicle tapped; a tap beside them brings the journey back.
+/// The whole screen. The journey itself is on the map (no sheet with it: that is where you came from; owner, 2026-12-23); a stop
+/// or vehicle tapped has its card, a tap beside them closes it.
 private struct JourneyFullMap: View {
     let model: JourneyViewModel
     @State private var selection: MapSelection?
 
     var body: some View {
-        JourneyMap(model: model, big: true, selection: selection, onSelect: { selection = $0 }, onMapTap: { selection = .journey })
+        JourneyMap(model: model, big: true, selection: selection, onSelect: { selection = $0 }, onMapTap: { selection = nil })
             .ignoresSafeArea(edges: .bottom)
-            .onAppear { if selection == nil { selection = .journey } }
             .mapCardSheet(selection: $selection) { card($0) }
     }
 
     @ViewBuilder private func card(_ selection: MapSelection) -> some View {
         switch selection {
-        case .journey: JourneyCardPage(model: model)
+        case .journey: EmptyView()
         case .vehicle(let id):
             if let v = model.vehicles.first(where: { $0.id == id }) { VehicleCard(vehicle: v) }
         case .station(let id, let stopId):
@@ -292,19 +329,6 @@ private struct JourneyFullMap: View {
                 r.from.stopId == stopId ? (r.departure, r.status) : r.to.stopId == stopId ? (r.arrival, r.arrivalStatus) : nil
             }.first
             StopCard(stationId: id, stopId: stopId, fallbackName: model.journey.rides.lazy.flatMap { [$0.from] + $0.via + [$0.to] }.first { $0.stopId == stopId }?.name, time: time)
-        }
-    }
-}
-
-/// The journey in the map's sheet: its summary, then every leg.
-private struct JourneyCardPage: View {
-    let model: JourneyViewModel
-
-    var body: some View {
-        VStack(spacing: 16) {
-            // Clear of the sheet's X
-            JourneySummary(j: model.journey).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 4).padding(.trailing, 40).padding(.vertical, 8)
-            JourneyTimeline(model: model)
         }
     }
 }

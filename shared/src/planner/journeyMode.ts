@@ -27,7 +27,8 @@ const walkBefore = (j: Journey, i: number) => (j.legs[i - 1]?.kind === 'walk' ? 
 
 function troubleAt(j: Journey, i: number): Trouble | null {
   const ride = rideAt(j, i), walk = walkBefore(j, i)
-  if (!ride) return null
+  // (caught against the odds: you are on it, whatever the times or the feed say)
+  if (!ride || ride.caught) return null
   const of = (kind: Trouble['kind']): Trouble => ({ kind, at: i, ride, id: `${kind}|${ride.tripId}|${ride.serviceDate}` })
   if (ride.cancelled) return of('cancelled')
   if (walk && missesChange(walk)) return of('missed')
@@ -39,7 +40,9 @@ export function journeyStep(j: Journey, baseMs: number, now: number): { step: Jo
   const s = (now - baseMs) / 1000
   let trouble: Trouble | null = null
   let step: JourneyStep | null = null
-  for (let i = 0; i < j.legs.length; i++) {
+  // On a vehicle you said you caught, those before it are behind you, even where the feed still has one on its way
+  const caught = j.legs.findLastIndex((l) => l.kind === 'ride' && l.caught)
+  for (let i = Math.max(0, caught); i < j.legs.length; i++) {
     const ride = rideAt(j, i)
     if (!ride) continue
     const wrong = troubleAt(j, i)
@@ -47,7 +50,7 @@ export function journeyStep(j: Journey, baseMs: number, now: number): { step: Jo
     if (!step) {
       if (s >= ride.arr && !lost) continue
       const next = j.legs.slice(i + 1).find((l): l is RideLeg => l.kind === 'ride') ?? null
-      if (s >= ride.dep && !lost) {
+      if ((s >= ride.dep || ride.caught) && !lost) {
         step = { kind: 'ride', at: i, ride, next, until: ride.arr }
         continue
       }
@@ -89,6 +92,24 @@ export function stepText(t: TFunction, j: Journey, baseMs: number, { step, troub
 export function troubleText(t: TFunction, { kind, ride }: Trouble) {
   const stop = stopPhrase(t.locale, ride.from.name)
   return kind === 'cancelled' ? t('journey.cancelled', { line: ride.line }) : kind === 'missed' ? t('journey.missed', { line: ride.line, stop }) : t('plan.riskyAt', { stop })
+}
+
+/** "I caught it" makes sense from this long before the vehicle leaves: the warning can come long before */
+const CATCH_MS = 60_000
+/** Whether the vehicle this is about may have been caught after all (T-83) */
+export const canCatch = (trouble: Trouble | null, baseMs: number, now: number) => trouble?.kind === 'missed' && now >= baseMs + trouble.ride.dep * 1000 - CATCH_MS
+
+/**
+ * The journey with you on the ride at `at`, which its times called missed (T-83): it is marked, the walks up to it have no
+ * connection left to miss, and you arrive with it again. Live times keep it so. Swapping the ride away drops the mark.
+ */
+export function caughtRide(j: Journey, at: number): Journey {
+  const legs = j.legs.map((l, i): Leg => (i === at && l.kind === 'ride' ? { ...l, caught: true } : i < at && l.kind === 'walk' && (i === at - 1 || l.connection?.missed) ? { ...l, connection: null } : l))
+  const last = legs[legs.length - 1], ride = legs.findLast((l): l is RideLeg => l.kind === 'ride')
+  let arrival = !ride ? j.arrival : ride.arr + (last.kind === 'walk' ? last.durationS : 0)
+  // (a change further on may be missed still)
+  for (const l of legs) if (l.kind === 'walk' && l.connection?.missed) arrival = Math.max(arrival, l.connection.ifMissedArrival ?? 0)
+  return { ...j, arrival, legs }
 }
 
 /** Whether the rest can be swapped from the ride at `at` on: from the one you are on or wait for */

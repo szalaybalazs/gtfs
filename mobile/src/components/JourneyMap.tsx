@@ -2,7 +2,7 @@ import { BASEMAP_FONT_BOLD } from '@gone/shared/basemapStyle'
 import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { serviceDateOf, VEHICLES_FULL_ZOOM } from '@gone/shared/mapData'
-import { boxWith, journeyShape, journeyStops, journeyStopSelection, usesRegional } from '@gone/shared/planner/journeyMap'
+import { boxWith, journeyShape, journeyStops, journeyStopSelection, LABEL_LEFT, labelHeight, labelTops, usesRegional } from '@gone/shared/planner/journeyMap'
 import { useWalkPaths } from '@gone/shared/planner/osmFootRouter'
 import { pathLines } from '@gone/shared/planner/ridePath'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
@@ -20,9 +20,8 @@ import { walkDots } from '../lib/mapFeatures'
 import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
 import { useStable } from '../lib/useStable'
-import { SPACE, useColors } from '../theme'
+import { useColors } from '../theme'
 import { CloseIcon } from './Icons'
-import JourneySummary from './JourneySummary'
 import MapCard from './map/MapCard'
 import VehicleLayers from './map/VehicleLayers'
 import { MAP_IMAGES, RoundButton, StopCard, stationPath, tripPath, VehicleCard } from './TransitMap'
@@ -35,7 +34,8 @@ type Tap = NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>
 /**
  * A journey on the map (web's JourneyMap): rides along their line's own path in its colour, walks dotted, the stops with their
  * times, and the vehicles you are about to take or could take instead. Without `onClose`: the small preview, no gestures. Full
- * screen, the card at the bottom is the journey (its button leads back to the details), or the stop or vehicle tapped.
+ * screen, the stops say when, on what and for how long (no card with the journey: that is the page it was opened from; owner,
+ * 2026-12-23); a stop or vehicle tapped has its card.
  */
 export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClose?: () => void }) {
   const big = !!onClose
@@ -47,8 +47,8 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
   const mapStyle = useBasemapStyle()
   const geo = useGeolocation()
   const { journey, baseMs, vehicles } = live
-  // 'journey', 'veh:<id>' or a stop's key; null: no card
-  const [selected, setSelected] = useState<string | null>('journey')
+  // 'veh:<id>' or a stop's key; null: no card
+  const [selected, setSelected] = useState<string | null>(null)
   const regional = useRegionalLines(usesRegional(journey))
   const stored = useScheduleLines()
   const paths = useMemo(() => pathLines([stored, regional]), [stored, regional])
@@ -75,6 +75,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
   }
 
   const stops = useMemo(() => journeyStops({ journey, baseMs }), [journey, baseMs])
+  const tops = useMemo(() => labelTops(stops, dotZoom), [stops, dotZoom])
   const stopData = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
@@ -85,18 +86,20 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           id: s.key,
           color: hex(s.ride.color, '#666666'),
           sel: selected === s.key,
-          label: `${formatTime(new Date(s.time))}${s.status !== 'scheduled' ? ' ' : ''}`,
+          told: s.told,
+          ride: s.minutes != null ? `\n${s.ride.line} · ${s.minutes} ${t('unit.min')}` : '',
+          label: `${s.since != null ? `${formatTime(new Date(s.since))} → ` : ''}${formatTime(new Date(s.time))}${s.status !== 'scheduled' ? ' ' : ''}`,
           tone: TONES[s.status],
           mark: MARKS[s.status],
-          // Where you get on: the time above the dot; where you get off: below, so a change shows both
-          off: [1.2, s.boarding ? -1.1 : 1.1],
+          // (in ems of the 11 px text, from its middle)
+          off: [(LABEL_LEFT + 6) / 11, ((tops.get(s.key) ?? 2) + labelHeight(s) / 2) / 11],
         },
         geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
       })),
     }),
-    [stops, selected],
+    [stops, tops, selected, t],
   )
-  const tapped = useClearCard(map, camera, size, selected === 'journey' ? null : selected, cardHeight)
+  const tapped = useClearCard(map, camera, size, selected, cardHeight)
   const idOf = (e: Tap) => {
     e.stopPropagation()
     tapped(e.nativeEvent.features[0])
@@ -127,14 +130,12 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
       : null
     : stop
       ? { label: t('card.departures'), onPress: () => go(stationPath(stop.link)) }
-      : { label: t('plan.details'), onPress: () => onClose?.() }
-  // The stop or vehicle's card gives way to the journey's, whose own ✕ leaves just the map
-  const closeCard = () => setSelected(vehicle || stop ? 'journey' : null)
+      : null
+  const closeCard = () => setSelected(null)
 
   return (
     <View onLayout={(e) => (size.current = e.nativeEvent.layout)} style={{ flex: 1, backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
-      {/* (the full map waits a frame for the card's height, to show the whole journey above it) */}
-      {mapStyle && (!big || cardHeight > 0) && (
+      {mapStyle && (
         <Map
           ref={map}
           style={{ flex: 1 }}
@@ -149,13 +150,13 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           doubleTapZoom={big}
           touchRotate={big}
           androidView={big ? 'surface' : 'texture'}
-          onPress={() => setSelected('journey')}
+          onPress={() => setSelected(null)}
           // (the preview reports no region until it moves)
           onDidFinishLoadingMap={() => void map.current?.getZoom().then(spaceDots, () => {})}
           onRegionDidChange={onZoom}
           onRegionIsChanging={onZoom}
         >
-          <Camera ref={camera} initialViewState={{ bounds: wide, padding: big ? { top: insets.top + 64, right: 72, bottom: cardHeight + 40, left: 40 } : { top: 32, right: 32, bottom: 32, left: 32 } }} />
+          <Camera ref={camera} initialViewState={{ bounds: wide, padding: big ? { top: insets.top + 64, right: 72, bottom: insets.bottom + 56, left: 40 } : { top: 32, right: 32, bottom: 32, left: 32 } }} />
           <Images images={MAP_IMAGES} />
           <GeoJSONSource id="journey-walks" data={dots}>
             <Layer id="journey-walk" type="circle" paint={{ 'circle-radius': 2.5, 'circle-color': '#8e8e93' }} />
@@ -171,9 +172,11 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
             <Layer
               id="journey-stop-times"
               type="symbol"
+              filter={['==', ['get', 'told'], true]}
               layout={{
                 visibility: big ? 'visible' : 'none',
-                'text-field': ['format', ['get', 'label'], {}, ['image', ['get', 'mark']], {}],
+                'text-field': ['format', ['get', 'label'], {}, ['image', ['get', 'mark']], {}, ['get', 'ride'], { 'text-color': '#111111' }],
+                'text-justify': 'left',
                 'text-font': [BASEMAP_FONT_BOLD],
                 'text-size': 11,
                 'text-anchor': 'left',
@@ -200,16 +203,12 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
       )}
       {big && (
         <View pointerEvents="box-none" onLayout={(e) => setCardHeight(e.nativeEvent.layout.height)} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-          {(vehicle || stop || selected) && (
+          {(vehicle || stop) && (
             <MapCard onClose={closeCard} bottom={insets.bottom} action={action}>
               {vehicle ? (
                 <VehicleCard key={vehicle.id} v={vehicle} qc={qc} />
-              ) : stop ? (
-                <StopCard stop={stop} qc={qc} />
               ) : (
-                <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: 12 }}>
-                  <JourneySummary chosen planned={live} now={null} />
-                </View>
+                stop && <StopCard stop={stop} qc={qc} />
               )}
             </MapCard>
           )}

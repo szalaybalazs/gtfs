@@ -58,6 +58,10 @@ class TripFollowService : Service() {
       end()
       return START_NOT_STICKY
     }
+    if (intent?.action == CAUGHT && running === this) {
+      listener?.invoke("caught")
+      return START_NOT_STICKY
+    }
     val first = pending ?: trip ?: store.getString(KEY, null)?.let { runCatching { Followed.saved(it) }.getOrNull() }
     pending = null
     if (first == null) {
@@ -219,6 +223,9 @@ class TripFollowService : Service() {
       // (first emptied: the system applies these steps again onto the views it already has when the notification changes)
       big.removeAllViews(R.id.trip_follow_rows)
       rows.forEachIndexed { i, r -> big.addView(R.id.trip_follow_rows, row(r, i == 0, i == rows.lastIndex)) }
+      // Its change was called missed, and you may be on it all the same
+      if (t.caught.isNotEmpty() && now < t.alightAt)
+        b.addAction(0, t.caught, PendingIntent.getService(this, 1, Intent(this, TripFollowService::class.java).setAction(CAUGHT), PendingIntent.FLAG_IMMUTABLE))
       return b.setShowWhen(false)
         .setCustomContentView(top(R.layout.trip_follow_small, t, title, text, chip, now))
         .setCustomBigContentView(big)
@@ -392,6 +399,7 @@ class TripFollowService : Service() {
     private const val CHANNEL = "trip"
     private const val WARNINGS = "trip-warning"
     private const val STOP = "com.actegon.tripfollow.STOP"
+    private const val CAUGHT = "com.actegon.tripfollow.CAUGHT"
     private const val REFRESH_MS = 30_000L
     /** A row of the opened journey and its middle column, in dp: as res/layout/trip_follow_row.xml */
     private const val ROW_H = 22f

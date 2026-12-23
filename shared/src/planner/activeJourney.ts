@@ -4,7 +4,7 @@ import { KEEP_MS, realtimeNow } from '../schedule/realtime'
 import { useSchedule } from '../schedule/store'
 import { useStopsSnapshot } from '../stopsSnapshot'
 import { EARLIER_PAGE, earlierRides } from './earlier'
-import { distinctWays, restFrom, restKey, withRest } from './journeyMode'
+import { caughtRide, distinctWays, restFrom, restKey, withRest } from './journeyMode'
 import { listed, updatedJourney } from './live'
 import type { PlanDelays } from './network'
 import { journeyKey, planJourneys, type Journey, type RideLeg } from './plan'
@@ -67,6 +67,14 @@ export function endJourney() {
 export const changeJourney = (planned: PlannedJourney) => {
   const a = activeJourney()
   if (a) put({ ...a, planned })
+}
+/** You are on this vehicle although its change was called missed (T-83) */
+export function catchRide(ride: RideLeg) {
+  const a = activeJourney()
+  if (!a) return
+  const j = latest ?? a.planned.journey
+  const at = j.legs.findIndex((l) => l.kind === 'ride' && l.tripId === ride.tripId && l.serviceDate === ride.serviceDate && l.from.stopId === ride.from.stopId)
+  if (at >= 0) put({ ...a, planned: { ...a.planned, journey: caughtRide(j, at) } })
 }
 /** The journey as it now stands: what a restart goes on from */
 export function keepProgress(of: PlannedJourney, journey: Journey) {

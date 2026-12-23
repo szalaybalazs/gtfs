@@ -387,6 +387,7 @@ export const pt: Record<MessageKey, Message> = {
   'journey.cancelled': '{line} foi cancelado',
   'journey.missed': 'Não vai apanhar {line} em {stop}',
   'journey.others': 'Outras opções',
+  'journey.caught': 'Consegui apanhar',
   'journey.othersFrom': 'Outras opções a partir de {stop}',
   'journey.noOthers': 'Não há outra opção.',
   'journey.planNow': 'O seu plano',

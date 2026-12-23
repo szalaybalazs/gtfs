@@ -44,6 +44,11 @@ func stopPinTint(routes: [LineRef], fallback: Color) -> Color {
     return fallback
 }
 
+struct MapRideNote: Equatable {
+    let line: LineRef
+    let minutes: Int
+}
+
 /// A stop dot, optionally with its time or its line badges under it.
 struct MapStop: Identifiable {
     let id: String
@@ -56,6 +61,10 @@ struct MapStop: Identifiable {
     var dot: CGFloat = 13
     var time: String?
     var realtime = false
+    /// Under the time: the line you board here and how long you are on it (a journey's map)
+    var ride: MapRideNote?
+    /// How far the time is moved from its place under the dot: out of another label's way
+    var lift: CGFloat = 0
     var routes: [LineRef] = []
     /// The routes' badges are shown (kept laid out when not, so they grow and fade in place)
     var badges = true
@@ -64,7 +73,7 @@ struct MapStop: Identifiable {
     var tappable = true
 
     fileprivate func sameLook(_ o: MapStop) -> Bool {
-        selection == o.selection && tint == o.tint && filled == o.filled && dot == o.dot && time == o.time && realtime == o.realtime
+        selection == o.selection && tint == o.tint && filled == o.filled && dot == o.dot && time == o.time && realtime == o.realtime && ride == o.ride && lift == o.lift
             && routes.map(\.routeId) == o.routes.map(\.routeId) && badges == o.badges && selected == o.selected && opacity == o.opacity && tappable == o.tappable
     }
 }
@@ -516,7 +525,7 @@ final class StopView: MKAnnotationView {
     }
 
     func configure(_ s: MapStop) {
-        let content = StopDotContent(tint: s.tint, filled: s.filled, dot: s.dot, time: s.time, realtime: s.realtime, routes: s.routes, badges: s.badges, selected: s.selected)
+        let content = StopDotContent(tint: s.tint, filled: s.filled, dot: s.dot, time: s.time, realtime: s.realtime, ride: s.ride, lift: s.lift, routes: s.routes, badges: s.badges, selected: s.selected)
         if let host { host.rootView = content } else { host = hostView(content, in: self) }
         alpha = s.opacity
         targetOpacity = s.opacity
@@ -719,6 +728,8 @@ struct StopDotContent: View {
     var dot: CGFloat = 13
     var time: String?
     var realtime = false
+    var ride: MapRideNote?
+    var lift: CGFloat = 0
     var routes: [LineRef] = []
     var badges = true
     var selected = false
@@ -745,13 +756,22 @@ struct StopDotContent: View {
                         .animation(.easeOut(duration: 0.22), value: badges)
                 }
                 if let time {
-                    HStack(spacing: 3) {
-                        Text(time).font(.app(size: 11, weight: .semibold)).monospacedDigit()
-                        if realtime { LiveIcon() }
+                    VStack(spacing: 2) {
+                        HStack(spacing: 3) {
+                            Text(time).font(.app(size: 11, weight: .semibold)).monospacedDigit()
+                            if realtime { LiveIcon() }
+                        }
+                        if let ride {
+                            HStack(spacing: 4) {
+                                StopBadges(routes: [ride.line], size: 10)
+                                Text("\(ride.minutes) min").font(.app(size: 11, weight: .medium)).monospacedDigit()
+                            }
+                        }
                     }
                     .fixedSize()
                     .padding(.horizontal, 5).padding(.vertical, 2)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
+                    .offset(y: lift)
                 }
             }
             // Badges start 7 pt above the bottom of the 32 pt dot box: a 4 pt gap to an unselected dot, 2.5 pt to a selected one

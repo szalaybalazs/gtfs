@@ -20,6 +20,7 @@ is told about a later metro, misses a bus further on, and a small difference at 
 const net = buildNetwork(scheduleData, stopsFromSnapshot(stations))   // once per schedule version (~30 ms)
 const res = planJourneys(net, routeBook, { from: {lat, lon}, to: {lat, lon}, departAt: ms, settings?: {walkKmh: 5.5, …}, delays?, walks? })
 // res: { baseMs, date, journeys: Journey[], runs }
+planJourneys(net, routeBook, { from, to, departAt: now, delays, aboard: { routeId, tripId, serviceDate } })  // on that vehicle already
 planArriveBy(net, routeBook, { from, to, arriveBy: ms, now? })          // "be there by"
 planLater(net, routeBook, { from, to, delays? }, last, seenKeys)        // the next journeys of a list
 liveDelays(realtime, routes)                                           // `delays`: one object for all the plans of a refresh
@@ -102,6 +103,17 @@ stations (`stopsFromSnapshot` flattens them; only stop id, station id, name and 
 7. **Selection**: one journey per route (same line sequence or same station sequence); alternatives arriving more than
    max(15 min, 50 % of the fastest's duration) later are dropped; then anything another option beats or equals in arrival,
    rides, walking time, hurry effort and fragile transfers is dropped; at most `maxOptions` (6).
+
+### On a vehicle already (`PlanQuery.aboard`, T-81; TypeScript only so far)
+Every journey begins with the vehicle you are on, boarded at the last stop it has left; `from` is not used, nothing is walked to first
+and there is no walk all the way. `departAt` is now, and `delays` should hold the feed's times of the stops it has ahead.
+- **Search:** the trip is the first ride: round 1 is its stops ahead at its own times (none before now: standing at a stop, you can get
+  off now), and the other rounds go on from there. So one search weighs every stop to get off at. It counts as one of the `maxRides`.
+- **Tidying:** the vehicle and where it was boarded stay; where to get off is chosen as at any change.
+- **Different routes** bans the corridors of the rides after it, never its own.
+- **None found** when it isn't under way (not left its first stop, at its last), is cancelled, or isn't in the timetable.
+- It has no "Later" and no arrive-by. The journey's `departure` lies in the past (a minute before it left that stop).
+- `server/scripts/try-planner.ts` checks it on random trips against the independent connection scan (on time, late, standing at a stop).
 
 ### Thresholds
 | What | Rule (defaults) |
@@ -207,6 +219,8 @@ Tested in two forms (`bounds.ts`, last section of the script; 132 queries):
   transfers are most of what such an estimate leaves out, which is exactly what this planner is about.
 
 ## Known limits
+- Two platforms at one point (H8's at Mátyásföld alsó): the hurry search can change between them with 15 to 60 s to spare, and as there is
+  nothing to walk the journey is called safe (its change is marked fragile). Rare: `try-planner.ts` counts them.
 - Walks are distances only: stairs, hills and crossings take no extra time. Stops outside BBBike's Budapest extract (about half
   of the Volán and train stops) keep the estimate, and so do the ends on Android (T-46) and whenever the router can't be reached.
 - One walking leg between rides, no walk-then-walk, at most 5 rides, only what the offline schedule holds.

@@ -104,6 +104,8 @@ struct Journey: Codable, Hashable, Sendable, Identifiable {
         var toSeq = 0
         /// You get off at the trip's last stop. nil: not known (a journey stored before this was)
         var terminus: Bool? = nil
+        /// In a started journey: you said you are on it although the times had it missed (`Journey.caught`). nil: no
+        var caught: Bool? = nil
         /// Only on the other vehicles of a ride (`JourneyLive.options`): when you are at the destination taking this one, the
         /// journey's walks as they are, then the first vehicle you can catch between each later ride's own two stops. nil: not known
         var destinationArrival: Date?

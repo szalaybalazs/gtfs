@@ -1220,3 +1220,100 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   3. Message text next to the link (e.g. "I arrive at Széll Kálmán tér at 17:42"), which changes if the journey is late.
 - **Done when:** sharing a planned and a started journey from each app gives a link that opens the same journey with live times in a
   phone browser where our app was never opened, and a journey of yesterday says it is over.
+
+## T-81: Plan on from the vehicle you are on
+
+- **Status:** doing: step 1 (TypeScript engine, `PlanQuery.aboard`) done 2026-12-23, shown nowhere yet; the Swift copy is next
+- **Added:** 2026-12-23 (owner)
+- **Area:** `shared/src/planner/` (`raptor.ts`, `plan.ts`, `activeJourney.ts`) and its Swift copy `app/timetable/Models/Planner/`; the trip pages
+  (`TripView.swift`, `web/src/pages/TripPage.tsx`, Android's `trip/[id].tsx`)
+- **What:** on a trip's page, "Where to?": pick a destination, get the ways there that begin with this very vehicle: stay on until X, change
+  to Y. Choosing one starts it as a journey (T-71), already on board.
+- **Why it isn't there:** a plan starts from a point, on foot (`PlanQuery.from`). Planned from the next stop, the search may put you on another
+  vehicle, asks for 60 s to spare to board the one you sit in, and `finish` may move the first ride to a later trip. "Other ways on" plans
+  from where you get off, so it can't say "get off two stops sooner" (left open in T-71).
+- **Engine:** a query can start `aboard` (trip id, service date, the last call it left) in place of `from`.
+  - The search starts with this trip as its first ride: each stop still ahead is reached at the vehicle's live time, and changes go on from there.
+    One search covers all the stops ahead; the vehicle counts as one of the 5 rides.
+  - `finish` keeps the first ride's vehicle and boarding stop (no `later(0)`, no other boarding stop). Where to get off stays free, so the
+    existing choice of the best change applies.
+  - No walk from the start, no direct walk, no hurry to the first vehicle. The "different routes" searches skip the first ride.
+  - "Stops ahead" = arrival by live time still to come; one the vehicle is standing at counts.
+  - Already works: a journey whose first vehicle has left (`earlier.ts` makes them), live times, swapping the rest.
+  - Live times: ask `/realtime` for the stops ahead (60 a request) before the first plan, else a late vehicle is planned on the timetable.
+- **Screens:** a "Where to?" button on the trip page opens the planner's own place picker (recent places, stops, addresses), then the planner's
+  list, with "On the 61 · next stop Móricz" in the place of the start. Then the journey page and Start as they are.
+- **Steps:** (1) TypeScript engine and a script that checks it, (2) Swift copy and parity cases, (3) iOS screen, (4) "Other ways on" while riding
+  uses it too (T-71's open point), (5) web and Android screens.
+- **Not in it:** vehicles the timetable doesn't
+  have (replacement runs: the button is hidden); arrive-by.
+- **Decided (owner, 2026-12-23):**
+  - Only for a vehicle you are already on. Not on it yet: the ordinary planner does that, and here it would need asking where you get on.
+  - A sooner vehicle from your next stop gets no special handling: it shows up as "get off at the next stop, take the ...".
+  - With a journey already started, this one replaces it, after asking.
+- **Follows from that:**
+  - The button is there only while the trip is under way (it has left its first stop and has a stop ahead). Its words say what it assumes:
+    "I'm on it: where to?". Nothing asks where you got on: the journey starts at the last stop the vehicle left.
+  - It doesn't replace Follow, which also serves a vehicle still to come. Both stay on the trip page; Follow goes with T-74, on its own.
+- **Later:** finding the vehicle by the phone's position, T-82.
+- **Done when:** for random trips under way, every journey found begins with that trip, its first change is at a stop still ahead, and it arrives
+  no later than the best of one plan from each stop ahead (at most 4 more rides); TypeScript and Swift agree in `app/parity/planner/run.sh`; on
+  iOS, a late vehicle's page leads to a started journey that says when to get off.
+
+## T-82: "Which vehicle am I on?", found by position
+
+- **Status:** todo (idea, after T-81; the matching is untested)
+- **Added:** 2026-12-23 (owner: "could be a cool function")
+- **Area:** iOS first: the planner's start, `LocationManager.swift`, `VehiclesQuery` (`MapViewModel.swift`); the matching rule in `shared/`
+- **What:** in the planner, "I'm on a vehicle" as a start. The app compares the phone's position with the vehicles around it and suggests the
+  likeliest ("On the 61 towards Hűvösvölgy?"), others below it. A tap confirms, then T-81 plans on. It never picks one without asking.
+- **Already there:** live vehicles in an area with trip, position, heading and time of the fix (`vehiclePositions(bbox)`, the map uses it); the
+  phone's position to about 10 m. No server change. Only with the app open and only when asked, so no background location.
+- **Rule to start from:** compare tracks, not one moment: a few fixes of both over 20-30 s, each vehicle's fix set against where the phone was
+  at that fix's time; distance, direction and speed have to agree. Two close together (61 and 59 on one track): both are listed.
+- **Limits:** the metro sends no positions and has no GPS (offer the lines of the nearest station instead); a vehicle's fix can be old; standing in a jam
+  or at a stop looks like any vehicle there.
+- **To settle:** T-77 keeps the position to one use *within a started journey*; this is before one starts and asked for, so it doesn't break that.
+- **Done when:** on ten real rides (bus and tram), the right vehicle is first or second in the list within 30 s on at least nine.
+
+## T-83: "I caught it": telling a journey that a change it called missed was made
+
+- **Status:** built on all three 2026-12-23, not seen on a screen or a phone yet (neither the buttons nor the notifications)
+- **Added:** 2026-12-23 (owner)
+- **Area:** `shared/src/planner/` (`journeyMode.ts`, `live.ts`) and `app/timetable/Models/Planner/` (`JourneyMode.swift`, `JourneyLive.swift`);
+  `ActiveJourney.swift` (the notification), the warning card in `JourneyBar.swift` / `JourneyView.swift`; web's and Android's `JourneyBar.tsx`, `active-journey.tsx`
+- **Problem:** "You won't catch the 61 at Móricz" is worked out from times alone. If you ran, or the vehicle waited, the journey still counts it as
+  lost: it never says you are on it, keeps the later arrival, and the warning stays. The only answer offered is "Other ways on".
+- **What:** a second button beside "Other ways on", in the app's warning and on the notification. The journey then goes on aboard that vehicle:
+  warning gone, its own arrival time back, next step "get off at …". Later changes are still watched and can warn.
+- **Words (suggested):** "I caught it" · "Elértem" · "Consegui apanhar". The notification's body already names the line.
+- **When it shows:** the warning can come long before the vehicle leaves, when "I caught it" makes no sense. So from a minute before its live
+  departure on. The notification goes out first with "Other ways on" only; at that moment it is replaced, silently, by one with both buttons.
+- **Rules:**
+  - Stored with the journey, for that one vehicle (trip, service date, stop), so it survives a restart and every live update. Today each update
+    works "missed" out afresh and would bring the warning back.
+  - The rides before it count as finished, even if the feed still has the previous vehicle arriving later.
+  - "Other ways on" stays under the journey, for a wrong tap; choosing one drops the mark.
+  - From the notification it works without opening the app; the lock screen follows at once.
+- **Not in it:** a cancelled vehicle that ran after all; having caught a different vehicle ("Earlier departures" in "Other ways on" does that).
+- **Goes with:** T-77's "It looks like you missed it" should carry the same button.
+- **Done when:** in a test journey whose change is called missed, the button (in the app, and on the notification with the app closed) puts you on
+  that vehicle with its arrival, no live update brings the warning back, a later tight change still warns; TypeScript and Swift agree in
+  `app/parity/planner/run.sh`.
+- **Built:** `caughtRide` / `canCatch` in `journeyMode.ts` and `Journey.caught` / `canCatch` in Swift; the ride carries `caught`, the walk to it loses its
+  connection, so nothing is left to be missed. iOS: a second notification category, swapped in silently when the vehicle leaves (only if the
+  warning is still there), its button works without opening the app. Android: on the ongoing notification. The web's notification has no button.
+
+## T-84: A journey's full map says the journey itself, without a second sheet
+- **Status:** built on all three 2026-12-23; seen in the iOS simulator, not on a phone, the web or Android
+- **Why (owner, 2026-12-23):** opening the map brought up a sheet with the journey, which is the page you came from.
+- **Now:** each stop you board at has a label: when (at a change also when you get there, "14:25 → 14:27"), the line, minutes on board; the end has
+  the arrival. Labels keep out of each other's way at every zoom. Only a tapped stop or vehicle opens a card.
+
+## T-85: Metro exits are easy to miss
+- **Status:** todo, needs the owner's choices
+- **Found 2026-12-23:** the data is live (48 stations, 273 exits) and the planner uses it, but it shows only as grey text at the end of a walk's row on the
+  journey page; no map marks an exit. Nothing is said when a metro station itself is picked as an end, at changes inside a station,
+  or for exits without a letter (24 of the 48 stations have none).
+- **Do:** a labelled marker on the maps, a line of its own on the walk, "Exit" where there is no letter.
+- **Open:** what to say when the station itself was picked.

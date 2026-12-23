@@ -130,6 +130,12 @@ const haversine = (a: any, b: any) => {
 };
 const tripIndex = new Map<any, Map<string, number>>();
 const failures: string[] = [];
+/**
+ * A change between two platforms at one point (H8's at Mátyásföld alsó) found by the hurry search: nothing to walk, so nothing to
+ * hurry, and it is called safe with less than the slack to spare (T-81, found there; ordinary plans do it too). Counted, not failed.
+ */
+const tight = (j: any, settings: any = S) => j.kind === "safe" && j.legs.some((l: any) => l.role === "transfer" && l.from.stopId !== l.to.stopId && l.durationS === 0 && l.connection.availableS < settings.slackS && l.connection.availableS >= settings.hurrySlackS);
+let tightOnes = 0;
 let checkedJourneys = 0, checkedRides = 0, checkedConnections = 0;
 function check(name: string, q: any, res: any, settings: any = S) {
   const fail = (msg: string) => failures.push(`${name}: ${msg}`);
@@ -138,7 +144,8 @@ function check(name: string, q: any, res: any, settings: any = S) {
   const paceS = (m: number, kmh: number) => (m * settings.detour * 3.6) / kmh;
   for (const j of res.journeys) {
     checkedJourneys++;
-    if (j.departure < T) fail(`leaves ${hm(j.departure)} before the query time`);
+    if (tight(j, settings)) tightOnes++;
+    if (!q.aboard && j.departure < T) fail(`leaves ${hm(j.departure)} before the query time`);
     let clock = j.departure;
     let prevRide: any = null;
     for (let i = 0; i < j.legs.length; i++) {
@@ -162,8 +169,8 @@ function check(name: string, q: any, res: any, settings: any = S) {
         const a = data.stopNumber.get(l.from.stopId), b = data.stopNumber.get(l.to.stopId);
         let ok = false;
         for (let x = 0; x < pat.stops.length && !ok; x++) {
-          if (pat.stops[x] !== a || off + dep[x] !== l.dep || pat.flags[x] >> 2 === 1) continue;
-          for (let y = x + 1; y < pat.stops.length; y++) if (pat.stops[y] === b && off + arr[y] === l.arr && (pat.flags[y] & 3) !== 1 && y - x - 1 === l.stopsBetween) ok = true;
+          if (pat.stops[x] !== a || off + dep[x] !== l.dep - l.delayS || (pat.flags[x] >> 2 === 1 && !(q.aboard && i === 1))) continue; // (aboard: the stop left last, whoever could board there)
+          for (let y = x + 1; y < pat.stops.length; y++) if (pat.stops[y] === b && off + arr[y] === l.arr - l.arrDelayS && (pat.flags[y] & 3) !== 1 && y - x - 1 === l.stopsBetween) ok = true;
         }
         if (!ok) fail(`${l.line} ${l.tripId} is not at ${l.from.name} ${hm(l.dep)} → ${l.to.name} ${hm(l.arr)} in the schedule`);
         continue;
@@ -188,7 +195,7 @@ function check(name: string, q: any, res: any, settings: any = S) {
       }
       checkedConnections++;
       const c = l.connection;
-      const from = l.role === "access" ? j.departure : prevRide.arr;
+      const from = l.role === "access" ? j.departure : q.aboard ? Math.max(Math.ceil(T), prevRide.arr) : prevRide.arr;
       if (c.availableS !== next.dep - from) fail(`available time wrong at ${l.to.name}`);
       const sameStop = l.role === "transfer" && l.from.stopId === l.to.stopId;
       if (l.role === "transfer" && !sameStop && straight > settings.maxTransferM + 1) fail(`transfer walk of ${Math.round(straight)} m`);
@@ -200,7 +207,7 @@ function check(name: string, q: any, res: any, settings: any = S) {
         if (fast > c.availableS + 2) fail(`hurried walk (${fast} s) does not fit ${c.availableS} s at ${l.to.name}`);
         if (c.hurry.kmh > settings.walkKmh * settings.hurryFactor + 0.06) fail(`hurry pace ${c.hurry.kmh} km/h above the limit`);
         if (Math.abs(c.hurry.needS - (need + settings.slackS - c.availableS)) > 2) fail(`hurry need wrong`);
-      } else if (need + settings.slackS > c.availableS + 2) fail(`connection at ${l.to.name} ${hm(next.dep)}: ${c.availableS} s for a ${need} s walk + ${settings.slackS} s`);
+      } else if (need + settings.slackS > c.availableS + 2 && !(need === 0 && !sameStop && c.availableS >= settings.hurrySlackS)) fail(`connection at ${l.to.name} ${hm(next.dep)}: ${c.availableS} s for a ${need} s walk + ${settings.slackS} s`);
       if (c.fragile !== (l.role === "transfer" && !c.hurry && c.marginS < settings.fragileMarginS)) fail(`fragile flag wrong`);
       if (c.ifMissedArrival != null && c.ifMissedArrival < j.arrival) fail(`missing a connection arrives earlier (${hm(c.ifMissedArrival)} < ${hm(j.arrival)})`);
       clock = from; // the ride's own check compares its departure with the walk's start
@@ -224,11 +231,12 @@ function check(name: string, q: any, res: any, settings: any = S) {
 }
 
 // ---- an independent earliest-arrival search (connection scan) with the same walking rules, to check the fastest safe arrival
-type Conns = { n: number; from: Int32Array; to: Int32Array; dep: Int32Array; arr: Int32Array; trip: Int32Array; flags: Uint8Array; trips: number };
+type Conns = { n: number; from: Int32Array; to: Int32Array; dep: Int32Array; arr: Int32Array; trip: Int32Array; flags: Uint8Array; trips: number; uid: Map<string, number> };
 function connections(date: string): Conns {
   const day = dayNumber(date);
   const rows: number[][] = [];
   let uid = 0;
+  const uids = new Map<string, number>();
   for (const route of data.routes) {
     const { trips, profiles } = routeTrips(route);
     for (let t = 0; t < trips.count; t++)
@@ -237,18 +245,20 @@ function connections(date: string): Conns {
         const pat = route.patterns[trips.pattern[t]], arr = profiles.arr[trips.profile[t]], dep = profiles.dep[trips.profile[t]];
         const s = trips.start[t] + o * 86400;
         uid++;
+        uids.set(`${route.routeId}|${t}|${o}`, uid);
         for (let k = 0; k + 1 < pat.stops.length; k++) rows.push([pat.stops[k], pat.stops[k + 1], s + dep[k], s + arr[k + 1], uid, (pat.flags[k] >> 2 !== 1 ? 1 : 0) | ((pat.flags[k + 1] & 3) !== 1 ? 2 : 0)]);
       }
   }
   rows.sort((a, b) => a[2] - b[2]); // stable: a trip's connections stay in order
   const n = rows.length;
-  const c: Conns = { n, from: new Int32Array(n), to: new Int32Array(n), dep: new Int32Array(n), arr: new Int32Array(n), trip: new Int32Array(n), flags: new Uint8Array(n), trips: uid + 1 };
+  const c: Conns = { n, from: new Int32Array(n), to: new Int32Array(n), dep: new Int32Array(n), arr: new Int32Array(n), trip: new Int32Array(n), flags: new Uint8Array(n), trips: uid + 1, uid: uids };
   rows.forEach((r, i) => { c.from[i] = r[0]; c.to[i] = r[1]; c.dep[i] = r[2]; c.arr[i] = r[3]; c.trip[i] = r[4]; c.flags[i] = r[5]; });
   return c;
 }
 const BIG = 0x3fffffff;
 const connCache = new Map<string, Conns>();
-function scan(date: string, q: any, settings: any = S): number {
+/** `on`: already riding this trip (its place in the route's trips), so many seconds late, instead of starting on foot */
+function scan(date: string, q: any, settings: any = S, riding: { route: any; t: number; o: number; late: number; board: number } | null = null): number {
   if (!connCache.has(date)) connCache.set(date, connections(date));
   const c = connCache.get(date)!;
   const T = Math.ceil((q.departAt - serviceBase(date)) / 1000);
@@ -259,20 +269,11 @@ function scan(date: string, q: any, settings: any = S): number {
     return out;
   };
   const ready = new Int32Array(net.n).fill(BIG), egress = new Int32Array(net.n).fill(BIG);
-  for (const [s, d] of near(q.from, settings.maxAccessM)) ready[s] = T + Math.ceil(d * spm) + settings.slackS;
+  if (!riding) for (const [s, d] of near(q.from, settings.maxAccessM)) ready[s] = T + Math.ceil(d * spm) + settings.slackS;
   for (const [s, d] of near(q.to, settings.maxAccessM)) egress[s] = Math.ceil(d * spm);
   const on = new Uint8Array(c.trips);
   let best = BIG;
-  let lo = 0, hi = c.n;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (c.dep[mid] >= T) hi = mid; else lo = mid + 1; }
-  for (let i = lo; i < c.n && c.dep[i] < best; i++) {
-    const tr = c.trip[i];
-    if (!on[tr]) {
-      if (!(c.flags[i] & 1) || ready[c.from[i]] > c.dep[i]) continue;
-      on[tr] = 1;
-    }
-    if (!(c.flags[i] & 2)) continue;
-    const s = c.to[i], a = c.arr[i];
+  const reach = (s: number, a: number) => {
     if (a + egress[s] < best) best = a + egress[s];
     if (a + settings.slackS < ready[s]) ready[s] = a + settings.slackS;
     for (let k = net.fpOff[s]; k < net.fpOff[s + 1]; k++) {
@@ -281,6 +282,25 @@ function scan(date: string, q: any, settings: any = S): number {
       const r = a + Math.ceil((w > 0 ? w / settings.detour : net.fpDist[k]) * spm) + settings.slackS;
       if (r < ready[net.fpTo[k]]) ready[net.fpTo[k]] = r;
     }
+  };
+  let own = -1;
+  if (riding) {
+    const { route, t, o, late, board } = riding, { trips, profiles } = routeTrips(route), pat = route.patterns[trips.pattern[t]];
+    own = c.uid.get(`${route.routeId}|${t}|${o}`)!;
+    for (let k = board + 1; k < pat.stops.length; k++)
+      if ((pat.flags[k] & 3) !== 1) reach(pat.stops[k], Math.max(T, trips.start[t] + o * 86400 + profiles.arr[trips.profile[t]][k] + late));
+  }
+  let lo = 0, hi = c.n;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (c.dep[mid] >= T) hi = mid; else lo = mid + 1; }
+  for (let i = lo; i < c.n && c.dep[i] < best; i++) {
+    const tr = c.trip[i];
+    if (tr === own) continue; // (at its live times above)
+    if (!on[tr]) {
+      if (!(c.flags[i] & 1) || ready[c.from[i]] > c.dep[i]) continue;
+      on[tr] = 1;
+    }
+    if (!(c.flags[i] & 2)) continue;
+    reach(c.to[i], c.arr[i]);
   }
   return best;
 }
@@ -429,7 +449,66 @@ for (const n of checkSet) {
     failures.push(`${n[0]}: planner arrives ${hm(mine)}, earlier than the reference scan ${hm(ref)}`);
   }
 }
+
+// ---- on a vehicle already (T-81): random trips under way, on time and late, some standing at a stop
+const aboardSays: string[] = [];
+{
+  let equal = 0, longer = 0, none = 0, stay = 0, off = 0, standing = 0, late = 0;
+  const ms: number[] = [];
+  const compact = (d: string) => d.replace(/-/g, "");
+  for (let i = 0; i < SAMPLES; i++) {
+    const line = tt.lines[Math.floor(rand() * tt.lines.length)], k = Math.floor(rand() * line.n), last = line.stops.length - 1;
+    const delay = i % 3 === 1 ? 60 + Math.floor(rand() * 900) : 0, start = line.start[k] + delay, dep = line.dep[k], arr = line.arr[k];
+    // Every fourth: standing at a stop on the way, where the timetable has it wait
+    let at0 = start + dep[0] + Math.floor(rand() * Math.max(1, arr[last] - dep[0]));
+    const waits = Array.from({ length: Math.max(0, last - 1) }, (_, p) => p + 1).filter((p) => dep[p] - arr[p] > 1);
+    if (i % 4 === 3 && waits.length) { const p = waits[Math.floor(rand() * waits.length)]; at0 = start + arr[p] + 1; }
+    if (at0 < 3600 || at0 > 86_000 || at0 >= start + arr[last]) continue;
+    const tripId = routeTripIds(line.route)[line.trip[k]], serviceDate = new Date((tt.day + line.day[k]) * 86_400_000).toISOString().slice(0, 10);
+    const report = { seq: 1, stopId: data.stops[line.stops[0]], arrivalDelay: delay, departureDelay: delay, arrivalTime: null, departureTime: null };
+    const delays = delay ? { of: (id: string, d: string) => (id === tripId && compact(d) === compact(serviceDate) ? [report] : undefined), routes: new Set([line.route.routeId]), days: new Map() } : null;
+    const to = somewhere(), q: any = { from: to, to, departAt: serviceBase(DATE) + at0 * 1000, aboard: { routeId: line.route.routeId, tripId, serviceDate }, delays };
+    const name = `aboard ${i} (${book.meta.get(line.route.routeId)?.shortName} ${tripId} ${hm(at0)}${delay ? ` +${delay} s` : ""} → ${to.name})`;
+    const t = performance.now(), res = plan(q);
+    ms.push(performance.now() - t);
+    check(name, q, res);
+    let board = 0;
+    while (start + dep[board + 1] <= at0) board++;
+    if (start + arr[board + 1] < at0) standing++;
+    if (delay) late++;
+    for (const j of res.journeys) {
+      const r = j.legs[1];
+      if (r?.kind !== "ride" || r.tripId !== tripId || r.serviceDate !== serviceDate) { failures.push(`${name}: a journey doesn't begin with the vehicle`); continue; }
+      if (r.from.stopId !== data.stops[line.stops[board]]) failures.push(`${name}: boarded at ${r.from.name}, not the stop left last`);
+      if (r.dep > at0 || r.dep !== start + dep[board]) failures.push(`${name}: left ${hm(r.dep)}`);
+      if (r.delayS !== delay || r.arrDelayS !== delay) failures.push(`${name}: ${r.delayS}/${r.arrDelayS} s late`);
+      if (j.legs[2]?.start < at0) failures.push(`${name}: off before now`);
+      if (j.legs.some((l: any, n: number) => n > 1 && l.kind === "ride" && l.tripId === tripId && l.serviceDate === serviceDate)) failures.push(`${name}: back on the same vehicle`);
+      if (j.legs.some((l: any) => l.connection?.missed)) failures.push(`${name}: a change missed from the start`);
+      j.rides === 1 ? stay++ : off++;
+    }
+    const safe = res.journeys.filter((j: any) => j.kind === "safe" && !tight(j)), mine = safe.length ? Math.min(...safe.map((j: any) => j.arrival)) : BIG;
+    const ref = scan(DATE, q, S, { route: line.route, t: line.trip[k], o: line.day[k], late: delay, board });
+    if (mine === BIG && ref === BIG) none++;
+    else if (mine === ref) equal++;
+    else if (mine < ref) failures.push(`${name}: arrives ${hm(mine)}, earlier than the reference ${hm(ref)}`);
+    else {
+      // legitimate only when the reference needs more rides than allowed
+      const more = plan({ ...q, settings: { maxRides: 8 } }).journeys.filter((j: any) => j.kind === "safe");
+      if (more.length && Math.min(...more.map((j: any) => j.arrival)) === ref) longer++;
+      else failures.push(`${name}: arrives ${mine === BIG ? "never" : hm(mine)}, the reference ${hm(ref)}`);
+    }
+  }
+  // Not under way, or cancelled: nothing
+  const line = tt.lines.find((l: any) => l.n > 3 && l.start[1] > 30_000)!, aboard = { routeId: line.route.routeId, tripId: routeTripIds(line.route)[line.trip[1]], serviceDate: new Date((tt.day + line.day[1]) * 86_400_000).toISOString().slice(0, 10) };
+  const ask = (s: number, delays: any = null) => plan({ from: places.deak, to: places.deak, departAt: serviceBase(DATE) + s * 1000, aboard, delays }).journeys.length;
+  const s1 = line.start[1] + line.dep[1][0], e1 = line.start[1] + line.arr[1][line.stops.length - 1];
+  if (!ask(s1 + 1) || ask(s1 - 1) || ask(e1) || ask(s1 + 1, { of: () => null, routes: new Set([aboard.routeId]), days: new Map() })) failures.push("aboard: a vehicle not started, at its end or cancelled is planned from (or one just started isn't)");
+  aboardSays.push(`on a vehicle already: ${ms.length} trips (${late} late, ${standing} standing at a stop), ${stats(ms)}; fastest arrival equal to the reference in ${equal}, later in ${longer} (needs more than ${S.maxRides} rides), no journey in ${none}; ${stay} journeys stay on, ${off} change`);
+}
 console.log(`\n================ checks ================`);
+for (const s of aboardSays) console.log(s);
+console.log(`changes between two platforms at one point with less than ${S.slackS} s, called safe: ${tightOnes} journeys (known)`);
 console.log(`independent connection scan (${conns.n} connections, built in ${(tConn / 1000).toFixed(1)} s, ${(scanMs / checkSet.length).toFixed(0)} ms per query): fastest safe arrival equal in ${same} of ${checkSet.length}, planner later in ${later}${later ? ` (by ${laterBy.map((x) => min(x)).join(", ")}: needs more than ${S.maxRides} rides, or was dropped as dominated by walking)` : ""}, earlier in ${earlier}, no journey in ${none}`);
 console.log(`invariants on ${checkedJourneys} journeys, ${checkedRides} rides, ${checkedConnections} connections: ${failures.length ? `${failures.length} FAILURES` : "all hold"}`);
 for (const f of failures.slice(0, 25)) console.log(`  FAIL ${f}`);

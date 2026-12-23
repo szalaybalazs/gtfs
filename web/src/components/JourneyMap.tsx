@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { stationQuery } from '@gone/shared/mapData'
-import { boxWith, journeyShape, journeyStops, journeyStopSelection, usesRegional } from '@gone/shared/planner/journeyMap'
+import { boxWith, journeyShape, journeyStops, journeyStopSelection, LABEL_LEFT, labelTops, usesRegional } from '@gone/shared/planner/journeyMap'
+import { rideRoute } from '@gone/shared/planner/usePlanner'
 import { useWalkPaths } from '@gone/shared/planner/osmFootRouter'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { pathLines } from '@gone/shared/planner/ridePath'
@@ -14,9 +15,6 @@ import { clearCard, tappedMarker, useGeoJson, useGlMap, useMarkers, VEHICLES_FUL
 import { vehicleIcon } from '../lib/mapIcons'
 import { useLatestFix } from '../lib/useGeolocation'
 import { CloseIcon } from './Icons'
-import JourneySummary from './JourneySummary'
-import JourneyTimeline from './JourneyTimeline'
-import MapCard from './MapCard'
 import { SelectionCard } from './TransitMap'
 
 const LAYERS = [
@@ -50,18 +48,19 @@ function walkDots(features: ReturnType<typeof journeyShape>['data']['features'],
   return { type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: dots } }
 }
 
+const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 const vehicleOf = (id: string | null) => (id?.startsWith('veh:') ? id.slice(4) : null)
 
 /**
  * A journey on the map: rides along their line's own path in its colour, walks dashed, and the vehicles you are about to take
- * or could take instead. Full screen, the card at the bottom is the journey (its details one tap away), or the stop or vehicle
- * tapped; a tap beside them brings the journey back.
+ * or could take instead. Full screen, the stops say when, on what and for how long (no card with the journey: that is the page it
+ * was opened from; owner, 2026-12-23); a stop or vehicle tapped has its card.
  */
 export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** Full screen and movable, with a close button */ onClose?: () => void }) {
   const t = useT()
   const { journey, baseMs, vehicles } = live
-  // 'journey', 'veh:<id>' or a stop's key; null: no card
-  const [selected, setSelected] = useState<string | null>('journey')
+  // 'veh:<id>' or a stop's key; null: no card
+  const [selected, setSelected] = useState<string | null>(null)
   const container = useRef<HTMLDivElement>(null)
   const regional = useRegionalLines(usesRegional(journey))
   const stored = useScheduleLines()
@@ -73,7 +72,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
   const { data, bounds } = useMemo(() => journeyShape(journey, paths, walks), [rides, paths, walks])
   // With the vehicles coming to where you board (those known as the map opens)
   const [wide] = useState(() => boxWith(bounds, vehicles.map((v): LngLat => [v.longitude, v.latitude])))
-  const map = useGlMap(container, { bounds: wide, padding: onClose ? { top: 70, right: 70, bottom: 250, left: 40 } : 36, interactive: !!onClose })
+  const map = useGlMap(container, { bounds: wide, padding: onClose ? { top: 70, right: 70, bottom: 70, left: 40 } : 36, interactive: !!onClose })
   // Dots are placed again as the zoom changes by a tenth or more, and at rest
   const [zoom, setZoom] = useState<number | null>(null)
   const dots = useMemo(() => (zoom == null ? null : walkDots(data.features, zoom)), [data, zoom])
@@ -89,7 +88,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
       setZoom((z) => (z != null && Math.abs(2 ** (map.getZoom() - z) - 1) < 0.1 ? z : map.getZoom()))
     }
     const rest = () => setZoom(map.getZoom())
-    const onClick = () => !tappedMarker() && setSelected('journey')
+    const onClick = () => !tappedMarker() && setSelected(null)
     size()
     map.on('zoom', size)
     map.on('zoomend', rest)
@@ -103,14 +102,14 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
   }, [map, !!onClose])
 
   const stops = useMemo(() => journeyStops({ journey, baseMs }), [journey, baseMs])
+  const tops = useMemo(() => labelTops(stops, zoom ?? 12), [stops, zoom])
   const fix = useLatestFix()
   const markers = useMemo<HtmlMarker[]>(() => {
     const big = !!onClose
     const out: HtmlMarker[] = stops.map((s) => {
       const css = statusCss[s.status]
-      // Where you get on: the time above the dot; where you get off: below, so a change shows both
-      const label = big
-        ? `<div style="position:absolute;left:10px;top:${s.boarding ? -20 : 2}px;width:max-content;display:flex;align-items:center;gap:2px;font:600 11px/18px system-ui;padding:0 5px;border-radius:5px;background:rgb(255 255 255/.92);color:${css === 'inherit' ? '#111' : css}">${formatTime(new Date(s.time))}${s.status !== 'scheduled' ? LIVE_ICON_HTML : ''}</div>`
+      const label = big && s.told
+        ? `<div style="position:absolute;left:${LABEL_LEFT}px;top:${tops.get(s.key) ?? 2}px;width:max-content;font:600 11px/18px system-ui;padding:0 5px;border-radius:5px;background:rgb(255 255 255/.92);color:${css === 'inherit' ? '#111' : css}"><div style="display:flex;align-items:center;gap:2px">${s.since != null ? `<span style="color:#111">${formatTime(new Date(s.since))} →</span>&nbsp;` : ''}${formatTime(new Date(s.time))}${s.status !== 'scheduled' ? LIVE_ICON_HTML : ''}</div>${s.minutes != null ? `<div style="display:flex;align-items:center;gap:4px;padding-bottom:2px;color:#111"><span style="padding:0 5px;border-radius:4px;line-height:15px;background:${hex(s.ride.color, '#666666')};color:${hex(rideRoute(s.ride).textColor, '#ffffff')}">${escapeHtml(s.ride.line)}</span>${s.minutes} ${t('unit.min')}</div>` : ''}</div>`
         : ''
       return {
         key: `stop:${s.key}`,
@@ -129,7 +128,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
     }
     if (fix) out.push({ key: 'me', at: [fix.lon, fix.lat], html: '<div style="width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:#2563eb;border:3px solid #fff"></div>', size: [18, 18], z: 1500 })
     return out
-  }, [stops, vehicles, selected, fix, onClose])
+  }, [stops, tops, vehicles, selected, fix, onClose, t])
   useMarkers(map, markers)
 
   // A tapped stop or vehicle the card covers slides up into view
@@ -159,11 +158,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
       )}
       {onClose &&
         (vehicle || stop ? (
-          <SelectionCard vehicle={vehicle} stop={stop} restored={false} onClose={() => setSelected('journey')} />
-        ) : selected ? (
-          <MapCard onClose={() => setSelected(null)} action={{ to: '/plan/journey', open: onClose, label: t('plan.details'), page: <div className="pt-section"><JourneyTimeline live={live} /></div> }}>
-            <JourneySummary bare planned={live} now={null} />
-          </MapCard>
+          <SelectionCard vehicle={vehicle} stop={stop} restored={false} onClose={() => setSelected(null)} />
         ) : null)}
     </div>
   )

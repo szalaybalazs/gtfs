@@ -1629,6 +1629,23 @@
         }
       }
     },
+    "I caught it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elértem"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consegui apanhar"
+          }
+        }
+      }
+    },
     "Telebusz (book ahead)" : {
       "extractionState" : "manual",
       "localizations" : {

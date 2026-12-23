@@ -1,6 +1,6 @@
 import { useT } from '@gone/shared/i18n'
-import { useActiveJourney, type ActiveJourney } from '@gone/shared/planner/activeJourney'
-import { canSwap, journeyStep, troubleText } from '@gone/shared/planner/journeyMode'
+import { catchRide, useActiveJourney, type ActiveJourney } from '@gone/shared/planner/activeJourney'
+import { canCatch, canSwap, journeyStep, troubleText } from '@gone/shared/planner/journeyMode'
 import { useWalkKmh } from '@gone/shared/planner/places'
 import { clock, durationText } from '@gone/shared/planner/text'
 import { useLiveJourney } from '@gone/shared/planner/useLiveJourney'
@@ -92,7 +92,8 @@ function Page({ a }: { a: ActiveJourney }) {
         ) : (
           <>
             {trouble && (
-              <Pressable onPress={() => setSwap(trouble.at)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, backgroundColor: c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, opacity: pressed ? 0.6 : 1 })}>
+              <View style={{ borderRadius: 16, backgroundColor: c.surface, overflow: 'hidden' }}>
+              <Pressable onPress={() => setSwap(trouble.at)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, opacity: pressed ? 0.6 : 1 })}>
                 {/* The state as a solid chip, the sentence in the text's own colour: coloured text didn't read (owner, 2026-12-18) */}
                 <View style={{ flex: 1, alignItems: 'flex-start', gap: 6 }}>
                   <View style={{ borderRadius: 999, backgroundColor: trouble.kind === 'risky' ? '#f59e0b' : '#dc2626', paddingHorizontal: 8, paddingVertical: 2 }}>
@@ -102,6 +103,12 @@ function Page({ a }: { a: ActiveJourney }) {
                 </View>
                 <Text style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>{t('journey.others')}</Text>
               </Pressable>
+              {canCatch(trouble, baseMs, now) && (
+                <Pressable onPress={() => catchRide(trouble.ride)} accessibilityRole="button" style={({ pressed }) => ({ alignItems: 'center', borderTopWidth: 0.5, borderTopColor: c.separator, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, opacity: pressed ? 0.6 : 1 })}>
+                  <Text style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>{t('journey.caught')}</Text>
+                </Pressable>
+              )}
+              </View>
             )}
             <View style={{ height: 220, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface }}>
               <JourneyMap live={live} />

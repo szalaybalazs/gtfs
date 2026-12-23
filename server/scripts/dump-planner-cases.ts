@@ -20,7 +20,7 @@ const { buildNetwork, stopsFromSnapshot, stopsNear }: Record<string, any> = awai
 const { planJourneys, planArriveBy, planLater, liveDelays }: Record<string, any> = await import(shared + "planner/plan.ts");
 const { updatedJourney, journeyOptions, listed, missesFirst }: Record<string, any> = await import(shared + "planner/live.ts");
 const { earlierRides }: Record<string, any> = await import(shared + "planner/earlier.ts");
-const { journeyStep, restFrom, withRest }: Record<string, any> = await import(shared + "planner/journeyMode.ts");
+const { canCatch, caughtRide, journeyStep, restFrom, withRest }: Record<string, any> = await import(shared + "planner/journeyMode.ts");
 const { applyWalks, decodeWalks }: Record<string, any> = await import(shared + "planner/walks.ts");
 const { decodeExits }: Record<string, any> = await import(shared + "planner/exits.ts");
 
@@ -238,7 +238,7 @@ function checkWalks(c: Case, journeys: any[]) {
     }
 }
 /** Journeys put together by journey mode, and those of them that lost the rides before */
-let started = 0, dropped = 0;
+let started = 0, caughtLate = 0, dropped = 0;
 let journeysOut = 0, withDelays = 0, laterSteps = 0, loopRides = 0, onward = 0, onwardKnown = 0, missedUnknown = 0, missedMoved = 0, gone = 0, early = 0, unlike = 0, own = 0;
 const firstKey = (j: any) => { const r = j.legs.find((l: any) => l.kind === "ride"); return r ? `${r.tripId}@${r.serviceDate}:${r.from.stopId}` : "walk"; };
 
@@ -328,6 +328,29 @@ function run(c: Case) {
     j.legs.forEach((ride: any, at: number) => {
       if (ride.kind !== "ride") return;
       const now = base.baseMs + ride.dep * 1000 + c.started!;
+      // Caught although called missed (T-83): as the journey is, and with the feed's times after it
+      const caught = caughtRide(j, at), told = updatedJourney(caught, base.baseMs, c.walkKmh, rt, now), cs = journeyStep(told, base.baseMs, now);
+      expect.push(`# caught ${at} ${cs.step.kind} ${cs.trouble?.kind ?? "-"}`, ...lines(base.baseMs, caught), ...lines(base.baseMs, told));
+      if (at > 1) {
+        // The vehicle before comes 20 min late: missed, then caught, and a feed that says so again doesn't undo it
+        const before = j.legs[at - 2], sched = base.baseMs / 1000 + before.arr - before.arrDelayS;
+        const update = { trip: { tripId: before.tripId, startDate: before.serviceDate.replace(/-/g, ""), routeId: before.routeId }, stopId: before.to.stopId, seq: before.toSeq || null, skipped: false, arrivalDelay: null, departureDelay: null, arrivalTime: sched + before.arrDelayS + 1200, departureTime: null };
+        const late = { updates: [update], byTripStop: new Map([[`${before.tripId}|${before.to.stopId}`, [update]]]), cancelled: new Map(), stops: new Set() };
+        const lost = updatedJourney(j, base.baseMs, c.walkKmh, late, now), left = base.baseMs + ride.dep * 1000;
+        const t = journeyStep(lost, base.baseMs, left).trouble;
+        if (t?.kind === "missed" && t.at === at) {
+          if (!canCatch(t, base.baseMs, left - 60_000) || canCatch(t, base.baseMs, left - 61_000)) throw new Error(`${c.id}: "I caught it" at the wrong time`);
+          let on = caughtRide(lost, at);
+          for (let k = 0; k < 2; k++) {
+            const s = journeyStep(on, base.baseMs, left - 30_000);
+            if (s.step.kind !== "ride" || s.step.at !== at || s.trouble?.at <= at) throw new Error(`${c.id}: caught, and yet ${s.step.kind} ${s.trouble?.kind}`);
+            if (on.arrival !== j.arrival) throw new Error(`${c.id}: caught, but arrives ${on.arrival - j.arrival} s later`);
+            update.arrivalTime += 60;
+            on = updatedJourney(on, base.baseMs, c.walkKmh, late, now);
+          }
+          caughtLate++;
+        }
+      }
       const put = (title: string, rest: any, baseMs: number) => {
         const whole = withRest(j, base.baseMs, at, { journey: rest, baseMs }, now).journey, s = journeyStep(whole, base.baseMs, now);
         // (not `say`: two walks put together are no change inside a station any more, which checkWalks would ask for)
@@ -495,6 +518,7 @@ if (!atPlatform) throw new Error("no journey starts or ends at a platform of the
 const metroWalks = cases.slice(before, metroEnd).reduce((n, c) => n + c.expect.filter((l) => l.startsWith("W|") && !l.endsWith("|-|-")).length, 0);
 if (exitsTable && !metroWalks) throw new Error("no walk through a metro exit in the metro cases");
 if (exitsTable && !changesHeld) throw new Error("no change inside a metro station in any case");
+if (!caughtLate) throw new Error("no missed change caught");
 if (!started || !dropped) throw new Error("no started journey swapped, or none that lost the rides before");
 if (!gone || !early) throw new Error("no case with an early first vehicle");
 if (walksBytes && !onwardKnown) throw new Error("no option with a later ride got an arrival");

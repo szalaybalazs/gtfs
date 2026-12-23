@@ -72,6 +72,23 @@ final class ActiveJourney {
         keep()
     }
 
+    /// You are on this vehicle although its change was called missed (T-83). The same model goes on: behind, nobody would start
+    /// a new one's live times
+    func caught(_ ride: Journey.Ride) {
+        guard let model, let at = model.journey.legs.firstIndex(where: { if case .ride(let r) = $0 { r.tripId == ride.tripId && r.serviceDate == ride.serviceDate && r.from.stopId == ride.from.stopId } else { false } }) else { return }
+        model.caught(at)
+        keep()
+        forgetWarning()
+        show()
+    }
+
+    /// "I caught it" on the warning: the vehicle it was about, if it still counts as missed
+    func caughtFromWarning(trip: String?) async {
+        guard let model, let trouble = model.journey.step(Date()).trouble, trouble.ride.tripId == trip, Journey.canCatch(trouble, Date()) else { return }
+        caught(trouble.ride)
+        await JourneyActivity.update()
+    }
+
     func end() {
         open = false
         model = nil
@@ -84,21 +101,28 @@ final class ActiveJourney {
 
     // MARK: Warnings
 
-    static let warningId = "journey-trouble", waysAction = "journey-ways"
-    private static let warnedKey = "journey-warned", sentKey = "journey-warning-sent"
+    static let warningId = "journey-trouble", waysAction = "journey-ways", caughtAction = "journey-caught"
+    /// The warning with "I caught it" on it too
+    private static let catchableId = "journey-trouble-catchable"
+    private static let warnedKey = "journey-warned", sentKey = "journey-warning-sent", offeredKey = "journey-warning-offered"
     /// The same thing going wrong again (a change tight, fine, tight) is not said twice within this long
     private static let quiet: TimeInterval = 300
 
     /// "Other ways on" on the warning itself
     static func register() {
+        let ways = UNNotificationAction(identifier: waysAction, title: tr("Other ways on"), options: [.foreground])
+        // (it needs no app: the lock screen follows)
+        let caught = UNNotificationAction(identifier: caughtAction, title: tr("I caught it"), options: [])
         UNUserNotificationCenter.current().setNotificationCategories([
-            UNNotificationCategory(identifier: warningId, actions: [UNNotificationAction(identifier: waysAction, title: tr("Other ways on"), options: [.foreground])], intentIdentifiers: [])
+            UNNotificationCategory(identifier: warningId, actions: [ways], intentIdentifiers: []),
+            UNNotificationCategory(identifier: catchableId, actions: [ways, caught], intentIdentifiers: []),
         ])
     }
 
     private func forgetWarning() {
         UserDefaults.standard.removeObject(forKey: Self.warnedKey)
         UserDefaults.standard.removeObject(forKey: Self.sentKey)
+        UserDefaults.standard.removeObject(forKey: Self.offeredKey)
         let center = UNUserNotificationCenter.current()
         center.removeDeliveredNotifications(withIdentifiers: [Self.warningId])
         center.removePendingNotificationRequests(withIdentifiers: [Self.warningId])
@@ -111,9 +135,18 @@ final class ActiveJourney {
         let d = UserDefaults.standard
         let trouble = model.journey.step(Date()).trouble
         let id = trouble.map { "\($0.kind.rawValue)|\($0.ride.tripId)|\($0.ride.serviceDate)|\($0.ride.from.stopId ?? "")" }
-        guard id != d.string(forKey: Self.warnedKey) else { return }
+        let center = UNUserNotificationCenter.current(), catchable = Journey.canCatch(trouble, Date())
+        guard id != d.string(forKey: Self.warnedKey) else {
+            // The vehicle leaves now: the warning still there gets "I caught it", without a sound
+            if let trouble, let id, catchable, d.string(forKey: Self.offeredKey) != id {
+                d.set(id, forKey: Self.offeredKey)
+                if await center.deliveredNotifications().contains(where: { $0.request.identifier == Self.warningId }), self.model === model {
+                    try? await center.add(Self.warning(trouble, catchable: true, silent: true))
+                }
+            }
+            return
+        }
         d.set(id, forKey: Self.warnedKey)
-        let center = UNUserNotificationCenter.current()
         guard let trouble, let id else {
             // Nothing wrong any more: the warning would mislead
             center.removeDeliveredNotifications(withIdentifiers: [Self.warningId])
@@ -122,14 +155,19 @@ final class ActiveJourney {
         guard JourneyAwake.shared.behind else { return }
         if let sent = d.array(forKey: Self.sentKey), sent.first as? String == id, let at = sent.last as? Date, at.timeIntervalSinceNow > -Self.quiet { return }
         guard await center.notificationSettings().authorizationStatus == .authorized else { return }
+        if catchable { d.set(id, forKey: Self.offeredKey) }
+        if (try? await center.add(Self.warning(trouble, catchable: catchable, silent: false))) != nil { d.set([id, Date()], forKey: Self.sentKey) }
+    }
+
+    private static func warning(_ trouble: JourneyTrouble, catchable: Bool, silent: Bool) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = tr("Your journey")
         content.body = trouble.text
-        content.sound = .default
-        content.interruptionLevel = .timeSensitive
-        content.categoryIdentifier = Self.warningId
-        content.userInfo = ["url": "\(SharedDefaults.urlScheme)://journey", "ways": "\(SharedDefaults.urlScheme)://journey?ways=\(trouble.at)"]
-        if (try? await center.add(UNNotificationRequest(identifier: Self.warningId, content: content, trigger: nil))) != nil { d.set([id, Date()], forKey: Self.sentKey) }
+        content.sound = silent ? nil : .default
+        content.interruptionLevel = silent ? .passive : .timeSensitive
+        content.categoryIdentifier = catchable ? catchableId : warningId
+        content.userInfo = ["url": "\(SharedDefaults.urlScheme)://journey", "ways": "\(SharedDefaults.urlScheme)://journey?ways=\(trouble.at)", "trip": trouble.ride.tripId]
+        return UNNotificationRequest(identifier: warningId, content: content, trigger: nil)
     }
 
     /// The journey as it now stands: what a restart goes on from

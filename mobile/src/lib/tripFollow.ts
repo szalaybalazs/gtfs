@@ -4,8 +4,8 @@ import { gql, TRIP_QUERY, type TripDetails } from '@gone/shared/api'
 import { latestDelay } from '@gone/shared/delay'
 import { hex } from '@gone/shared/geo'
 import { getLocale, translate, type MessageKey } from '@gone/shared/i18n'
-import { activeJourney, lookAtActive } from '@gone/shared/planner/activeJourney'
-import { journeyStep, troubleText } from '@gone/shared/planner/journeyMode'
+import { activeJourney, catchRide, lookAtActive } from '@gone/shared/planner/activeJourney'
+import { canCatch, journeyStep, troubleText } from '@gone/shared/planner/journeyMode'
 import type { Journey, RideLeg } from '@gone/shared/planner/plan'
 import { walkKmhNow } from '@gone/shared/planner/places'
 import { clock } from '@gone/shared/planner/text'
@@ -21,7 +21,7 @@ type Trip = NonNullable<TripDetails['trip']>
 /** `to`: the stop to get off at; the trip's last one unless chosen */
 export type Followed = { tripId: string; serviceDate: string; from: string | null; to: string | null }
 
-declare class Native extends NativeModule<{ refresh(): void; ended(): void }> {
+declare class Native extends NativeModule<{ refresh(): void; ended(): void; caught(): void }> {
   allowed(): boolean
   running(): boolean
   show(trip: Record<string, unknown>): void
@@ -45,6 +45,7 @@ function save(next: Followed | null) {
 export function restoreFollowed() {
   if (!native) return
   native.addListener('refresh', () => void (journeyShown ? lookAtJourney() : refresh()))
+  native.addListener('caught', () => void caughtFromNotification())
   native.addListener('ended', () => {
     if (journeyShown) journeyShown = false
     else save(null)
@@ -254,6 +255,7 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
     alert: wrong ?? '',
     alertWord: trouble ? t(`journey.word.${trouble.kind}`) : '',
     alertLost: !!trouble && trouble.kind !== 'risky',
+    caught: canCatch(trouble, baseMs, now) ? t('journey.caught') : '',
     // The countdown beside them: minutes, or the time on the clock from an hour up
     journey: true,
     minutes: t('unit.min'),
@@ -279,6 +281,15 @@ async function lookAtJourney() {
   const now = await lookAtActive(walkKmhNow()).catch(() => null)
   if (now) journeyFollow.update(now.journey, now.baseMs)
   else if (!activeJourney()) journeyFollow.stop()
+}
+
+/** "I caught it" on the notification */
+async function caughtFromNotification() {
+  const now = await lookAtActive(walkKmhNow()).catch(() => null)
+  const trouble = now && journeyStep(now.journey, now.baseMs, Date.now()).trouble
+  if (trouble && canCatch(trouble, now.baseMs, Date.now())) catchRide(trouble.ride)
+  const a = activeJourney()
+  if (a) journeyFollow.update(a.planned.journey, a.planned.baseMs)
 }
 
 export const journeyFollow = {

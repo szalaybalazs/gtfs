@@ -118,7 +118,7 @@ private struct WholeJourney: View {
                 let j = model.journey
                 ScrollView {
                     VStack(spacing: 24) {
-                        if let trouble = j.step(context.date).trouble { warning(trouble) }
+                        if let trouble = j.step(context.date).trouble { warning(trouble, context.date) }
                         JourneyMap(model: model, big: false, onSelect: { _ in full = true }, onMapTap: { full = true })
                             .frame(height: 220)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -171,7 +171,8 @@ private struct WholeJourney: View {
         }
     }
 
-    private func warning(_ trouble: JourneyTrouble) -> some View {
+    private func warning(_ trouble: JourneyTrouble, _ now: Date) -> some View {
+        VStack(spacing: 0) {
         Button { path.append(Swap(at: trouble.at)) } label: {
             HStack(spacing: 12) {
                 // The state as a solid chip, the sentence in the text's own colour: coloured text didn't read, least of all in the dark (owner, 2026-12-18)
@@ -183,9 +184,20 @@ private struct WholeJourney: View {
                 Text("Other ways on").font(.app(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        if Journey.canCatch(trouble, now) {
+            Divider()
+            Button { withAnimation { active.caught(trouble.ride) } } label: {
+                Text("I caught it").font(.app(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
+                    .frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.vertical, 12)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        }
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

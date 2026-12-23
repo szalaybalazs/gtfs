@@ -10,17 +10,49 @@ import { rideRoute, rideStatus } from './usePlanner'
 import type { LiveJourney } from './useLiveJourney'
 
 /** What a journey's map shows besides its lines (web and Android): the stops you board and get off at, with their times. */
-export type JourneyStop = { key: string; stopId: string; name: string; lat: number; lon: number; ride: RideLeg; /** ms */ time: number; status: RealtimeStatus; boarding: boolean }
+export type JourneyStop = { key: string; stopId: string; name: string; lat: number; lon: number; ride: RideLeg; /** ms */ time: number; status: RealtimeStatus; boarding: boolean; /** at a change, when you get there (ms): said with the boarding, the two stops are often side by side */ since: number | null; /** minutes on board from here */ minutes: number | null; /** has a label of its own */ told: boolean }
 
 export const journeyStops = ({ journey, baseMs }: Pick<LiveJourney, 'journey' | 'baseMs'>): JourneyStop[] =>
-  journey.legs.flatMap((r, i) =>
-    r.kind !== 'ride'
-      ? []
-      : [
-          { key: `${i}:dep`, ...r.from, ride: r, time: baseMs + r.dep * 1000, status: rideStatus(r, 'dep'), boarding: true },
-          { key: `${i}:arr`, ...r.to, ride: r, time: baseMs + r.arr * 1000, status: rideStatus(r, 'arr'), boarding: false },
-        ],
-  )
+  journey.legs.flatMap((r, i) => {
+    if (r.kind !== 'ride') return []
+    const before = journey.legs.slice(0, i).findLast((l): l is RideLeg => l.kind === 'ride')
+    const last = !journey.legs.slice(i + 1).some((l) => l.kind === 'ride')
+    return [
+          { key: `${i}:dep`, ...r.from, ride: r, time: baseMs + r.dep * 1000, status: rideStatus(r, 'dep'), boarding: true, since: before ? baseMs + before.arr * 1000 : null, minutes: Math.max(1, Math.round((r.arr - r.dep) / 60)), told: true },
+          { key: `${i}:arr`, ...r.to, ride: r, time: baseMs + r.arr * 1000, status: rideStatus(r, 'arr'), boarding: false, since: null, minutes: null, told: last },
+    ]
+  })
+
+const LABEL_ROW = 38
+/**
+ * Where each stop's label goes, by its key: its top, in px from the dot (its left edge is `LABEL_LEFT` right of it). Over the dot
+ * where you get on, under it where you get off, else on the other side or a row further: wherever the fewest labels and dots are
+ * covered at this zoom (MapLibre's).
+ */
+export const LABEL_LEFT = 10
+export const labelHeight = (s: JourneyStop) => (s.minutes != null ? 36 : 18)
+export function labelTops(stops: JourneyStop[], zoom: number): Map<string, number> {
+  const size = 512 * 2 ** zoom
+  const at = (s: JourneyStop) => ({ x: ((s.lon + 180) / 360) * size, y: (0.5 - Math.log(Math.tan(Math.PI / 4 + (s.lat * Math.PI) / 360)) / (2 * Math.PI)) * size })
+  const dots = stops.map(at), taken: { x: number; y: number; w: number; h: number }[] = [], out = new Map<string, number>()
+  stops.forEach((s, i) => {
+    if (!s.told) return
+    const p = dots[i], h = labelHeight(s), w = s.since != null ? 112 : s.minutes != null ? 86 : 56, x = p.x + LABEL_LEFT
+    const over = -h - 2, sides = s.boarding ? [over, 2] : [2, over]
+    const cost = (top: number) => {
+      const y = p.y + top
+      return taken.filter((b) => b.x < x + w && x < b.x + b.w && b.y < y + h && y < b.y + b.h).length * 10 + dots.filter((d) => Math.hypot(d.x - p.x, d.y - p.y) > 8 && d.x > x - 4 && d.x < x + w + 4 && d.y > y - 4 && d.y < y + h + 4).length
+    }
+    let best = sides[0], least = Infinity
+    for (const top of [...sides, over - LABEL_ROW, 2 + LABEL_ROW, over - 2 * LABEL_ROW, 2 + 2 * LABEL_ROW]) {
+      const c = cost(top)
+      if (c < least) [best, least] = [top, c]
+    }
+    out.set(s.key, best)
+    taken.push({ x, y: p.y + best, w, h })
+  })
+  return out
+}
 
 /** The card of a tapped stop (by its key above) */
 export function journeyStopSelection(stops: JourneyStop[], key: string | null, stations: SnapshotStation[]): StopSelection | null {

@@ -43,7 +43,8 @@ extension Journey {
     private func walk(before i: Int) -> Walk? { legs.indices.contains(i - 1) ? { if case .walk(let w) = legs[i - 1] { w } else { nil } }() : nil }
 
     private func trouble(at i: Int) -> JourneyTrouble? {
-        guard let ride = ride(at: i) else { return nil }
+        // (caught against the odds: you are on it, whatever the times or the feed say)
+        guard let ride = ride(at: i), ride.caught != true else { return nil }
         if ride.cancelled { return .init(kind: .cancelled, at: i, ride: ride) }
         guard let walk = walk(before: i), let c = walk.connection else { return nil }
         if Double(c.availableS) < walk.leastS(PlannerSettings().hurryFactor) { return .init(kind: .missed, at: i, ride: ride) }
@@ -56,12 +57,14 @@ extension Journey {
     /// Where you are. A vehicle that is cancelled or that you can't have caught is never ridden: it waits for another choice.
     func step(_ now: Date) -> (step: JourneyStep, trouble: JourneyTrouble?) {
         var trouble: JourneyTrouble?, step: JourneyStep?
-        for i in legs.indices {
+        // On a vehicle you said you caught, those before it are behind you, even where the feed still has one on its way
+        let caught = legs.lastIndex { if case .ride(let r) = $0 { r.caught == true } else { false } }
+        for i in legs.indices where i >= caught ?? 0 {
             guard let ride = ride(at: i) else { continue }
             let wrong = self.trouble(at: i), lost = wrong.map { $0.kind != .risky } ?? false
             if step == nil {
                 if now >= ride.arrival, !lost { continue }
-                if now >= ride.departure, !lost {
+                if now >= ride.departure || ride.caught == true, !lost {
                     step = .ride(at: i, ride: ride, next: legs[(i + 1)...].lazy.compactMap { if case .ride(let r) = $0 { r } else { nil } }.first)
                     continue
                 }
@@ -72,6 +75,30 @@ extension Journey {
             if let wrong, trouble == nil || (trouble?.kind == .risky && lost) { trouble = wrong }
         }
         return (step ?? (rides.isEmpty && now < departure ? .leave(at: 0, ride: nil, until: departure) : now < arrival ? .walk(until: arrival) : .there), trouble)
+    }
+
+    /// Whether the vehicle this is about may have been caught after all (T-83). From a minute before it leaves: the warning can
+    /// come long before, when "I caught it" makes no sense.
+    static func canCatch(_ trouble: JourneyTrouble?, _ now: Date) -> Bool {
+        trouble.map { $0.kind == .missed && now >= $0.ride.departure.addingTimeInterval(-60) } ?? false
+    }
+
+    /// The journey with you on the ride at `at`, which its times called missed (T-83): it is marked, the walks up to it have no
+    /// connection left to miss, and you arrive with it again. Live times keep it so. Swapping the ride away drops the mark.
+    func caught(_ at: Int) -> Journey {
+        var legs = legs
+        for i in legs.indices where i <= at {
+            switch legs[i] {
+            case .ride(var r) where i == at: r.caught = true; legs[i] = .ride(r)
+            case .walk(var w) where i == at - 1 || w.connection?.missed == true: w.connection = nil; legs[i] = .walk(w)
+            default: break
+            }
+        }
+        var end = arrival
+        if let ride = rides.last { end = ride.arrival.addingTimeInterval({ if case .walk(let w)? = legs.last { Double(w.seconds) } else { 0 } }()) }
+        // (a change further on may be missed still)
+        for case .walk(let w) in legs where w.connection?.missed == true { end = max(end, w.connection?.ifMissed ?? end) }
+        return Journey(hurry: hurry, labels: labels, departure: departure, arrival: end, walkM: walkM, walkS: walkS, effortS: effortS, gainS: gainS, legs: legs)
     }
 
     /// Whether the rest can be swapped from the ride at `at` on: from the one you are on or wait for

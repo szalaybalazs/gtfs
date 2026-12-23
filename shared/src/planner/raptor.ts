@@ -94,6 +94,11 @@ export type RunInput = {
   banned: Uint8Array | null
   /** only journeys arriving before this are wanted */
   bound?: number
+  /**
+   * already on this trip, past the stop at `board` (T-81): it is every journey's first ride, and nothing is walked to first
+   * (`accessStops` is not used). Its stops from `board` on are reached at its own times, none before `t0`.
+   */
+  aboard?: RawRide | null
 }
 
 export function raptor(net: Network, ws: Workspace, q: RunInput): RawJourney[] {
@@ -110,7 +115,8 @@ export function raptor(net: Network, ws: Workspace, q: RunInput): RawJourney[] {
   const ready0 = ws.ready[0], from0 = ws.rFrom[0]
   ready0.fill(INF)
   ws.rRound[0].fill(0)
-  for (let a = 0; a < q.accessStops.length; a++) {
+  const aboard = q.aboard ?? null
+  for (let a = 0; !aboard && a < q.accessStops.length; a++) {
     const s = q.accessStops[a]
     const r = q.t0 + q.accessSec[a] + slackWalk
     if (r < ready0[s]) {
@@ -124,7 +130,7 @@ export function raptor(net: Network, ws: Workspace, q: RunInput): RawJourney[] {
   }
   const queue: number[] = []
   const improved: number[] = []
-  for (let k = 1; k <= rounds && mark.length; k++) {
+  for (let k = 1; k <= rounds && (mark.length || (k === 1 && aboard)); k++) {
     const prev = ws.ready[k - 1]
     const ready = ws.ready[k], rFrom = ws.rFrom[k], rRound = ws.rRound[k]
     ready.set(prev)
@@ -146,6 +152,24 @@ export function raptor(net: Network, ws: Workspace, q: RunInput): RawJourney[] {
       }
     }
     improved.length = 0
+    if (k === 1 && aboard) {
+      const { stops, flags, start, arr: tArr } = lines[aboard.line], t = aboard.trip
+      for (let i = aboard.board + 1; i < stops.length; i++) {
+        const s = stops[i], a = Math.max(q.t0, start[t] + tArr[t][i])
+        if ((flags[i] & 3) === 1 || s === stops[aboard.board] || a >= bestArr[s] || a + (lb ? lb[s] : 0) >= targetBest) continue
+        improved.push(s)
+        arr[s] = bestArr[s] = a
+        pLine[s] = aboard.line
+        pTrip[s] = t
+        pBoard[s] = aboard.board
+        pAlight[s] = i
+        const e = egress[s]
+        if (e < INF && a + e < targetBest) {
+          targetBest = a + e
+          tStop[k] = s
+        }
+      }
+    }
     for (const l of queue) {
       const line = lines[l]
       const p0 = qPos[l]
@@ -227,7 +251,7 @@ export function raptor(net: Network, ws: Workspace, q: RunInput): RawJourney[] {
       const b = lines[l].stops[board]
       const from = ws.rFrom[kk - 1][b], round = ws.rRound[kk - 1][b]
       if (round === 0) {
-        accessIdx = -1 - from
+        accessIdx = aboard ? -1 : -1 - from
         break
       }
       s = from

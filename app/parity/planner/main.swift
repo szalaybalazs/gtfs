@@ -118,9 +118,12 @@ for c in doc["cases"] as! [[String: Any]] {
         for at in j.legs.indices {
             guard let ride = j.ride(at: at) else { continue }
             let now = ride.departure.addingTimeInterval(after.doubleValue / 1000)
+            func word(_ s: JourneyStep) -> String { switch s { case .leave: "leave"; case .board: "board"; case .ride: "ride"; case .walk: "walk"; case .there: "there" } }
+            let caught = j.caught(at), told = JourneyLive.updated(caught, settings: q.settings, now: now, look, cancelled: cancelled), cs = told.step(now)
+            say("caught \(at) \(word(cs.step)) \(cs.trouble?.kind.rawValue ?? "-")", [caught, told])
             func put(_ title: String, _ rest: Journey) {
                 let whole = j.with(rest: rest, at: at, now), s = whole.step(now)
-                let kind = switch s.step { case .leave: "leave"; case .board: "board"; case .ride: "ride"; case .walk: "walk"; case .there: "there" }
+                let kind = word(s.step)
                 say("\(title) \(at) \(kind) \(s.trouble?.kind.rawValue ?? "-")", [whole])
             }
             let sooner = JourneyEarlier.rides(w.net, book: w.book, j, at: at, now: now, firsts: [], q, delays: delays, look, cancelled: cancelled, shown: [2, 3, 50][at % 3])

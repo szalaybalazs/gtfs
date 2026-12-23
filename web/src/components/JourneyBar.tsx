@@ -2,8 +2,8 @@ import { restFrom, restNow } from '@gone/shared/planner/journeyMode'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '@gone/shared/i18n'
-import { activeJourney, changeJourney, endJourney, keepProgress, openJourneySheet, OVER_MS, useActiveJourney, useEarlier, useJourneySheet, useRest, type ActiveJourney, type Way } from '@gone/shared/planner/activeJourney'
-import { canSwap, journeyStep, stepText, troubleText } from '@gone/shared/planner/journeyMode'
+import { activeJourney, catchRide, changeJourney, endJourney, keepProgress, openJourneySheet, OVER_MS, useActiveJourney, useEarlier, useJourneySheet, useRest, type ActiveJourney, type Way } from '@gone/shared/planner/activeJourney'
+import { canCatch, canSwap, journeyStep, stepText, troubleText } from '@gone/shared/planner/journeyMode'
 import { useWalkKmh } from '@gone/shared/planner/places'
 import { clock, durationText } from '@gone/shared/planner/text'
 import { useLiveJourney, type LiveJourney } from '@gone/shared/planner/useLiveJourney'
@@ -105,7 +105,8 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
           ) : (
             <>
               {trouble && (
-                <button type="button" onClick={() => setSwap(trouble.at)} className="flex w-full items-center justify-between gap-3 rounded-2xl bg-surface px-gutter py-row text-left active:opacity-60">
+                <div className="overflow-hidden rounded-2xl bg-surface">
+                <button type="button" onClick={() => setSwap(trouble.at)} className="flex w-full items-center justify-between gap-3 px-gutter py-row text-left active:opacity-60">
                   {/* The state as a solid chip, the sentence in the text's own colour: coloured text didn't read (owner, 2026-12-18) */}
                   <span className="min-w-0">
                     <span className={`inline-block rounded-full px-2 py-px text-[12px] font-semibold ${trouble.kind === 'risky' ? 'bg-[#f59e0b] text-black' : 'bg-[#dc2626] text-white'}`}>{t(`journey.word.${trouble.kind}`)}</span>
@@ -113,6 +114,12 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
                   </span>
                   <span className="shrink-0 text-[15px] font-semibold text-accent">{t('journey.others')}</span>
                 </button>
+                {canCatch(trouble, baseMs, now) && (
+                  <button type="button" onClick={() => catchRide(trouble.ride)} className="w-full border-t border-separator px-gutter py-row text-[15px] font-semibold text-accent active:opacity-60">
+                    {t('journey.caught')}
+                  </button>
+                )}
+                </div>
               )}
               <div className="relative isolate">
                 <Suspense fallback={<div className="h-[220px] rounded-2xl bg-surface" />}>

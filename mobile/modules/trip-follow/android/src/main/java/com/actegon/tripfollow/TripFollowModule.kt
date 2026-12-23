@@ -49,6 +49,8 @@ class Followed : Record {
   /** What is wrong in a word, for a chip before `alert`: red (it won't be caught) or amber (it is tight) */
   @Field var alertWord: String = ""
   @Field var alertLost: Boolean = false
+  /** The button that says you are on the vehicle after all; empty: none */
+  @Field var caught: String = ""
   /** A started journey: drawn by us, with the countdown large in "min" (`minutes`), or as these times on the clock from an hour up */
   @Field var journey: Boolean = false
   @Field var minutes: String = ""
@@ -90,6 +92,7 @@ class Followed : Record {
     put("alert", alert)
     put("alertWord", alertWord)
     put("alertLost", alertLost)
+    put("caught", caught)
     put("journey", journey)
     put("minutes", minutes)
     put("boardTime", boardTime)
@@ -136,6 +139,7 @@ class Followed : Record {
         alert = o.optString("alert")
         alertWord = o.optString("alertWord")
         alertLost = o.optBoolean("alertLost")
+        caught = o.optString("caught")
         journey = o.optBoolean("journey")
         minutes = o.optString("minutes")
         boardTime = o.optString("boardTime")
@@ -166,7 +170,7 @@ class TripFollowModule : Module() {
 
     // refresh: time to fetch the trip's newest times (JavaScript's own timers stop while the app is in the background).
     // ended: stopped from the notification, or you are there.
-    Events("refresh", "ended")
+    Events("refresh", "ended", "caught")
 
     OnCreate { TripFollowService.listener = { sendEvent(it) } }
     OnDestroy { TripFollowService.listener = null }
