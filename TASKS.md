@@ -1412,8 +1412,8 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Limits:** BKK's times to the exits are rough steps (90 s to every exit at Astoria); only timing on site makes them better.
 
 ## T-93: Which carriage and door to board on the metro
-- **Status:** doing (owner, 2026-12-24): the data is in (`MetroDoors.swift`, from the article below), a first drawing is on the iPhone's journey page
-  (`MetroTrain.swift`). The owner picks the final drawing from eight; then web and Android. M2, M3 and M4; not M1, which is too short to matter.
+- **Status:** doing (owner, 2026-12-24): the data is in (`MetroDoors.swift`, from the article below), the drawing is on the iPhone's journey page
+  (`MetroTrain.swift`). Left: web and Android, and checking the data on rides. M2, M3 and M4; not M1, which is too short to matter.
 - **What:** in a journey, the train drawn simply, carriage by carriage, with the door nearest the way out or the way to the next line marked.
 - **Needs, per platform and direction:** where the escalators and stairs meet the platform (metres from the front of the train), which exit or line each leads to, the
   train's length, carriages and doors.
@@ -1425,8 +1425,10 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   rebuilt between 2017 and 2023, so its stations need checking first. It doesn't say which exit letter an escalator leads to.
 - **Our own instead:** first see what OpenStreetMap has of platforms and escalators underground (from the extract the walking graph is built from), then fill in the rest on
   rides: a small page where you tap the door you got off at and what was in front of it.
-- **The drawing (owner, 2026-12-24):** plain and angular, white carriages with a grey border (or the line's colour), unused doors grey, the door to use in the brand colour.
+- **The drawing (owner, 2026-12-24; done on the iPhone):** a rounded square for each carriage, its doors as grey lines standing on the bottom edge, not reaching the top, the
+  door to use in the brand colour. No icons, no numbers.
 - **Which way it faces (owner, 2026-12-24):** as you see it standing on the platform, phone pointing at the train: it goes right to left on a platform between the tracks, left
-  to right on one beside them (the metro keeps to the right). Needs each station's kind of platform on M2, M3 and M4 (OpenStreetMap, then checked by the owner);
-  the boarding station decides.
+  to right on one beside them (the metro keeps to the right); the boarding station decides. Done; platforms beside the tracks are sure at ten stations
+  (`beside` in `MetroDoors.swift`), the others are taken to be between them. To check: Göncz Árpád városközpont, Lehel tér, Semmelweis Klinikák, Nagyvárad tér,
+  Kőbánya-Kispest, Puskás Ferenc Stadion, Örs vezér tere.
 - **Done when:** right on ten real changes and exits, on all three lines.

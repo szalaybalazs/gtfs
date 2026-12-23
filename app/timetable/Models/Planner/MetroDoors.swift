@@ -12,14 +12,22 @@ import Foundation
 enum MetroDoors {
     /// Counted from the front of the train as it goes
     struct Spot: Hashable, Sendable { let car: Int; let door: Int; /** where it leads, when a station has several ways out */ let place: String? }
-    struct Plan: Hashable, Sendable { let cars: Int; let spots: [Spot] }
+    struct Plan: Hashable, Sendable {
+        let cars: Int
+        let spots: [Spot]
+        /// Standing on the platform and facing the train, its front is on the right. The metro keeps to the right: on a platform between the
+        /// tracks it goes to your left, on one beside them to your right
+        let frontRight: Bool
+    }
     static let doors = 4
 
     private enum Leads { case out(String?), line(String) }
     /// `car` and `door` count from the end of the train that points to the first of `stations`. `first`: only for trains to that end (true)
     /// or to the other (false)
     private struct Known { let car: Int; let door: Int; let station: String; let leads: Leads; var first: Bool? = nil }
-    private struct Line { let cars: Int; let stations: [String]; let known: [Known] }
+    /// `beside`: the stations with a platform on each side of the tracks; everywhere else it is taken to be between them. Sure are those here
+    /// (a lift of its own for each direction in BKK's data; Pillangó utca from the article); the rest is to be checked on the spot
+    private struct Line { let cars: Int; let stations: [String]; let beside: Set<String>; let known: [Known] }
 
     private static func at(_ car: Int, _ door: Int, _ stations: String..., leads: Leads = .out(nil), first: Bool? = nil) -> [Known] {
         stations.map { Known(car: car, door: door, station: $0, leads: leads, first: first) }
@@ -27,7 +35,7 @@ enum MetroDoors {
 
     private static let lines: [String: Line] = [
         "M2": Line(cars: 5, stations: ["Örs vezér tere", "Pillangó utca", "Puskás Ferenc Stadion", "Keleti pályaudvar", "Blaha Lujza tér", "Astoria", "Deák Ferenc tér",
-                                       "Kossuth Lajos tér", "Batthyány tér", "Széll Kálmán tér", "Déli pályaudvar"], known: [
+                                       "Kossuth Lajos tér", "Batthyány tér", "Széll Kálmán tér", "Déli pályaudvar"], beside: ["Pillangó utca"], known: [
             at(1, 1, "Örs vezér tere", "Puskás Ferenc Stadion"),
             at(2, 3, "Pillangó utca", first: false), at(2, 3, "Keleti pályaudvar"),
             at(2, 4, "Batthyány tér"),
@@ -40,7 +48,8 @@ enum MetroDoors {
         ].flatMap { $0 }),
         "M3": Line(cars: 6, stations: ["Újpest-központ", "Újpest-városkapu", "Gyöngyösi utca", "Forgách utca", "Göncz Árpád városközpont", "Dózsa György út", "Lehel tér",
                                        "Nyugati pályaudvar", "Arany János utca", "Deák Ferenc tér", "Ferenciek tere", "Kálvin tér", "Corvin-negyed", "Semmelweis Klinikák",
-                                       "Nagyvárad tér", "Népliget", "Ecseri út", "Pöttyös utca", "Határ út", "Kőbánya-Kispest"], known: [
+                                       "Nagyvárad tér", "Népliget", "Ecseri út", "Pöttyös utca", "Határ út", "Kőbánya-Kispest"],
+                   beside: ["Újpest-központ", "Újpest-városkapu", "Gyöngyösi utca", "Forgách utca", "Dózsa György út", "Népliget", "Ecseri út", "Pöttyös utca", "Határ út"], known: [
             at(1, 1, "Újpest-városkapu", "Gyöngyösi utca", "Lehel tér", "Népliget", "Forgách utca", "Pöttyös utca", "Kőbánya-Kispest"),
             at(1, 3, "Deák Ferenc tér", leads: .line("M2")), at(1, 3, "Corvin-negyed"),
             at(2, 1, "Nagyvárad tér", "Kőbánya-Kispest"),
@@ -54,7 +63,7 @@ enum MetroDoors {
             at(6, 4, "Újpest-városkapu", "Forgách utca", "Lehel tér", "Határ út", "Kőbánya-Kispest"), at(6, 4, "Kálvin tér", leads: .line("M4")),
         ].flatMap { $0 }),
         "M4": Line(cars: 4, stations: ["Kelenföld vasútállomás", "Bikás park", "Újbuda-központ", "Móricz Zsigmond körtér", "Szent Gellért tér - Műegyetem", "Fővám tér",
-                                       "Kálvin tér", "Rákóczi tér", "II. János Pál pápa tér", "Keleti pályaudvar"], known: [
+                                       "Kálvin tér", "Rákóczi tér", "II. János Pál pápa tér", "Keleti pályaudvar"], beside: [], known: [
             at(1, 1, "Kelenföld vasútállomás", leads: .out("Őrmező")), at(1, 4, "Móricz Zsigmond körtér", leads: .out("Fehérvári út")),
             at(2, 2, "Bikás park"), at(2, 3, "Móricz Zsigmond körtér", "Kálvin tér"),
             at(2, 4, "Keleti pályaudvar", leads: .line("M2")), at(2, 4, "Fővám tér"),
@@ -87,13 +96,14 @@ enum MetroDoors {
             if several { switch k.leads { case .out(let p): place = p; case .line(let n): place = n } }
             return first ? Spot(car: k.car, door: k.door, place: place) : Spot(car: l.cars + 1 - k.car, door: doors + 1 - k.door, place: place)
         }
-        return Plan(cars: l.cars, spots: spots.sorted { ($0.car, $0.door) < ($1.car, $1.door) })
+        return Plan(cars: l.cars, spots: spots.sorted { ($0.car, $0.door) < ($1.car, $1.door) }, frontRight: l.beside.contains(from))
     }
 
     /// Every station named has a place in its line's order, and every station of the line is known (for a check, see app/AGENTS.md)
     static var gaps: [String] {
         lines.flatMap { name, l in
             l.known.filter { !l.stations.contains($0.station) || !(1...l.cars).contains($0.car) || !(1...doors).contains($0.door) }.map { "\(name): \($0.station)?" }
+                + l.beside.filter { !l.stations.contains($0) }.map { "\(name): \($0)?" }
                 + l.stations.filter { s in !l.known.contains { $0.station == s } }.map { "\(name): nothing of \($0)" }
         }
     }

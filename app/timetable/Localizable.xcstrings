@@ -1342,7 +1342,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elölről a %lld. kocsi %lld. ajtaja"
+            "value" : "%lld. kocsi, %lld. ajtó elölről"
           }
         },
         "pt-PT" : {

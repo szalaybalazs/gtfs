@@ -588,9 +588,8 @@ private struct RideRows: View {
         }
         // On the metro: where to stand on the train for the way out or the change
         if let line = ride.line.shortName, let doors = MetroDoors.plan(line: line, from: ride.from.name ?? "", to: ride.to.name ?? "", next: next?.shortName) {
-            let metro = next.flatMap { LineCategory.of($0) == .metro ? $0 : nil }
             JourneyRow { bar } content: {
-                MetroTrain(plan: doors, next: metro, color: color, onColor: Color(hex: ride.line.textColor ?? "#ffffff")).padding(.vertical, 8)
+                MetroTrain(plan: doors).padding(.vertical, 8)
             }
         }
         if let swaps, swaps.at(at) {
