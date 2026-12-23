@@ -9,13 +9,13 @@
 import Foundation
 
 struct Hungarian {
-    /// Where (térnél), to (térhez), from (tértől)
-    enum Case: Int { case at, to, from }
+    /// Where (Albertfalván), to (Albertfalvára), from (Albertfalváról); reach: walking to the stop itself (Albertfalvához érsz)
+    enum Case: Int { case at, to, from, reach }
     private enum Harmony { case back, front, round }
     private struct Lists: Decodable {
         struct Names: Decodable { let near: Set<String>, on: Set<String>, stop: Set<String>, `in`: Set<String> }
         struct Article: Decodable { let yes: Set<String>, no: Set<String>, noWords: Set<String> }
-        let near: Set<String>, names: Names, article: Article, stems: [String: String], back: Set<String>, front: Set<String>
+        let near: Set<String>, names: Names, article: Article, into: Set<String>, stems: [String: String], back: Set<String>, front: Set<String>
     }
 
     /// (without its list every name says "megállónál")
@@ -24,7 +24,7 @@ struct Hungarian {
     private let lists: Lists
     init(_ data: Data?) {
         lists = data.flatMap { try? JSONDecoder().decode(Lists.self, from: $0) }
-            ?? Lists(near: [], names: .init(near: [], on: [], stop: [], in: []), article: .init(yes: [], no: [], noWords: []), stems: [:], back: [], front: [])
+            ?? Lists(near: [], names: .init(near: [], on: [], stop: [], in: []), article: .init(yes: [], no: [], noWords: []), into: [], stems: [:], back: [], front: [])
     }
 
     private static let vowels = "aáeéiíoóöőuúüű"
@@ -79,14 +79,17 @@ struct Hungarian {
 
     /// "a Batthyány térnél", "Csillaghegyre", "a Gyömrői út 105. megállótól"
     func stop(_ name: String, _ form: Case) -> String {
-        let s = spoken(name), h = harmony(s), back = h == .back, at = form.rawValue, names = lists.names
+        let s = spoken(name), h = harmony(s), back = h == .back, at = form == .reach ? 1 : form.rawValue, names = lists.names
         let the = hasArticle(s) ? article(s) + " " : ""
+        if form == .reach, !lists.into.contains(s), names.on.contains(s) || names.in.contains(s) {
+            return the + long(s) + (back ? "hoz" : h == .round ? "höz" : "hez")
+        }
         if names.on.contains(s) {
             if form == .at {
                 if let c = s.lowercased().last, Self.vowels.contains(c) { return the + long(s) + "n" }
                 return the + (lists.stems[s] ?? s) + (back ? "on" : h == .round ? "ön" : "en")
             }
-            return the + long(s) + (form == .to ? (back ? "ra" : "re") : back ? "ról" : "ről")
+            return the + long(s) + (at == 1 ? (back ? "ra" : "re") : back ? "ról" : "ről")
         }
         if names.in.contains(s) { return the + long(s) + (back ? ["ban", "ba", "ból"] : ["ben", "be", "ből"])[at] }
         if names.near.contains(s) || (!names.stop.contains(s) && !s.contains("/") && !s.contains(",") && lists.near.contains(lastWord(s))) {

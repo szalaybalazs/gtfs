@@ -39,5 +39,5 @@ if (review) {
   const lines = column("SELECT DISTINCT route_short_name AS v FROM routes WHERE route_short_name <> '' ORDER BY 1");
   writeFileSync(join(folder, "names.txt"), names.join("\n"));
   writeFileSync(join(folder, "lines.txt"), lines.join("\n"));
-  writeFileSync(join(folder, "expected.txt"), [...names.map((n) => ["at", "to", "from"].map((c) => hungarianStop(n, c)).join(" | ")), ...lines.map((l) => hungarianLine(l))].join("\n") + "\n");
+  writeFileSync(join(folder, "expected.txt"), [...names.map((n) => ["at", "to", "from", "reach"].map((c) => hungarianStop(n, c)).join(" | ")), ...lines.map((l) => hungarianLine(l))].join("\n") + "\n");
 }

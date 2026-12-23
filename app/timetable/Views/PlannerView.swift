@@ -369,7 +369,7 @@ struct HurryNow: View {
         if case .hurry(let ride, let missed) = journey.warning, let until = journey.hurryUntil, until > Date(), over != until {
             TimelineView(.periodic(from: .now, by: 10)) { context in
                 let left = max(0, Int(ride.departure.timeIntervalSince(max(context.date, journey.departure)) / 60))
-                let stop = stopPhrase(ride.from.name ?? "", .to), gain = journey.gainS.map { Int((Double($0) / 60).rounded()) } ?? 0
+                let stop = stopPhrase(ride.from.name ?? "", .reach), gain = journey.gainS.map { Int((Double($0) / 60).rounded()) } ?? 0
                 let first = gain > 0 ? tr("Reach \(stop) within \(left) min and you arrive \(gain) min earlier") : tr("Reach \(stop) within \(left) min to catch it")
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "figure.run").font(.app(size: 14, weight: .semibold))

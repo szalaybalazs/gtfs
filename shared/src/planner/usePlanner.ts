@@ -327,7 +327,7 @@ export function hurryUntil({ journey: j, baseMs }: Pick<PlannedJourney, 'journey
 export function hurryText(t: TFunction, { journey: j, baseMs }: Pick<PlannedJourney, 'journey' | 'baseMs'>, w: JourneyWarning, now: number, clock: (seconds: number) => string) {
   const n = Math.max(0, Math.floor(w.dep / 60 - Math.max((now - baseMs) / 1000, j.departure) / 60))
   const gain = w.gainS == null ? 0 : Math.round(w.gainS / 60)
-  const stop = stopPhrase(t.locale, w.stop, 'to')
+  const stop = stopPhrase(t.locale, w.stop, 'reach')
   const first = gain > 0 ? t('plan.reachGain', { n, stop, gain }) : t('plan.reach', { n, stop })
   return [first, w.ifMissed != null && t('plan.miss', { time: clock(w.ifMissed) })].filter(Boolean).map((s) => `${s}.`).join(' ')
 }

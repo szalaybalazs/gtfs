@@ -1331,6 +1331,7 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   copy). `app/parity/hungarian/run.sh` compares both on every stop name and line. Nothing runs on the server.
 - **Review:** `web/review.html` on the dev server (launch.json: hungarian-review, port 5177): one name at a time in the real components, right is good,
   left the next ending; the article is a choice of its own (`article` in the list), and the card has the lines that stop there. Each choice is saved into both lists. After a new timetable: `npx tsx scripts/dump-hungarian-cases.ts --review` in `server/`.
+- **"Ha … érsz, még eléred"** is about walking to the stop, so it says "Albertfalvához" also for places (owner, 2026-12-23); `into` lists exceptions.
 - **"You're there" with the stop** is only in Android's notification; the others show the stop under it, without an ending.
 - **Fallback:** today's wording for a name no rule covers: house numbers, abbreviations ("Isk.", "Zrt."), slashes.
 - **Exceptions known:** híd takes back vowels, Sashalom → Sashalmon, settlements and districts by hand (about 40-50 in BKK, about 1,100 train stations),

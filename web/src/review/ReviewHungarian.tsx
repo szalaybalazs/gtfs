@@ -13,9 +13,9 @@ import data from '../../review/names.json'
 /** Which ending a name takes; `stop`: none, "X megállónál" */
 type Set_ = 'near' | 'on' | 'in' | 'stop'
 /** `word`: every name that ends in it; `name`: the one drawn */
-type Card = { id: string; key: string; word: boolean; name: string; more: string[]; set: Set_; article: boolean; listed: Set_ | null; group: 'list' | 'none' | 'word' }
-type Lists = { near: string[]; names: Record<Set_, string[]>; article: { yes: string[]; no: string[]; noWords: string[] } }
-type Decisions = Record<string, { set: Set_; article: boolean; note?: string }>
+type Card = { id: string; key: string; word: boolean; name: string; more: string[]; set: Set_; article: boolean; into: boolean; listed: Set_ | null; group: 'list' | 'none' | 'word' }
+type Lists = { near: string[]; names: Record<Set_, string[]>; article: { yes: string[]; no: string[]; noWords: string[] }; into: string[] }
+type Decisions = Record<string, { set: Set_; article: boolean; into?: boolean; note?: string }>
 
 const LABEL: Record<Set_, string> = { near: '-nál / -nél', on: '-on / -en', in: '-ban / -ben', stop: 'megállónál' }
 const GROUPS = { list: 'Kivétellistán', none: 'Rag nélkül', word: 'Utolsó szó' }
@@ -29,14 +29,14 @@ const usual = (set: Set_) => set !== 'on' && set !== 'in'
 
 function cardsOf(l: Lists): Card[] {
   const article = (key: string, set: Set_) => l.article.yes.includes(key) || (!l.article.no.includes(key) && usual(set) && !l.article.noWords.includes(lastWord(key)))
-  const listed = (['on', 'in', 'near', 'stop'] as const).flatMap((set) => l.names[set].filter((key) => linesAt[key]).map((key): Card => ({ id: key, key, word: false, name: key, more: [], set, article: article(key, set), listed: set, group: 'list' })))
+  const listed = (['on', 'in', 'near', 'stop'] as const).flatMap((set) => l.names[set].filter((key) => linesAt[key]).map((key): Card => ({ id: key, key, word: false, name: key, more: [], set, article: article(key, set), into: l.into.includes(key), listed: set, group: 'list' })))
   const seen = new Set(listed.map((c) => c.key)), near = new Set(l.near)
   // (a comma, a slash, a house number or an abbreviation: those always keep "megállónál")
   const plain = names.filter((n) => !seen.has(n) && !/[/,.]|\d$/.test(n))
-  const none = plain.filter((n) => !near.has(lastWord(n))).map((key): Card => ({ id: key, key, word: false, name: key, more: [], set: 'stop', article: article(key, 'stop'), listed: null, group: 'none' }))
+  const none = plain.filter((n) => !near.has(lastWord(n))).map((key): Card => ({ id: key, key, word: false, name: key, more: [], set: 'stop', article: article(key, 'stop'), into: false, listed: null, group: 'none' }))
   const words = l.near.flatMap((key): Card[] => {
     const of = plain.filter((n) => lastWord(n) === key)
-    return of.length ? [{ id: `…${key}`, key, word: true, name: of[0], more: of.slice(1), set: 'near', article: !l.article.noWords.includes(key), listed: 'near', group: 'word' }] : []
+    return of.length ? [{ id: `…${key}`, key, word: true, name: of[0], more: of.slice(1), set: 'near', article: !l.article.noWords.includes(key), into: false, listed: 'near', group: 'word' }] : []
   })
   return [...listed, ...none, ...words]
 }
@@ -61,12 +61,12 @@ export default function ReviewHungarian() {
   const inGroup = useMemo(() => cards?.filter((c) => !group || c.group === group) ?? [], [cards, group])
   const left = inGroup.filter((c) => !done[c.id]), card = left[0]
 
-  const decide = async (set: Set_, article: boolean, note: string) => {
+  const decide = async (set: Set_, article: boolean, into: boolean, note: string) => {
     try {
-      await send({ key: card.key, word: card.word, set, article, note })
+      await send({ key: card.key, word: card.word, set, article, into, note })
       setError(null)
       setTrail((t) => [...t, { card }])
-      setDone((d) => ({ ...d, [card.id]: { set, article, note } }))
+      setDone((d) => ({ ...d, [card.id]: { set, article, into, note } }))
     } catch (e) {
       setError(`Nem mentette el: ${e}`)
     }
@@ -75,7 +75,7 @@ export default function ReviewHungarian() {
     const last = trail.at(-1)
     if (!last) return
     try {
-      await send({ key: last.card.key, word: last.card.word, set: last.card.listed, article: last.card.article, undo: true })
+      await send({ key: last.card.key, word: last.card.word, set: last.card.listed, article: last.card.article, into: last.card.into, undo: true })
       setTrail((t) => t.slice(0, -1))
       setDone(({ [last.card.id]: _, ...rest }) => rest)
     } catch (e) {
@@ -104,10 +104,13 @@ export default function ReviewHungarian() {
 }
 
 /** Right (or →): good as it is. Left (or ←): wrong, the next ending. */
-function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, article: boolean, note: string) => Promise<void>; onUndo: () => void }) {
+function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, article: boolean, into: boolean, note: string) => Promise<void>; onUndo: () => void }) {
   const options: Set_[] = card.word ? ['near', 'stop'] : ['near', 'on', 'in', 'stop']
   const [set, setSet] = useState(card.set)
   const [article, setArticle] = useState(card.article)
+  // "Ha 10 perc alatt Albertfalvához érsz": -ra or -ba there instead
+  const [into, setInto] = useState(card.into)
+  const place_ = set === 'on' || set === 'in'
   const [note, setNote] = useState('')
   const [dx, setDx] = useState(0)
   const start = useRef<{ x: number; y: number } | null>(null), busy = useRef(false)
@@ -122,19 +125,20 @@ function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, a
     if (busy.current) return
     busy.current = true
     setDx(500)
-    await onDecide(set, article, note.trim())
+    await onDecide(set, article, place_ && into, note.trim())
     // (still here: it wasn't saved)
     busy.current = false
     setDx(0)
   }
-  const keys = useRef({ next, accept, onUndo, setArticle })
-  keys.current = { next, accept, onUndo, setArticle }
+  const keys = useRef({ next, accept, onUndo, setArticle, setInto })
+  keys.current = { next, accept, onUndo, setArticle, setInto }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.repeat) return
       if (e.key === 'ArrowRight') void keys.current.accept()
       else if (e.key === 'ArrowLeft') keys.current.next()
       else if (e.key === 'a') keys.current.setArticle((v) => !v)
+      else if (e.key === 'o') keys.current.setInto((v) => !v)
       else if (e.key === 'z') keys.current.onUndo()
     }
     addEventListener('keydown', onKey)
@@ -147,7 +151,7 @@ function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, a
     setDx(0)
   }
   // What is drawn below follows the choice
-  place(card.name, set, article)
+  place(card.name, set, article, into)
   const t = useT()
   const kinds = useMemo(() => {
     const lines = (linesAt[card.name] ?? []).map((i) => ({ routeId: routes[i][0], shortName: routes[i][1], color: routes[i][2], textColor: routes[i][3], type: routes[i][4] as RouteType | null })).sort(compareLines)
@@ -186,7 +190,7 @@ function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, a
         </div>
         {/* The real components; a tap in them must not start anything */}
         <div className="pointer-events-none space-y-3" inert>
-          <Uses key={`${set}${article}`} name={card.name} />
+          <Uses key={`${set}${article}${into}`} name={card.name} />
         </div>
       </article>
       <div className="sticky bottom-0 z-10 -mx-4 -mb-4 space-y-3 bg-canvas/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
@@ -201,6 +205,14 @@ function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, a
           <button key={String(v)} type="button" onClick={() => setArticle(v)} aria-pressed={v === article} className={`rounded-full px-3 py-2 text-[15px] font-medium ${v === article ? 'bg-accent text-white' : 'bg-fill'}`}>{v ? 'a / az' : 'nincs'}</button>
         ))}
       </div>
+      {place_ && (
+        <div role="group" aria-label="Odaérsz" className="flex items-center gap-2">
+          <span className="text-[15px] text-secondary">… érsz (O)</span>
+          {[false, true].map((v) => (
+            <button key={String(v)} type="button" onClick={() => setInto(v)} aria-pressed={v === into} className={`rounded-full px-3 py-2 text-[15px] font-medium ${v === into ? 'bg-accent text-white' : 'bg-fill'}`}>{!v ? '-hoz / -hez' : set === 'on' ? '-ra / -re' : '-ba / -be'}</button>
+          ))}
+        </div>
+      )}
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Egyik sem jó? Írd be, hogyan mondanád" className="w-full rounded-xl bg-surface px-3 py-2.5 text-[16px]" />
       <div className="flex gap-3">
         <button type="button" onClick={next} className="flex-1 rounded-2xl bg-fill py-3 text-[17px] font-semibold">← Másik rag</button>
