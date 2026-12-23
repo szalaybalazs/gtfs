@@ -330,14 +330,20 @@ export function hurryUntil({ journey: j, baseMs }: Pick<PlannedJourney, 'journey
   return walk?.kind === 'walk' && ride?.kind === 'ride' ? baseMs + (ride.dep - leastS(walk)) * 1000 : 0
 }
 
-/** "Reach the stop within 11 min and you arrive 5 min earlier. Miss it and you arrive at 18:34." */
+/**
+ * "Normally a 7 min walk, but you have 5 min to reach the stop. That gets you there 5 min earlier. Miss it and you arrive at 18:34."
+ * The walk is left out when there is time for it (only the minute's slack is short); a start later than now says from when the
+ * minutes count (owner, 2026-12-23)
+ */
 export function hurryText(t: TFunction, { journey: j, baseMs }: Pick<PlannedJourney, 'journey' | 'baseMs'>, w: JourneyWarning, now: number, clock: (seconds: number) => string) {
   // (at least 1: "be there in 0 minutes" says nothing; the notice goes when it can't be made, `hurryUntil`)
   const n = Math.max(1, Math.floor(w.dep / 60 - Math.max((now - baseMs) / 1000, j.departure) / 60))
   const gain = w.gainS == null ? 0 : Math.round(w.gainS / 60)
   const stop = stopPhrase(t.locale, w.stop, 'reach')
-  const first = gain > 0 ? t('plan.reachGain', { n, stop, gain }) : t('plan.reach', { n, stop })
-  return [first, w.ifMissed != null && t('plan.miss', { time: clock(w.ifMissed) })].filter(Boolean).map((s) => `${s}.`).join(' ')
+  const leg = j.legs[0], walk = leg?.kind === 'walk' ? minutes(leg.durationS) : 0
+  const later = baseMs + j.departure * 1000 - now > 60_000, time = clock(j.departure)
+  const first = walk > n ? t(later ? 'plan.reachWalkAt' : 'plan.reachWalk', { walk, n, stop, time }) : t(later ? 'plan.reachAt' : 'plan.reach', { n, stop, time })
+  return [first, gain > 0 && t('plan.reachGain', { gain }), w.ifMissed != null && t('plan.miss', { time: clock(w.ifMissed) })].filter(Boolean).map((s) => `${s}.`).join(' ')
 }
 
 /** "You can no longer catch it at Astoria. You arrive at 18:34 instead." */
