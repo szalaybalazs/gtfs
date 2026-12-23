@@ -1336,3 +1336,8 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Fallback:** today's wording for a name no rule covers: house numbers, abbreviations ("Isk.", "Zrt."), slashes.
 - **Exceptions known:** híd takes back vowels, Sashalom → Sashalmon, settlements and districts by hand (about 40-50 in BKK, about 1,100 train stations),
   "vá." is vasútállomás and stays. Also fixes "a MNB" (az MNB).
+
+## T-87: Stop names made of two places in a Hungarian sentence
+- **Status:** todo (owner's note from the review, 2026-12-23)
+- **What:** "Szent Gellért tér - Műegyetem" now says "a Szent Gellért tér - Műegyetemnél"; "a Szent Gellért téren" could be right too. Decide how names
+  with " - " (and the slashes, which keep "megállónál") are said: the whole, or one part of it.

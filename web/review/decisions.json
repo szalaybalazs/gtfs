@@ -2,5 +2,470 @@
  "Albertfalva": {
   "set": "on",
   "article": false
+ },
+ "13-as kilométerkő": {
+  "set": "near",
+  "article": true
+ },
+ "Adyliget": {
+  "set": "near",
+  "article": true
+ },
+ "Albertfalva kitérő": {
+  "set": "near",
+  "article": true
+ },
+ "Angyalisziget": {
+  "set": "near",
+  "article": true
+ },
+ "Antalháza": {
+  "set": "on",
+  "article": false
+ },
+ "Árpádföld": {
+  "set": "near",
+  "article": true
+ },
+ "ATI": {
+  "set": "stop",
+  "article": true
+ },
+ "Búsuló Juhász": {
+  "set": "near",
+  "article": true
+ },
+ "Bútorraktár": {
+  "set": "near",
+  "article": true
+ },
+ "Cargo City": {
+  "set": "stop",
+  "article": true
+ },
+ "Cinkota alsó": {
+  "set": "near",
+  "article": false
+ },
+ "Csapágygyár": {
+  "set": "near",
+  "article": true
+ },
+ "Csepel-Királyerdő": {
+  "set": "near",
+  "article": false
+ },
+ "Csepeli BKM": {
+  "set": "near",
+  "article": true
+ },
+ "Csepeli horgásztanya": {
+  "set": "near",
+  "article": true
+ },
+ "Csillagvizsgáló": {
+  "set": "near",
+  "article": true
+ },
+ "Csősztorony": {
+  "set": "near",
+  "article": true
+ },
+ "DEXTER": {
+  "set": "stop",
+  "article": true
+ },
+ "Dióskert": {
+  "set": "on",
+  "article": false
+ },
+ "Díszítő üzem": {
+  "set": "near",
+  "article": true
+ },
+ "Duna-lejáró": {
+  "set": "near",
+  "article": true
+ },
+ "Dunaharaszti felső": {
+  "set": "near",
+  "article": false
+ },
+ "Dunaharaszti külső": {
+  "set": "near",
+  "article": false
+ },
+ "EGIS Gyógyszergyár": {
+  "set": "near",
+  "article": true
+ },
+ "Erdészház": {
+  "set": "near",
+  "article": true
+ },
+ "Festékgyár": {
+  "set": "near",
+  "article": true
+ },
+ "Fővárosi Kertészet": {
+  "set": "near",
+  "article": true
+ },
+ "Gyógyszergyár": {
+  "set": "near",
+  "article": true
+ },
+ "Harangláb": {
+  "set": "near",
+  "article": true
+ },
+ "Háros": {
+  "set": "near",
+  "article": false
+ },
+ "Homokiszőlők": {
+  "set": "on",
+  "article": false
+ },
+ "Horgásztanyák": {
+  "set": "near",
+  "article": true
+ },
+ "Hőerőmű": {
+  "set": "near",
+  "article": true
+ },
+ "Hulladékhasznosító Mű": {
+  "set": "near",
+  "article": true
+ },
+ "Hungaropharma": {
+  "set": "near",
+  "article": true
+ },
+ "Ilonatelep": {
+  "set": "near",
+  "article": false
+ },
+ "Injekcióüzem": {
+  "set": "near",
+  "article": true
+ },
+ "Iparvasút": {
+  "set": "near",
+  "article": true
+ },
+ "Kamaraerdő": {
+  "set": "on",
+  "article": false
+ },
+ "Kamiontelep": {
+  "set": "near",
+  "article": true
+ },
+ "Kelenvölgy-Péterhegy": {
+  "set": "near",
+  "article": false
+ },
+ "Keserűvíztelep": {
+  "set": "near",
+  "article": true
+ },
+ "Kőbánya-Kispest": {
+  "set": "on",
+  "article": false
+ },
+ "Kőérberek": {
+  "set": "on",
+  "article": false
+ },
+ "Légimentők": {
+  "set": "stop",
+  "article": true
+ },
+ "Lóvasút": {
+  "set": "near",
+  "article": true
+ },
+ "Madárhegy": {
+  "set": "near",
+  "article": false
+ },
+ "Magyar Aszfalt": {
+  "set": "stop",
+  "article": true
+ },
+ "Malomdomb": {
+  "set": "near",
+  "article": true
+ },
+ "Mátyásföld alsó": {
+  "set": "near",
+  "article": false
+ },
+ "Mechanikai Művek": {
+  "set": "near",
+  "article": true
+ },
+ "Mészégető": {
+  "set": "near",
+  "article": true
+ },
+ "Millenniumtelep": {
+  "set": "near",
+  "article": true
+ },
+ "Nagyhíd": {
+  "set": "on",
+  "article": false
+ },
+ "Nagyicce": {
+  "set": "near",
+  "article": false
+ },
+ "Obszervatórium": {
+  "set": "near",
+  "article": true
+ },
+ "Orgonás": {
+  "set": "near",
+  "article": true
+ },
+ "Őrház": {
+  "set": "near",
+  "article": true
+ },
+ "Örsöddűlő": {
+  "set": "near",
+  "article": false
+ },
+ "Pál-völgyi cseppkőbarlang": {
+  "set": "near",
+  "article": true
+ },
+ "Pannóniatelep": {
+  "set": "near",
+  "article": true
+ },
+ "Pesterzsébet felső": {
+  "set": "near",
+  "article": false
+ },
+ "Polimer": {
+  "set": "stop",
+  "article": true
+ },
+ "Raktárak": {
+  "set": "near",
+  "article": true
+ },
+ "Raktárbázis": {
+  "set": "near",
+  "article": true
+ },
+ "Raktárváros": {
+  "set": "near",
+  "article": true
+ },
+ "Repülőgépes Szolgálat": {
+  "set": "stop",
+  "article": true
+ },
+ "Rózsaliget": {
+  "set": "near",
+  "article": false
+ },
+ "Rózsavölgy alsó": {
+  "set": "near",
+  "article": false
+ },
+ "Rózsavölgy felső": {
+  "set": "near",
+  "article": false
+ },
+ "Sebestyéndomb": {
+  "set": "near",
+  "article": false
+ },
+ "Soroksár felső": {
+  "set": "near",
+  "article": false
+ },
+ "Sósfürdő": {
+  "set": "near",
+  "article": false
+ },
+ "Sörgyár": {
+  "set": "near",
+  "article": false
+ },
+ "Szabadságtelep": {
+  "set": "on",
+  "article": false
+ },
+ "Szabótelep": {
+  "set": "on",
+  "article": false
+ },
+ "Szállodák": {
+  "set": "near",
+  "article": true
+ },
+ "Székesdűlő": {
+  "set": "on",
+  "article": false
+ },
+ "Szent Gellért tér - Műegyetem": {
+  "set": "near",
+  "article": true,
+  "note": "a szent gellért téren is lehetne... nem tudom hoyg kéne kezelni, egyelőre jo így aztán visszatérünk, vegyél fel egy ticketet"
+ },
+ "Szentistvántelep": {
+  "set": "near",
+  "article": false
+ },
+ "Szentjakab": {
+  "set": "near",
+  "article": false
+ },
+ "Szépilona": {
+  "set": "near",
+  "article": true
+ },
+ "Szigetcsép": {
+  "set": "on",
+  "article": false
+ },
+ "Szigethalom alsó": {
+  "set": "near",
+  "article": false
+ },
+ "Szigetszentmárton-Szigetújfalu": {
+  "set": "near",
+  "article": false
+ },
+ "Szigetszentmiklós alsó": {
+  "set": "near",
+  "article": false
+ },
+ "Szigetszentmiklós-Gyártelep": {
+  "set": "near",
+  "article": false
+ },
+ "Szolgáltatóház": {
+  "set": "near",
+  "article": true
+ },
+ "Szülőotthon": {
+  "set": "near",
+  "article": true
+ },
+ "Tangazdaság": {
+  "set": "near",
+  "article": true
+ },
+ "Tetra Pak": {
+  "set": "near",
+  "article": true
+ },
+ "Tükörhegy": {
+  "set": "on",
+  "article": false
+ },
+ "Tűztorony": {
+  "set": "near",
+  "article": true
+ },
+ "Ürömi mészégető": {
+  "set": "near",
+  "article": true
+ },
+ "Vámhivatal": {
+  "set": "near",
+  "article": true
+ },
+ "Vecsés-nyugat": {
+  "set": "near",
+  "article": false
+ },
+ "Villanytelep": {
+  "set": "near",
+  "article": true
+ },
+ "Vízművek": {
+  "set": "near",
+  "article": true
+ },
+ "Zenélőkút": {
+  "set": "near",
+  "article": true
+ },
+ "Zöldségpiac": {
+  "set": "near",
+  "article": true
+ },
+ "Zsófialiget": {
+  "set": "on",
+  "article": false
+ },
+ "Angyalföld": {
+  "set": "near",
+  "article": false
+ },
+ "Békásmegyer": {
+  "set": "near",
+  "article": false
+ },
+ "Budafok": {
+  "set": "near",
+  "article": false
+ },
+ "Budakalász": {
+  "set": "near",
+  "article": false
+ },
+ "Budaörs": {
+  "set": "near",
+  "article": false
+ },
+ "Cinkota": {
+  "set": "near",
+  "article": false
+ },
+ "Csepel": {
+  "set": "near",
+  "article": false
+ },
+ "Csillaghegy": {
+  "set": "near",
+  "article": false
+ },
+ "Csillebérc": {
+  "set": "near",
+  "article": false
+ },
+ "Csömör": {
+  "set": "near",
+  "article": false
+ },
+ "Dunaharaszti": {
+  "set": "near",
+  "article": false
+ },
+ "Dunakeszi": {
+  "set": "near",
+  "article": false
+ },
+ "Érd": {
+  "set": "on",
+  "article": false
+ },
+ "Ferihegy": {
+  "set": "on",
+  "article": false
+ },
+ "Fót": {
+  "set": "on",
+  "article": false
  }
 }
