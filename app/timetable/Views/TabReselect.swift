@@ -40,6 +40,8 @@ private struct ScrollToTopOnReselect: ViewModifier {
 /// redraw every reader (all of Home) before the tapped tab could show.
 struct TabSwitch: Equatable {
     var to: (Int) -> Void = { _ in }
+    /// The planner's first page, whatever is open over the tabs
+    var plan: () -> Void = {}
     static func == (_: TabSwitch, _: TabSwitch) -> Bool { true }
 }
 

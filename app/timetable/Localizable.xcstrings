@@ -3,6 +3,23 @@
   "strings" : {
     "" : {},
     " · " : {},
+    "%lld m from you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld m-re tőled"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a %lld m de si"
+          }
+        }
+      }
+    },
     "-%llds" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1065,6 +1082,23 @@
         }
       }
     },
+    "Another journey is under way. Start this one instead?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Már folyamatban van egy utazásod. Ezt indítod helyette?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Já há uma viagem em curso. Iniciar esta em vez dela?"
+          }
+        }
+      }
+    },
     "Appearance" : {
       "localizations" : {
         "hu" : {
@@ -1437,6 +1471,23 @@
         }
       }
     },
+    "Comparing your position with the vehicles around you…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Összevetjük a helyzetedet a közeli járművekkel…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A comparar a sua posição com os veículos à sua volta…"
+          }
+        }
+      }
+    },
     "Copied %lld favourites." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1663,6 +1714,23 @@
         }
       }
     },
+    "Found by your position" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A helyzeted alapján megkeressük"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encontrado pela sua posição"
+          }
+        }
+      }
+    },
     "I caught it" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1680,6 +1748,23 @@
         }
       }
     },
+    "I’m on it: where to?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezen utazom: hová tovább?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estou a bordo: para onde?"
+          }
+        }
+      }
+    },
     "Leaving at %@ you have %lld min to reach %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1693,6 +1778,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saindo às %@, tem %lld min para chegar a %@"
+          }
+        }
+      }
+    },
+    "Left %@ at %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innen indult: %@, %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saiu de %@ às %@"
+          }
+        }
+      }
+    },
+    "Most likely" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legvalószínűbb"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mais provável"
+          }
+        }
+      }
+    },
+    "No journey found from this vehicle." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erről a járműről nem találtunk utat."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum percurso a partir deste veículo."
+          }
+        }
+      }
+    },
+    "No vehicle found at your position yet. It works best while moving." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Még nem találtunk járművet a helyzetednél. Menet közben a legbiztosabb."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda nenhum veículo na sua posição. Funciona melhor em andamento."
           }
         }
       }
@@ -1727,6 +1880,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Normalmente são %lld min a pé, mas tem %lld min para chegar a %@"
+          }
+        }
+      }
+    },
+    "Not in the timetable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nincs a menetrendben"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não está no horário"
+          }
+        }
+      }
+    },
+    "On the metro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metrón"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No metro"
           }
         }
       }
@@ -5518,6 +5705,23 @@
         }
       }
     },
+    "The vehicle I’m on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amin éppen utazom"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O veículo em que estou"
+          }
+        }
+      }
+    },
     "The whole stop, all platforms" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6225,6 +6429,23 @@
         }
       }
     },
+    "Vehicles can’t be looked up right now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A járművek most nem kérdezhetők le."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não é possível consultar os veículos agora."
+          }
+        }
+      }
+    },
     "Very fast" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6306,6 +6527,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Velocidade a pé"
+          }
+        }
+      }
+    },
+    "Which one are you on?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melyiken utazol?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em qual está?"
           }
         }
       }

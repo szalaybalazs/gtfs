@@ -53,6 +53,7 @@ struct TripView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ReminderButton(options: reminder)
+                OnBoardButton(target: target, model: model)
                 FollowButton(target: target, trip: model.trip)
             }
         }

@@ -28,15 +28,25 @@ struct PlannerView: View {
         .transitDestinations()
         .navigationDestination(for: Journey.self) { JourneyView(journey: $0) }
         .sheet(item: $picking) { end in
-            PlacePicker(title: end == .from ? "From" : "To", recent: model.recent) { picked in
+            PlacePicker(title: end == .from ? "From" : "To", recent: model.recent, start: end == .from) { picked in
                 if case .place(let p) = picked { model.remember(p) }
-                if end == .from { model.from = picked } else { model.to = picked }
+                if let v = picked.vehicle { model.start(on: v); model.asksTo = false } else if end == .from { model.from = picked } else { model.to = picked }
                 picking = nil
                 // The other end is still open: straight on to it
                 if end == .from, model.to == nil { Task { try? await Task.sleep(for: .milliseconds(450)); picking = .to } }
             }
+            // (the next one starts afresh: the sheet may still be closing, and would keep the page it was on)
+            .id(end)
         }
         .sheet(isPresented: $choosingTime) { PlanTimeSheet(time: model.time) { model.time = $0 } }
+        // From a trip's page: where to? (once the tab is there: a sheet over a tab still coming in is dropped)
+        .task(id: model.asksTo) {
+            guard model.asksTo else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            model.asksTo = false
+            picking = .to
+        }
         .task(id: model.key(settings.walkKmh)) { await model.run(walkKmh: settings.walkKmh) }
     }
 
@@ -53,6 +63,7 @@ struct PlannerView: View {
                         .frame(width: 52, height: 96).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .disabled(model.from?.vehicle != nil).opacity(model.from?.vehicle != nil ? 0.3 : 1)
                 .accessibilityLabel("Swap")
             }
         }
@@ -61,10 +72,10 @@ struct PlannerView: View {
     private func endRow(_ title: LocalizedStringKey, _ value: PlanEnd?, symbol: String, end: End) -> some View {
         Button { picking = end } label: {
             HStack(spacing: 12) {
-                Image(systemName: value == .here ? "location.fill" : symbol).font(.app(size: 15, weight: .medium))
+                Image(systemName: value == .here ? "location.fill" : value?.vehicle != nil ? "tram.fill" : symbol).font(.app(size: 15, weight: .medium))
                     .foregroundStyle(Theme.accent).frame(width: 20)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.app(size: 12)).foregroundStyle(Theme.secondary)
+                    Text(value?.vehicle != nil ? "The vehicle I’m on" : title).font(.app(size: 12)).foregroundStyle(Theme.secondary)
                     Text(value?.name ?? tr("Choose a place")).font(.app(size: 17, weight: value == nil ? .regular : .medium))
                         .foregroundStyle(value == nil ? Theme.secondary : .primary).lineLimit(1)
                 }
@@ -78,7 +89,8 @@ struct PlannerView: View {
 
     private var timeRow: some View {
         HStack(spacing: 8) {
-            chip(timeLabel, symbol: "clock") { choosingTime = true }
+            // (on a vehicle it is always now)
+            if model.from?.vehicle == nil { chip(timeLabel, symbol: "clock") { choosingTime = true } }
             Menu {
                 Picker("Walking speed", selection: Binding(get: { settings.walkKmh }, set: { settings.walkKmh = $0 })) {
                     ForEach(AppSettings.walkSpeeds, id: \.self) { Text("\(Self.speed($0)) · \(Int($0)) km/h").tag($0) }
@@ -129,7 +141,7 @@ struct PlannerView: View {
         case .noSchedule:
             note(tr("The timetable isn’t on this device yet. Planning works once it has downloaded."))
         case .ready:
-            if model.journeys.isEmpty { note(tr("No journey found. Try another time or other stops.")) }
+            if model.journeys.isEmpty { note(model.from?.vehicle != nil ? tr("No journey found from this vehicle.") : tr("No journey found. Try another time or other stops.")) }
             else {
                 TimelineView(.periodic(from: .now, by: 10)) { context in
                     VStack(spacing: 12) {
@@ -139,7 +151,7 @@ struct PlannerView: View {
                     }
                     .animation(.easeInOut(duration: 0.3), value: model.journeys.map(\.id))
                 }
-                if case .arrive = model.time { EmptyView() } else if !model.ended {
+                if case .arrive = model.time { EmptyView() } else if !model.ended, model.from?.vehicle == nil {
                     Button { Task { await model.more(walkKmh: settings.walkKmh) } } label: {
                         Text("Later").font(.app(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
                             .frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -212,6 +224,20 @@ private struct FirstRide: View {
     }
 }
 
+/// On that vehicle already: where to get off and when.
+private struct GetOff: View {
+    let ride: Journey.Ride
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("Get off at").foregroundStyle(Theme.secondary)
+            Text(ride.to.name ?? "").fontWeight(.semibold).lineLimit(1)
+            Text(TimeFormat.clock(ride.arrival)).fontWeight(.semibold).foregroundStyle(Theme.color(ride.arrivalStatus)).padding(.leading, 2)
+            if ride.live { LiveIcon(size: 12).foregroundStyle(Theme.color(ride.arrivalStatus)) }
+        }
+        .font(.app(size: 15)).monospacedDigit()
+    }
+}
+
 /// A journey's times, lines and first departure.
 struct JourneySummary: View {
     let j: Journey
@@ -233,7 +259,7 @@ struct JourneyCard: View {
         let j = journey
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("\(TimeFormat.clock(j.departure)) – \(TimeFormat.clock(j.arrival))").font(.app(size: 20, weight: .bold)).monospacedDigit()
+                Text("\(TimeFormat.clock(leaves)) – \(TimeFormat.clock(j.arrival))").font(.app(size: 20, weight: .bold)).monospacedDigit()
                 // In the map's sheet the duration follows the times: the corner is the X's once the sheet is pulled up
                 if bare { duration }
                 Spacer(minLength: 8)
@@ -246,7 +272,7 @@ struct JourneyCard: View {
             } else {
                 legs
             }
-            if let r = j.rides.first { FirstRide(ride: r) }
+            if let r = j.rides.first { if riding { GetOff(ride: r) } else { FirstRide(ride: r) } }
             if !bare, caption != nil || !tags.isEmpty {
                 let text = caption.map { Text($0).font(.app(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }
                 // Side by side, or the tags under the caption rather than cutting it off
@@ -268,8 +294,12 @@ struct JourneyCard: View {
         .contentShape(Rectangle())
     }
 
+    /// Planned from the vehicle you are on: from now on, not from the stop it left last
+    private var riding: Bool { !onward && journey.rides.first?.caught == true }
+    private var leaves: Date { riding ? max(now, journey.departure) : journey.departure }
+
     private var duration: some View {
-        Text(journeyMinutes(from: journey.departure, to: journey.arrival)).font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
+        Text(journeyMinutes(from: leaves, to: journey.arrival)).font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.secondary)
     }
 
     private func chips(_ tags: [String]) -> some View {
@@ -283,7 +313,8 @@ struct JourneyCard: View {
     /// one walk (its walks have their own minutes on the line above and in the list of stops).
     private var caption: String? {
         let walk = bare ? nil : tr("\(max(1, Int((Double(journey.walkS) / 60).rounded()))) min walk")
-        guard countdown else { return walk }
+        // (on the vehicle already there is nothing to leave for)
+        guard countdown, !riding else { return walk }
         let m = Int((journey.departure.timeIntervalSince(now) / 60).rounded(.down))
         return [m <= 0 ? tr("Leave now") : tr("Leave in \(m) min"), walk].compactMap { $0 }.joined(separator: " · ")
     }
@@ -449,12 +480,15 @@ private struct PlanTimeSheet: View {
 private struct PlacePicker: View {
     let title: LocalizedStringKey
     let recent: [PlanPlace]
+    /// The start: the vehicle you are on can be one
+    var start = false
     let pick: (PlanEnd) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var stops: [Station] = []
     @State private var addresses = AddressSearch()
     @State private var onMap = false
+    @State private var onVehicle = false
     @FocusState private var focused: Bool
 
     private var searching: Bool { !text.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -473,6 +507,7 @@ private struct PlacePicker: View {
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .navigationDestination(isPresented: $onMap) { PointPicker(title: title) { pick(.place($0)) } }
+            .navigationDestination(isPresented: $onVehicle) { VehicleFinderView { pick(.vehicle($0)) } }
         }
         .onAppear { focused = true }
         .task(id: text) {
@@ -489,6 +524,10 @@ private struct PlacePicker: View {
             Card {
                 VStack(spacing: 0) {
                     row(symbol: "location.fill", name: tr("My location")) { pick(.here) }
+                    if start {
+                        Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale).padding(.leading, 48)
+                        row(symbol: "tram.fill", name: tr("The vehicle I’m on"), detail: tr("Found by your position")) { focused = false; onVehicle = true }
+                    }
                     Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale).padding(.leading, 48)
                     row(symbol: "map", name: tr("Choose on the map")) { focused = false; onMap = true }
                 }

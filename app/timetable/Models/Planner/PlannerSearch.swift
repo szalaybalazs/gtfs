@@ -61,6 +61,9 @@ final class PlannerWorkspace {
         var banned: [Bool]? = nil
         /// Only journeys arriving before this are wanted
         var bound: Int? = nil
+        /// Already on this trip, past the stop at `board` (T-81): it is every journey's first ride, and nothing is walked to first
+        /// (`accessStops` is not used). Its stops from `board` on are reached at its own times, none before `t0`.
+        var aboard: PlannerRide? = nil
     }
 
     /// One journey per number of rides that arrives earlier than every journey with fewer rides
@@ -77,7 +80,7 @@ final class PlannerWorkspace {
         let first = round[0]
         first.ready.update(repeating: inf, count: n)
         first.rRound.update(repeating: 0, count: n)
-        for (a, s) in q.accessStops.enumerated() {
+        for (a, s) in q.accessStops.enumerated() where q.aboard == nil {
             let r = Int32(q.t0 + q.accessSec[a] + q.slackWalk)
             if r < first.ready[s] {
                 first.ready[s] = r
@@ -86,7 +89,7 @@ final class PlannerWorkspace {
             }
         }
         var k = 1
-        while k <= rounds && !mark.isEmpty {
+        while k <= rounds && (!mark.isEmpty || (k == 1 && q.aboard != nil)) {
             let prev = round[k - 1], cur = round[k]
             cur.ready.update(from: prev.ready, count: n)
             cur.rFrom.update(from: prev.rFrom, count: n)
@@ -103,6 +106,22 @@ final class PlannerWorkspace {
                 }
             }
             improved.removeAll(keepingCapacity: true)
+            if k == 1, let on = q.aboard {
+                let line = lines[on.line], t = on.trip
+                for i in stride(from: on.board + 1, to: line.stops.count, by: 1) {
+                    let s = Int(line.stops[i]), a = max(q.t0, line.start[t] + Int(line.arr[t][i]))
+                    if line.flags[i] & 3 == 1 || line.stops[i] == line.stops[on.board] || a >= Int(best[s]) || a + Int(q.lb[s]) >= target { continue }
+                    improved.append(s)
+                    cur.arr[s] = Int32(a)
+                    best[s] = Int32(a)
+                    cur.pLine[s] = Int32(on.line)
+                    cur.pTrip[s] = Int32(t)
+                    cur.pBoard[s] = Int32(on.board)
+                    cur.pAlight[s] = Int32(i)
+                    let e = q.egress[s]
+                    if e < inf && a + Int(e) < target { target = a + Int(e); tStop[k] = s }
+                }
+            }
             for l in queue {
                 let line = lines[l], p0 = Int(qPos[l]), last = line.stops.count - 1
                 qPos[l] = -1
@@ -168,7 +187,7 @@ final class PlannerWorkspace {
                 rides.insert(PlannerRide(line: l, trip: Int(r.pTrip[s]), board: board, alight: Int(r.pAlight[s])), at: 0)
                 let b = Int(lines[l].stops[board])
                 let from = Int(round[kk - 1].rFrom[b]), before = Int(round[kk - 1].rRound[b])
-                if before == 0 { accessIdx = -1 - from; break }
+                if before == 0 { accessIdx = q.aboard != nil ? -1 : -1 - from; break }
                 s = from
                 kk = before
             }

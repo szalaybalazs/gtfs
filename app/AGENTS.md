@@ -91,6 +91,10 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 - Main thread: `Network` parses answers on its own queue (one at a time: URLSession's delegate needs the order); a hidden Map tab
   knows it by `tabShown` and asks for nothing. `HangReports` keeps MetricKit's last 10 hang reports in Application Support/hangs.
 
+- The vehicle you are on as a journey's start (T-81, T-82): `VehicleFinder` compares the phone's track with the vehicles' reports at the reports' own
+  times (`VehicleMatch`, no state; `app/parity/vehicle/run.sh` tries it on a minute of live positions). Metro: the trains that just left the
+  stations nearby. The planner's `aboard` is in `app/parity/planner/run.sh`. Such a journey's first ride is marked `caught`.
+
 ## Traps
 - Routes page (`RoutesView`): no lazy stacks. On iOS 18 (the owner's phone) they make the page scroll down by itself; iOS 26
   doesn't show it. Fixed in 733c704, broken again by b9d524e, restored 2026-11-29.

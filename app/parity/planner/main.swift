@@ -91,6 +91,13 @@ for c in doc["cases"] as! [[String: Any]] {
         defer { plans += 1; planSeconds += Date().timeIntervalSince(t) }
         return f()
     }
+    if let on = c["aboard"] as? [String: String] {
+        q.aboard = Aboard(routeId: on["routeId"]!, tripId: on["tripId"]!, serviceDate: on["serviceDate"]!)
+        let rt = (c["rt"] as? [String: Any]).flatMap { ScheduleRealtime(json: try! JSONSerialization.data(withJSONObject: $0)) }
+        say("aboard", timed { JourneyPlanner.plan(w.net, book: w.book, q, departAt: at, delays: rt.map { PlannerDelays($0, routes: Set(c["routes"] as! [String])) }) })
+        compare(c, got)
+        continue
+    }
     let base = timed { arrive ? JourneyPlanner.plan(w.net, book: w.book, q, arriveBy: at, now: now) : JourneyPlanner.plan(w.net, book: w.book, q, departAt: at) }
     say("base", base)
     var first = base, delays: PlannerDelays?
@@ -147,6 +154,9 @@ for c in doc["cases"] as! [[String: Any]] {
         last = more.last
         if more.ended { break }
     }
+    compare(c, got)
+}
+func compare(_ c: [String: Any], _ got: [String]) {
     let expect = c["expect"] as! [String]
     if got == expect { same += 1 } else {
         different += 1

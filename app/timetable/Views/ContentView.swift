@@ -40,7 +40,12 @@ struct ContentView: View {
         .journeyMode()
         .brandTint()
         .environment(\.tabReselect, reselect)
-        .environment(\.tabSwitch, TabSwitch { tab = $0 })
+        .environment(\.tabSwitch, TabSwitch(to: { tab = $0 }, plan: {
+            ActiveJourney.shared.open = false
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first?.dismiss(animated: true)
+            paths[4] = NavigationPath()
+            tab = 4
+        }))
         .environment(\.openLine, OpenLine { paths[2].append(RouteTarget(line: $0)) })
         // (after Home has its departures: the Routes tab's lines, read and grouped off the main thread)
         .task { try? await Task.sleep(for: .seconds(1)); await RoutesViewModel.shared.warm() }

@@ -104,7 +104,7 @@ stations (`stopsFromSnapshot` flattens them; only stop id, station id, name and 
    max(15 min, 50 % of the fastest's duration) later are dropped; then anything another option beats or equals in arrival,
    rides, walking time, hurry effort and fragile transfers is dropped; at most `maxOptions` (6).
 
-### On a vehicle already (`PlanQuery.aboard`, T-81; TypeScript only so far)
+### On a vehicle already (`PlanQuery.aboard`, iOS `JourneyQuery.aboard`, T-81)
 Every journey begins with the vehicle you are on, boarded at the last stop it has left; `from` is not used, nothing is walked to first
 and there is no walk all the way. `departAt` is now, and `delays` should hold the feed's times of the stops it has ahead.
 - **Search:** the trip is the first ride: round 1 is its stops ahead at its own times (none before now: standing at a stop, you can get

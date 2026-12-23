@@ -23,8 +23,16 @@ struct PlanPlace: Codable, Hashable, Sendable {
 }
 
 enum PlanEnd: Hashable, Sendable {
-    case here, place(PlanPlace)
-    var name: String { switch self { case .here: tr("My location"); case .place(let p): p.name } }
+    /// `vehicle`: only as the start, the one you are on (T-81)
+    case here, place(PlanPlace), vehicle(PlanVehicle)
+    var name: String {
+        switch self {
+        case .here: tr("My location")
+        case .place(let p): p.name
+        case .vehicle(let v): [v.line.shortName, v.headsign].compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+    var vehicle: PlanVehicle? { if case .vehicle(let v) = self { v } else { nil } }
 }
 
 enum PlanTime: Hashable, Sendable { case now, leave(Date), arrive(Date) }
@@ -64,7 +72,17 @@ final class PlannerViewModel {
         UserDefaults.standard.set(try? JSONEncoder().encode(recent), forKey: Self.recentKey)
     }
 
-    func swap() { (from, to) = (to, from) }
+    func swap() { if from?.vehicle == nil { (from, to) = (to, from) } }
+
+    /// The place to go is still to be asked for: the page opens its picker (from a trip's page)
+    var asksTo = false
+    /// From the vehicle you are on: now, to where the form already says, if that is a place
+    func start(on v: PlanVehicle) {
+        from = .vehicle(v)
+        time = .now
+        if to == .here { to = nil }
+        asksTo = to == nil
+    }
 
     /// Where one of its journeys goes: the place picked, or the journey's own end (to where you are)
     func goal(of j: Journey) -> PlanPlace? {
@@ -82,6 +100,8 @@ final class PlannerViewModel {
     private func point(_ end: PlanEnd) async -> JourneyPoint? {
         switch end {
         case .place(let p): return JourneyPoint(name: p.name, lat: p.lat, lon: p.lon)
+        // (not used: the plan starts from the stop it left last)
+        case .vehicle(let v): return JourneyPoint(name: v.headsign, lat: 0, lon: 0)
         case .here:
             guard let c = await LocationManager.shared.currentLocation() else { return nil }
             return JourneyPoint(name: tr("My location"), lat: c.latitude, lon: c.longitude)
@@ -101,6 +121,7 @@ final class PlannerViewModel {
         q.settings.walkKmh = walkKmh
         q.fromStops = await Self.platforms(from)
         q.toStops = await Self.platforms(to)
+        q.aboard = from.vehicle?.aboard
         q.walks = await WalkRouter.shared.known(from: a, to: b)
         return q
     }
@@ -121,6 +142,11 @@ final class PlannerViewModel {
         let again = planned == key(walkKmh) && state == .ready
         planned = key(walkKmh)
         guard from != nil, to != nil else { state = .idle; journeys = []; first = []; later = []; return }
+        // A vehicle that has reached its end is nobody's start any more (the form is kept for the app's life)
+        if let v = from?.vehicle, let end = await ScheduleStore.shared.trip(v.target)?.stops.last?.arrival, end < Date() {
+            if from?.vehicle == v { from = .here }
+            return
+        }
         if !again {
             first = []
             later = []
@@ -173,7 +199,8 @@ final class PlannerViewModel {
                     merge(again, at: at)
                 }
                 // Not everyone leaves this minute: a few more without asking
-                if case .arrive = time {} else {
+                // (from a vehicle there is no later: it is this one)
+                if case .arrive = time {} else if q.aboard == nil {
                     for _ in 0..<3 where !Task.isCancelled && first.contains(where: { !$0.rides.isEmpty }) && journeys.count < Self.atLeast { await more(walkKmh: walkKmh) }
                 }
             }
@@ -215,7 +242,7 @@ final class PlannerViewModel {
     private(set) var ended = false
     /// The next journeys, added below ("Later", `JourneyPlanner.later`): on from the last such search, or from the first list.
     func more(walkKmh: Double) async {
-        guard !loadingLater, !ended, let wanted = planned else { return }
+        guard !loadingLater, !ended, let wanted = planned, from?.vehicle == nil else { return }
         loadingLater = true
         defer { loadingLater = false }
         guard let q = await query(walkKmh) else { return }

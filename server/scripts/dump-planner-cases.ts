@@ -15,8 +15,8 @@ import { encodeExits, exitAccess, mergeOsmEntrances, readExits } from "../src/co
 // shared/ lives outside this project (loaded at run time, as check-schedule-parity.ts does)
 const shared = new URL("../../shared/src/", import.meta.url).href;
 const { decodePack, newTables, routeTrips, routeTripIds }: Record<string, any> = await import(shared + "schedule/decode.ts");
-const { RouteBook, indexSchedule, parseRealtime }: Record<string, any> = await import(shared + "schedule/engine.ts");
-const { buildNetwork, stopsFromSnapshot, stopsNear }: Record<string, any> = await import(shared + "planner/network.ts");
+const { RouteBook, indexSchedule, parseRealtime, serviceBase }: Record<string, any> = await import(shared + "schedule/engine.ts");
+const { buildNetwork, stopsFromSnapshot, stopsNear, timetableFor }: Record<string, any> = await import(shared + "planner/network.ts");
 const { planJourneys, planArriveBy, planLater, liveDelays }: Record<string, any> = await import(shared + "planner/plan.ts");
 const { updatedJourney, journeyOptions, listed, missesFirst }: Record<string, any> = await import(shared + "planner/live.ts");
 const { earlierRides }: Record<string, any> = await import(shared + "planner/earlier.ts");
@@ -211,7 +211,7 @@ function madeEarly(w: any, baseMs: number, journeys: any[], atMs: number, how: "
   return { v: 1, at: Math.round(atMs / 1000), h: null, trips, u, c: [] };
 }
 
-type Case = { id: string; shift: number; from: any; to: any; walkKmh: number; walks: any; arrive: boolean; at: number; now: number; rt: any; routes: string[] | null; later: number; /** the platforms of a stop picked as an end */ fromStops?: string[]; toStops?: string[]; /** journey mode is tried on it: ms after each vehicle of its first journey leaves */ started?: number; expect: string[] };
+type Case = { id: string; shift: number; from: any; to: any; walkKmh: number; walks: any; arrive: boolean; at: number; now: number; rt: any; routes: string[] | null; later: number; /** the platforms of a stop picked as an end */ fromStops?: string[]; toStops?: string[]; /** journey mode is tried on it: ms after each vehicle of its first journey leaves */ started?: number; /** on this vehicle already (T-81) */ aboard?: { routeId: string; tripId: string; serviceDate: string }; expect: string[] };
 const cases: Case[] = [];
 let exitWalks = 0, exitLetters = 0, changesHeld = 0, farPairs = 0;
 /** Early first vehicles a fresh plan left for a journey as good without them */
@@ -244,6 +244,13 @@ const firstKey = (j: any) => { const r = j.legs.find((l: any) => l.kind === "rid
 
 function run(c: Case) {
   const w = world(c.shift);
+  if (c.aboard) {
+    const delays = c.rt ? liveDelays(parseRealtime(c.rt, []), new Set(c.routes)) : null;
+    const res = planJourneys(w.net, w.book, { from: c.from, to: c.to, departAt: c.at, settings: { walkKmh: c.walkKmh }, aboard: c.aboard, delays });
+    c.expect = ["# aboard", ...res.journeys.flatMap((j: any) => lines(res.baseMs, j))];
+    checkWalks(c, res.journeys);
+    return;
+  }
   const walks = c.walks && { access: new Map(Object.entries(c.walks.access)), egress: new Map(Object.entries(c.walks.egress)), direct: c.walks.direct };
   const q = { from: c.from, to: c.to, settings: { walkKmh: c.walkKmh }, walks, fromStops: c.fromStops && new Set(c.fromStops), toStops: c.toStops && new Set(c.toStops) };
   const expect: string[] = [];
@@ -514,6 +521,29 @@ for (const [k, name] of PICKED.entries()) {
   }
   cases.push(c);
 }
+// ---- on a vehicle already (T-81): trips under way, on time and late, some standing at a stop, a few not under way or cancelled
+let onBoard = 0, nowhere = 0;
+for (let i = 0, tries = 0; i < 60 && tries < 1000; tries++) {
+  const day = pick(DAYS), base = serviceBase(day), tt = timetableFor(net, day);
+  const line = pick(tt.lines) as any, k = Math.floor(rand() * line.n), last = line.stops.length - 1;
+  const late = i % 3 === 1 ? 60 + Math.floor(rand() * 900) : 0, start = line.start[k] + late, dep = line.dep[k], arr = line.arr[k];
+  let at0 = start + dep[0] + Math.floor(rand() * Math.max(1, arr[last] - dep[0]));
+  const waits = Array.from({ length: Math.max(0, last - 1) }, (_, p) => p + 1).filter((p) => dep[p] - arr[p] > 1);
+  if (i % 4 === 3 && waits.length) at0 = start + arr[pick(waits)] + 1;
+  if (i % 20 === 19) at0 = i % 40 === 19 ? start + dep[0] - 5 : start + arr[last];
+  if (at0 < 3600 || at0 > 86_000) continue;
+  const tripId = routeTripIds(line.route)[line.trip[k]], serviceDate = new Date((tt.day + line.day[k]) * 86_400_000).toISOString().slice(0, 10), ymd = serviceDate.replace(/-/g, "");
+  const cancelled = i % 20 === 9, at = base + at0 * 1000;
+  const rt = late || cancelled ? { v: 1, at: Math.round(at / 1000), h: null, trips: [[tripId, ymd, line.route.routeId, line.stops.length, data.stops[line.stops[last]]]], u: late ? [[0, data.stops[line.stops[0]], 1, late, late, null, null, 0]] : [], c: cancelled ? [[tripId, ymd]] : [] } : null;
+  const to = near(pick(rand() < 0.85 ? town : all));
+  const c: Case = { id: `${cases.length} aboard`, shift: 0, from: to, to, walkKmh: pick(KMH), walks: null, arrive: false, at, now: at, rt, routes: rt ? [line.route.routeId] : null, later: 0, aboard: { routeId: line.route.routeId, tripId, serviceDate }, expect: [] };
+  run(c);
+  if (cancelled || i % 20 === 19) { if (c.expect.length > 1) throw new Error(`${c.id}: planned from a vehicle that isn't under way`); nowhere++; }
+  else if (c.expect.length > 1) onBoard++;
+  cases.push(c);
+  i++;
+}
+if (onBoard < 30 || !nowhere) throw new Error(`only ${onBoard} journeys from a vehicle, ${nowhere} from none`);
 if (!atPlatform) throw new Error("no journey starts or ends at a platform of the stop picked");
 const metroWalks = cases.slice(before, metroEnd).reduce((n, c) => n + c.expect.filter((l) => l.startsWith("W|") && !l.endsWith("|-|-")).length, 0);
 if (exitsTable && !metroWalks) throw new Error("no walk through a metro exit in the metro cases");
@@ -522,6 +552,7 @@ if (!caughtLate) throw new Error("no missed change caught");
 if (!started || !dropped) throw new Error("no started journey swapped, or none that lost the rides before");
 if (!gone || !early) throw new Error("no case with an early first vehicle");
 if (walksBytes && !onwardKnown) throw new Error("no option with a later ride got an arrival");
+console.log(`on a vehicle already: ${onBoard} with journeys, ${nowhere} not under way or cancelled`);
 writeFileSync(join(out, "cases.json"), JSON.stringify({ packs: packBytes.length, walks: !!walksBytes, exits: !!exitsText, cases }));
 const empty = cases.filter((c) => c.expect.length <= 1).length;
 // (of the cases kept: some places had nothing to make early and were passed over)

@@ -378,10 +378,11 @@ actor ScheduleStore {
     }
 
     /// The real times known for the stops these journeys use, as plans take them (nil: none of them has a stop)
-    private func delays(_ net: PlannerNetwork, _ book: RouteBook, for seen: [Journey]) -> PlannerDelays? {
-        let stops = Set(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 })
+    /// `aboard`: the vehicle a plan starts on, and the stops it calls at
+    private func delays(_ net: PlannerNetwork, _ book: RouteBook, for seen: [Journey], aboard: (routeId: String, stops: [String])? = nil) -> PlannerDelays? {
+        let stops = Set(aboard?.stops ?? []).union(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 })
         guard !stops.isEmpty else { return nil }
-        let routes = Set(seen.flatMap(\.rides).flatMap { book.routeVariants($0.line.routeId) })
+        let routes = Set(seen.flatMap(\.rides).flatMap { book.routeVariants($0.line.routeId) } + (aboard.map { book.routeVariants($0.routeId) } ?? []))
         // (answers age out of use without a new one coming: not kept longer than a refresh)
         if let p = planned, p.stamp == rtStamp, p.net === net, p.stops == stops, routes.isSubset(of: p.routes), p.made.timeIntervalSinceNow > -30 { return p.delays }
         let delays = PlannerDelays(currentRealtime(stops.sorted(), maxAge: Self.staleSeconds), routes: routes)
@@ -403,15 +404,42 @@ actor ScheduleStore {
     func journeys(_ q: JourneyQuery, _ time: PlanTime, seen: [Journey] = [], ask: Bool = true) async -> [Journey]? {
         loadFromDisk()
         guard book != nil, data != nil else { return nil }
-        let stops = Set(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 })
-        if !stops.isEmpty, ask { await fetchFresh(Array(stops), fresh: FreshRequest.on) }
+        var stops = Set(seen.flatMap(\.rides).flatMap { [$0.from.stopId, $0.to.stopId] }.compactMap { $0 })
+        // On a vehicle its own real times come first: where it is, and when it gets to each stop ahead, decide everything
+        var aboard: (routeId: String, stops: [String])?
+        if let on = q.aboard, let data, let book {
+            let calls = ScheduleEngine.trip(data, book: book, rt: ScheduleRealtime(), tripId: on.tripId, serviceDate: on.serviceDate, routeId: on.routeId, stopId: nil)?.calls ?? []
+            // (one passed long ago says nothing; an hour late is still under way)
+            aboard = (on.routeId, calls.filter { $0.departure > Foundation.Date().timeIntervalSince1970 - 3600 }.map(\.stopId))
+            stops.formUnion(aboard!.stops)
+        }
+        if !stops.isEmpty, ask {
+            let all = Array(stops), fresh = FreshRequest.on, asked = Task { await fetchFresh(all, fresh: fresh) }
+            // (the first plan from a vehicle doesn't wait longer for them than this: it is made again with them)
+            if aboard != nil, seen.isEmpty {
+                await withTaskGroup(of: Void.self) { g in
+                    g.addTask { await asked.value }
+                    g.addTask { try? await Task.sleep(for: .seconds(2.5)) }
+                    await g.next()
+                    g.cancelAll()
+                }
+            } else { await asked.value }
+        }
         guard let network = await plannerNetwork(), let book, !Task.isCancelled else { return nil }
         let now = Foundation.Date()
         switch time {
         case .now, .leave:
             var at = now
             if case .leave(let t) = time { at = t }
-            let found = JourneyPlanner.plan(network, book: book, q, departAt: at, delays: delays(network, book, for: seen))
+            var found = JourneyPlanner.plan(network, book: book, q, departAt: at, delays: delays(network, book, for: seen, aboard: aboard))
+            // You are on it, whatever the feed says of the stop it left; and it starts there, with no minute to spare before
+            if q.aboard != nil {
+                found = found.map { j in
+                    let j = j.caught(1)
+                    return Journey(hurry: j.hurry, labels: j.labels, departure: j.rides.first?.departure ?? j.departure, arrival: j.arrival, walkM: j.walkM, walkS: j.walkS,
+                                   effortS: j.effortS, gainS: j.gainS, legs: j.legs)
+                }
+            }
             return JourneyLive.listed(found, settings: q.settings, at: max(now, at), lookup())
         // (planned from the timetable alone)
         case .arrive(let t): return JourneyPlanner.plan(network, book: book, q, arriveBy: t, now: now)

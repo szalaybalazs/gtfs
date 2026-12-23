@@ -115,6 +115,7 @@ extension JourneyPoint {
 struct JourneyView: View {
     @State private var model: JourneyViewModel
     @State private var full = false
+    @State private var replacing = false
     private let active = ActiveJourney.shared
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
@@ -131,12 +132,17 @@ struct JourneyView: View {
                     .accessibilityAddTraits(.isButton)
                 if active.model?.journey.id != journey.id, journey.arrival > Date(), let goal = PlannerViewModel.shared.goal(of: journey) {
                     // Back to the list: the journey is in the bar at the bottom now, and this page would only repeat it (owner, 2026-12-18)
-                    Button { withAnimation { active.start(journey, to: goal) }; dismiss() } label: {
+                    // (from the vehicle you are on it is easily pressed with another one still running: asked then; owner, 2026-12-23)
+                    let start = { withAnimation { active.start(journey, to: goal) }; dismiss() }
+                    Button { if active.model != nil, journey.rides.first?.caught == true { replacing = true } else { start() } } label: {
                         Text("Start journey").font(.app(size: 17, weight: .semibold)).foregroundStyle(.white)
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .background(Color(hex: "#b5179e"), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .confirmationDialog("Another journey is under way. Start this one instead?", isPresented: $replacing, titleVisibility: .visible) {
+                        Button("Start journey", action: start)
+                    }
                 }
                 JourneyTimeline(model: model)
             }

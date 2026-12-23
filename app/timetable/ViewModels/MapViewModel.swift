@@ -93,7 +93,7 @@ final class MapViewModel {
     }
 
     /// Off the main thread: a few hundred vehicles with a date each to parse, every 10 s
-    private nonisolated static func fetchVehicles(_ bbox: BboxInput, _ client: GraphQLClient) async throws -> [Vehicle] {
+    nonisolated static func fetchVehicles(_ bbox: BboxInput, _ client: GraphQLClient) async throws -> [Vehicle] {
         try await client.fetch(VehiclesQuery(bbox: .some(bbox))).vehiclePositions.compactMap { v in
             guard let v, let lat = v.latitude, let lon = v.longitude else { return nil }
             let route = v.trip?.route.map { r in LineRef(routeId: r.routeId, shortName: r.shortName, color: r.color, textColor: r.textColor, type: r.type?.rawValue) }

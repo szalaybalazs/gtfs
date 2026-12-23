@@ -1223,7 +1223,8 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 
 ## T-81: Plan on from the vehicle you are on
 
-- **Status:** doing: step 1 (TypeScript engine, `PlanQuery.aboard`) done 2026-12-23, shown nowhere yet; the Swift copy is next
+- **Status:** doing: steps 1 to 3 done (iPhone, 2026-12-24: the planner's start, and an icon in the trip page's top bar beside Follow, which goes with T-74). Left:
+  (4) "Other ways on" while riding, (5) web and Android
 - **Added:** 2026-12-23 (owner)
 - **Area:** `shared/src/planner/` (`raptor.ts`, `plan.ts`, `activeJourney.ts`) and its Swift copy `app/timetable/Models/Planner/`; the trip pages
   (`TripView.swift`, `web/src/pages/TripPage.tsx`, Android's `trip/[id].tsx`)
@@ -1264,7 +1265,8 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 ## T-82: "Which vehicle am I on?", found by position
 
 - **Status:** todo, built together with T-81's iPhone screen (owner, 2026-12-23: the start of a journey could be the vehicle you are on, found by
-  GPS); the matching is untested
+  GPS). On the iPhone since 2026-12-24: right in the simulator put on three real vehicles, and on recorded traffic (`app/parity/vehicle/run.sh`); not
+  tried on a real ride yet
 - **Added:** 2026-12-23 (owner: "could be a cool function")
 - **Area:** iOS first: the planner's start, `LocationManager.swift`, `VehiclesQuery` (`MapViewModel.swift`); the matching rule in `shared/`
 - **What:** in the planner, "I'm on a vehicle" as a start. The app compares the phone's position with the vehicles around it and suggests the
@@ -1396,3 +1398,25 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Check at** about 375, 768 and 1280 px: compact spacing and type from one design scale, notices after the thing itself, nothing stretched or
   empty on a wide screen, speed.
 - **Done when:** each page has been seen at the three widths before and after, and the shared parts still suit Android.
+
+## T-92: Metro exits on the map, and the right one chosen
+- **Status:** todo (owner, 2026-12-23: Astoria's exit was named but not on the map)
+- **Found (2026-12-23):** every exit has a position (48 stations, 273 exits) and the walk already starts from the chosen one; the maps just don't mark
+  it. The dots also run straight from the platform to it.
+- **Wrong data:** where all exits hang off one underground hall (`LM2AS1` at Astoria: 60 s from the platforms, 30 s more to each of A to J), the hall is
+  published as an exit without a letter, and often wins. Also at Blaha Lujza tér, Batthyány tér and Határ út.
+- **Steps:** (1) `readExits` (`server/src/common/exits.ts`): a hall is walked through, not an exit, nor added back by `mergeOsmEntrances`; an Astoria case in
+  `check-exits.ts`; planner parity. (2) A marker with its letter on the maps: `JourneyView.swift`, `AppMapView.swift`, shared `journeyMap.ts`, both
+  `JourneyMap.tsx`; platform to exit drawn fainter. (3) The street walk measured for the best 3 or 4 exits before one is chosen.
+- **Limits:** BKK's times to the exits are rough steps (90 s to every exit at Astoria); only timing on site makes them better.
+
+## T-93: Which carriage and door to board on the metro
+- **Status:** todo, after T-92 (owner, 2026-12-23). M2, M3 and M4; not M1, which is too short to matter.
+- **What:** in a journey, the train drawn simply, carriage by carriage, with the door nearest the way out or the way to the next line marked.
+- **Needs, per platform and direction:** where the escalators and stairs meet the platform (metres from the front of the train), which exit or line each leads to, the
+  train's length, carriages and doors.
+- **Not from the Leszálló app:** its door data is a developer's own collected work, partly sold in it, and copying it whole is likely protected by the EU's database
+  right. Its author can be asked for a licence.
+- **Our own instead:** first see what OpenStreetMap has of platforms and escalators underground (from the extract the walking graph is built from), then fill in the rest on
+  rides: a small page where you tap the door you got off at and what was in front of it.
+- **Done when:** right on ten real changes and exits, on all three lines.
