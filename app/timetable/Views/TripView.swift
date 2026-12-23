@@ -262,7 +262,7 @@ struct TripBody: View {
 
 /// How a row that was folded away comes in: as the line filling up reaches it, its dot swells out of the line and its texts
 /// come from there (trip.ts: the same times).
-private struct RowArrival: ViewModifier {
+struct RowArrival: ViewModifier {
     var shown = true
     /// 0: first to come, of `count`
     var order = 0
@@ -276,7 +276,7 @@ private struct RowArrival: ViewModifier {
 
     func body(content: Content) -> some View {
         // Only these wait: the row itself moves with the list
-        content.animation((dot ? Animation.spring(duration: 0.3, bounce: 0.4) : .smooth(duration: 0.28)).delay(wait)) {
+        content.animation(!shown ? .easeOut(duration: 0.12) : (dot ? Animation.spring(duration: 0.3, bounce: 0.4) : .smooth(duration: 0.28)).delay(wait)) {
             $0.opacity(shown ? 1 : 0).scaleEffect(shown || !dot ? 1 : 0.2).offset(x: shown || dot ? 0 : -8)
         }
     }
@@ -298,7 +298,7 @@ private struct TripStopRow: View {
     var arrival = RowArrival()
 
     var body: some View {
-        let s = stop, color = Color(hex: hex), line = LineStripe(hex: hex, width: 8)
+        let s = stop, color = Color(hex: hex)
         // At the last stop only the arrival matters; elsewhere the departure is the main time
         let main = last ? s.arrival : s.departure
         let delay = last ? (s.arrivalDelay ?? s.departureDelay) : (s.departureDelay ?? s.arrivalDelay)
@@ -324,14 +324,14 @@ private struct TripStopRow: View {
                     VStack(spacing: 0) {
                         Color.clear.frame(height: top)
                         // (the line starts round at the first stop: it is seen before the stop's dot comes in over it)
-                        line.opacity(0.45).frame(height: cut - top).clipShape(UnevenRoundedRectangle(topLeadingRadius: first ? 4 : 0, topTrailingRadius: first ? 4 : 0))
-                        line.frame(height: bottom - cut).clipShape(UnevenRoundedRectangle(topLeadingRadius: first && cut <= top ? 4 : 0, topTrailingRadius: first && cut <= top ? 4 : 0))
+                        color.opacity(0.45).frame(height: cut - top).clipShape(UnevenRoundedRectangle(topLeadingRadius: first ? 4 : 0, topTrailingRadius: first ? 4 : 0))
+                        color.frame(height: bottom - cut).clipShape(UnevenRoundedRectangle(topLeadingRadius: first && cut <= top ? 4 : 0, topTrailingRadius: first && cut <= top ? 4 : 0))
                         Color.clear.frame(height: 48 - bottom)
                     }
                     .frame(width: 8)
                     // A passed stop's ring is paler, the dot itself stays solid: see-through, the line's end showed inside the first one
-                    Circle().fill(Color.lineInside(hex, card: Theme.surface))
-                        .overlay(Circle().strokeBorder(highlighted && !Color.nearBlack(hex) ? Color.primary : color, lineWidth: 2).opacity(passed ? 0.45 : 1))
+                    Circle().fill(Theme.surface)
+                        .overlay(Circle().strokeBorder(highlighted ? Color.primary : color, lineWidth: 2).opacity(passed ? 0.45 : 1))
                         .frame(width: highlighted ? 16 : 10, height: highlighted ? 16 : 10)
                         .modifier(RowArrival(shown: arrival.shown, order: arrival.order, count: arrival.count, dot: true))
                 }
@@ -386,7 +386,8 @@ struct VehicleMark: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Color.lineInside(hex, card: Theme.surface))
+            // (white under a black pictogram in dark mode: it couldn't be told on the card)
+            Circle().fill(Color.nearBlack(hex) ? Color.white : Theme.surface)
             if let line { ModeIcon(category: LineCategory.of(line), size: 22, flat: Color(hex: hex)) }
         }
         .frame(width: 28, height: 28)
@@ -428,14 +429,6 @@ private struct EarlierStops<Rows: View>: View {
                             Rectangle()
                         }
                     }
-                    // (a black line's thin border, dark mode: the string is the middle of the line, without its sides)
-                    .overlay(alignment: .topLeading) {
-                        if Color.nearBlack(hex) {
-                            Pulled(atTop: atTop, closed: Self.closedHeight, full: Self.rowHeight * CGFloat(count), filled: filled || reduceMotion ? 1 : 0, thinOnly: true)
-                                .stroke(Color.lineEdge(hex), lineWidth: 1).frame(width: 16).padding(.leading, max(0, lineX - 4))
-                                .opacity(filled || reduceMotion ? 0 : 1).clipped().allowsHitTesting(false)
-                        }
-                    }
                     .onAppear {
                         withAnimation(reduceMotion ? nil : .smooth(duration: RowArrival.pull)) { grown = true }
                         // (this curve is 1 - (1 - t)²: `RowArrival` counts with it)
@@ -456,7 +449,7 @@ private struct EarlierStops<Rows: View>: View {
             HStack(spacing: 0) {
                 if indented { Color.clear.frame(width: 34 * TextScale.factor).padding(.leading, 8) }
                 // At the top of the list the line begins as a drip: a point that widens to the line (owner, 2026-12-18)
-                start.fill(Color(hex: hex).opacity(0.45)).overlay { start.stroke(Color.lineEdge(hex), lineWidth: 1) }
+                start.fill(Color(hex: hex).opacity(0.45))
                     .frame(width: 8, height: Self.closedHeight)
                     .opacity(opened ? 0 : 1)
                     .frame(width: 28)
@@ -489,13 +482,11 @@ private struct Pulled: Shape {
     /// The rows' whole height, and how much of it the line has filled from below, 0...1
     let full: CGFloat
     var filled: CGFloat
-    /// Without the part that is full
-    var thinOnly = false
     var animatableData: CGFloat { get { filled } set { filled = newValue } }
 
     func path(in r: CGRect) -> Path {
         let drip = atTop ? closed : closed * 0.47, bottom = r.maxY - full * filled, top = bottom - drip
-        var p = thinOnly ? Path() : Path(CGRect(x: r.minX, y: bottom, width: r.width, height: max(0, r.maxY - bottom)))
+        var p = Path(CGRect(x: r.minX, y: bottom, width: r.width, height: max(0, r.maxY - bottom)))
         p.addPath(Drip().path(in: CGRect(x: r.midX - 4, y: top, width: 8, height: drip)))
         // (under a stop that stays shown its line runs out into the string)
         if !atTop {

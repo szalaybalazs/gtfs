@@ -22,12 +22,12 @@ struct TripActivityWidget: Widget {
         } dynamicIsland: { context in
             let trip = context.attributes, state = context.state, phase = state.phase(stale: context.isStale)
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { LineBadge(line: trip.line).padding(.leading, 4).padding(.top, 4) }
+                DynamicIslandExpandedRegion(.leading) { LineBadge(line: trip.line, onBlack: true).padding(.leading, 4).padding(.top, 4) }
                 DynamicIslandExpandedRegion(.trailing) { Delay(delay: state.delay).padding(.trailing, 4).padding(.top, 6) }
                 DynamicIslandExpandedRegion(.center) { Text(trip.headsign).font(.system(size: 15, weight: .medium)).lineLimit(1) }
                 DynamicIslandExpandedRegion(.bottom) { Progress(state: state, phase: phase).padding(.horizontal, 4) }
             } compactLeading: {
-                LineBadge(line: trip.line, fit: true, pill: true).scaleEffect(0.9)
+                LineBadge(line: trip.line, fit: true, pill: true, onBlack: true).scaleEffect(0.9)
             } compactTrailing: {
                 ClockDown(state: state, phase: phase).font(.system(size: 14, weight: .semibold)).frame(width: 46)
             } minimal: {

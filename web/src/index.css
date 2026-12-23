@@ -38,9 +38,6 @@
 /* The side menu's width: there from 768 px, tabs along the bottom below that (Layout.tsx) */
 :root {
   --sidebar: 0px;
-  /* A nearly black line (night buses) in the dark theme: its border, and what is inside its rings and behind its pictogram */
-  --line-edge: transparent;
-  --line-inside: var(--color-surface);
 }
 @media (min-width: 768px) {
   :root {
@@ -50,8 +47,6 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --line-edge: rgb(255 255 255 / 0.45);
-    --line-inside: #ffffff;
     --color-canvas: #000000;
     --color-surface: #1c1c1e;
     --color-separator: rgb(84 84 88 / 0.6);
@@ -70,8 +65,6 @@
 }
 
 :root[data-theme="dark"] {
-    --line-edge: rgb(255 255 255 / 0.45);
-    --line-inside: #ffffff;
     --color-canvas: #000000;
     --color-surface: #1c1c1e;
     --color-separator: rgb(84 84 88 / 0.6);

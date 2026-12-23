@@ -1,4 +1,3 @@
-import { nearBlack } from '@gone/shared/geo'
 import type { RouteRef } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { categoryChips, onColor, type CategoryKey } from '@gone/shared/routesList'
@@ -45,7 +44,7 @@ export default function CategoryChips({
           <Pressable
             key={x.key}
             onPress={() => onChange(x.key)}
-            style={[chip(on, bg), on && !stripes && nearBlack(bg) && { boxShadow: `inset 0 0 0 1px ${c.lineEdge}` }, { paddingLeft: 6, paddingRight: 12, overflow: 'hidden' }]}
+            style={[chip(on, bg), { paddingLeft: 6, paddingRight: 12, overflow: 'hidden' }]}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
           >

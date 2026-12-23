@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { CLOSE_MS, fillMs, OPENING, stopInWait, strungLine, viaAt } from '@gone/shared/trip'
 import { Link } from 'react-router'
-import { formatDistance, nearBlack } from '@gone/shared/geo'
+import { formatDistance } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { missesChange } from '@gone/shared/planner/live'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
@@ -52,16 +53,58 @@ export default function JourneyTimeline({ live, swaps, onSwap }: { live: LiveJou
 }
 
 const End = () => <span className="h-3 w-3 rounded-full bg-accent" />
-/** The thin sides of a line that is black on dark */
-export const sides = (color: string) => (nearBlack(color) ? 'inset 1px 0 var(--line-edge), inset -1px 0 var(--line-edge)' : undefined)
 /** The line's colour running down beside a ride's rows */
 const Bar = ({ color, half }: { color: string; half?: 'top' | 'bottom' }) => (
-  <span className="absolute left-1/2 w-1.5 -translate-x-1/2" style={{ background: color, boxShadow: sides(color), top: half === 'bottom' ? '50%' : 0, bottom: half === 'top' ? '50%' : 0 }} />
+  <span className="absolute left-1/2 w-1.5 -translate-x-1/2" style={{ background: color, top: half === 'bottom' ? '50%' : 0, bottom: half === 'top' ? '50%' : 0 }} />
 )
 
-function Row({ time, tone = '', planned, mark, children }: { time?: string; tone?: string; /** The timetable's time, crossed out under a real one that differs */ planned?: string | null; mark?: ReactNode; children: ReactNode }) {
+/** The stops between, opened and closed by the chevron: the line is pulled out into a string and a drip fills it (owner, 2026-12-23) */
+function ViaStops({ open, color, count, children }: { open: boolean; color: string; count: number; children: () => ReactNode }) {
+  // Kept until it has closed
+  const [there, setThere] = useState(open)
+  if (open && !there) setThere(true)
+  const box = useRef<HTMLLIElement>(null), rows = useRef<HTMLOListElement>(null), line = useRef<SVGPathElement>(null)
+  const was = useRef(open)
+  useLayoutEffect(() => {
+    if (was.current === open) return
+    was.current = open
+    const li = box.current, ol = rows.current
+    if (!li || !ol) return
+    const start = performance.now(), full = ol.offsetHeight
+    const end = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : open ? OPENING.fillAfter + fillMs(count) : CLOSE_MS
+    if (!open) ol.animate({ opacity: [1, 0] }, { duration: 120, fill: 'forwards' })
+    let frame = 0
+    const draw = (now: number) => {
+      const ms = Math.max(0, now - start)
+      if (ms >= end) {
+        // (as tall as its rows again; its line stretches with them)
+        li.style.height = ''
+        line.current?.setAttribute('d', strungLine(9999, 1))
+        if (!open) setThere(false)
+        return
+      }
+      const { grown, filled } = viaAt(ms, count, open), height = full * grown
+      li.style.height = `${height}px`
+      line.current?.setAttribute('d', strungLine(height, filled))
+      frame = requestAnimationFrame(draw)
+    }
+    draw(start)
+    return () => cancelAnimationFrame(frame)
+  }, [open, count])
+  if (!there) return null
   return (
-    <li className="flex items-stretch pr-gutter">
+    <li ref={box} className="relative overflow-hidden">
+      <svg aria-hidden width={6} className="absolute top-0 left-[77px] h-full">
+        <path ref={line} d={strungLine(9999, 1)} fill={color} />
+      </svg>
+      <ol ref={rows} className="relative">{children()}</ol>
+    </li>
+  )
+}
+
+function Row({ time, tone = '', planned, mark, wait, children }: { /** ms before it comes in, when it was folded away */ wait?: number; time?: string; tone?: string; /** The timetable's time, crossed out under a real one that differs */ planned?: string | null; mark?: ReactNode; children: ReactNode }) {
+  return (
+    <li className="flex items-stretch pr-gutter" style={wait == null ? undefined : ({ '--wait': `${wait}ms` } as CSSProperties)}>
       <span className="flex w-16 shrink-0 flex-col items-end justify-center tabular-nums">
         {time && <span className={`text-[15px] leading-tight font-semibold ${tone}`}>{time}</span>}
         {planned && <s className="text-[13px] leading-tight text-secondary">{planned}</s>}
@@ -132,7 +175,7 @@ function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; o
     const p = plannedTime(leg, end)
     return p == null ? null : clock(baseMs, p)
   }
-  const ring = <span className="relative h-3.5 w-3.5 rounded-full border-[3px] bg-surface" style={{ borderColor: color, backgroundColor: nearBlack(color) ? 'var(--line-inside)' : undefined }} />
+  const ring = <span className="relative h-3.5 w-3.5 rounded-full border-[3px] bg-surface" style={{ borderColor: color }} />
   const stop = (s: { stopId: string; name: string }, bold = true) => (
     <Link to={`/stops/${encodeURIComponent(s.stopId)}`} className={`block truncate active:opacity-60 ${bold ? 'py-2 text-[17px] font-semibold' : 'py-1 text-[15px] text-secondary'}`}>
       {s.name}
@@ -177,12 +220,15 @@ function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; o
           {leg.via.length > 0 && <ChevronIcon className={`h-3 w-3 transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />}
         </button>
       </Row>
-      {open &&
-        leg.via.map((s, i) => (
-          <Row key={i} mark={<><Bar color={color} /><span className="relative h-1 w-1 rounded-full bg-white" /></>}>
-            {stop(s, false)}
-          </Row>
-        ))}
+      <ViaStops open={open} color={color} count={leg.via.length}>
+        {() =>
+          leg.via.map((s, i) => (
+            <Row key={i} wait={stopInWait(i, leg.via.length)} mark={<span className="dot-in relative h-1 w-1 rounded-full bg-white" />}>
+              <div className="stop-in">{stop(s, false)}</div>
+            </Row>
+          ))
+        }
+      </ViaStops>
       {others.length > 0 && (
         <Row mark={<Bar color={color} />}>
           {/* You may be at the stop sooner than planned, or miss this one */}

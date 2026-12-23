@@ -159,6 +159,24 @@ export function pulledLine(atTop: boolean, height: number, solid: number, closed
   return d
 }
 
+/**
+ * A journey's stops between two (the chevron; iOS: ViaStops in JourneyView.swift), `ms` after the tap: opening as above, but from
+ * the top, a drip running down; closing, the line thins to the string and the list lets go.
+ */
+export const CLOSE_MS = 280
+export function viaAt(ms: number, count: number, open: boolean) {
+  'worklet'
+  if (open) return openingAt(ms, count)
+  const a = Math.min(1, ms / 280), b = Math.min(1, ms / 160)
+  return { grown: 1 - a * a * (3 - 2 * a), filled: (1 - b) * (1 - b) }
+}
+/** That line as an SVG path, 6 wide and `h` tall: full for `filled` of it, then a string that widens again to join the line below */
+export function strungLine(h: number, filled: number) {
+  'worklet'
+  const s = h * filled, t = Math.min(18, (h - s) / 2), e = h - t
+  return `M0 0H6V${s}C6 ${s + t * 0.6} 4 ${s + t * 0.55} 4 ${s + t}V${e}C4 ${h - t * 0.55} 6 ${h - t * 0.6} 6 ${h}H0C0 ${h - t * 0.6} 2 ${h - t * 0.55} 2 ${e}V${s + t}C2 ${s + t * 0.55} 0 ${s + t * 0.6} 0 ${s}Z`
+}
+
 /** Minutes to or from the reference stop, always positive; null on the stop itself or without one */
 export const relativeMinutes = (main: Date, referenceTime: number | null, isReference: boolean) =>
   referenceTime == null || isReference ? null : Math.round(Math.abs(main.getTime() - referenceTime) / 60_000)

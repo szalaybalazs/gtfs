@@ -1,5 +1,4 @@
 import { fillMs, OPENING, openingAt, pulledLine, stopInWait } from '@gone/shared/trip'
-import { nearBlack } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
@@ -67,7 +66,7 @@ export default function EarlierStops({
       {/* Held at the bottom: the stops next to the vehicle are there first, the earlier ones appear above them */}
       {!done && (
         <Svg width={12} height={Math.max(full, CLOSED)} style={{ position: 'absolute', top: 0, left: (indented ? 38 : 12) + 8, opacity: 0.45 }}>
-          <AnimatedPath x={2} animatedProps={line} fill={color} stroke={nearBlack(color) ? c.lineEdge : undefined} />
+          <AnimatedPath x={2} animatedProps={line} fill={color} />
         </Svg>
       )}
       {opened && (
@@ -97,10 +96,8 @@ export default function EarlierStops({
 
 /** A trip's line beside a row, 8 wide */
 export function TripLine({ top, height, color, opacity = 1 }: { top: number; height: number; color: string; opacity?: number }) {
-  const c = useColors()
-  const side = nearBlack(color) ? 1 : 0
   if (useContext(Opening)) return null
-  return <View style={{ position: 'absolute', top, height, width: 8, backgroundColor: color, opacity, borderColor: c.lineEdge, borderLeftWidth: side, borderRightWidth: side }} />
+  return <View style={{ position: 'absolute', top, height, width: 8, backgroundColor: color, opacity }} />
 }
 
 /**

@@ -189,16 +189,6 @@ extension LineCategory {
 }
 
 /// A mode pictogram at the web's size (20 pt in rows).
-/// A line's colour as a stripe, with thin sides where it is black on dark
-struct LineStripe: View {
-    let hex: String
-    let width: CGFloat
-    var body: some View {
-        let edge = Color.lineEdge(hex)
-        Color(hex: hex).overlay { HStack(spacing: 0) { edge.frame(width: 1); Spacer(minLength: 0); edge.frame(width: 1) } }.frame(width: width)
-    }
-}
-
 struct ModeIcon: View {
     let category: LineCategory
     var size: CGFloat = 20

@@ -55,7 +55,7 @@ private struct NoDepartures: View {
     let fav: FavoriteData
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(fav.lines.prefix(3), id: \.routeId) { LineBadge(line: $0, fit: true) }
+            ForEach(fav.lines.prefix(3), id: \.routeId) { LineBadge(line: $0, fit: true, onBlack: true) }
             Text(tr("No departures")).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
         }
     }
@@ -86,7 +86,7 @@ private struct FavoriteRow: View {
         HStack(spacing: 8) {
             ForEach(runs(fav, now: now, count: count)) { run in
                 HStack(spacing: 4) {
-                    LineBadge(line: run.line, fit: true)
+                    LineBadge(line: run.line, fit: true, onBlack: true)
                     HStack(spacing: 6) { ForEach(run.times) { TimeText(departure: $0, now: now, size: 14) } }
                 }
             }
@@ -177,7 +177,7 @@ struct FavoriteWidgetView: View {
             Spacer(minLength: 0)
         } else if lines.count == 1, let line = lines.first {
             VStack(alignment: .leading, spacing: 6) {
-                LineBadge(line: line.line, fit: true)
+                LineBadge(line: line.line, fit: true, onBlack: true)
                 TimeText(departure: line.times[0], now: entry.date, size: 34)
                 times(Array(line.times.dropFirst()), size: 14).foregroundStyle(.secondary)
             }
@@ -197,7 +197,7 @@ struct FavoriteWidgetView: View {
         VStack(alignment: .leading, spacing: 5) {
             ForEach(lines.prefix(count)) { run in
                 HStack(spacing: 8) {
-                    LineBadge(line: run.line, fit: true)
+                    LineBadge(line: run.line, fit: true, onBlack: true)
                     times(run.times, size: 14)
                     Spacer(minLength: 0)
                 }

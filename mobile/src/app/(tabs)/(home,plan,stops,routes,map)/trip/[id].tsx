@@ -2,7 +2,7 @@ import LiveIcon from '../../../../components/LiveIcon'
 import type { TripStop } from '@gone/shared/api'
 import { CATEGORIES, categoryOf, type Category } from '@gone/shared/categories'
 import { latestDelay } from '@gone/shared/delay'
-import { hex, nearBlack } from '@gone/shared/geo'
+import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { useTrip, useTripPath } from '@gone/shared/linesAndTrips'
 import { stationQuery } from '@gone/shared/mapData'
@@ -318,8 +318,8 @@ function TripStopRowView({
         <TripLine top={cut} height={lineBottom - cut} color={color} />
         <Arriving order={order} of={of} dot>
           {/* A passed stop's ring is paler, the dot itself stays solid: see-through, the line's end showed inside the first one */}
-          <View style={{ width: highlighted ? 16 : 10, height: highlighted ? 16 : 10, borderRadius: 8, backgroundColor: nearBlack(color) ? c.lineInside : c.surface }}>
-            <View style={{ flex: 1, borderRadius: 8, borderWidth: 2, borderColor: highlighted && !nearBlack(color) ? c.label : color, opacity: dim }} />
+          <View style={{ width: highlighted ? 16 : 10, height: highlighted ? 16 : 10, borderRadius: 8, backgroundColor: c.surface }}>
+            <View style={{ flex: 1, borderRadius: 8, borderWidth: 2, borderColor: highlighted ? c.label : color, opacity: dim }} />
           </View>
         </Arriving>
         {vehicleProgress != null && (
@@ -333,7 +333,7 @@ function TripStopRowView({
               width: 28,
               height: 28,
               borderRadius: 14,
-              backgroundColor: nearBlack(color) ? c.lineInside : c.surface,
+              backgroundColor: c.surface,
               alignItems: 'center',
               justifyContent: 'center',
               elevation: 3,

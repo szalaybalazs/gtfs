@@ -422,6 +422,86 @@ private struct WalkRow: View {
     }
 }
 
+/// A ride's stops between, opened and closed by the chevron: the line is pulled out into a string as the list grows, then a drip
+/// runs down it and fills it, and each stop appears as it is reached; closing, it thins again and lets go (owner, 2026-12-23).
+private struct ViaStops: View {
+    let stops: [JourneyPoint]
+    let color: Color
+    let open: Bool
+    /// The rows are made when first opened
+    @State private var made = false
+    @State private var full: CGFloat = 0
+    @State private var grown = false
+    @State private var filled = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if made {
+                VStack(spacing: 0) {
+                    ForEach(Array(stops.enumerated()), id: \.offset) { i, p in
+                        JourneyRow {
+                            Circle().fill(Theme.surface).frame(width: 4, height: 4).modifier(RowArrival(shown: grown, order: i, count: stops.count, dot: true))
+                        } content: {
+                            Text(p.name ?? "").font(.app(size: 15)).padding(.vertical, 5).modifier(RowArrival(shown: grown, order: i, count: stops.count))
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    let first = full == 0
+                    full = height
+                    if first, open { pull() }
+                }
+            }
+        }
+        .frame(height: grown ? full : 0, alignment: .top)
+        .background(alignment: .topLeading) {
+            StrungLine(filled: filled ? 1 : 0).fill(color).frame(width: 6).padding(.leading, JourneyColumns.time + (JourneyColumns.line - 6) / 2)
+        }
+        .clipped()
+        .accessibilityHidden(!open)
+        .onChange(of: open) {
+            if !open { release() } else if made { pull() } else { made = true }
+        }
+    }
+
+    private func pull() {
+        withAnimation(reduceMotion ? nil : .smooth(duration: RowArrival.pull)) { grown = true }
+        // (1 - (1 - t)²: `RowArrival` counts with it)
+        withAnimation(reduceMotion ? nil : .timingCurve(1 / 3, 2 / 3, 2 / 3, 1, duration: RowArrival.fill(stops.count)).delay(RowArrival.fillAfter)) { filled = true }
+    }
+
+    private func release() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { filled = false }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { grown = false }
+    }
+}
+
+/// A line full for `filled` of its height, then a string that widens again to join the line below (trip.ts `strungLine`).
+private struct StrungLine: Shape {
+    var filled: CGFloat
+    var animatableData: CGFloat { get { filled } set { filled = newValue } }
+
+    func path(in r: CGRect) -> Path {
+        guard r.height > 0 else { return Path() }
+        let h = r.maxY, s = r.minY + r.height * filled, t = min(18, (h - s) / 2), l = r.minX, w = r.maxX, a = r.midX - 1, b = r.midX + 1
+        var p = Path()
+        p.move(to: CGPoint(x: l, y: r.minY))
+        p.addLine(to: CGPoint(x: w, y: r.minY))
+        p.addLine(to: CGPoint(x: w, y: s))
+        p.addCurve(to: CGPoint(x: b, y: s + t), control1: CGPoint(x: w, y: s + t * 0.6), control2: CGPoint(x: b, y: s + t * 0.55))
+        p.addLine(to: CGPoint(x: b, y: h - t))
+        p.addCurve(to: CGPoint(x: w, y: h), control1: CGPoint(x: b, y: h - t * 0.55), control2: CGPoint(x: w, y: h - t * 0.6))
+        p.addLine(to: CGPoint(x: l, y: h))
+        p.addCurve(to: CGPoint(x: a, y: h - t), control1: CGPoint(x: l, y: h - t * 0.6), control2: CGPoint(x: a, y: h - t * 0.55))
+        p.addLine(to: CGPoint(x: a, y: s + t))
+        p.addCurve(to: CGPoint(x: l, y: s), control1: CGPoint(x: a, y: s + t * 0.55), control2: CGPoint(x: l, y: s + t * 0.6))
+        p.closeSubpath()
+        return p
+    }
+}
+
 private struct RideRows: View {
     let ride: Journey.Ride
     let options: [Journey.Ride]
@@ -435,8 +515,9 @@ private struct RideRows: View {
     @State private var open = false
     @State private var othersOpen = false
 
+    private var color: Color { Color(hex: ride.line.color ?? "#6b7280") }
     /// The line's colour running down beside the rows
-    private var bar: some View { LineStripe(hex: ride.line.color ?? "#6b7280", width: 6) }
+    private var bar: some View { color.frame(width: 6) }
 
     var body: some View {
         stop(ride.from, ride.departure, ride.scheduledDeparture, ride.status, top: true)
@@ -480,13 +561,7 @@ private struct RideRows: View {
             }
             .buttonStyle(.plain).disabled(ride.via.isEmpty)
         }
-        if open {
-            ForEach(Array(ride.via.enumerated()), id: \.offset) { _, p in
-                JourneyRow {
-                    ZStack { bar; Circle().fill(Theme.surface).frame(width: 4, height: 4) }
-                } content: { Text(p.name ?? "").font(.app(size: 15)).padding(.vertical, 5) }
-            }
-        }
+        ViaStops(stops: ride.via, color: color, open: open)
         if !options.isEmpty {
             JourneyRow { bar } content: { others.padding(.vertical, 6) }
         }
@@ -544,7 +619,7 @@ private struct RideRows: View {
         JourneyRow(time: time, status: status, planned: planned) {
             ZStack {
                 VStack(spacing: 0) { if top { Color.clear }; bar; if !top { Color.clear } }.frame(width: 6)
-                Circle().fill(Color.lineInside(ride.line.color ?? "#6b7280", card: Theme.surface)).overlay(Circle().strokeBorder(Color(hex: ride.line.color ?? "#6b7280"), lineWidth: 3)).frame(width: 14, height: 14)
+                Circle().fill(Theme.surface).overlay(Circle().strokeBorder(color, lineWidth: 3)).frame(width: 14, height: 14)
             }
         } content: {
             NavigationLink(value: StationTarget(stationId: p.stopId ?? "", from: p.stopId)) {

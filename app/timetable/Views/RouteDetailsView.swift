@@ -90,7 +90,7 @@ struct RouteDetailsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                if let l = model.route?.line ?? line { LineBadge(line: l, large: true) } else { Text(shortName ?? id).font(.headline) }
+                if let l = model.route?.line ?? line { LineBadge(line: l, large: true, onBlack: true) } else { Text(shortName ?? id).font(.headline) }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 FavoriteButton(options: favoriteOptions)

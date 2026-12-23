@@ -1,5 +1,5 @@
 import type { RouteSummary } from '@gone/shared/api'
-import { hex, nearBlack } from '@gone/shared/geo'
+import { hex } from '@gone/shared/geo'
 import { hasSnow, withoutSnow } from '@gone/shared/snow'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
@@ -58,8 +58,6 @@ export default function RouteTile({
           flex: 1,
           borderRadius: radius,
           backgroundColor: hex(route.color, '#000000'),
-          borderWidth: nearBlack(hex(route.color, '#000000')) ? 1 : 0,
-          borderColor: c.lineEdge,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',

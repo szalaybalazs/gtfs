@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { RouteSummary } from '@gone/shared/api'
-import { hex, nearBlack } from '@gone/shared/geo'
+import { hex } from '@gone/shared/geo'
 import { hasSnow, SNOW_PATH, withoutSnow } from '@gone/shared/snow'
 
 const widths = new Map<string, number>()
@@ -55,10 +55,8 @@ export default function RouteBadge({
   const long = label.length + (snow ? 1 : 0) >= 5
   const wide = fit || long
   const fontSize = wide ? base : Math.min(base, (s * 1.75) / (label.length * 0.62))
-  const background = paint?.background ?? hex(route.color, '#000000')
   const style: CSSProperties = {
-    backgroundColor: background,
-    boxShadow: !paint && nearBlack(background) ? 'inset 0 0 0 1px var(--line-edge)' : undefined,
+    backgroundColor: paint?.background ?? hex(route.color, '#000000'),
     color: paint?.color ?? hex(route.textColor, '#ffffff'),
     height: s,
     lineHeight: `${s}px`,

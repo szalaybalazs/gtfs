@@ -1,11 +1,10 @@
 import { memo } from 'react'
 import type { RouteSummary } from '@gone/shared/api'
-import { hex, nearBlack } from '@gone/shared/geo'
+import { hex } from '@gone/shared/geo'
 import { hasSnow, withoutSnow } from '@gone/shared/snow'
 import { View } from 'react-native'
 import { Text } from './Text'
 import SnowIcon from './SnowIcon'
-import { useColors } from '../theme'
 import { textScale, useTextScale } from './Text'
 
 const SIZES = { sm: 24, lg: 32 } as const
@@ -28,7 +27,6 @@ function RouteBadge({
   fit?: boolean
 }) {
   // The badge grows with the phone's text size, and its text is sized by the badge alone: so it stays in the middle (T-72)
-  const c = useColors()
   const s = SIZES[size] * useTextScale()
   const full = route.shortName ?? route.routeId
   const snow = hasSnow(full)
@@ -42,8 +40,6 @@ function RouteBadge({
     <View
       style={{
         backgroundColor: hex(route.color, '#000000'),
-        borderWidth: nearBlack(hex(route.color, '#000000')) ? 1 : 0,
-        borderColor: c.lineEdge,
         height: s,
         width: wide ? undefined : s * 2,
         minWidth: fit ? s * 1.25 : long ? s * 2 : undefined,

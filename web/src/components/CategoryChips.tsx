@@ -1,4 +1,3 @@
-import { nearBlack } from '@gone/shared/geo'
 import { useMemo } from 'react'
 import type { RouteRef } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
@@ -49,7 +48,7 @@ export default function CategoryChips({
             type="button"
             onClick={() => onChange(c.key)}
             className={`flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-3 pl-1.5 text-sm font-medium outline-none focus:outline-none ${on ? '' : 'bg-fill text-label'}`}
-            style={on ? (gradient ? { backgroundImage: gradient, color: '#ffffff' } : { backgroundColor: bg, color: onColor(bg), boxShadow: nearBlack(bg) ? 'inset 0 0 0 1px var(--line-edge)' : undefined }) : undefined}
+            style={on ? (gradient ? { backgroundImage: gradient, color: '#ffffff' } : { backgroundColor: bg, color: onColor(bg) }) : undefined}
           >
             <CategoryIcon category={c} className="h-5 w-5" color={on ? (gradient ? '#ffffff' : onColor(bg)) : undefined} />
             {t(`category.${c.key}`)}

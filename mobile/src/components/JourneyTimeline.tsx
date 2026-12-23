@@ -1,4 +1,4 @@
-import { formatDistance, hex, nearBlack } from '@gone/shared/geo'
+import { formatDistance, hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { missesChange } from '@gone/shared/planner/live'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
@@ -19,6 +19,8 @@ import { ArrowRightIcon, ChevronIcon, WalkIcon } from './Icons'
 import LiveIcon from './LiveIcon'
 import RouteBadge from './RouteBadge'
 import { AgeSince } from './VehicleInfoCard'
+import { Arriving } from './EarlierStops'
+import ViaStops from './ViaStops'
 import Struck from './Struck'
 
 const openTrip = (r: RideLeg) => {
@@ -83,8 +85,7 @@ function Row({ time, tone, planned, mark, children }: { time?: string; tone?: st
 
 /** The line's colour running down beside a ride's rows */
 function Bar({ color, half }: { color: string; half?: 'top' | 'bottom' }) {
-  const c = useColors()
-  return <View style={{ position: 'absolute', left: 13, width: 6, top: half === 'bottom' ? '50%' : 0, bottom: half === 'top' ? '50%' : 0, backgroundColor: color, borderColor: c.lineEdge, borderLeftWidth: nearBlack(color) ? 1 : 0, borderRightWidth: nearBlack(color) ? 1 : 0 }} />
+  return <View style={{ position: 'absolute', left: 13, width: 6, top: half === 'bottom' ? '50%' : 0, bottom: half === 'top' ? '50%' : 0, backgroundColor: color }} />
 }
 
 function Walk({ leg, baseMs, started }: { leg: WalkLeg; baseMs: number; started: boolean }) {
@@ -147,7 +148,7 @@ function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; o
     const p = plannedTime(leg, end)
     return p == null ? null : clock(baseMs, p)
   }
-  const ring = <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 3, borderColor: color, backgroundColor: nearBlack(color) ? c.lineInside : c.surface }} />
+  const ring = <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 3, borderColor: color, backgroundColor: c.surface }} />
   const stop = (s: { stopId: string; name: string }, bold = true) => (
     <Pressable onPress={() => router.push(`/stop/${encodeURIComponent(s.stopId)}` as never)} accessibilityRole="button" style={({ pressed }) => ({ paddingVertical: bold ? 8 : 5, opacity: pressed ? 0.6 : 1 })}>
       <Text numberOfLines={bold ? 2 : 1} style={{ color: bold ? c.label : c.secondary, fontSize: bold ? 17 : 15, fontWeight: bold ? '600' : '400' }}>
@@ -205,12 +206,15 @@ function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; o
           {leg.via.length > 0 && <ChevronIcon size={12} color={c.secondary} style={{ transform: [{ rotate: open ? '-90deg' : '90deg' }] }} />}
         </Pressable>
       </Row>
-      {open &&
-        leg.via.map((s, i) => (
-          <Row key={i} mark={<><Bar color={color} /><View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: '#ffffff' }} /></>}>
-            {stop(s, false)}
-          </Row>
-        ))}
+      <ViaStops open={open} color={color} count={leg.via.length}>
+        {() =>
+          leg.via.map((s, i) => (
+            <Row key={i} mark={<Arriving dot order={i} of={leg.via.length}><View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: '#ffffff' }} /></Arriving>}>
+              <Arriving order={i} of={leg.via.length}>{stop(s, false)}</Arriving>
+            </Row>
+          ))
+        }
+      </ViaStops>
       {others.length > 0 && (
         <Row mark={<Bar color={color} />}>
           {/* You may be at the stop sooner than planned, or miss this one */}

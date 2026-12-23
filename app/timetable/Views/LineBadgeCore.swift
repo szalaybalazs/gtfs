@@ -41,6 +41,8 @@ struct LineBadge: View {
     var fit = false
     /// Fully round ends: beside the round ends of the journey bar and the Dynamic Island, nowhere else
     var pill = false
+    /// It stands on the pure black behind the cards or in the Dynamic Island: a black line's gets a thin border there
+    var onBlack = false
 
     var body: some View {
         // (grows with the text, which so stays in its middle)
@@ -70,7 +72,7 @@ struct LineBadge: View {
             .fixedSize()
             .background(Color(hex: line.color ?? "#000000"))
             .clipShape(RoundedRectangle(cornerRadius: pill ? s / 2 : 5 * s / 24, style: .continuous))
-            .overlay { RoundedRectangle(cornerRadius: pill ? s / 2 : 5 * s / 24, style: .continuous).strokeBorder(Color.lineEdge(line.color), lineWidth: 1) }
+            .overlay { if onBlack { RoundedRectangle(cornerRadius: pill ? s / 2 : 5 * s / 24, style: .continuous).strokeBorder(Color.lineEdge(line.color), lineWidth: 1) } }
     }
 
     /// How wide the standard badge of a line is (the same rules as `body`), to know how many fit on a row

@@ -1,6 +1,4 @@
 import { fillMs, OPENING, openingAt, pulledLine, stopInWait } from '@gone/shared/trip'
-import { nearBlack } from '@gone/shared/geo'
-import { sides } from '../components/JourneyTimeline'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { track } from '../lib/analytics'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
@@ -265,7 +263,7 @@ function EarlierStops({ count, color, indented, atTop, children }: {
       <span className="mr-1.5 flex h-11 w-7 shrink-0 justify-center">
         {!opened && (
           <svg width={8} height={CLOSED} className="overflow-visible opacity-45" aria-hidden>
-            <path d={pulledLine(atTop, CLOSED, 0, CLOSED)} fill={color} stroke={nearBlack(color) ? 'var(--line-edge)' : undefined} />
+            <path d={pulledLine(atTop, CLOSED, 0, CLOSED)} fill={color} />
           </svg>
         )}
       </span>
@@ -299,7 +297,7 @@ function EarlierStops({ count, color, indented, atTop, children }: {
           {indented && <span className="w-[3.5ch] shrink-0 font-mono text-[13px]" />}
           <span className="flex h-11 w-7 justify-center">
             <svg width={8} height={CLOSED} className="overflow-visible opacity-45">
-              <path ref={line} fill={color} stroke={nearBlack(color) ? 'var(--line-edge)' : undefined} />
+              <path ref={line} fill={color} />
             </svg>
           </span>
         </div>
@@ -378,19 +376,19 @@ function TripStopRow({
           // The vehicle: BKK pictogram for its type, in the line's colour, on a white disc, centred on its spot between the two stops
           <span
             className="absolute left-1/2 z-10 -translate-x-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-surface shadow-md"
-            style={{ top: 48 * vehicleProgress - 38, backgroundColor: nearBlack(color) ? 'var(--line-inside)' : undefined }}
+            style={{ top: 48 * vehicleProgress - 38 }}
             aria-label={t('trip.vehicleHere')}
             title={vehicleLabel}
           >
             <CategoryIcon category={category} color={color} className="h-6 w-6" />
           </span>
         )}
-          <span className="trip-line absolute w-2 opacity-45" style={{ top: lineTop, height: cut - lineTop, backgroundColor: color, boxShadow: sides(color) }} />
-          <span className="trip-line absolute w-2" style={{ top: cut, height: lineBottom - cut, backgroundColor: color, boxShadow: sides(color) }} />
+          <span className="trip-line absolute w-2 opacity-45" style={{ top: lineTop, height: cut - lineTop, backgroundColor: color }} />
+          <span className="trip-line absolute w-2" style={{ top: cut, height: lineBottom - cut, backgroundColor: color }} />
           <span
             className={`relative self-center rounded-full border-2 bg-surface ${highlighted ? 'h-4 w-4' : 'h-2.5 w-2.5'} ${order == null ? '' : 'dot-in'}`}
             // A passed stop's ring is paler, the dot itself stays solid: see-through, the line's end showed inside the first one
-            style={{ backgroundColor: nearBlack(color) ? 'var(--line-inside)' : undefined, borderColor: highlighted && !nearBlack(color) ? 'var(--color-label)' : passed ? `color-mix(in srgb, ${color} 45%, var(--color-surface))` : color }}
+            style={{ borderColor: highlighted ? 'var(--color-label)' : passed ? `color-mix(in srgb, ${color} 45%, var(--color-surface))` : color }}
           />
         </span>
         <span className={`mr-2 flex min-w-0 flex-1 items-center gap-1.5 ${comes} ${passed ? 'opacity-45' : ''}`}>

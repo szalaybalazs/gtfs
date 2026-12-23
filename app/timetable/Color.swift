@@ -52,23 +52,18 @@ struct TroubleChip: View {
 }
 
 extension Color {
-    /// The night buses' colour, or nearly: not seen on a dark background without `lineEdge`
+    /// The night buses' colour, or nearly: not seen on black without `lineEdge`
     static func nearBlack(_ hex: String) -> Bool {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         UIColor(Color(hex: hex)).getRed(&r, green: &g, blue: &b, alpha: &a)
         return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.12
     }
 
-    /// The thin border that shows a nearly black line in dark mode; its colour is never changed (owner, 2026-12-23). Clear for every other
+    /// The thin border that shows a nearly black badge on the pure black behind the cards, in dark mode (`onBlack`); its colour is
+    /// never changed. Not on a card or along a line: there it is seen without (owner, 2026-12-23). Clear for every other
     static func lineEdge(_ hex: String?) -> Color {
         guard nearBlack(hex ?? "#000000") else { return .clear }
         return Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.45) : .clear })
-    }
-
-    /// What is inside a line's rings and behind its pictogram: the card's colour, white where the line is black on dark
-    static func lineInside(_ hex: String?, card: Color) -> Color {
-        guard nearBlack(hex ?? "#000000") else { return card }
-        return Color(UIColor { $0.userInterfaceStyle == .dark ? .white : UIColor(card).resolvedColor(with: $0) })
     }
 
     /// On a map, where a line has no border: a nearly black one is a grey in dark mode
