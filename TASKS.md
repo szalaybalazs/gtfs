@@ -1371,3 +1371,9 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Sheets:** every one the system's own bottom sheet (`formSheet`), the same everywhere. Replace what is left of our own (`Modal`, hand-drawn drags) where
   it costs more than the system's.
 - **Speed:** measured on the Redmi 9A (release build, `dumpsys gfxinfo`), before and after; no page worse.
+
+## T-90: Web: no bottom sheets of our own
+- **Status:** todo, to be confirmed by the owner (idea, 2026-12-23): with apps on both phones few will use the web on a phone, and hand-made sheets are
+  costly to keep and make no sense on a desktop.
+- **Proposal:** one plain window on the browser's own `<dialog>` for all of them (Escape, focus and the backdrop come from the browser): in the
+  middle on a wide screen, at the bottom on a narrow one, without dragging. `useDragDown` and the drag code of the map's sheet go.
