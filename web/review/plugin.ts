@@ -12,7 +12,7 @@ type Decision = { set: string; article: boolean; note?: string }
 
 const decisions = (): Record<string, Decision> => (existsSync(DONE) ? JSON.parse(readFileSync(DONE, 'utf8')) : {})
 /** One list a line, as the file is */
-const print = (o: Lists) =>
+export const print = (o: Lists) =>
   `{\n${Object.entries(o).map(([k, v]) => `  ${JSON.stringify(k)}: ${k === 'names' || k === 'article' ? `{\n${Object.entries(v as object).map(([a, b]) => `    ${JSON.stringify(a)}: ${line(b)}`).join(',\n')}\n  }` : line(v)}`).join(',\n')}\n}\n`
 const line = (v: unknown): string => (Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(', ')}]` : v && typeof v === 'object' ? `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${JSON.stringify(x)}`).join(', ')}}` : JSON.stringify(v))
 

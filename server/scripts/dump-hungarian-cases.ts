@@ -2,7 +2,7 @@
 // comparing with the iOS twin: app/parity/hungarian/run.sh calls it.
 // Usage (from server/): npx tsx scripts/dump-hungarian-cases.ts <folder>   writes names.txt, lines.txt and expected.txt there (~5 s)
 //        npx tsx scripts/dump-hungarian-cases.ts --review   writes web/review/names.json, BKK's and HÉV's stop names and their
-//        lines for the review page (~40 s): run it after a new timetable
+//        lines for the review page, and the short forms of two-part names into both hungarian.json (~40 s): run it after a new timetable
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildStopsSnapshot } from "../src/common/stopsSnapshot.ts";
@@ -31,6 +31,28 @@ if (review) {
   const listed = new Set<string>(Object.values(lists.names as Record<string, string[]>).flat());
   const names = [...at].filter(([name, lines]) => listed.has(name) || [...lines].some(isCity)).sort(([a], [b]) => a.localeCompare(b, "hu"));
   const used = [...new Set(names.flatMap(([, lines]) => [...lines]))], index = new Map(used.map((r, i) => [r, i]));
+  // What a two-part name is called in a sentence (T-87): the first of "A - B", the place in "Town, place", one street of a corner;
+  // only where no other stop on one of the same lines could be meant by it (nor by the part another name is cut to)
+  const word = (s: string) => s.toLowerCase().split(/[\s-]/).at(-1)!;
+  const known = new Set<string>([...lists.near, ...lists.onWords]), areas = new Set(["telep", "lakótelep", "lakópark"]);
+  const isTown = (s: string) => lists.names.on.includes(s) || lists.names.in.includes(s) || areas.has(word(s)) || !known.has(word(s));
+  const parts = (n: string): string[] => {
+    if (n.includes("/")) return n.split("/").map((p) => p.trim());
+    if (/\s-\s/.test(n)) return [spoken(n.split(/\s-\s/)[0])];
+    const [head, ...tail] = n.split(",").map((p) => p.trim());
+    return tail.length ? [isTown(head) ? tail.join(", ") : head] : [n];
+  };
+  const called = new Map<string, string[]>();
+  for (const n of at.keys()) for (const p of new Set([n, ...parts(n)].map((x) => x.toLowerCase()))) called.set(p, [...(called.get(p) ?? []), n]);
+  const clear = (n: string, p: string) => !called.get(p.toLowerCase())!.some((m) => m !== n && [...at.get(m)!].some((l) => at.get(n)!.has(l)));
+  const short: Record<string, string> = {};
+  for (const [n] of names) {
+    const p = parts(n).find((x) => x !== n && clear(n, x));
+    if (p) short[n] = p;
+  }
+  const { print } = await import(new URL("../../web/review/plugin.ts", import.meta.url).href);
+  for (const f of ["../../shared/src/hungarian.json", "../../app/timetable/hungarian.json"]) writeFileSync(new URL(f, import.meta.url), print({ ...lists, short }));
+  console.log(`${Object.keys(short).length} two-part names have a short form`);
   const rows = names.map(([name, lines]) => `  ${JSON.stringify(name)}: ${JSON.stringify([...lines].map((l) => index.get(l)))}`);
   writeFileSync(new URL("../../web/review/names.json", import.meta.url), `{\n "routes": [\n${used.map((r) => `  ${JSON.stringify(routes[r])}`).join(",\n")}\n ],\n "names": {\n${rows.join(",\n")}\n }\n}\n`);
   console.log(`${names.length} names, ${used.length} lines written to web/review/names.json; listed but no such stop: ${[...listed].filter((n) => !at.has(n)).join(", ") || "none"}`);

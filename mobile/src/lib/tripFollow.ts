@@ -235,7 +235,8 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
     line: ride.line,
     lineColor: hex(route.color, '#6b7280'),
     lineTextColor: hex(route.textColor, '#ffffff'),
-    detail: wrong ?? plan,
+    // (closed, its chip stands beside it)
+    detail: trouble ? troubleText(tf, trouble, true) : plan,
     oldDetail: plan,
     knownAt: now,
     boardAt,

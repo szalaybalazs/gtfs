@@ -85,7 +85,7 @@ export function TroubleCard({ trouble, canCatch, onOthers }: { trouble: Trouble;
         {/* The state as a solid chip, the sentence in the text's own colour: coloured text didn't read (owner, 2026-12-18) */}
         <span className="min-w-0">
           <span className={`inline-block rounded-full px-2 py-px text-[12px] font-semibold ${trouble.kind === 'risky' ? 'bg-[#f59e0b] text-black' : 'bg-[#dc2626] text-white'}`}>{t(`journey.word.${trouble.kind}`)}</span>
-          <span className="mt-1.5 block text-[15px] font-medium">{troubleText(t, trouble)}</span>
+          <span className="mt-1.5 block text-[15px] font-medium">{troubleText(t, trouble, true)}</span>
         </span>
         <span className="shrink-0 text-[15px] font-semibold text-accent">{t('journey.others')}</span>
       </button>

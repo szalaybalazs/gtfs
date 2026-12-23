@@ -9,13 +9,13 @@
 import Foundation
 
 struct Hungarian {
-    /// Where (Albertfalván), to (Albertfalvára), from (Albertfalváról); reach: walking to the stop, not the place (az Albertfalva megállóhoz)
+    /// Where (Albertfalván), to (Albertfalvára), from (Albertfalváról); reach: walking to the stop, not the place (az Albertfalva, a Batthyány tér megállóhoz)
     enum Case: Int { case at, to, from, reach }
     private enum Harmony { case back, front, round }
     private struct Lists: Decodable {
         struct Names: Decodable { let near: Set<String>, on: Set<String>, stop: Set<String>, `in`: Set<String> }
         struct Article: Decodable { let yes: Set<String>, no: Set<String>, noWords: Set<String> }
-        let near: Set<String>, onWords: Set<String>, names: Names, article: Article, stems: [String: String], back: Set<String>, front: Set<String>
+        let near: Set<String>, onWords: Set<String>, names: Names, article: Article, stems: [String: String], short: [String: String], streets: Set<String>, back: Set<String>, front: Set<String>
     }
 
     /// (without its list every name says "megállónál")
@@ -24,7 +24,7 @@ struct Hungarian {
     private let lists: Lists
     init(_ data: Data?) {
         lists = data.flatMap { try? JSONDecoder().decode(Lists.self, from: $0) }
-            ?? Lists(near: [], onWords: [], names: .init(near: [], on: [], stop: [], in: []), article: .init(yes: [], no: [], noWords: []), stems: [:], back: [], front: [])
+            ?? Lists(near: [], onWords: [], names: .init(near: [], on: [], stop: [], in: []), article: .init(yes: [], no: [], noWords: []), stems: [:], short: [:], streets: [], back: [], front: [])
     }
 
     private static let vowels = "aáeéiíoóöőuúüű"
@@ -90,15 +90,26 @@ struct Hungarian {
         return lists.stems[word].map { s.dropLast(word.count) + $0 } ?? s
     }
 
+    /// A corner of two streets: Baross utca / Fóti út.
+    private func corner(_ s: String) -> [String]? {
+        let two = s.components(separatedBy: "/").map { $0.trimmingCharacters(in: .whitespaces) }
+        return two.count == 2 && two.allSatisfy { !$0.contains(",") && lists.streets.contains(lastWord($0)) } ? two : nil
+    }
+
     /// "a Batthyány térnél", "Csillaghegyre", "a Gyömrői út 105. megállótól"
     func stop(_ name: String, _ form: Case) -> String {
-        let s = spoken(name), h = harmony(s), back = h == .back, at = form == .reach ? 1 : form.rawValue, names = lists.names
+        // (a two-part name as it is said, T-87: Szent Gellért tér - Műegyetem)
+        let full = spoken(name), s = lists.short[full] ?? full
+        if let two = corner(s) {
+            return two.map { article($0) + " " + $0 }.joined(separator: " és ") + " " + ["sarkán", "sarkára", "sarkáról", "sarkához"][form.rawValue]
+        }
+        let h = harmony(s), back = h == .back, at = form == .reach ? 1 : form.rawValue, names = lists.names
         let the = hasArticle(s) ? article(s) + " " : ""
-        if form == .reach, names.on.contains(s) || names.in.contains(s) {
+        // (a station is a stop already: a Déli pályaudvarhoz)
+        if form == .reach, !["állomás", "megállóhely", "pályaudvar"].contains(where: s.lowercased().hasSuffix) {
             return article(s) + " " + s + " megállóhoz"
         }
-        // (walking to it, a square is still reached: a Batthyány térhez érsz)
-        if names.on.contains(s) || (form != .reach && byWord(s, lists.onWords)) {
+        if names.on.contains(s) || byWord(s, lists.onWords) {
             if form == .at {
                 if let c = s.lowercased().last, Self.vowels.contains(c) { return the + long(s) + "n" }
                 return the + stem(s) + (back ? "on" : h == .round ? "ön" : "en")
@@ -106,7 +117,7 @@ struct Hungarian {
             return the + long(s) + (at == 1 ? (back ? "ra" : "re") : back ? "ról" : "ről")
         }
         if names.in.contains(s) { return the + long(s) + (back ? ["ban", "ba", "ból"] : ["ben", "be", "ből"])[at] }
-        if names.near.contains(s) || byWord(s, lists.near) || byWord(s, lists.onWords) {
+        if names.near.contains(s) || byWord(s, lists.near) {
             return the + (letters(s) ? s + "-" : long(s)) + (back ? ["nál", "hoz", "tól"] : ["nél", h == .round ? "höz" : "hez", "től"])[at]
         }
         return the + s + " " + ["megállónál", "megállóhoz", "megállótól"][at]

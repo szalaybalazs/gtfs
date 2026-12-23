@@ -178,7 +178,7 @@ private struct WholeJourney: View {
                 // The state as a solid chip, the sentence in the text's own colour: coloured text didn't read, least of all in the dark (owner, 2026-12-18)
                 VStack(alignment: .leading, spacing: 6) {
                     TroubleChip(word: trouble.word, risky: trouble.kind == .risky)
-                    Text(trouble.text).font(.app(size: 15, weight: .medium)).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                    Text(trouble.text(chip: true)).font(.app(size: 15, weight: .medium)).foregroundStyle(.primary).multilineTextAlignment(.leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text("Other ways on").font(.app(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
@@ -302,12 +302,14 @@ extension JourneyTrouble {
         case .risky: tr("Risky")
         }
     }
-    var text: String {
+    var text: String { text(chip: false) }
+    /// `chip`: its word stands beside it, so a risky change doesn't say it again (Hungarian)
+    func text(chip: Bool) -> String {
         let line = ride.line.shortName ?? ride.line.routeId, stop = stopPhrase(ride.from.name ?? "", .at)
         return switch kind {
         case .cancelled: tr("\(line) is cancelled")
         case .missed: tr("You won’t catch \(linePhrase(line)) at \(stop)")
-        case .risky: tr("Risky change at \(stop)")
+        case .risky: chip ? tr("Risky change at \(stop) (beside its chip)") : tr("Risky change at \(stop)")
         }
     }
 }

@@ -99,7 +99,7 @@ function Page({ a }: { a: ActiveJourney }) {
                   <View style={{ borderRadius: 999, backgroundColor: trouble.kind === 'risky' ? '#f59e0b' : '#dc2626', paddingHorizontal: 8, paddingVertical: 2 }}>
                     <Text style={{ color: trouble.kind === 'risky' ? '#000000' : '#ffffff', fontSize: 12, fontWeight: '600' }}>{t(`journey.word.${trouble.kind}`)}</Text>
                   </View>
-                  <Text style={{ color: c.label, fontSize: 15, fontWeight: '500' }}>{breakable(troubleText(t, trouble))}</Text>
+                  <Text style={{ color: c.label, fontSize: 15, fontWeight: '500' }}>{breakable(troubleText(t, trouble, true))}</Text>
                 </View>
                 <Text style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>{t('journey.others')}</Text>
               </Pressable>

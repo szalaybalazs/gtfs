@@ -4020,7 +4020,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Más út %@"
+            "value" : "Más lehetőségek %@ indulva"
           }
         },
         "pt-PT" : {
@@ -4279,7 +4279,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ha %2$lld perc alatt %1$@ érsz, %3$lld perccel előbb érkezel"
+            "value" : "%2$lld perc alatt oda kell érned %1$@, így %3$lld perccel előbb érkezel"
           }
         },
         "pt-PT" : {
@@ -4296,7 +4296,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ha %2$lld perc alatt %1$@ érsz, még eléred"
+            "value" : "%2$lld perc alatt oda kell érned %1$@, hogy még elérd"
           }
         },
         "pt-PT" : {
@@ -4517,7 +4517,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Necces átszállás"
+            "value" : "Kevés idő az átszállásra"
           }
         },
         "pt-PT" : {
@@ -4534,7 +4534,30 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Necces átszállás %@"
+            "value" : "Szoros átszállás %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transbordo arriscado em %@"
+          }
+        }
+      }
+    },
+    "Risky change at %@ (beside its chip)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Risky change at %@"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Átszállás %@"
           }
         },
         "pt-PT" : {
@@ -6293,7 +6316,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nem éred el %@ %@"
+            "value" : "Valószínűleg nem éred el %1$@"
           }
         },
         "pt-PT" : {
@@ -6310,7 +6333,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ezt az átszállást nem éred el"
+            "value" : "Valószínűleg nem éred el ezt az átszállást"
           }
         },
         "pt-PT" : {
@@ -6344,7 +6367,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Necces"
+            "value" : "Szoros"
           }
         },
         "pt-PT" : {

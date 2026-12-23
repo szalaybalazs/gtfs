@@ -365,6 +365,7 @@ export const pt: Record<MessageKey, Message> = {
   'plan.pickEnds': 'Escolha o destino.',
   'plan.spare': '{n} min de folga',
   'plan.riskyAt': 'Transbordo arriscado em {stop}',
+  'plan.changeAt': 'Transbordo arriscado em {stop}',
   'plan.risky': 'Transbordo arriscado',
   'plan.change': 'Transbordo aqui',
   'plan.missed': 'Não vai conseguir este transbordo',

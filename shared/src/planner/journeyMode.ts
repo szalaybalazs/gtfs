@@ -89,9 +89,10 @@ export function stepText(t: TFunction, j: Journey, baseMs: number, { step, troub
   return say ? { title, detail: troubleText(t, trouble), tone: trouble.kind === 'risky' ? 'risky' : 'late' } : { title, detail, tone: null }
 }
 
-export function troubleText(t: TFunction, { kind, ride }: Trouble) {
+/** `chip`: the state's own word stands beside it, so a risky change doesn't say it again (Hungarian) */
+export function troubleText(t: TFunction, { kind, ride }: Trouble, chip = false) {
   const stop = stopPhrase(t.locale, ride.from.name, 'at')
-  return kind === 'cancelled' ? t('journey.cancelled', { line: ride.line }) : kind === 'missed' ? t('journey.missed', { line: linePhrase(t.locale, ride.line), stop }) : t('plan.riskyAt', { stop })
+  return kind === 'cancelled' ? t('journey.cancelled', { line: ride.line }) : kind === 'missed' ? t('journey.missed', { line: linePhrase(t.locale, ride.line), stop }) : t(chip ? 'plan.changeAt' : 'plan.riskyAt', { stop })
 }
 
 /** "I caught it" makes sense from this long before the vehicle leaves: the warning can come long before */

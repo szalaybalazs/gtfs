@@ -1334,17 +1334,20 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Owner's rule (2026-12-23):** a town or a part of the city takes -on/-en (or -ban/-ben) without an article, also at HÉV stops and in double names;
   anything else -nál/-nél (Cinkota alsónál, a Sörgyárnál). Árpádföld keeps -nál by choice.
 - **Company names (owner, 2026-12-23):** the name with "megállónál" (az Orion megállónál, a Tungsram megállónál). BudaPart is a proper name and keeps -nál.
-- **By last word:** each word is -nál, -on (`onWords`: a Batthyány téren) or neither; walking there stays "a Batthyány térhez érsz".
-- **"Ha … érsz, még eléred"** is about walking to the stop, not the place: "az Albertfalva megállóhoz érsz" for names with -on or -ban (owner, 2026-12-23).
+- **By last word:** each word is -nál, -on (`onWords`: a Batthyány téren) or neither.
+- **Wording (owner, 2026-12-23):** "4 perc alatt oda kell érned a Batthyány tér megállóhoz, így 6 perccel előbb érkezel" (always "megállóhoz", but stations);
+  chip "Szoros" with "Átszállás a Batthyány téren"; chip "Lekésed" with "Valószínűleg nem éred el az 56-ost"; "Más lehetőségek a Batthyány térről indulva".
 - **"You're there" with the stop** is only in Android's notification; the others show the stop under it, without an ending.
 - **Fallback:** today's wording for a name no rule covers: house numbers, abbreviations ("Isk.", "Zrt."), slashes.
 - **Exceptions known:** híd takes back vowels, Sashalom → Sashalmon, settlements and districts by hand (about 40-50 in BKK, about 1,100 train stations),
   "vá." is vasútállomás and stays. Also fixes "a MNB" (az MNB).
 
 ## T-87: Stop names made of two places in a Hungarian sentence
-- **Status:** todo (owner's note from the review, 2026-12-23)
-- **What:** "Szent Gellért tér - Műegyetem" now says "a Szent Gellért tér - Műegyetemnél"; "a Szent Gellért téren" could be right too. Decide how names
-  with " - " (and the slashes, which keep "megállónál") are said: the whole, or one part of it.
+- **Status:** built on all three 2026-12-23 (owner's note from the review); not seen in the apps
+- **Rule:** only in Hungarian sentences; lists, headings and the map keep the full name. "Szent Gellért tér - Műegyetem" is "a Szent Gellért téren", "Békásmegyer,
+  Újmegyeri tér" "az Újmegyeri téren", "Budafoki út / Karinthy Frigyes út" "a Karinthy Frigyes útnál".
+- **Not when unclear:** if another stop on one of the same lines could be meant, a name with a comma stays whole, and a street corner is "a Baross utca és a
+  Fóti út sarkán". The 247 short forms are `short` in `hungarian.json`, written by `dump-hungarian-cases.ts --review` (again after a new timetable).
 
 ## T-88: "Use colloquialisms" switch, with crowdsourced names
 - **Status:** todo (owner's idea, 2026-12-23)

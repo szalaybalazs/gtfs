@@ -4,7 +4,7 @@ import data from './hungarian.json' with { type: 'json' }
 // rules here; which names take which set, and the irregular ones, are in hungarian.json. Mirrored in the iOS app
 // (Models/Hungarian.swift): after changing either run app/parity/hungarian/run.sh.
 
-/** Where (Albertfalván), to (Albertfalvára), from (Albertfalváról); reach: walking to the stop, not the place (az Albertfalva megállóhoz) */
+/** Where (Albertfalván), to (Albertfalvára), from (Albertfalváról); reach: walking to the stop, not the place (az Albertfalva, a Batthyány tér megállóhoz) */
 export type Case = 'at' | 'to' | 'from' | 'reach'
 type Harmony = 'back' | 'front' | 'round'
 
@@ -13,6 +13,9 @@ const NEAR = lower(data.near), ON = lower(data.onWords), BACK = lower(data.back)
 const NAMES = { near: new Set(data.names.near), on: new Set(data.names.on), stop: new Set<string>(data.names.stop), in: new Set(data.names.in) }
 const ARTICLE = { yes: new Set<string>(data.article.yes), no: new Set<string>(data.article.no), noWords: lower(data.article.noWords) }
 const STEMS: Record<string, string> = data.stems
+/** Two-part names BKK's lines have, as they are said (T-87), where no other stop on the same lines could be meant: Szent Gellért tér - Műegyetem */
+const SHORT: Record<string, string> = data.short
+const STREETS = lower(data.streets)
 
 /** The last word's: its last vowel decides, but i and í leave it to the one before */
 function harmony(name: string): Harmony {
@@ -50,6 +53,12 @@ export const spoken = (name: string) => name.replace(/\s*(\([^)]*\)|\[[^\]]*\])/
 
 /** By its last word, unless the name itself is listed */
 const byWord = (s: string, words: Set<string>) => !NAMES.near.has(s) && !NAMES.stop.has(s) && !NAMES.in.has(s) && !/[/,]/.test(s) && words.has(s.toLowerCase().split(/[\s-]/).at(-1)!)
+const lastOf = (s: string) => s.toLowerCase().split(/[\s-]/).at(-1)!
+/** A corner of two streets: Baross utca / Fóti út */
+const corner = (s: string) => {
+  const two = s.split(/\s*\/\s*/)
+  return two.length === 2 && two.every((p) => !p.includes(',') && STREETS.has(lastOf(p))) ? two : null
+}
 const nearly = (s: string) => NAMES.near.has(s) || byWord(s, NEAR)
 
 /** Places that take -on or -ban have no article (Csillaghegyen), the others do (a Batthyány térnél), but for those listed */
@@ -75,16 +84,18 @@ function stem(s: string) {
 
 /** "a Batthyány térnél", "Csillaghegyre", "a Gyömrői út 105. megállótól" */
 export function hungarianStop(name: string, form: Case) {
-  const s = spoken(name), h = harmony(s), back = h === 'back', at = { at: 0, to: 1, from: 2, reach: 1 }[form]
+  const full = spoken(name), s = SHORT[full] ?? full, two = corner(s)
+  if (two) return `${article(two[0])} ${two[0]} és ${article(two[1])} ${two[1]} ${['sarkán', 'sarkára', 'sarkáról', 'sarkához'][['at', 'to', 'from', 'reach'].indexOf(form)]}`
+  const h = harmony(s), back = h === 'back', at = { at: 0, to: 1, from: 2, reach: 1 }[form]
   const the = hasArticle(s) ? `${article(s)} ` : ''
-  if (form === 'reach' && (NAMES.on.has(s) || NAMES.in.has(s))) return `${article(s)} ${s} megállóhoz`
-  // (walking to it, a square is still reached: a Batthyány térhez érsz)
-  if (NAMES.on.has(s) || (form !== 'reach' && byWord(s, ON))) {
+  // (a station is a stop already: a Déli pályaudvarhoz)
+  if (form === 'reach' && !/(állomás|megállóhely|pályaudvar)$/i.test(s)) return `${article(s)} ${s} megállóhoz`
+  if (NAMES.on.has(s) || byWord(s, ON)) {
     if (form === 'at') return `${the}${/[aáeéiíoóöőuúüű]$/i.test(s) ? `${long(s)}n` : `${stem(s)}${back ? 'on' : h === 'round' ? 'ön' : 'en'}`}`
     return `${the}${long(s)}${at === 1 ? (back ? 'ra' : 're') : back ? 'ról' : 'ről'}`
   }
   if (NAMES.in.has(s)) return the + long(s) + (back ? ['ban', 'ba', 'ból'] : ['ben', 'be', 'ből'])[at]
-  if (nearly(s) || byWord(s, ON)) return `${the}${letters(s) ? `${s}-` : long(s)}${(back ? ['nál', 'hoz', 'tól'] : ['nél', h === 'round' ? 'höz' : 'hez', 'től'])[at]}`
+  if (nearly(s)) return `${the}${letters(s) ? `${s}-` : long(s)}${(back ? ['nál', 'hoz', 'tól'] : ['nél', h === 'round' ? 'höz' : 'hez', 'től'])[at]}`
   return `${the}${s} ${['megállónál', 'megállóhoz', 'megállótól'][at]}`
 }
 
