@@ -675,5 +675,553 @@
  "Tököl": {
   "set": "on",
   "article": false
+ },
+ "Törökbálint": {
+  "set": "on",
+  "article": false
+ },
+ "Újpalota": {
+  "set": "on",
+  "article": false
+ },
+ "Újpest": {
+  "set": "on",
+  "article": false
+ },
+ "Üröm": {
+  "set": "on",
+  "article": false
+ },
+ "Vecsés": {
+  "set": "on",
+  "article": false
+ },
+ "Aranyvölgy": {
+  "set": "in",
+  "article": false
+ },
+ "Budatétény": {
+  "set": "in",
+  "article": false
+ },
+ "Hűvösvölgy": {
+  "set": "in",
+  "article": false
+ },
+ "Kútvölgy": {
+  "set": "on",
+  "article": false
+ },
+ "Zugló": {
+  "set": "in",
+  "article": false
+ },
+ "Akadémia": {
+  "set": "near",
+  "article": true
+ },
+ "Állatkert": {
+  "set": "near",
+  "article": true
+ },
+ "Aquincum": {
+  "set": "near",
+  "article": true
+ },
+ "Astoria": {
+  "set": "near",
+  "article": true
+ },
+ "Autópiac": {
+  "set": "near",
+  "article": true
+ },
+ "Budagyöngye": {
+  "set": "near",
+  "article": true
+ },
+ "BudaPart": {
+  "set": "near",
+  "article": true
+ },
+ "Élessarok": {
+  "set": "near",
+  "article": true
+ },
+ "Fenyőgyöngye": {
+  "set": "near",
+  "article": true
+ },
+ "Filatorigát": {
+  "set": "near",
+  "article": true
+ },
+ "Gumigyár": {
+  "set": "near",
+  "article": true
+ },
+ "Halászbástya": {
+  "set": "near",
+  "article": true
+ },
+ "Honvédkórház": {
+  "set": "near",
+  "article": true
+ },
+ "Infopark": {
+  "set": "near",
+  "article": true
+ },
+ "Közvágóhíd": {
+  "set": "near",
+  "article": true
+ },
+ "MNB": {
+  "set": "near",
+  "article": true
+ },
+ "Népliget": {
+  "set": "near",
+  "article": true
+ },
+ "Normafa": {
+  "set": "near",
+  "article": true
+ },
+ "Oktogon": {
+  "set": "near",
+  "article": true
+ },
+ "Opera": {
+  "set": "near",
+  "article": true
+ },
+ "Orion": {
+  "set": "near",
+  "article": true
+ },
+ "Papírgyár": {
+  "set": "near",
+  "article": true
+ },
+ "Pünkösdfürdő": {
+  "set": "near",
+  "article": true
+ },
+ "Repülőmúzeum": {
+  "set": "near",
+  "article": true
+ },
+ "Szabadkikötő": {
+  "set": "near",
+  "article": true
+ },
+ "Szépjuhászné": {
+  "set": "near",
+  "article": true
+ },
+ "Tungsram": {
+  "set": "stop",
+  "article": true
+ },
+ "Uránia": {
+  "set": "near",
+  "article": true
+ },
+ "Városkút": {
+  "set": "near",
+  "article": true
+ },
+ "Városmajor": {
+  "set": "near",
+  "article": true
+ },
+ "Vasútmúzeum": {
+  "set": "near",
+  "article": true
+ },
+ "Vígszínház": {
+  "set": "near",
+  "article": true
+ },
+ "Virányos": {
+  "set": "near",
+  "article": true
+ },
+ "Víztorony": {
+  "set": "near",
+  "article": true
+ },
+ "…határút": {
+  "set": "near",
+  "article": true
+ },
+ "…bekötőút": {
+  "set": "near",
+  "article": true
+ },
+ "…híd": {
+  "set": "near",
+  "article": true
+ },
+ "…park": {
+  "set": "near",
+  "article": true
+ },
+ "…parkja": {
+  "set": "near",
+  "article": true
+ },
+ "…liget": {
+  "set": "near",
+  "article": true
+ },
+ "…erdő": {
+  "set": "near",
+  "article": false
+ },
+ "…part": {
+  "set": "on",
+  "article": true
+ },
+ "…árok": {
+  "set": "near",
+  "article": true
+ },
+ "…patak": {
+  "set": "near",
+  "article": true
+ },
+ "…forrás": {
+  "set": "near",
+  "article": true
+ },
+ "…barlang": {
+  "set": "near",
+  "article": true
+ },
+ "…városkapu": {
+  "set": "near",
+  "article": false
+ },
+ "…sorompó": {
+  "set": "near",
+  "article": true
+ },
+ "…átjáró": {
+  "set": "near",
+  "article": true
+ },
+ "…felüljáró": {
+  "set": "near",
+  "article": true
+ },
+ "…aluljáró": {
+  "set": "near",
+  "article": true
+ },
+ "…csomópont": {
+  "set": "near",
+  "article": true
+ },
+ "…elágazás": {
+  "set": "near",
+  "article": true
+ },
+ "…negyed": {
+  "set": "near",
+  "article": true
+ },
+ "…telep": {
+  "set": "near",
+  "article": true
+ },
+ "…lakótelep": {
+  "set": "near",
+  "article": true
+ },
+ "…lakópark": {
+  "set": "near",
+  "article": true
+ },
+ "…tanya": {
+  "set": "near",
+  "article": true
+ },
+ "…kórház": {
+  "set": "near",
+  "article": true
+ },
+ "…klinikák": {
+  "set": "near",
+  "article": true
+ },
+ "…intézet": {
+  "set": "near",
+  "article": true
+ },
+ "…intézete": {
+  "set": "near",
+  "article": true
+ },
+ "…rendelő": {
+  "set": "near",
+  "article": true
+ },
+ "…szakrendelő": {
+  "set": "near",
+  "article": true
+ },
+ "…rendelőintézet": {
+  "set": "near",
+  "article": true
+ },
+ "…gyógyszertár": {
+  "set": "near",
+  "article": true
+ },
+ "…otthona": {
+  "set": "near",
+  "article": true
+ },
+ "…ház": {
+  "set": "near",
+  "article": true
+ },
+ "…műhelyház": {
+  "set": "near",
+  "article": true
+ },
+ "…üzletház": {
+  "set": "near",
+  "article": true
+ },
+ "…áruház": {
+  "set": "near",
+  "article": true
+ },
+ "…bevásárlóközpont": {
+  "set": "near",
+  "article": true
+ },
+ "…központ": {
+  "set": "near",
+  "article": true
+ },
+ "…városközpont": {
+  "set": "near",
+  "article": true
+ },
+ "…pláza": {
+  "set": "near",
+  "article": true
+ },
+ "…piac": {
+  "set": "near",
+  "article": true
+ },
+ "…piaca": {
+  "set": "near",
+  "article": true
+ },
+ "…vásárcsarnok": {
+  "set": "near",
+  "article": true
+ },
+ "…vasútállomás": {
+  "set": "near",
+  "article": true
+ },
+ "…pályaudvar": {
+  "set": "near",
+  "article": true
+ },
+ "…repülőtér": {
+  "set": "near",
+  "article": true
+ },
+ "…hajóállomás": {
+  "set": "near",
+  "article": true
+ },
+ "…megállóhely": {
+  "set": "near",
+  "article": true
+ },
+ "…garázs": {
+  "set": "near",
+  "article": true
+ },
+ "…autóbuszgarázs": {
+  "set": "near",
+  "article": true
+ },
+ "…kocsiszín": {
+  "set": "near",
+  "article": true
+ },
+ "…járműtelep": {
+  "set": "near",
+  "article": true
+ },
+ "…laktanya": {
+  "set": "near",
+  "article": true
+ },
+ "…iskola": {
+  "set": "near",
+  "article": true
+ },
+ "…óvoda": {
+  "set": "near",
+  "article": true
+ },
+ "…bölcsőde": {
+  "set": "near",
+  "article": true
+ },
+ "…gimnázium": {
+  "set": "near",
+  "article": true
+ },
+ "…egyetem": {
+  "set": "near",
+  "article": true
+ },
+ "…kollégium": {
+  "set": "near",
+  "article": true
+ },
+ "…könyvtár": {
+  "set": "near",
+  "article": true
+ },
+ "…múzeum": {
+  "set": "near",
+  "article": true
+ },
+ "…színház": {
+  "set": "near",
+  "article": true
+ },
+ "…színpad": {
+  "set": "near",
+  "article": true
+ },
+ "…bazilika": {
+  "set": "near",
+  "article": true
+ },
+ "…templom": {
+  "set": "near",
+  "article": true
+ },
+ "…kegytemplom": {
+  "set": "near",
+  "article": true
+ },
+ "…kápolna": {
+  "set": "near",
+  "article": true
+ },
+ "…temető": {
+  "set": "near",
+  "article": true
+ },
+ "…köztemető": {
+  "set": "near",
+  "article": true
+ },
+ "…stadion": {
+  "set": "near",
+  "article": true
+ },
+ "…uszoda": {
+  "set": "near",
+  "article": true
+ },
+ "…sportpálya": {
+  "set": "near",
+  "article": true
+ },
+ "…sporttelep": {
+  "set": "near",
+  "article": true
+ },
+ "…sportközpont": {
+  "set": "near",
+  "article": true
+ },
+ "…sportcentrum": {
+  "set": "near",
+  "article": true
+ },
+ "…fürdő": {
+  "set": "near",
+  "article": true
+ },
+ "…gyógyfürdő": {
+  "set": "near",
+  "article": true
+ },
+ "…strandfürdő": {
+  "set": "near",
+  "article": true
+ },
+ "…csónakház": {
+  "set": "near",
+  "article": true
+ },
+ "…erőmű": {
+  "set": "near",
+  "article": true
+ },
+ "…nyomda": {
+  "set": "near",
+  "article": true
+ },
+ "…villa": {
+  "set": "near",
+  "article": true
+ },
+ "…kastély": {
+  "set": "near",
+  "article": true
+ },
+ "…bazár": {
+  "set": "near",
+  "article": true
+ },
+ "…aréna": {
+  "set": "near",
+  "article": true
+ },
+ "…csárda": {
+  "set": "near",
+  "article": true
+ },
+ "…étterem": {
+  "set": "near",
+  "article": true
+ },
+ "…fogadó": {
+  "set": "near",
+  "article": true
+ },
+ "…vendéglő": {
+  "set": "near",
+  "article": true
+ },
+ "…vám": {
+  "set": "near",
+  "article": true
+ },
+ "…tűzoltóság": {
+  "set": "near",
+  "article": true
+ },
+ "…bíróság": {
+  "set": "near",
+  "article": true
  }
 }
