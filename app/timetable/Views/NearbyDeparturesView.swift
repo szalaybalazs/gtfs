@@ -267,7 +267,7 @@ private struct FreezeButton: View {
             withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 0.7)) { frozen.toggle() }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: "snowflake").font(.system(size: 15, weight: .semibold)).frame(width: 16, height: 16)
+                Image("snow").resizable().renderingMode(.template).scaledToFit().frame(width: 16, height: 16)
                     .rotationEffect(.degrees(reduceMotion ? 0 : (frozen ? 60 : 0)))
                     .keyframeAnimator(initialValue: 1.0, trigger: frozen) { view, s in
                         view.scaleEffect(reduce ? 1 : s)

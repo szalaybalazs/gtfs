@@ -267,7 +267,7 @@ struct StopTimetable: View {
             // The letter takes its line's colour: 22 and 22A share one, the letter says which variant leaves
             let c = chipColor(chip)
             let isSnow = "\u{2744}\u{2745}\u{2746}".contains(v)
-            label = label + (isSnow ? Text(Image(systemName: "snowflake")).font(.app(size: 10)) : Text(v)).font(.app(size: 13, weight: .semibold)).foregroundStyle(isPast ? c.opacity(0.6) : c)
+            label = label + (isSnow ? Text(Image("snow")).font(.app(size: 10)) : Text(v)).font(.app(size: 13, weight: .semibold)).foregroundStyle(isPast ? c.opacity(0.6) : c)
         }
         return label
             .fixedSize()
