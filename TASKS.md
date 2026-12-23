@@ -1333,6 +1333,7 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   left the next ending; the article is a choice of its own (`article` in the list), and the card has the lines that stop there. Each choice is saved into both lists. After a new timetable: `npx tsx scripts/dump-hungarian-cases.ts --review` in `server/`.
 - **Owner's rule (2026-12-23):** a town or a part of the city takes -on/-en (or -ban/-ben) without an article, also at HÉV stops and in double names;
   anything else -nál/-nél (Cinkota alsónál, a Sörgyárnál). Árpádföld keeps -nál by choice.
+- **Company names (owner, 2026-12-23):** the name with "megállónál" (az Orion megállónál, a Tungsram megállónál). BudaPart is a proper name and keeps -nál.
 - **By last word:** each word is -nál, -on (`onWords`: a Batthyány téren) or neither; walking there stays "a Batthyány térhez érsz".
 - **"Ha … érsz, még eléred"** is about walking to the stop, not the place: "az Albertfalva megállóhoz érsz" for names with -on or -ban (owner, 2026-12-23).
 - **"You're there" with the stop** is only in Android's notification; the others show the stop under it, without an ending.
