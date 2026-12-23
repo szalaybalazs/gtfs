@@ -1388,3 +1388,9 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Goes:** `useDragDown`, `useSheetHistory`, the map card's drag code, the `sheet` props of the stop group and trip pages.
 - **Web only:** Android keeps its own system sheets, the map's with the whole stop page included. Pages are drawn in each app, `shared/` holds only logic and
   texts: take out of it only what Android doesn't use either, and type-check `mobile/` afterwards.
+
+## T-91: Web: the Android layout pass, on desktop and phone widths
+- **Status:** todo, after T-89, by the same agent and together with T-90 (owner, 2026-12-23): the same principles likely apply to the web.
+- **Check at** about 375, 768 and 1280 px: compact spacing and type from one design scale, notices after the thing itself, nothing stretched or
+  empty on a wide screen, speed.
+- **Done when:** each page has been seen at the three widths before and after, and the shared parts still suit Android.
