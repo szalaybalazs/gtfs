@@ -112,8 +112,7 @@ private extension JourneyState {
 }
 
 /// How long until the step ends. Counted down by the system, also while the app sleeps: "1 hr, 30 min", then "42 min". With the
-/// app awake (`countdown`, see ContentState): "3 hr" from two hours up, "2½ min" under three minutes ("2 min" in the island, which has
-/// no room for the half), "1:45" under two, "Leaves now" for the last seconds instead of a nought (owner, 2026-12-23).
+/// app awake (`countdown`, see ContentState): "3 hr" from two hours up, "2:45" under three minutes, "Leaves now" for the last seconds instead of a nought (owner, 2026-12-23).
 /// The last walk has none: nobody walks to the second, and there is no hurry any more (owner, 2026-12-18).
 private struct Minutes: View {
     let step: JourneyActivityAttributes.Step?
@@ -129,7 +128,6 @@ private struct Minutes: View {
             }
             // (gone, with nothing after it: a vehicle you didn't catch)
             else if ahead <= -60 { Text(TimeFormat.clock(end)).monospacedDigit().lineLimit(1) }
-            else if !short, let countdown, countdown != "h", countdown != "s" { Text(countdown).monospacedDigit().lineLimit(1) }
             // More than the timer's 12 hours away (a journey for another day read "12 hr"): the day and the time
             else if ahead > 12 * 3600 {
                 Text(end, format: .dateTime.weekday(.abbreviated).hour().minute()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)

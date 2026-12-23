@@ -125,10 +125,10 @@ enum JourneyActivity {
     }
 
     /// How long before a step's end the countdown changes its form: the app looks then (ActiveJourney.run)
-    static let turns: [TimeInterval] = [120, nowS]
+    static let turns: [TimeInterval] = [180, nowS]
     private static let nowS: TimeInterval = 10
 
-    /// Whole hours from two hours up, half minutes under three, seconds under two, "now" at the end: what the system's countdown
+    /// Whole hours from two hours up, "2:45" under three minutes (owner, 2026-12-23), "now" at the end: what the system's countdown
     /// can't change to by itself is told only while the app is kept awake. A walk has none.
     private static func countdown(_ step: JourneyActivityAttributes.Step?) -> String? {
         guard let step, step.kind != .walk else { return nil }
@@ -136,12 +136,7 @@ enum JourneyActivity {
         // (nobody will be there to go over to seconds: they run from the start, or the last minute would read "0 min")
         guard JourneyAwake.shared.running else { return s > 0 && s < 3600 ? "s" : nil }
         if s >= 2 * 3600 { return "h" }
-        if s >= 180 || s <= 0 { return nil }
-        if s <= nowS + 0.5 { return "now" }
-        if s <= 120.5 { return "s" }
-        // (behind, the app looks only now and then: half minutes would stand still)
-        if JourneyAwake.shared.behind { return nil }
-        let c = Countdown.upcoming(s)
-        return [c.value, c.unit].compactMap { $0 }.joined(separator: " ")
+        if s > 180.5 || s <= 0 { return nil }
+        return s <= nowS + 0.5 ? "now" : "s"
     }
 }
