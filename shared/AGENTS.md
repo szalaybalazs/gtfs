@@ -8,6 +8,7 @@ the `.ts` sources). pnpm workspace at the repo root.
   timers, TextDecoder). Anything else (storage, files, device language, location, foreground events, analytics) goes
   through `src/platform.ts`, which each app installs before any shared module runs (`web/src/platform.ts`).
 - React hooks are fine (`react`, `@tanstack/react-query` are peer dependencies); markup is not: UI stays in each app.
+- `src/hungarian.ts` + `.json`: Hungarian endings on stop names and lines; mirrored by iOS, check with `app/parity/hungarian/run.sh` (T-86).
 - `src/schedule/{decode,engine}.ts` are also imported by `server/scripts/check-schedule-parity.ts` and mirrored line by line
   by iOS (`app/timetable/Models/Schedule/`): after changing them run the parity check (server/AGENTS.md).
 - `src/planner/`: offline journey planner ([docs/planner.md](docs/planner.md)). `usePlanner.ts` wires it to the schedule store,

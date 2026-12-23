@@ -1322,13 +1322,16 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Open:** what to say when the station itself was picked.
 
 ## T-86: Hungarian endings on stop names and line numbers
-- **Status:** todo, designed 2026-12-23; the forms for squares and the place of the exceptions list need the owner's yes
+- **Status:** built on all three 2026-12-23, squares as "térnél" (owner); not seen in the apps; the exceptions wait for the owner's review
 - **Why (owner):** "Nem éred el az 56-ost Hűvösvölgynél" instead of "56: ezt nem éred el Hűvösvölgy megállónál", in all five sentences: missed change,
   risky change, "ha … érsz, még eléred", other ways on from, arrived.
 - **Forms:** where (-nál/-nél), to (-hoz/-hez/-höz), from (-tól/-től), the article (a/az/none), the line number's object form (56-ost, M2-est).
   Places that take -ban or -on have their own set (Zuglóban, Csillaghegyen).
-- **How:** a small rule function in `shared/` and its Swift copy, with a check that both give the same for every stop name; only the exceptions are data
-  (name → set, article, stem), one JSON in the repo, bundled in the apps. Nothing on the server but a log line listing new names with no known ending.
+- **How:** the rules are `shared/src/hungarian.ts` and its Swift twin `app/timetable/Models/Hungarian.swift`; the exceptions `hungarian.json` (the app has a
+  copy). `app/parity/hungarian/run.sh` compares both on every stop name and line. Nothing runs on the server.
+- **Review:** `web/review.html` on the dev server (launch.json: hungarian-review, port 5177): one name at a time in the real components, right is good,
+  left the next ending; each choice is saved into both lists. After a new timetable: `npx tsx scripts/dump-hungarian-cases.ts --review` in `server/`.
+- **"You're there" with the stop** is only in Android's notification; the others show the stop under it, without an ending.
 - **Fallback:** today's wording for a name no rule covers: house numbers, abbreviations ("Isk.", "Zrt."), slashes.
 - **Exceptions known:** híd takes back vowels, Sashalom → Sashalmon, settlements and districts by hand (about 40-50 in BKK, about 1,100 train stations),
   "vá." is vasútállomás and stays. Also fixes "a MNB" (az MNB).

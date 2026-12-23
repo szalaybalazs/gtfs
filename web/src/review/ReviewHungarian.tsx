@@ -155,6 +155,7 @@ function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, n
           <Uses key={set} name={card.name} />
         </div>
       </article>
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 space-y-3 bg-canvas/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
       <div className="flex flex-wrap gap-2">
         {options.map((o) => (
           <button key={o} type="button" onClick={() => setSet(o)} aria-pressed={o === set} className={`rounded-full px-3 py-2 text-[15px] font-medium ${o === set ? 'bg-accent text-white' : 'bg-fill'}`}>{LABEL[o]}</button>
@@ -164,6 +165,7 @@ function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, n
       <div className="flex gap-3">
         <button type="button" onClick={next} className="flex-1 rounded-2xl bg-fill py-3 text-[17px] font-semibold">← Másik rag</button>
         <button type="button" onClick={() => void accept()} className="flex-1 rounded-2xl bg-accent py-3 text-[17px] font-semibold text-white">Jó →</button>
+      </div>
       </div>
     </>
   )
