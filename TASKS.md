@@ -1373,7 +1373,13 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Speed:** measured on the Redmi 9A (release build, `dumpsys gfxinfo`), before and after; no page worse.
 
 ## T-90: Web: no bottom sheets of our own
-- **Status:** todo, to be confirmed by the owner (idea, 2026-12-23): with apps on both phones few will use the web on a phone, and hand-made sheets are
-  costly to keep and make no sense on a desktop.
-- **Proposal:** one plain window on the browser's own `<dialog>` for all of them (Escape, focus and the backdrop come from the browser): in the
-  middle on a wide screen, at the bottom on a narrow one, without dragging. `useDragDown` and the drag code of the map's sheet go.
+- **Status:** todo, after T-89 (owner, 2026-12-23): with apps on both phones few will use the web on a phone, and hand-made sheets are costly to keep and
+  make no sense on a desktop.
+- **Rule:** what has a page of its own is opened by navigation; only what belongs to the page you are on stays, as a dialog.
+- **Navigation:** the map's stop and vehicle (tap one: go to the stop's page with its departures, or to the trip's page; Back returns to the map
+  as it was left), the started journey (its own page, from the bar), the planner's place picker with its map.
+- **Dialog:** service changes (they must stay openable from any page), the departure time, what to save as a favourite, a Lines card's lines.
+  One shared component on the browser's `<dialog>` (Escape, focus and the backdrop come from the browser): in the middle on a wide screen,
+  at the bottom on a narrow one, no dragging.
+- **Goes:** `useDragDown`, `useSheetHistory`, the map card's drag code, the `sheet` props of the stop group and trip pages.
+- **Check first:** what the map loses without the card (following a vehicle on the map with its times open), and whether a small label is enough there.
