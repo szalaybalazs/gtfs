@@ -2,15 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { stationQuery } from '@gone/shared/mapData'
-import { boxWith, journeyShape, journeyStops, journeyStopSelection, LABEL_LEFT, labelTops, usesRegional } from '@gone/shared/planner/journeyMap'
+import { boxWith, journeyLabels, journeyShape, journeyStops, journeyStopSelection, usesRegional, type LabelView } from '@gone/shared/planner/journeyMap'
 import { rideRoute } from '@gone/shared/planner/usePlanner'
 import { useWalkPaths } from '@gone/shared/planner/osmFootRouter'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { pathLines } from '@gone/shared/planner/ridePath'
 import { useRegionalLines, useScheduleLines } from '@gone/shared/schedule/store'
-import { LIVE_ICON_HTML, statusCss } from '@gone/shared/realtimeStatus'
+import { LIVE_ICON_HTML } from '@gone/shared/realtimeStatus'
 import { useStopsSnapshot } from '@gone/shared/stopsSnapshot'
-import { formatTime } from '@gone/shared/time'
 import { clearCard, tappedMarker, useGeoJson, useGlMap, useMarkers, VEHICLES_FULL_ZOOM, type HtmlMarker, type LngLat } from '../lib/glmap'
 import { vehicleIcon } from '../lib/mapIcons'
 import { useLatestFix } from '../lib/useGeolocation'
@@ -49,6 +48,7 @@ function walkDots(features: ReturnType<typeof journeyShape>['data']['features'],
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+const WALK_ICON_HTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><circle cx="13" cy="4.5" r="1.75"/><path d="m7 21 3-5.5M17 21l-1.5-5-3.5-3 1-4.5M12 8.5 8.5 10 7.5 13.5M13 8.5l2 3 3 1"/></svg>'
 const vehicleOf = (id: string | null) => (id?.startsWith('veh:') ? id.slice(4) : null)
 
 /**
@@ -75,6 +75,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
   const map = useGlMap(container, { bounds: wide, padding: onClose ? { top: 70, right: 70, bottom: 70, left: 40 } : 36, interactive: !!onClose })
   // Dots are placed again as the zoom changes by a tenth or more, and at rest
   const [zoom, setZoom] = useState<number | null>(null)
+  const [view, setView] = useState<LabelView | null>(null)
   const dots = useMemo(() => (zoom == null ? null : walkDots(data.features, zoom)), [data, zoom])
   useGeoJson(map, 'journey-walk', dots, WALK_LAYER)
   useGeoJson(map, 'journey', data, LAYERS)
@@ -88,47 +89,61 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
       setZoom((z) => (z != null && Math.abs(2 ** (map.getZoom() - z) - 1) < 0.1 ? z : map.getZoom()))
     }
     const rest = () => setZoom(map.getZoom())
+    // The labels: at rest, and while the zoom changes
+    const look = () => {
+      const { lng, lat } = map.getCenter(), box = map.getContainer()
+      setView({ zoom: map.getZoom(), bearing: map.getBearing(), center: [lng, lat], width: box.clientWidth, height: box.clientHeight })
+    }
+    const zooming = () => setView((v) => (v && Math.abs(2 ** (map.getZoom() - v.zoom) - 1) < 0.1 ? v : { zoom: map.getZoom(), bearing: map.getBearing(), center: map.getCenter().toArray(), width: map.getContainer().clientWidth, height: map.getContainer().clientHeight }))
+    look()
     const onClick = () => !tappedMarker() && setSelected(null)
     size()
     map.on('zoom', size)
     map.on('zoomend', rest)
+    map.on('zoom', zooming)
+    map.on('moveend', look)
     map.on('click', onClick)
     return () => {
       map.off('zoom', size)
       map.off('zoomend', rest)
+      map.off('zoom', zooming)
+      map.off('moveend', look)
       map.off('click', onClick)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, !!onClose])
 
   const stops = useMemo(() => journeyStops({ journey, baseMs }), [journey, baseMs])
-  const tops = useMemo(() => labelTops(stops, zoom ?? 12), [stops, zoom])
+  const labels = useMemo(() => (onClose && view ? journeyLabels({ journey, baseMs }, data.features, view, (n) => `${n} ${t('unit.min')}`) : []), [!!onClose, journey, baseMs, data, view, t]) // eslint-disable-line react-hooks/exhaustive-deps
   const fix = useLatestFix()
   const markers = useMemo<HtmlMarker[]>(() => {
     const big = !!onClose
     const out: HtmlMarker[] = stops.map((s) => {
-      const css = statusCss[s.status]
-      const label = big && s.told
-        ? `<div style="position:absolute;left:${LABEL_LEFT}px;top:${tops.get(s.key) ?? 2}px;width:max-content;font:600 11px/18px system-ui;padding:0 5px;border-radius:5px;background:rgb(255 255 255/.92);color:${css === 'inherit' ? '#111' : css}"><div style="display:flex;align-items:center;gap:2px">${s.since != null ? `<span style="color:#111">${formatTime(new Date(s.since))} →</span>&nbsp;` : ''}${formatTime(new Date(s.time))}${s.status !== 'scheduled' ? LIVE_ICON_HTML : ''}</div>${s.minutes != null ? `<div style="display:flex;align-items:center;gap:4px;padding-bottom:2px;color:#111"><span style="padding:0 5px;border-radius:4px;line-height:15px;background:${hex(s.ride.color, '#666666')};color:${hex(rideRoute(s.ride).textColor, '#ffffff')}">${escapeHtml(s.ride.line)}</span>${s.minutes} ${t('unit.min')}</div>` : ''}</div>`
-        : ''
       return {
         key: `stop:${s.key}`,
         at: [s.lon, s.lat],
         html:
           (big ? '<div style="position:absolute;left:-18px;top:-18px;width:36px;height:36px;border-radius:50%"></div>' : '') +
-          `<div style="position:absolute;left:-7px;top:-7px;width:14px;height:14px;box-sizing:border-box;border-radius:50%;background:#fff;border:3px solid ${hex(s.ride.color, '#666666')}"></div>${label}`,
+          `<div style="position:absolute;left:-7px;top:-7px;width:14px;height:14px;box-sizing:border-box;border-radius:50%;background:#fff;border:3px solid ${hex(s.ride.color, '#666666')}"></div>`,
         selected: selected === s.key,
         z: selected === s.key ? 3000 : s.boarding ? 900 : 800,
         onClick: big ? () => setSelected(s.key) : undefined,
       }
     })
+    for (const l of labels)
+      out.push({
+        key: `label:${l.key}`,
+        at: l.at,
+        html: `<div style="position:absolute;left:${l.dx}px;top:${l.dy}px;transform:translate(-50%,-50%);width:max-content;display:flex;align-items:center;gap:4px;font:600 11px/18px system-ui;padding:0 5px;border-radius:6px;background:#fff;color:#111;pointer-events:none">${l.kind === 'walk' ? WALK_ICON_HTML : ''}${l.ride ? `<span style="padding:0 5px;border-radius:4px;line-height:14px;background:${hex(l.ride.color, '#666666')};color:${hex(rideRoute(l.ride).textColor, '#ffffff')}">${escapeHtml(l.ride.line)}</span>` : ''}${l.text}${l.live ? LIVE_ICON_HTML : ''}</div>`,
+        z: 1000,
+      })
     for (const v of vehicles) {
       const key = `veh:${v.id}`
       out.push({ key, at: [v.longitude, v.latitude], ...vehicleIcon(v.trip?.route ?? null, v.bearing), animate: true, selected: selected === key, z: selected === key ? 5000 : 4000, onClick: big ? () => setSelected(key) : undefined })
     }
     if (fix) out.push({ key: 'me', at: [fix.lon, fix.lat], html: '<div style="width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:#2563eb;border:3px solid #fff"></div>', size: [18, 18], z: 1500 })
     return out
-  }, [stops, tops, vehicles, selected, fix, onClose, t])
+  }, [stops, labels, vehicles, selected, fix, onClose])
   useMarkers(map, markers)
 
   // A tapped stop or vehicle the card covers slides up into view

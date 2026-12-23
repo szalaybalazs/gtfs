@@ -1,19 +1,18 @@
-import { BASEMAP_FONT_BOLD } from '@gone/shared/basemapStyle'
 import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { serviceDateOf, VEHICLES_FULL_ZOOM } from '@gone/shared/mapData'
-import { boxWith, journeyShape, journeyStops, journeyStopSelection, LABEL_LEFT, labelHeight, labelTops, usesRegional } from '@gone/shared/planner/journeyMap'
+import { boxWith, journeyLabels, journeyShape, journeyStops, journeyStopSelection, usesRegional, type LabelView } from '@gone/shared/planner/journeyMap'
+import { rideRoute } from '@gone/shared/planner/usePlanner'
 import { useWalkPaths } from '@gone/shared/planner/osmFootRouter'
 import { pathLines } from '@gone/shared/planner/ridePath'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { useRegionalLines, useScheduleLines } from '@gone/shared/schedule/store'
 import { useStopsSnapshot } from '@gone/shared/stopsSnapshot'
-import { formatTime } from '@gone/shared/time'
-import { Camera, GeoJSONSource, Images, Layer, Map, NativeUserLocation, type CameraRef, type MapRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
+import { Camera, GeoJSONSource, Images, Layer, Map, Marker, NativeUserLocation, type CameraRef, type MapRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useMemo, useRef, useState } from 'react'
-import { View, type NativeSyntheticEvent } from 'react-native'
+import { Text, View, type NativeSyntheticEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
 import { walkDots } from '../lib/mapFeatures'
@@ -21,14 +20,12 @@ import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
 import { useStable } from '../lib/useStable'
 import { useColors } from '../theme'
-import { CloseIcon } from './Icons'
+import { CloseIcon, WalkIcon } from './Icons'
+import LiveIcon from './LiveIcon'
 import MapCard from './map/MapCard'
 import VehicleLayers from './map/VehicleLayers'
 import { MAP_IMAGES, RoundButton, StopCard, stationPath, tripPath, VehicleCard } from './TransitMap'
 
-/** The label colours: they sit on white in either theme */
-const TONES = { scheduled: '#111111', onTime: '#16a34a', late: '#dc2626', early: '#9333ea' } as const
-const MARKS = { scheduled: 'live-none', onTime: 'live-onTime', late: 'live-late', early: 'live-early' } as const
 type Tap = NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>
 
 /**
@@ -65,17 +62,33 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
   const camera = useRef<CameraRef>(null)
   const size = useRef({ width: 0, height: 0 })
   const [cardHeight, setCardHeight] = useState(0)
+  const [view, setView] = useState<LabelView | null>(null)
   const [dotZoom, setDotZoom] = useState(14)
   // (no closer than zoom 18: a long walk would become thousands of dots)
   const spaceDots = (zoom: number) => setDotZoom(Math.round(Math.min(18, zoom) * 10) / 10)
   const dots = useMemo(() => walkDots(data.features, dotZoom), [data, dotZoom])
-  const onZoom = (e: NativeSyntheticEvent<ViewStateChangeEvent>) => {
+  // As the map opens: no region is reported until it moves
+  const first = async () => {
+    const m = map.current
+    if (!m) return
+    try {
+      const [zoom, center] = [await m.getZoom(), await m.getCenter()]
+      spaceDots(zoom)
+      setView((v) => v ?? { zoom, bearing: 0, center: center as [number, number], ...size.current })
+    } catch {
+      // (closed meanwhile)
+    }
+  }
+  const onZoom = (e: NativeSyntheticEvent<ViewStateChangeEvent>, rest = false) => {
     setFull(e.nativeEvent.zoom >= VEHICLES_FULL_ZOOM - 3)
     spaceDots(e.nativeEvent.zoom)
+    const { zoom, bearing, center } = e.nativeEvent
+    // The labels: at rest, and while the zoom changes
+    setView((v) => (v && !rest && Math.abs(v.zoom - zoom) < 0.12 ? v : { zoom, bearing, center: center as [number, number], ...size.current }))
   }
 
   const stops = useMemo(() => journeyStops({ journey, baseMs }), [journey, baseMs])
-  const tops = useMemo(() => labelTops(stops, dotZoom), [stops, dotZoom])
+  const labels = useMemo(() => (big && view ? journeyLabels({ journey, baseMs }, data.features, view, (n) => `${n} ${t('unit.min')}`) : []), [big, journey, baseMs, data, view, t])
   const stopData = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
@@ -86,18 +99,11 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           id: s.key,
           color: hex(s.ride.color, '#666666'),
           sel: selected === s.key,
-          told: s.told,
-          ride: s.minutes != null ? `\n${s.ride.line} · ${s.minutes} ${t('unit.min')}` : '',
-          label: `${s.since != null ? `${formatTime(new Date(s.since))} → ` : ''}${formatTime(new Date(s.time))}${s.status !== 'scheduled' ? ' ' : ''}`,
-          tone: TONES[s.status],
-          mark: MARKS[s.status],
-          // (in ems of the 11 px text, from its middle)
-          off: [(LABEL_LEFT + 6) / 11, ((tops.get(s.key) ?? 2) + labelHeight(s) / 2) / 11],
         },
         geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
       })),
     }),
-    [stops, tops, selected, t],
+    [stops, selected],
   )
   const tapped = useClearCard(map, camera, size, selected, cardHeight)
   const idOf = (e: Tap) => {
@@ -152,9 +158,9 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           androidView={big ? 'surface' : 'texture'}
           onPress={() => setSelected(null)}
           // (the preview reports no region until it moves)
-          onDidFinishLoadingMap={() => void map.current?.getZoom().then(spaceDots, () => {})}
-          onRegionDidChange={onZoom}
-          onRegionIsChanging={onZoom}
+          onDidFinishLoadingMap={() => void first()}
+          onRegionDidChange={(e) => onZoom(e, true)}
+          onRegionIsChanging={(e) => onZoom(e)}
         >
           <Camera ref={camera} initialViewState={{ bounds: wide, padding: big ? { top: insets.top + 64, right: 72, bottom: insets.bottom + 56, left: 40 } : { top: 32, right: 32, bottom: 32, left: 32 } }} />
           <Images images={MAP_IMAGES} />
@@ -169,29 +175,21 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           </GeoJSONSource>
           <GeoJSONSource id="journey-stops" data={stopData} onPress={big ? tapStop : undefined}>
             <Layer id="journey-stop-dots" type="circle" paint={{ 'circle-radius': ['case', ['get', 'sel'], 7, 5], 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 3 }} />
-            <Layer
-              id="journey-stop-times"
-              type="symbol"
-              filter={['==', ['get', 'told'], true]}
-              layout={{
-                visibility: big ? 'visible' : 'none',
-                'text-field': ['format', ['get', 'label'], {}, ['image', ['get', 'mark']], {}, ['get', 'ride'], { 'text-color': '#111111' }],
-                'text-justify': 'left',
-                'text-font': [BASEMAP_FONT_BOLD],
-                'text-size': 11,
-                'text-anchor': 'left',
-                'text-offset': ['get', 'off'],
-                'text-allow-overlap': true,
-                'text-ignore-placement': true,
-                'icon-image': 'badge',
-                'icon-text-fit': 'both',
-                'icon-text-fit-padding': [3, 6, 3, 6],
-                'icon-allow-overlap': true,
-                'icon-ignore-placement': true,
-              }}
-              paint={{ 'text-color': ['get', 'tone'], 'icon-color': '#ffffff' }}
-            />
           </GeoJSONSource>
+          {labels.map((l) => (
+            <Marker key={l.key} id={l.key} lngLat={l.at} offset={[l.dx, l.dy]}>
+              <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 18, paddingHorizontal: 5, borderRadius: 6, backgroundColor: '#ffffff' }}>
+                {l.kind === 'walk' && <WalkIcon size={13} color="#111111" />}
+                {l.ride && (
+                  <View style={{ borderRadius: 4, paddingHorizontal: 5, backgroundColor: hex(l.ride.color, '#666666') }}>
+                    <Text allowFontScaling={false} style={{ fontSize: 11, lineHeight: 14, fontWeight: '600', color: hex(rideRoute(l.ride).textColor, '#ffffff') }}>{l.ride.line}</Text>
+                  </View>
+                )}
+                <Text allowFontScaling={false} style={{ fontSize: 11, lineHeight: 16, fontWeight: '600', color: '#111111' }}>{l.text}</Text>
+                {l.live && <LiveIcon size={10} color="#111111" />}
+              </View>
+            </Marker>
+          ))}
           <VehicleLayers vehicles={vehicles} selected={picked} full={big && full} onPress={big ? tapVehicle : undefined} />
           {geo.coords && <NativeUserLocation />}
         </Map>

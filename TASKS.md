@@ -1305,10 +1305,13 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   warning is still there), its button works without opening the app. Android: on the ongoing notification. The web's notification has no button.
 
 ## T-84: A journey's full map says the journey itself, without a second sheet
-- **Status:** built on all three 2026-12-23; seen in the iOS simulator, not on a phone, the web or Android
+- **Status:** built on all three 2026-12-23; labels seen in the iOS simulator, not on the web or Android
 - **Why (owner, 2026-12-23):** opening the map brought up a sheet with the journey, which is the page you came from.
-- **Now:** each stop you board at has a label: when (at a change also when you get there, "14:25 → 14:27"), the line, minutes on board; the end has
-  the arrival. Labels keep out of each other's way at every zoom. Only a tapped stop or vehicle opens a card.
+- **Now (second round, the first one's two-line cards were disliked):** small white labels: the time at each stop you board or leave, the line's badge
+  and minutes on each ride, a walking figure and minutes on each walk. Each shows only where it fits, so zoomed out it is calm and zooming in brings
+  the details; the times at a change wait until their ride is 130 pt long on the screen. A ride's or walk's label is in the middle of the part in
+  view and moves there once the map comes to rest. Only a tapped stop or vehicle opens a card.
+- **Code:** `placeLabels` in `AppMapView.swift`, `journeyLabels` in `shared/src/planner/journeyMap.ts`: the same rules, keep them alike.
 
 ## T-85: Metro exits are easy to miss
 - **Status:** todo, needs the owner's choices
@@ -1317,3 +1320,15 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   or for exits without a letter (24 of the 48 stations have none).
 - **Do:** a labelled marker on the maps, a line of its own on the walk, "Exit" where there is no letter.
 - **Open:** what to say when the station itself was picked.
+
+## T-86: Hungarian endings on stop names and line numbers
+- **Status:** todo, designed 2026-12-23; the forms for squares and the place of the exceptions list need the owner's yes
+- **Why (owner):** "Nem éred el az 56-ost Hűvösvölgynél" instead of "56: ezt nem éred el Hűvösvölgy megállónál", in all five sentences: missed change,
+  risky change, "ha … érsz, még eléred", other ways on from, arrived.
+- **Forms:** where (-nál/-nél), to (-hoz/-hez/-höz), from (-tól/-től), the article (a/az/none), the line number's object form (56-ost, M2-est).
+  Places that take -ban or -on have their own set (Zuglóban, Csillaghegyen).
+- **How:** a small rule function in `shared/` and its Swift copy, with a check that both give the same for every stop name; only the exceptions are data
+  (name → set, article, stem), one JSON in the repo, bundled in the apps. Nothing on the server but a log line listing new names with no known ending.
+- **Fallback:** today's wording for a name no rule covers: house numbers, abbreviations ("Isk.", "Zrt."), slashes.
+- **Exceptions known:** híd takes back vowels, Sashalom → Sashalmon, settlements and districts by hand (about 40-50 in BKK, about 1,100 train stations),
+  "vá." is vasútállomás and stays. Also fixes "a MNB" (az MNB).

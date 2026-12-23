@@ -44,11 +44,6 @@ func stopPinTint(routes: [LineRef], fallback: Color) -> Color {
     return fallback
 }
 
-struct MapRideNote: Equatable {
-    let line: LineRef
-    let minutes: Int
-}
-
 /// A stop dot, optionally with its time or its line badges under it.
 struct MapStop: Identifiable {
     let id: String
@@ -61,10 +56,6 @@ struct MapStop: Identifiable {
     var dot: CGFloat = 13
     var time: String?
     var realtime = false
-    /// Under the time: the line you board here and how long you are on it (a journey's map)
-    var ride: MapRideNote?
-    /// How far the time is moved from its place under the dot: out of another label's way
-    var lift: CGFloat = 0
     var routes: [LineRef] = []
     /// The routes' badges are shown (kept laid out when not, so they grow and fade in place)
     var badges = true
@@ -73,9 +64,28 @@ struct MapStop: Identifiable {
     var tappable = true
 
     fileprivate func sameLook(_ o: MapStop) -> Bool {
-        selection == o.selection && tint == o.tint && filled == o.filled && dot == o.dot && time == o.time && realtime == o.realtime && ride == o.ride && lift == o.lift
+        selection == o.selection && tint == o.tint && filled == o.filled && dot == o.dot && time == o.time && realtime == o.realtime
             && routes.map(\.routeId) == o.routes.map(\.routeId) && badges == o.badges && selected == o.selected && opacity == o.opacity && tappable == o.tappable
     }
+}
+
+/// A small label that is there only while it has room: clear of the labels before it in the list and of the stops' dots. So a map
+/// zoomed out stays clean, and more is said as you zoom in.
+struct MapLabel: Identifiable {
+    enum Content: Hashable {
+        case time(String, realtime: Bool)
+        case ride(LineRef, String)
+        case walk(String)
+    }
+    enum Side { case right, left, below, above }
+    let id: String
+    let content: Content
+    /// One point: beside it, on the first of `sides` that is free. A line: on it, once it is long enough on the screen.
+    let path: [CLLocationCoordinate2D]
+    var sides: [Side] = [.right, .left, .below, .above]
+    /// Not before the line of this label is `MapLabel.long` on the screen: a stop's time says little while its ride is a speck
+    var needs: String?
+    static let long: CGFloat = 130
 }
 
 /// A vehicle disc.
@@ -113,6 +123,8 @@ struct AppMapView: UIViewRepresentable {
     var covered = 0.0
     var lines: [MapLine] = []
     var stops: [MapStop] = []
+    /// The most important first: they get the room
+    var labels: [MapLabel] = []
     var vehicles: [MapVehicle] = []
     /// Which vehicle is selected: kept apart from the vehicle data, so selecting doesn't mean rebuilding the list.
     var selectedVehicleId: String?
@@ -148,6 +160,7 @@ struct AppMapView: UIViewRepresentable {
         map.pointOfInterestFilter = .excludingAll
         map.isPitchEnabled = false
         map.register(StopView.self, forAnnotationViewWithReuseIdentifier: "stop")
+        map.register(LabelView.self, forAnnotationViewWithReuseIdentifier: "label")
         map.register(VehicleView.self, forAnnotationViewWithReuseIdentifier: "vehicle")
         if let handle { DispatchQueue.main.async { handle.map = map } }
         return map
@@ -181,6 +194,7 @@ struct AppMapView: UIViewRepresentable {
         }
         c.syncLines(map, lines)
         c.syncStops(map, stops)
+        c.syncLabels(map, labels)
         c.setCompact(vehiclesCompact)
         c.syncVehicles(map, vehicles, selected: selectedVehicleId, glide: glide)
     }
@@ -191,6 +205,7 @@ struct AppMapView: UIViewRepresentable {
         private var polylines: [String: (StyledLines, String)] = [:]
         private var stopAnns: [String: StopAnnotation] = [:]
         private var vehicleAnns: [String: VehicleAnnotation] = [:]
+        private var labelAnns: [LabelAnnotation] = []
 
         // MARK: Sync (diff by id, so late data is picked up and nothing is rebuilt needlessly)
 
@@ -245,6 +260,124 @@ struct AppMapView: UIViewRepresentable {
             if !add.isEmpty { map.addAnnotations(add) }
         }
 
+        func syncLabels(_ map: MKMapView, _ labels: [MapLabel]) {
+            guard !labels.isEmpty || !labelAnns.isEmpty else { return }
+            let old = Dictionary(labelAnns.map { ($0.item.id, $0) }) { a, _ in a }
+            var add: [LabelAnnotation] = []
+            labelAnns = labels.map { l in
+                guard let a = old[l.id] else {
+                    let a = LabelAnnotation(item: l)
+                    add.append(a)
+                    return a
+                }
+                let changed = a.item.content != l.content
+                a.item = l
+                if changed { a.measure(); a.shownView?.configure(a) }
+                return a
+            }
+            let ids = Set(labels.map(\.id))
+            map.removeAnnotations(old.values.filter { !ids.contains($0.item.id) })
+            placeLabels(map)
+            if !add.isEmpty { map.addAnnotations(add) }
+        }
+
+        /// The scale and the turn the labels were last placed for
+        private var placedAt = (scale: 0.0, heading: 0.0)
+        private func replaceLabels(_ map: MKMapView, by least: Double) {
+            guard !labelAnns.isEmpty else { return }
+            let turn = abs((map.camera.heading - placedAt.heading).remainder(dividingBy: 360))
+            if placedAt.scale == 0 || abs(Self.mapPointsPerPoint(map) / placedAt.scale - 1) >= least || turn >= least * 60 { placeLabels(map) }
+        }
+
+        /// The part of a segment inside `r`, as fractions of it; nil: none
+        private static func inside(_ a: CGPoint, _ b: CGPoint, _ r: CGRect) -> (from: CGFloat, to: CGFloat)? {
+            var from: CGFloat = 0, to: CGFloat = 1
+            for (p, q) in [(a.x - b.x, a.x - r.minX), (b.x - a.x, r.maxX - a.x), (a.y - b.y, a.y - r.minY), (b.y - a.y, r.maxY - a.y)] {
+                if p == 0 { if q < 0 { return nil } } else if p < 0 { from = max(from, q / p) } else { to = min(to, q / p) }
+            }
+            return from < to ? (from, to) : nil
+        }
+
+        /// Each label in turn where it has room at this zoom, or nowhere. A line's is in the middle of the part in view: it follows
+        /// once the map comes to rest, not while it is dragged.
+        private func placeLabels(_ map: MKMapView) {
+            let w = Self.mapPointsPerPoint(map)
+            guard map.bounds.width > 0, w.isFinite, w > 0 else { return }
+            placedAt = (w, map.camera.heading)
+            let h = map.camera.heading * .pi / 180, c = cos(h), s = sin(h)
+            // On the screen, from the first stop: whole-world coordinates turn badly
+            let o = labelAnns.first?.points.first ?? MKMapPoint()
+            func at(_ p: MKMapPoint) -> CGPoint { let x = (p.x - o.x) / w, y = (p.y - o.y) / w; return CGPoint(x: x * c + y * s, y: y * c - x * s) }
+            let dots = stopAnns.values.filter { $0.item.dot > 10 }.map { (at: at(MKMapPoint($0.item.coordinate)), r: $0.item.dot / 2 + 3) }
+            // What is in view, clear of the edges and the buttons
+            let zero = map.convert(o.coordinate, toPointTo: map)
+            let view = map.bounds.inset(by: UIEdgeInsets(top: map.safeAreaInsets.top + 24, left: 12, bottom: map.safeAreaInsets.bottom + 24, right: 12)).offsetBy(dx: -zero.x, dy: -zero.y)
+            let whole = map.bounds.insetBy(dx: 4, dy: 4).offsetBy(dx: -zero.x, dy: -zero.y)
+            var taken: [CGRect] = [], long: [String: CGFloat] = [:]
+            for a in labelAnns {
+                let size = a.size, line = a.points.map(at)
+                /// `own`: the stop it belongs to, whose dot (and those on the same spot) it is beside anyway
+                func free(_ r: CGRect, own: CGPoint?) -> Bool {
+                    !taken.contains { $0.intersects(r.insetBy(dx: -3, dy: -3)) }
+                        && !dots.contains { d in (own.map { hypot($0.x - d.at.x, $0.y - d.at.y) > 5 } ?? true) && r.insetBy(dx: -d.r, dy: -d.r).contains(d.at) }
+                }
+                var found: (rect: CGRect, at: MKMapPoint, offset: CGPoint)?
+                if let n = a.item.needs, long[n] ?? 0 < MapLabel.long {
+                    // (hidden)
+                } else if line.count == 1 {
+                    let p = line[0], dx = size.width / 2 + 12, dy = size.height / 2 + 12
+                    // (where it is already, if that still does: it doesn't jump about)
+                    for side in (a.side.map { [$0] } ?? []) + a.item.sides {
+                        let off = switch side {
+                        case .right: CGPoint(x: dx, y: 0)
+                        case .left: CGPoint(x: -dx, y: 0)
+                        case .below: CGPoint(x: 0, y: dy)
+                        case .above: CGPoint(x: 0, y: -dy)
+                        }
+                        let r = CGRect(x: p.x + off.x - size.width / 2, y: p.y + off.y - size.height / 2, width: size.width, height: size.height)
+                        // (a stop in view: its label isn't cut off by the edge)
+                        if free(r, own: p), !whole.contains(p) || whole.contains(r) { found = (r, a.points[0], off); a.side = side; break }
+                    }
+                } else if line.count > 1 {
+                    var lengths: [CGFloat] = [0]
+                    for i in 1..<line.count { lengths.append(lengths[i - 1] + hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y)) }
+                    long[a.item.id] = lengths[lengths.count - 1]
+                    // The part of it on the screen, the longest if there are several; all of it when none is
+                    var part: (from: CGFloat, to: CGFloat) = (0, 0), run = part
+                    for i in 1..<line.count {
+                        guard let t = Self.inside(line[i - 1], line[i], view) else { continue }
+                        let long = lengths[i] - lengths[i - 1], from = lengths[i - 1] + long * t.from, to = lengths[i - 1] + long * t.to
+                        run = from - run.to < 0.5 && run.to > 0 ? (run.from, to) : (from, to)
+                        if run.to - run.from > part.to - part.from { part = run }
+                    }
+                    if part.to <= part.from { part = (0, lengths[lengths.count - 1]) }
+                    if part.to - part.from >= size.width + 36 {
+                        // In its middle, else as near to it as there is room
+                        for f in [0.5, 0.4, 0.6, 0.28, 0.72] {
+                            let d = part.from + (part.to - part.from) * f
+                            let i = max(1, lengths.firstIndex { $0 >= d } ?? 1), long = lengths[i] - lengths[i - 1], t = long > 0 ? (d - lengths[i - 1]) / long : 0
+                            let p = CGPoint(x: line[i - 1].x + (line[i].x - line[i - 1].x) * t, y: line[i - 1].y + (line[i].y - line[i - 1].y) * t)
+                            let r = CGRect(x: p.x - size.width / 2, y: p.y - size.height / 2, width: size.width, height: size.height)
+                            let q = a.points[i - 1], n = a.points[i]
+                            if free(r, own: nil) { found = (r, MKMapPoint(x: q.x + (n.x - q.x) * t, y: q.y + (n.y - q.y) * t), .zero); break }
+                        }
+                    }
+                }
+                let was = a.shown
+                a.shown = found != nil
+                if let found {
+                    taken.append(found.rect)
+                    a.offset = found.offset
+                    let to = found.at.coordinate
+                    if a.coordinate.latitude != to.latitude || a.coordinate.longitude != to.longitude {
+                        // (it slides along its line, but fades in where it belongs)
+                        if was { UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { a.coordinate = to } } else { a.coordinate = to }
+                    }
+                }
+                a.shownView?.place(a, animated: true)
+            }
+        }
+
         func syncVehicles(_ map: MKMapView, _ vehicles: [MapVehicle], selected: String?, glide: TimeInterval) {
             var add: [VehicleAnnotation] = []
             let ids = Set(vehicles.map(\.id))
@@ -272,7 +405,7 @@ struct AppMapView: UIViewRepresentable {
             }
             if !add.isEmpty { map.addAnnotations(add) }
             // Dropped by MapKit (e.g. the sheet was reopened) but still wanted: put them back
-            guard map.annotations.count < stopAnns.count + vehicleAnns.count else { return }
+            guard map.annotations.count < stopAnns.count + vehicleAnns.count + labelAnns.count else { return }
             let missing = vehicleAnns.values.filter { a in !map.annotations.contains { $0 === a } && !add.contains { $0 === a } }
             if !missing.isEmpty { map.addAnnotations(Array(missing)) }
         }
@@ -311,6 +444,7 @@ struct AppMapView: UIViewRepresentable {
         func mapView(_ map: MKMapView, regionDidChangeAnimated animated: Bool) {
             respaceDots(map, by: 0.01) // at rest: all of them for this very zoom
             turnArrows(map, force: true)
+            if !labelAnns.isEmpty { placeLabels(map) }
             parent?.onRegionChange?(map.region)
         }
 
@@ -340,6 +474,7 @@ struct AppMapView: UIViewRepresentable {
         func mapViewDidChangeVisibleRegion(_ map: MKMapView) {
             turnArrows(map)
             respaceDots(map)
+            replaceLabels(map, by: 0.08)
             guard let parent else { return }
             let span = map.region.span.latitudeDelta
             let step = parent.spanSteps.filter { span >= $0 }.count
@@ -388,6 +523,12 @@ struct AppMapView: UIViewRepresentable {
                 view.configure(s.item)
                 s.view = view
                 if s.fadeIn { s.fadeIn = false; view.fade(in: true) }
+                return view
+            }
+            if let l = annotation as? LabelAnnotation {
+                let view = map.dequeueReusableAnnotationView(withIdentifier: "label", for: l) as! LabelView
+                l.view = view
+                view.configure(l)
                 return view
             }
             return nil // the user's location: the system dot
@@ -463,6 +604,26 @@ final class StopAnnotation: NSObject, MKAnnotation {
     init(item: MapStop) { self.item = item; coordinate = item.coordinate }
 }
 
+final class LabelAnnotation: NSObject, MKAnnotation {
+    @objc dynamic var coordinate: CLLocationCoordinate2D
+    var item: MapLabel { didSet { points = item.path.map(MKMapPoint.init) } }
+    private(set) var points: [MKMapPoint]
+    private(set) var size = CGSize.zero
+    /// Has room; where: its middle, from its place on the map
+    var shown = false, offset = CGPoint.zero
+    var side: MapLabel.Side?
+    weak var view: LabelView?
+    var shownView: LabelView? { view?.annotation === self ? view : nil }
+    @MainActor init(item: MapLabel) {
+        self.item = item
+        points = item.path.map(MKMapPoint.init)
+        coordinate = item.path.first ?? .init()
+        super.init()
+        measure()
+    }
+    @MainActor func measure() { size = UIHostingController(rootView: MapLabelContent(content: item.content)).sizeThatFits(in: CGSize(width: 400, height: 100)) }
+}
+
 final class VehicleAnnotation: NSObject, MKAnnotation {
     @objc dynamic var coordinate: CLLocationCoordinate2D
     var item: MapVehicle
@@ -525,7 +686,7 @@ final class StopView: MKAnnotationView {
     }
 
     func configure(_ s: MapStop) {
-        let content = StopDotContent(tint: s.tint, filled: s.filled, dot: s.dot, time: s.time, realtime: s.realtime, ride: s.ride, lift: s.lift, routes: s.routes, badges: s.badges, selected: s.selected)
+        let content = StopDotContent(tint: s.tint, filled: s.filled, dot: s.dot, time: s.time, realtime: s.realtime, routes: s.routes, badges: s.badges, selected: s.selected)
         if let host { host.rootView = content } else { host = hostView(content, in: self) }
         alpha = s.opacity
         targetOpacity = s.opacity
@@ -557,6 +718,58 @@ final class StopView: MKAnnotationView {
         }
         let height = CGFloat(rowsCount) * 14 + CGFloat(max(rowsCount - 1, 0)) * 4
         return CGRect(x: StopView.size.width / 2 - widest / 2 - 4, y: 25 - 4, width: widest + 8, height: height + 8)
+    }
+}
+
+/// A label: above the stops, under the vehicles. Taps go through it.
+final class LabelView: MKAnnotationView {
+    private var host: UIHostingController<MapLabelContent>?
+    override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
+        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+        displayPriority = .required
+        canShowCallout = false
+        isEnabled = false
+        isUserInteractionEnabled = false
+        zPriority = MKAnnotationViewZPriority(rawValue: 400)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func configure(_ a: LabelAnnotation) {
+        bounds = CGRect(origin: .zero, size: a.size)
+        let content = MapLabelContent(content: a.item.content)
+        if let host { host.rootView = content; host.view.frame = bounds } else { host = hostView(content, in: self) }
+        place(a, animated: false)
+    }
+
+    func place(_ a: LabelAnnotation, animated: Bool) {
+        let alpha: CGFloat = a.shown ? 1 : 0
+        if a.shown, centerOffset != a.offset { centerOffset = a.offset }
+        guard self.alpha != alpha else { return }
+        if animated { UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.alpha = alpha } } else { self.alpha = alpha }
+    }
+}
+
+struct MapLabelContent: View {
+    let content: MapLabel.Content
+
+    var body: some View {
+        HStack(spacing: 4) {
+            switch content {
+            case .time(let time, let realtime):
+                Text(time)
+                if realtime { LiveIcon() }
+            case .ride(let line, let minutes):
+                StopBadges(routes: [line], size: 10)
+                Text(minutes)
+            case .walk(let minutes):
+                Image(systemName: "figure.walk")
+                Text(minutes)
+            }
+        }
+        .font(.app(size: 11, weight: .semibold)).monospacedDigit()
+        .fixedSize()
+        .padding(.horizontal, 5).padding(.vertical, 2)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -728,8 +941,6 @@ struct StopDotContent: View {
     var dot: CGFloat = 13
     var time: String?
     var realtime = false
-    var ride: MapRideNote?
-    var lift: CGFloat = 0
     var routes: [LineRef] = []
     var badges = true
     var selected = false
@@ -756,22 +967,13 @@ struct StopDotContent: View {
                         .animation(.easeOut(duration: 0.22), value: badges)
                 }
                 if let time {
-                    VStack(spacing: 2) {
-                        HStack(spacing: 3) {
-                            Text(time).font(.app(size: 11, weight: .semibold)).monospacedDigit()
-                            if realtime { LiveIcon() }
-                        }
-                        if let ride {
-                            HStack(spacing: 4) {
-                                StopBadges(routes: [ride.line], size: 10)
-                                Text("\(ride.minutes) min").font(.app(size: 11, weight: .medium)).monospacedDigit()
-                            }
-                        }
+                    HStack(spacing: 3) {
+                        Text(time).font(.app(size: 11, weight: .semibold)).monospacedDigit()
+                        if realtime { LiveIcon() }
                     }
                     .fixedSize()
                     .padding(.horizontal, 5).padding(.vertical, 2)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
-                    .offset(y: lift)
                 }
             }
             // Badges start 7 pt above the bottom of the 32 pt dot box: a 4 pt gap to an unselected dot, 2.5 pt to a selected one
