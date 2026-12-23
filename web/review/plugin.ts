@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 
 // The dev server's side of the Hungarian endings' review page (review.html): each choice goes straight into both copies of the
@@ -15,6 +15,13 @@ const decisions = (): Record<string, Decision> => (existsSync(DONE) ? JSON.parse
 const print = (o: Lists) =>
   `{\n${Object.entries(o).map(([k, v]) => `  ${JSON.stringify(k)}: ${k === 'names' || k === 'article' ? `{\n${Object.entries(v as object).map(([a, b]) => `    ${JSON.stringify(a)}: ${line(b)}`).join(',\n')}\n  }` : line(v)}`).join(',\n')}\n}\n`
 const line = (v: unknown): string => (Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(', ')}]` : v && typeof v === 'object' ? `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${JSON.stringify(x)}`).join(', ')}}` : JSON.stringify(v))
+
+/** Whole or not at all: a full disk must not leave an empty list behind */
+function write(file: URL, text: string) {
+  const next = new URL(`${file.href}.new`)
+  writeFileSync(next, text)
+  renameSync(next, file)
+}
 
 function save({ key, word, set, article, note, undo }: { key: string; word: boolean; set: string | null; article: boolean; note?: string; undo?: boolean }) {
   if (typeof key !== 'string' || !key || (set !== null && !SETS.includes(set))) throw new Error('bad choice')
@@ -36,11 +43,11 @@ function save({ key, word, set, article, note, undo }: { key: string; word: bool
     if (set && article !== usual) a[article ? 'yes' : 'no'].push(key)
     if (set) lists.names[set] = [...lists.names[set], key].sort((a, b) => a.localeCompare(b, 'hu'))
   }
-  for (const f of LISTS) writeFileSync(f, print(lists))
+  for (const f of LISTS) write(f, print(lists))
   const done = decisions(), id = word ? `…${key}` : key
   if (undo) delete done[id]
   else done[id] = { set: set ?? 'stop', article, ...(note ? { note } : {}) }
-  writeFileSync(DONE, `${JSON.stringify(done, null, 1)}\n`)
+  write(DONE, `${JSON.stringify(done, null, 1)}\n`)
 }
 
 export function hungarianReview(): Plugin {

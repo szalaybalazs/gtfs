@@ -597,7 +597,7 @@
   "article": true
  },
  "…tere": {
-  "set": "near",
+  "set": "on",
   "article": true
  },
  "…köz": {
@@ -647,5 +647,33 @@
  "…dűlő": {
   "set": "near",
   "article": true
+ },
+ "Széchenyihegy": {
+  "set": "on",
+  "article": true
+ },
+ "Szentendre": {
+  "set": "on",
+  "article": false
+ },
+ "Szigethalom": {
+  "set": "on",
+  "article": false
+ },
+ "Szigetszentmiklós": {
+  "set": "on",
+  "article": false
+ },
+ "Szilasliget": {
+  "set": "on",
+  "article": false
+ },
+ "Taksony": {
+  "set": "on",
+  "article": false
+ },
+ "Tököl": {
+  "set": "on",
+  "article": false
  }
 }
