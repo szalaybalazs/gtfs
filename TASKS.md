@@ -1361,3 +1361,13 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   suggestions wait for the owner, for example as cards on the review page (`web/review.html`).
 - **To decide:** where suggestions are sent and kept (no paid AWS tier), how abuse is kept out, how many equal suggestions make a card.
 - **Not in here:** shortening two-part names (T-87), which is for everyone.
+
+## T-89: Android: compact, consistent layout; native sheets; fast on weak phones
+- **Status:** in progress (owner, 2026-12-23)
+- **Order on pages:** service changes come after the thing itself: on a line's page and a trip's page the line / trip card and the stops first, notices below.
+- **One scale:** now 14 font sizes (10 to 34) and 15+ spacings. Make tokens for text, spacing and radius in `mobile/src/theme.ts`, and use only those.
+  Text and paddings smaller where they are too big, so more fits on the screen; touch targets stay 48 dp.
+- **Service change sheet:** as tall as its text, at most half the screen at first, clear of the round corners (done on iPhone and web).
+- **Sheets:** every one the system's own bottom sheet (`formSheet`), the same everywhere. Replace what is left of our own (`Modal`, hand-drawn drags) where
+  it costs more than the system's.
+- **Speed:** measured on the Redmi 9A (release build, `dumpsys gfxinfo`), before and after; no page worse.
