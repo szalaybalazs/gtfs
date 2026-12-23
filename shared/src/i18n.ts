@@ -51,6 +51,7 @@ const en = {
   // Shared
   'common.retry': 'Retry',
   'common.done': 'Done',
+  'common.ok': 'OK',
   'common.close': 'Close',
   'common.clear': 'Clear',
   'common.loading': 'Loading…',
@@ -168,6 +169,8 @@ const en = {
   'home.tab.empty': 'Nothing on this tab yet. The star on a line or a stop adds it here.',
   'home.editLines': 'Edit lines',
   'settings.homeNearby': 'Nearby stops on Home',
+  'settings.shortNames': 'Short stop names',
+  'settings.shortNamesHint': 'Leave off landmarks added to a stop\'s name, inside sentences: "Szent Gellért tér" for "Szent Gellért tér - Műegyetem". Lists and the map keep the full name.',
   'settings.tabByPlace': 'Switch Home tabs by place',
   'settings.tabByPlaceHint': 'Home opens on the tab with the saved stop nearest to you, if one is within 1 km. Your location is only read while the app is open.',
   'dep.last': 'Last departure: {time}',
@@ -344,8 +347,8 @@ const en = {
   'trip.via': '{stops}',
   'trip.past': 'Past trip',
   'trip.earlierStops': { one: '1 earlier stop', other: '{n} earlier stops' },
-  'trip.departingIn': 'departing in {n} min',
-  'trip.departingAt': 'departing at {time}',
+  'trip.departingIn': 'Scheduled to depart in {n} min',
+  'trip.departingAt': 'Scheduled to depart at {time}',
   'stop.details': 'Stop details',
   'trip.details': 'Trip details',
   'trip.positionUnknown': 'Position time unknown',
@@ -509,6 +512,7 @@ const hu: Record<MessageKey, Message> = {
 
   'common.retry': 'Újra',
   'common.done': 'Kész',
+  'common.ok': 'OK',
   'common.close': 'Bezárás',
   'common.clear': 'Törlés',
   'common.loading': 'Betöltés…',
@@ -620,6 +624,8 @@ const hu: Record<MessageKey, Message> = {
   'home.tab.empty': 'Ezen a fülön még nincs semmi. A vonalak és megállók csillagával ide teheted őket.',
   'home.editLines': 'Vonalak szerkesztése',
   'settings.homeNearby': 'Közeli megállók a kezdőlapon',
+  'settings.shortNames': 'Rövid megállónevek',
+  'settings.shortNamesHint': 'A megálló nevéhez toldott helyek elmaradnak a mondatokból: „Szent Gellért tér”, nem „Szent Gellért tér - Műegyetem”. A listákban és a térképen marad a teljes név.',
   'settings.tabByPlace': 'Fülváltás hely szerint',
   'settings.tabByPlaceHint': 'A kezdőlap azon a fülön nyílik meg, amelyiken a hozzád legközelebbi mentett megálló van, ha akad ilyen 1 km-en belül. Az app csak akkor nézi meg, hol vagy, amikor nyitva van.',
   'dep.last': 'Utolsó indulás: {time}',
@@ -776,8 +782,8 @@ const hu: Record<MessageKey, Message> = {
   'trip.via': '{stops}',
   'trip.past': 'Múltbéli járat',
   'trip.earlierStops': '{n} korábbi megálló',
-  'trip.departingIn': 'indul {n} perc múlva',
-  'trip.departingAt': 'indul: {time}',
+  'trip.departingIn': 'A menetrend szerint {n} perc múlva indul',
+  'trip.departingAt': 'A menetrend szerint {time}-kor indul',
   'stop.details': 'A megálló adatai',
   'trip.details': 'A járat adatai',
   'trip.positionUnknown': 'A pozíció ideje ismeretlen',
@@ -909,7 +915,8 @@ const hu: Record<MessageKey, Message> = {
   'journey.later': 'Később',
 }
 
-const CATALOGS: Record<Locale, Record<MessageKey, Message>> = { en, hu, pt }
+/** Every text; also where the iPhone app's come from (scripts/sync-ios-strings.ts) */
+export const catalogue: Record<Locale, Record<MessageKey, Message>> = { en, hu, pt }
 
 // ---- Locale store ----
 
@@ -997,7 +1004,7 @@ function pick(locale: Locale, msg: Message, n: number | undefined): string {
 }
 
 function raw(locale: Locale, key: MessageKey, n: number | undefined) {
-  return pick(locale, CATALOGS[locale][key] ?? en[key] ?? key, n)
+  return pick(locale, catalogue[locale][key] ?? en[key] ?? key, n)
 }
 
 export function translate(locale: Locale, key: MessageKey, params?: Params): string {

@@ -96,7 +96,9 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   doesn't show it. Fixed in 733c704, broken again by b9d524e, restored 2026-11-29.
 - Tab root pages use `TabPage` (`Views/TabPage.swift`): standard large title, search field in the content. No
   `.searchable` there: with pull to refresh the page jumped (iOS 18; the cause is inferred).
-- Strings: `timetable/Localizable.xcstrings` (en source, hu, pt-PT). When editing it by script, keep Xcode's layout
+- Strings: `timetable/Localizable.xcstrings` (en source, hu, pt-PT). Texts whose English the web and Android also have take their
+  translations from `shared/src/i18n*.ts`: change them there, then from `server/` run `npx tsx ../shared/scripts/sync-ios-strings.ts`
+  (`--check` only compares). Only what the iPhone alone says is written here. When editing it by script, keep Xcode's layout
   (`"key": value`, 2-space indent, keys in `localizedCompare` order with a few hand-added keys at the end) or the diff explodes.
 - The simulator available here is iOS 26.5 (`iPhone 17`); deep link to a stop group: `budapestgone://station?id=<stationId>&from=<stopId>`.
 - Rolling digits are the system's (`.numericText`, the owner's choice; always from above): SwiftUI draws each frame on the main thread

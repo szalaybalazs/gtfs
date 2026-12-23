@@ -1,5 +1,5 @@
 import { useT } from '@gone/shared/i18n'
-import { catchRide, useActiveJourney, type ActiveJourney } from '@gone/shared/planner/activeJourney'
+import { catchRide, useActiveJourney, type ActiveJourney, activeJourney, changeJourney, type Way } from '@gone/shared/planner/activeJourney'
 import { canCatch, canSwap, journeyStep, troubleText } from '@gone/shared/planner/journeyMode'
 import { useWalkKmh } from '@gone/shared/planner/places'
 import { clock, durationText } from '@gone/shared/planner/text'
@@ -44,6 +44,8 @@ function Page({ a }: { a: ActiveJourney }) {
   const live = useLiveJourney(a.planned, useWalkKmh())!
   const now = useNow(10_000).getTime()
   const [swap, setSwap] = useState<number | null>(null)
+  /** Another way on, tapped: nothing changes before OK (owner, 2026-12-23) */
+  const [picked, setPicked] = useState<Way | null>(null)
   const [mapOpen, setMapOpen] = useState(false)
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const { journey: j, baseMs } = live
@@ -81,14 +83,17 @@ function Page({ a }: { a: ActiveJourney }) {
       return () => sub.remove()
     }, [swap]),
   )
-  useEffect(() => scroll.current?.scrollTo({ y: 0, animated: false }), [swap])
+  useEffect(() => {
+    setPicked(null)
+    scroll.current?.scrollTo({ y: 0, animated: false })
+  }, [swap])
   return (
     <SheetPage>
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={`${clock(baseMs, j.departure)} – ${clock(baseMs, j.arrival)} · ${durationText(t, j.arrival - j.departure)}`} />
       <ScrollView ref={scroll} contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: 32, gap: SPACE.gutter }}>
         {swap != null ? (
-          <OtherWays key={swap} a={a} live={live} at={swap} onDone={() => setSwap(null)} />
+          <OtherWays key={swap} a={a} live={live} at={swap} picked={picked} onPick={setPicked} onDone={() => setSwap(null)} />
         ) : (
           <>
             {trouble && (
@@ -121,6 +126,18 @@ function Page({ a }: { a: ActiveJourney }) {
           </>
         )}
       </ScrollView>
+      {swap != null && picked && (
+        <Pressable
+          onPress={() => {
+            if (activeJourney() === a) changeJourney(picked.whole)
+            setSwap(null)
+          }}
+          accessibilityRole="button"
+          style={({ pressed }) => ({ marginHorizontal: SPACE.gutter, marginVertical: 12, borderRadius: 16, backgroundColor: c.accent, paddingVertical: 14, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}
+        >
+          <Text style={{ color: '#ffffff', fontSize: 17, fontWeight: '600' }}>{t('common.ok')}</Text>
+        </Pressable>
+      )}
       <Modal visible={mapOpen} animationType="slide" onRequestClose={() => setMapOpen(false)} statusBarTranslucent navigationBarTranslucent>
         {/* A modal is its own window: the card's drag needs a gesture root here */}
         <GestureHandlerRootView style={{ flex: 1 }}>

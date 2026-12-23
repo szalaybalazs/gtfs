@@ -1,5 +1,7 @@
-import { stopInWait } from '@gone/shared/trip'
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { fillMs, OPENING, openingAt, pulledLine, stopInWait } from '@gone/shared/trip'
+import { nearBlack } from '@gone/shared/geo'
+import { sides } from '../components/JourneyTimeline'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { track } from '../lib/analytics'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { ChevronIcon, ChevronUpIcon, LiveIcon } from '../components/Icons'
@@ -115,7 +117,7 @@ export default function TripPage({ sheet }: {
   )
 
   const stats = trip && tripStats(trip, { coordinates: path }, t)
-  const row = (s: TripStop, i: number, order?: number) => (
+  const row = (s: TripStop, i: number, order?: number, of?: number) => (
     <TripStopRow
       // (by place: the API numbers the stops otherwise than the stored schedule, and the rows must stay the same ones)
       key={i}
@@ -133,6 +135,7 @@ export default function TripPage({ sheet }: {
       tripId={tripId}
       showSeconds={hasSeconds}
       order={order}
+      of={of}
     />
   )
 
@@ -169,7 +172,6 @@ export default function TripPage({ sheet }: {
                   <span className="text-secondary">{t('trip.past')}</span>
                 ) : !started ? (
                   <span className="text-secondary">
-                    <span className="font-medium">{t('trip.scheduled')}</span> ·{' '}
                     {departingNote(stops, now.getTime(), t, formatTime)}
                   </span>
                 ) : (
@@ -188,7 +190,7 @@ export default function TripPage({ sheet }: {
                   const n = foldedRun(i)
                   return (
                     <EarlierStops key={`${foldKey}|fold${i}`} count={n} color={color} indented={referenceTime != null} atTop={i === 0}>
-                      {() => stops.slice(i, i + n).map((x, k) => row(x, i + k, n - 1 - k))}
+                      {() => stops.slice(i, i + n).map((x, k) => row(x, i + k, n - 1 - k, n))}
                     </EarlierStops>
                   )
                 })}
@@ -219,27 +221,53 @@ export default function TripPage({ sheet }: {
 }
 
 /**
- * "12 earlier stops", and those stops once it is tapped. They are made then; the list grows downwards with its line, and the
- * stops slide in along it, the one nearest the vehicle first.
+ * "12 earlier stops", and those stops once it is tapped. They are made then. The list opening pulls
+ * its line out into a thin string; the line then fills up from the vehicle's end, a drip climbing it, and each stop appears as it
+ * is reached (owner, 2026-12-23).
  */
+/** The fold's height, closed */
+const CLOSED = 44
 function EarlierStops({ count, color, indented, atTop, children }: {
   count: number
   color: string
   /** The list has the minutes column */
   indented: boolean
-  /** At the top of the list its line fades in from nothing; under a stop that stays shown it joins that stop's */
+  /** At the top of the list its line begins as a drip; under a stop that stays shown that stop's runs out into a point first */
   atTop: boolean
   children: () => ReactNode
 }) {
   const t = useT()
   const [opened, setOpened] = useState(false)
-  // While it grows, what was tapped fades out over it
+  // While it opens, what was tapped fades out over it and its line is drawn here, frame by frame
   const [growing, setGrowing] = useState(false)
+  const list = useRef<HTMLOListElement>(null), line = useRef<SVGPathElement>(null)
+  useLayoutEffect(() => {
+    const ol = list.current
+    if (!growing || !ol) return
+    const start = performance.now(), full = count * 48, end = OPENING.fillAfter + fillMs(count)
+    let frame = 0
+    const draw = (now: number) => {
+      const ms = Math.max(0, now - start), { grown, filled } = openingAt(ms, count), height = CLOSED + (full - CLOSED) * grown
+      ol.style.height = `${height}px`
+      line.current?.setAttribute('d', pulledLine(atTop, height, Math.min(height, full * filled), CLOSED))
+      if (ms < end) frame = requestAnimationFrame(draw)
+      else setGrowing(false)
+    }
+    draw(start)
+    return () => {
+      cancelAnimationFrame(frame)
+      ol.style.height = `${full}px`
+    }
+  }, [growing, count, atTop])
   const label = (
     <>
       {indented && <span className="w-[3.5ch] shrink-0 font-mono text-[13px]" aria-hidden />}
       <span className="mr-1.5 flex h-11 w-7 shrink-0 justify-center">
-        <span className="w-2 opacity-45" style={{ background: atTop ? `linear-gradient(to bottom, transparent, ${color})` : color }} />
+        {!opened && (
+          <svg width={8} height={CLOSED} className="overflow-visible opacity-45" aria-hidden>
+            <path d={pulledLine(atTop, CLOSED, 0, CLOSED)} fill={color} stroke={nearBlack(color) ? 'var(--line-edge)' : undefined} />
+          </svg>
+        )}
       </span>
       <span className="flex items-center gap-1 text-[15px] font-medium text-accent">
         <ChevronUpIcon className="h-4 w-4" />
@@ -266,11 +294,17 @@ function EarlierStops({ count, color, indented, atTop, children }: {
     )
   return (
     <li className="relative">
-      <ol
-        className={`flex flex-col justify-end *:shrink-0 ${growing ? 'earlier-grow overflow-hidden' : ''}`}
-        style={{ height: `${count * 3}rem` }}
-        onAnimationEnd={(e) => e.target === e.currentTarget && setGrowing(false)}
-      >
+      {growing && (
+        <div aria-hidden className={`pointer-events-none absolute inset-x-0 top-0 ${box}`}>
+          {indented && <span className="w-[3.5ch] shrink-0 font-mono text-[13px]" />}
+          <span className="flex h-11 w-7 justify-center">
+            <svg width={8} height={CLOSED} className="overflow-visible opacity-45">
+              <path ref={line} fill={color} stroke={nearBlack(color) ? 'var(--line-edge)' : undefined} />
+            </svg>
+          </span>
+        </div>
+      )}
+      <ol ref={list} className={`relative flex flex-col justify-end *:shrink-0 ${growing ? 'earlier-grow overflow-hidden' : ''}`} style={{ height: count * 48 }}>
         {children()}
       </ol>
       {growing && <div aria-hidden className={`earlier-out pointer-events-none absolute inset-x-0 top-0 ${box}`}>{label}</div>}
@@ -293,9 +327,12 @@ function TripStopRow({
   tripId,
   showSeconds,
   order,
+  of,
 }: {
-  /** Was folded away: its line is there at once, the rest slides down into place, the lowest number first */
+  /** Was folded away: it comes in as its line fills up to it, the lowest number first */
   order?: number
+  /** …of this many */
+  of?: number
   showSeconds: boolean
   referenceTime: number | null
   tripId: string
@@ -323,7 +360,7 @@ function TripStopRow({
   const lineBottom = last ? 24 : 48
   const cut = Math.min(Math.max(greyTo, lineTop), lineBottom)
   return (
-    <li className="relative" style={order == null ? undefined : ({ '--wait': `${stopInWait(order)}ms` } as CSSProperties)}>
+    <li className="relative" style={order == null ? undefined : ({ '--wait': `${stopInWait(order, of ?? 1)}ms` } as CSSProperties)}>
       <Link
         // Opening a stop from a trip counts its departures from when you get there (this trip's arrival), marked "Your trip"
         // (the list itself already starts a minute before, so this trip is in it)
@@ -341,19 +378,19 @@ function TripStopRow({
           // The vehicle: BKK pictogram for its type, in the line's colour, on a white disc, centred on its spot between the two stops
           <span
             className="absolute left-1/2 z-10 -translate-x-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-surface shadow-md"
-            style={{ top: 48 * vehicleProgress - 38 }}
+            style={{ top: 48 * vehicleProgress - 38, backgroundColor: nearBlack(color) ? 'var(--line-inside)' : undefined }}
             aria-label={t('trip.vehicleHere')}
             title={vehicleLabel}
           >
             <CategoryIcon category={category} color={color} className="h-6 w-6" />
           </span>
         )}
-          <span className="absolute w-2 opacity-45" style={{ top: lineTop, height: cut - lineTop, backgroundColor: color }} />
-          <span className="absolute w-2" style={{ top: cut, height: lineBottom - cut, backgroundColor: color }} />
+          <span className="trip-line absolute w-2 opacity-45" style={{ top: lineTop, height: cut - lineTop, backgroundColor: color, boxShadow: sides(color) }} />
+          <span className="trip-line absolute w-2" style={{ top: cut, height: lineBottom - cut, backgroundColor: color, boxShadow: sides(color) }} />
           <span
-            className={`relative self-center rounded-full border-2 bg-surface ${highlighted ? 'h-4 w-4' : 'h-2.5 w-2.5'} ${comes}`}
+            className={`relative self-center rounded-full border-2 bg-surface ${highlighted ? 'h-4 w-4' : 'h-2.5 w-2.5'} ${order == null ? '' : 'dot-in'}`}
             // A passed stop's ring is paler, the dot itself stays solid: see-through, the line's end showed inside the first one
-            style={{ borderColor: highlighted ? 'var(--color-label)' : passed ? `color-mix(in srgb, ${color} 45%, var(--color-surface))` : color }}
+            style={{ backgroundColor: nearBlack(color) ? 'var(--line-inside)' : undefined, borderColor: highlighted && !nearBlack(color) ? 'var(--color-label)' : passed ? `color-mix(in srgb, ${color} 45%, var(--color-surface))` : color }}
           />
         </span>
         <span className={`mr-2 flex min-w-0 flex-1 items-center gap-1.5 ${comes} ${passed ? 'opacity-45' : ''}`}>

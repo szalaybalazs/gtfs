@@ -78,7 +78,7 @@ private struct JourneyBar: View {
             let j = model.journey, now = j.step(context.date), text = j.text(now, context.date)
             Button { ActiveJourney.shared.open = true } label: {
                 HStack(spacing: 12) {
-                    if let ride = now.step.ride { LineBadge(line: ride.line).squeezeHighlight(true, color: now.trouble.map { $0.kind != .risky && $0.ride == ride } ?? false ? TroubleChip.red : Theme.accent, radius: 5, gap: 1) }
+                    if let ride = now.step.ride { LineBadge(line: ride.line).squeezeHighlight(now.trouble.map { $0.kind != .risky && $0.ride == ride } ?? false, color: TroubleChip.red, radius: 5, gap: 1) }
                     else { Image(systemName: "figure.walk").font(.app(size: 20, weight: .medium)).foregroundStyle(Theme.accent).frame(minWidth: 40) }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(text.title).font(.app(size: 15, weight: .semibold)).foregroundStyle(.primary)
@@ -209,8 +209,8 @@ private struct RestList: View {
     @State private var ways: [ActiveJourney.Way]?
     /// Sooner vehicles: how many times they were asked for
     @State private var pages = 0
-    /// The way just tapped: the border moves to it from the plan before the list closes
-    @State private var picked: String?
+    /// The way tapped: nothing changes before OK (owner, 2026-12-23)
+    @State private var picked: ActiveJourney.Way?
     @State private var earlier: (left: [ActiveJourney.Way], ahead: [ActiveJourney.Way], more: Bool)?
     private var asked: Bool { pages > 0 }
     private let active = ActiveJourney.shared
@@ -234,8 +234,9 @@ private struct RestList: View {
                     // What it does now, to compare arrivals with: the one chosen until another is
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Your plan").font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary).padding(.horizontal, 4)
-                        JourneyCard(journey: now, now: .now, countdown: false, onward: true, lost: Set(model.journey.legs.indices.filter { $0 >= swap.at && model.journey.lost(at: $0) }.map { $0 - swap.at }))
-                            .squeezeHighlight(picked == nil)
+                        Button { picked = nil } label: { JourneyCard(journey: now, now: .now, countdown: false, onward: true, lost: Set(model.journey.legs.indices.filter { $0 >= swap.at && model.journey.lost(at: $0) }.map { $0 - swap.at }))
+                            .squeezeHighlight(picked == nil) }
+                            .buttonStyle(.plain)
                             .accessibilityAddTraits(picked == nil ? .isSelected : [])
                     }
                 }
@@ -251,6 +252,15 @@ private struct RestList: View {
         .background(Theme.canvas)
         .navigationTitle("Other ways on")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("OK") {
+                    if let picked { active.take(picked, for: model) }
+                    done()
+                }
+                .fontWeight(.semibold).disabled(picked == nil)
+            }
+        }
         .task { await active.ways(model, at: swap.at) { ways = $0 } }
         .task(id: pages) { if asked { await active.earlier(model, at: swap.at, others: ways ?? [], shown: pages * JourneyEarlier.page) { earlier = ($0, $1, $2) } } }
     }
@@ -270,24 +280,15 @@ private struct RestList: View {
         } else { Card { SkeletonDepartureRows(count: 2) } }
     }
 
-    private func pick(_ way: ActiveJourney.Way) {
-        guard picked == nil else { return }
-        picked = way.id
-        Task {
-            try? await Task.sleep(for: .milliseconds(350))
-            active.take(way, for: model)
-            done()
-        }
-    }
-
     private func heading(_ text: LocalizedStringKey) -> some View {
         Text(text).font(.app(size: 17, weight: .semibold)).padding(.horizontal, 4).padding(.top, 4)
     }
 
     private func cards(_ ways: [ActiveJourney.Way]) -> some View {
         ForEach(ways) { way in
-            Button { pick(way) } label: { JourneyCard(journey: way.rest, now: .now, countdown: false, onward: true).squeezeHighlight(picked == way.id) }
+            Button { picked = way } label: { JourneyCard(journey: way.rest, now: .now, countdown: false, onward: true).squeezeHighlight(picked?.id == way.id) }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(picked?.id == way.id ? .isSelected : [])
         }
     }
 }

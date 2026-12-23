@@ -96,10 +96,13 @@ struct Hungarian {
         return two.count == 2 && two.allSatisfy { !$0.contains(",") && lists.streets.contains(lastWord($0)) } ? two : nil
     }
 
+    /// Without the landmark added to it (T-87), in any language: Szent Gellért tér - Műegyetem.
+    func shortened(_ name: String) -> String { lists.short[spoken(name)] ?? name }
+    static let shortKey = "short-names"
+
     /// "a Batthyány térnél", "Csillaghegyre", "a Gyömrői út 105. megállótól"
-    func stop(_ name: String, _ form: Case) -> String {
-        // (a two-part name as it is said, T-87: Szent Gellért tér - Műegyetem)
-        let full = spoken(name), s = lists.short[full] ?? full
+    func stop(_ name: String, _ form: Case, short: Bool = true) -> String {
+        let full = spoken(name), s = short ? lists.short[full] ?? full : full
         if let two = corner(s) {
             return two.map { article($0) + " " + $0 }.joined(separator: " és ") + " " + ["sarkán", "sarkára", "sarkáról", "sarkához"][form.rawValue]
         }

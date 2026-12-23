@@ -202,7 +202,7 @@ struct JourneyTimeline: View {
                         switch leg {
                         case .walk(let w): WalkRow(started: swaps != nil, walk: w, first: i == 0, last: i == journey.legs.count - 1, arrival: journey.arrival)
                         case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey), at: i, swaps: swaps,
-                                                    mark: journey.lost(at: i) ? TroubleChip.red : swaps != nil && r == journey.step(Date()).step.ride ? Theme.accent : nil)
+                                                    mark: journey.lost(at: i) ? TroubleChip.red : nil)
                         }
                     }
                 }
@@ -242,7 +242,7 @@ struct JourneyMap: View {
         } else { Theme.fill }
     }
 
-    private func color(_ r: Journey.Ride) -> Color { Color.line(r.line.color ?? "#6b7280") }
+    private func color(_ r: Journey.Ride) -> Color { Color.mapLine(r.line.color ?? "#6b7280") }
 
     private var lines: [MapLine] {
         model.journey.legs.enumerated().map { i, leg -> MapLine in
@@ -430,16 +430,17 @@ private struct RideRows: View {
     /// Its place in the legs
     let at: Int
     let swaps: JourneySwaps?
-    /// The border of its badge: the vehicle to take now, or one that can't be caught
+    /// The border of its badge: a vehicle that can't be caught
     let mark: Color?
     @State private var open = false
     @State private var othersOpen = false
 
-    private var color: Color { Color.line(ride.line.color ?? "#6b7280") }
+    /// The line's colour running down beside the rows
+    private var bar: some View { LineStripe(hex: ride.line.color ?? "#6b7280", width: 6) }
 
     var body: some View {
         stop(ride.from, ride.departure, ride.scheduledDeparture, ride.status, top: true)
-        JourneyRow { color.frame(width: 6) } content: {
+        JourneyRow { bar } content: {
             NavigationLink(value: target(ride)) {
                 HStack(spacing: 8) {
                     LineBadge(line: ride.line).squeezeHighlight(mark != nil, color: mark ?? .clear, radius: 5, gap: 1)
@@ -460,7 +461,7 @@ private struct RideRows: View {
             .buttonStyle(.plain)
         }
         if let swaps, swaps.at(at) {
-            JourneyRow { color.frame(width: 6) } content: {
+            JourneyRow { bar } content: {
                 Button { swaps.pick(at) } label: {
                     Text("Other ways on").font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.accent).lineLimit(1)
                         .padding(.horizontal, 12).padding(.vertical, 7).background(Theme.fill, in: Capsule()).contentShape(Capsule())
@@ -469,7 +470,7 @@ private struct RideRows: View {
                 .padding(.vertical, 6)
             }
         }
-        JourneyRow { color.frame(width: 6) } content: {
+        JourneyRow { bar } content: {
             Button { withAnimation(.easeInOut(duration: 0.2)) { open.toggle() } } label: {
                 HStack(spacing: 4) {
                     Text(tr("\(ride.via.count + 1) stops") + " · " + journeyMinutes(from: ride.departure, to: ride.arrival))
@@ -482,12 +483,12 @@ private struct RideRows: View {
         if open {
             ForEach(Array(ride.via.enumerated()), id: \.offset) { _, p in
                 JourneyRow {
-                    ZStack { color.frame(width: 6); Circle().fill(Theme.surface).frame(width: 4, height: 4) }
+                    ZStack { bar; Circle().fill(Theme.surface).frame(width: 4, height: 4) }
                 } content: { Text(p.name ?? "").font(.app(size: 15)).padding(.vertical, 5) }
             }
         }
         if !options.isEmpty {
-            JourneyRow { color.frame(width: 6) } content: { others.padding(.vertical, 6) }
+            JourneyRow { bar } content: { others.padding(.vertical, 6) }
         }
         stop(ride.to, ride.arrival, ride.scheduledArrival, ride.arrivalStatus, top: false)
     }
@@ -542,8 +543,8 @@ private struct RideRows: View {
     private func stop(_ p: JourneyPoint, _ time: Date, _ planned: Date, _ status: RealtimeStatus, top: Bool) -> some View {
         JourneyRow(time: time, status: status, planned: planned) {
             ZStack {
-                VStack(spacing: 0) { (top ? Color.clear : color); (top ? color : Color.clear) }.frame(width: 6)
-                Circle().fill(Theme.surface).overlay(Circle().strokeBorder(color, lineWidth: 3)).frame(width: 14, height: 14)
+                VStack(spacing: 0) { if top { Color.clear }; bar; if !top { Color.clear } }.frame(width: 6)
+                Circle().fill(Color.lineInside(ride.line.color ?? "#6b7280", card: Theme.surface)).overlay(Circle().strokeBorder(Color(hex: ride.line.color ?? "#6b7280"), lineWidth: 3)).frame(width: 14, height: 14)
             }
         } content: {
             NavigationLink(value: StationTarget(stationId: p.stopId ?? "", from: p.stopId)) {

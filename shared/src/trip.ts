@@ -126,10 +126,38 @@ export function stopTimes(s: TripStop, first: boolean, last: boolean) {
 }
 
 /**
- * How long (ms) a folded-away stop waits before it comes in, `order` 0 being the first: each a little sooner after the one
- * before than that one was, so a long list neither takes long nor ends with a dozen rows arriving at once (iOS: RowArrival)
+ * A trip's earlier stops opening (owner, 2026-12-23; iOS: RowArrival and Pulled in TripView.swift): the list growing (`pull`) draws
+ * its line out into a thin string, then the line fills up from the vehicle's end, a drip climbing it, slower and slower.
  */
-export const stopInWait = (order: number) => Math.round(40 + 320 * (1 - Math.exp(-order / 5)))
+export const OPENING = { pull: 380, fillAfter: 240 }
+export const fillMs = (count: number) => 350 + Math.min(450, 30 * count)
+/** How long (ms) a folded-away stop waits, `order` 0 being the first of `count`: until the line's full width is at its row's middle */
+export const stopInWait = (order: number, count: number) =>
+  Math.round(OPENING.fillAfter + fillMs(count) * (1 - Math.sqrt(1 - Math.min(1, (order + 0.5) / count))))
+/** How far it is `ms` after the tap: the list's growth and the line's filling, 0…1 */
+export function openingAt(ms: number, count: number) {
+  'worklet'
+  const a = Math.min(1, ms / 380), b = Math.min(1, Math.max(0, (ms - 240) / (350 + Math.min(450, 30 * count))))
+  return { grown: a * a * (3 - 2 * a), filled: 1 - (1 - b) * (1 - b) }
+}
+/**
+ * The line as an SVG path, 8 wide: `height` of it is there now, `solid` of that is full from below. `atTop`: the list begins with
+ * it; else the line of the stop above runs out into the string.
+ */
+export function pulledLine(atTop: boolean, height: number, solid: number, closed: number) {
+  'worklet'
+  const drip = atTop ? closed : closed * 0.47, bottom = Math.max(0, height - solid), top = bottom - drip
+  // Down from a point at y0 to the full width at y1, or up (y1 < y0)
+  const taper = (y0: number, y1: number) => {
+    const h = y1 - y0
+    return `M2.8 ${y0}C2.8 ${y0 + h * 0.55} 0 ${y0 + h * 0.6} 0 ${y1}H8C8 ${y0 + h * 0.6} 5.2 ${y0 + h * 0.55} 5.2 ${y0}Z`
+  }
+  const from = atTop ? 0 : drip
+  let d = `M0 ${bottom}H8V${height}H0Z${taper(top, bottom)}`
+  if (!atTop) d += taper(drip, 0)
+  if (top > from) d += `M2.8 ${from}H5.2V${top}H2.8Z`
+  return d
+}
 
 /** Minutes to or from the reference stop, always positive; null on the stop itself or without one */
 export const relativeMinutes = (main: Date, referenceTime: number | null, isReference: boolean) =>

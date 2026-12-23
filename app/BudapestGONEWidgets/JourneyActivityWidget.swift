@@ -65,6 +65,8 @@ struct JourneyActivityWidget: Widget {
             } compactTrailing: {
                 // A change that is lost takes the minutes' place: that is what has to be seen (owner, 2026-12-18)
                 if lost { Lost() }
+                // (on the last walk the other end has the walking figure already: here, when you arrive)
+                else if step?.kind == .walk { Text(TimeFormat.clock(state.arrival)).font(.system(size: 14, weight: .semibold)).monospacedDigit() }
                 else { Minutes(step: step, countdown: state.countdown, short: true).font(.system(size: 14, weight: .semibold)).frame(maxWidth: 52) }
             } minimal: {
                 if lost { Lost() }
@@ -110,7 +112,8 @@ private extension JourneyState {
 }
 
 /// How long until the step ends. Counted down by the system, also while the app sleeps: "1 hr, 30 min", then "42 min". With the
-/// app awake (`countdown`, see ContentState): "3 hr" from two hours up, "2½ min" under three minutes, seconds in the last one.
+/// app awake (`countdown`, see ContentState): "3 hr" from two hours up, "2½ min" under three minutes ("2 min" in the island, which has
+/// no room for the half), "1:45" under two, "Leaves now" for the last seconds instead of a nought (owner, 2026-12-23).
 /// The last walk has none: nobody walks to the second, and there is no hurry any more (owner, 2026-12-18).
 private struct Minutes: View {
     let step: JourneyActivityAttributes.Step?
@@ -120,14 +123,20 @@ private struct Minutes: View {
     var body: some View {
         if step?.kind == .walk { Image(systemName: "figure.walk") }
         else if let end = step?.until {
-            if let countdown, countdown != "h", countdown != "s" { Text(countdown).monospacedDigit().lineLimit(1) }
+            let ahead = end.timeIntervalSinceNow
+            if countdown == "now" || (ahead < 1 && ahead > -60) {
+                Text(!short && step?.kind == .board ? tr("Leaves now") : tr("Now")).lineLimit(short ? 1 : 2).minimumScaleFactor(0.6).multilineTextAlignment(.trailing)
+            }
+            // (gone, with nothing after it: a vehicle you didn't catch)
+            else if ahead <= -60 { Text(TimeFormat.clock(end)).monospacedDigit().lineLimit(1) }
+            else if !short, let countdown, countdown != "h", countdown != "s" { Text(countdown).monospacedDigit().lineLimit(1) }
             // More than the timer's 12 hours away (a journey for another day read "12 hr"): the day and the time
-            else if end.timeIntervalSinceNow > 12 * 3600 {
+            else if ahead > 12 * 3600 {
                 Text(end, format: .dateTime.weekday(.abbreviated).hour().minute()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     .environment(\.locale, L10n.locale).environment(\.timeZone, TimeFormat.budapest)
             } else {
                 let hours = countdown == "h", seconds = countdown == "s"
-                Text(.currentDate, format: .timer(countingDownIn: end.addingTimeInterval(-12 * 3600)..<end, showsHours: !seconds, maxFieldCount: hours || seconds || short ? 1 : 2,
+                Text(.currentDate, format: .timer(countingDownIn: end.addingTimeInterval(-12 * 3600)..<end, showsHours: !seconds, maxFieldCount: hours || (short && !seconds) ? 1 : 2,
                                                   maxPrecision: .seconds(hours ? 3600 : seconds ? 1 : 60)))
                     .textVariant(.sizeDependent).monospacedDigit().lineLimit(1).multilineTextAlignment(.trailing)
                     .environment(\.locale, L10n.locale)

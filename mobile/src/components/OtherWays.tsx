@@ -1,7 +1,7 @@
 import { othersFrom } from '@gone/shared/planner/usePlanner'
 import { restFrom, restNow } from '@gone/shared/planner/journeyMode'
 import { useT } from '@gone/shared/i18n'
-import { activeJourney, changeJourney, useEarlier, useRest, type ActiveJourney, type Way } from '@gone/shared/planner/activeJourney'
+import { useEarlier, useRest, type ActiveJourney, type Way } from '@gone/shared/planner/activeJourney'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
@@ -11,8 +11,8 @@ import { SPACE, useColors } from '../theme'
 import { ChevronIcon } from './Icons'
 import JourneySummary from './JourneySummary'
 
-/** The other ways on from a change: picking one puts it in the place of the rest of the journey */
-export default function OtherWays({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at: number; onDone: () => void }) {
+/** The other ways on from a change: OK (the page's) puts the one picked in the place of the rest of the journey */
+export default function OtherWays({ a, live, at, picked, onPick, onDone }: { a: ActiveJourney; live: LiveJourney; at: number; picked: Way | null; onPick: (way: Way | null) => void; onDone: () => void }) {
   const t = useT()
   const c = useColors()
   const { status, list } = useRest(a, live.journey, at)
@@ -24,19 +24,20 @@ export default function OtherWays({ a, live, at, onDone }: { a: ActiveJourney; l
   // What it does now, to compare arrivals with; crossed out once that vehicle can't be caught
   const now = restNow(live.journey, at)
   const gone = restFrom(live.journey, a.planned.baseMs, at, Date.now()).gone
-  const way = ({ rest, whole }: Way) => (
+  const way = (w: Way) => {
+    const { rest } = w, on = picked?.rest.key === rest.key && picked.rest.baseMs === rest.baseMs
+    return (
     <Pressable
       key={`${rest.baseMs}|${rest.key}`}
-      onPress={() => {
-        if (activeJourney() === a) changeJourney(whole)
-        onDone()
-      }}
+      onPress={() => onPick(on ? null : w)}
       accessibilityRole="button"
-      style={({ pressed }) => ({ borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row })}
+      accessibilityState={{ selected: on }}
+      style={({ pressed }) => ({ borderRadius: 16, outlineWidth: 2, outlineColor: on ? c.accent : 'transparent', backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row })}
     >
       <JourneySummary onward planned={rest} now={null} />
     </Pressable>
-  )
+    )
+  }
   const heading = (text: string) => <Text style={{ color: c.label, fontSize: 17, fontWeight: '600', paddingHorizontal: 4, paddingTop: 4 }}>{text}</Text>
   return (
     <View style={{ gap: 12 }}>

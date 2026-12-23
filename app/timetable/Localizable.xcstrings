@@ -1680,40 +1680,6 @@
         }
       }
     },
-    "departing at %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "indul: %@"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "parte às %@"
-          }
-        }
-      }
-    },
-    "departing in %lld min" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "indul %lld perc múlva"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "parte daqui a %lld min"
-          }
-        }
-      }
-    },
     "Departures" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2799,6 +2765,23 @@
         }
       }
     },
+    "Leave off landmarks added to a stop's name, inside sentences: \"Szent Gellért tér\" for \"Szent Gellért tér - Műegyetem\". Lists and the map keep the full name." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A megálló nevéhez toldott helyek elmaradnak a mondatokból: „Szent Gellért tér”, nem „Szent Gellért tér - Műegyetem”. A listákban és a térképen marad a teljes név."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omite os locais acrescentados ao nome da paragem dentro das frases: «Szent Gellért tér» em vez de «Szent Gellért tér - Műegyetem». As listas e o mapa mantêm o nome completo."
+          }
+        }
+      }
+    },
     "Left empty, the first one in your list is used." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3617,13 +3600,13 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nincs olyan megálló %lld m-en belül, ahonnan járat indul."
+            "value" : "Nincs megálló indulásokkal %lld méteren belül."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sem paragens com partidas num raio de %lld m."
+            "value" : "Sem paragens com partidas a menos de %lld m."
           }
         }
       }
@@ -4720,18 +4703,52 @@
         }
       }
     },
-    "Scheduled times only. Delays and cancellations are not shown here: the departures list has them." : {
+    "Scheduled to depart at %@" : {
+      "extractionState" : "manual",
       "localizations" : {
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Csak menetrend szerinti időpontok. A késések és törölt járatok itt nem látszanak, az indulások listájában igen."
+            "value" : "A menetrend szerint %@-kor indul"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apenas horários programados. Os atrasos e cancelamentos não aparecem aqui, mas sim na lista de partidas."
+            "value" : "Partida programada às %@"
+          }
+        }
+      }
+    },
+    "Scheduled times only. Delays and cancellations are not shown here: the departures list has them." : {
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Csak menetrend szerinti időpontok. A késések és a kimaradó járatok itt nem látszanak: az indulások listájában találod őket."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apenas horários programados. Atrasos e cancelamentos não aparecem aqui: estão na lista de partidas."
+          }
+        }
+      }
+    },
+    "Scheduled to depart in %lld min" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A menetrend szerint %lld perc múlva indul"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partida programada daqui a %lld min"
           }
         }
       }
@@ -4885,6 +4902,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Definições"
+          }
+        }
+      }
+    },
+    "Short stop names" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rövid megállónevek"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nomes de paragem curtos"
           }
         }
       }
@@ -5947,13 +5981,13 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "frissítve: %1$@ %2$@"
+            "value" : "frissítve: %@ %@"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "atualizado a %1$@ às %2$@"
+            "value" : "atualizado a %@ às %@"
           }
         }
       }

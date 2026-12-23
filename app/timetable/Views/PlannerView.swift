@@ -390,10 +390,11 @@ struct HurryNow: View {
 }
 
 /// A stop's name inside a sentence, without the metro and HÉV letters some names end in. In Hungarian the whole phrase, with its
-/// article and ending: "a Batthyány térnél" (Hungarian.swift).
+/// article and ending: "a Batthyány térnél" (Hungarian.swift). A landmark added to it is left off, unless the setting is off (T-87).
 func stopPhrase(_ name: String, _ form: Hungarian.Case) -> String {
-    L10n.code == "hu" && !name.isEmpty ? Hungarian.shared.stop(name, form)
-        : name.replacingOccurrences(of: #"\s+[MH](\s*\+\s*[MH])*$"#, with: "", options: .regularExpression)
+    let short = UserDefaults.standard.object(forKey: Hungarian.shortKey) as? Bool ?? true
+    return L10n.code == "hu" && !name.isEmpty ? Hungarian.shared.stop(name, form, short: short)
+        : (short ? Hungarian.shared.shortened(name) : name).replacingOccurrences(of: #"\s+[MH](\s*\+\s*[MH])*$"#, with: "", options: .regularExpression)
 }
 
 /// A line as what you catch or miss: "M2", in Hungarian "az M2-est".

@@ -38,6 +38,9 @@
 /* The side menu's width: there from 768 px, tabs along the bottom below that (Layout.tsx) */
 :root {
   --sidebar: 0px;
+  /* A nearly black line (night buses) in the dark theme: its border, and what is inside its rings and behind its pictogram */
+  --line-edge: transparent;
+  --line-inside: var(--color-surface);
 }
 @media (min-width: 768px) {
   :root {
@@ -47,6 +50,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    --line-edge: rgb(255 255 255 / 0.45);
+    --line-inside: #ffffff;
     --color-canvas: #000000;
     --color-surface: #1c1c1e;
     --color-separator: rgb(84 84 88 / 0.6);
@@ -65,6 +70,8 @@
 }
 
 :root[data-theme="dark"] {
+    --line-edge: rgb(255 255 255 / 0.45);
+    --line-inside: #ffffff;
     --color-canvas: #000000;
     --color-surface: #1c1c1e;
     --color-separator: rgb(84 84 88 / 0.6);
@@ -209,22 +216,24 @@ html, body { overflow-x: clip; }
   .row-in-top, .row-in-bottom { animation: none; }
 }
 
-/* A trip's earlier stops (EarlierStops): the list grows from the height of what was tapped, the stops slide in from above */
-@keyframes earlier-grow {
-  from { height: 2.75rem; }
-}
+/* A trip's earlier stops (EarlierStops): as the line filling up reaches a stop, its dot swells out of it and its texts come from there */
 @keyframes earlier-out {
   from { opacity: 1; }
   to { opacity: 0; }
 }
 @keyframes stop-in {
-  from { opacity: 0; transform: translateY(-12px); }
+  from { opacity: 0; transform: translateX(-8px); }
 }
-.earlier-grow { animation: earlier-grow 500ms cubic-bezier(0.3, 0.1, 0.1, 1); }
+@keyframes dot-in {
+  from { opacity: 0; transform: scale(0.2); }
+}
 .earlier-out { animation: earlier-out 150ms ease-out both; }
-.stop-in { animation: stop-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--wait, 0ms) backwards; }
+.stop-in { animation: stop-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--wait, 0ms) backwards; }
+.dot-in { animation: dot-in 300ms cubic-bezier(0.3, 1.6, 0.5, 1) var(--wait, 0ms) backwards; }
+/* (the rows' own line waits for the drawn one to finish) */
+.earlier-grow .trip-line { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
-  .earlier-grow, .earlier-out, .stop-in { animation: none; }
+  .earlier-out, .stop-in, .dot-in { animation: none; }
 }
 
 /* Service-change cards (alerts and their "N more" summary): one flat amber */

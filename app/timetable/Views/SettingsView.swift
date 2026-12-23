@@ -40,6 +40,11 @@ struct SettingsView: View {
                 }
             }
             Section {
+                Toggle("Short stop names", isOn: $settings.shortNames)
+            } footer: {
+                Text("Leave off landmarks added to a stop's name, inside sentences: \"Szent Gellért tér\" for \"Szent Gellért tér - Műegyetem\". Lists and the map keep the full name.")
+            }
+            Section {
                 Toggle("Animate changing numbers", isOn: $settings.animateNumbers)
             } footer: {
                 Text("Countdowns and \"Updated\" ages roll their digits when they change. Turn off for a plain swap.")

@@ -52,7 +52,7 @@ struct RouteDetailsView: View {
         return out + [Favorite.line(l)]
     }
 
-    private var color: Color { Color.line((model.route?.line.color ?? line?.color) ?? "#6b7280") }
+    private var color: Color { Color.mapLine((model.route?.line.color ?? line?.color) ?? "#6b7280") }
 
     var body: some View {
         ScrollView {

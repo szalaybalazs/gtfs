@@ -17,6 +17,9 @@ const LIGHT = {
   alert: '#fff1a6',
   alertText: '#3d2e00',
   warn: '#c2410c',
+  /** A nearly black line (night buses) on dark: its thin border, and what is inside its rings and behind its pictogram */
+  lineEdge: 'transparent',
+  lineInside: '#ffffff',
 }
 const DARK: typeof LIGHT = {
   canvas: '#000000',
@@ -33,6 +36,8 @@ const DARK: typeof LIGHT = {
   alert: '#3f3210',
   alertText: '#f6e7c3',
   warn: '#fb923c',
+  lineEdge: 'rgba(255,255,255,0.45)',
+  lineInside: '#ffffff',
 }
 export type Colors = typeof LIGHT
 

@@ -114,15 +114,33 @@ enum JourneyActivity {
                      trouble: at.trouble?.text(chip: true), risky: at.trouble?.kind == .risky, troubleWord: at.trouble?.word, countdown: countdown(steps.first))
     }
 
-    /// Whole hours from two hours up, half minutes under three, seconds in the last minute: only while the app is kept awake
-    /// and in front, since nobody else would change it on and it would stand still. A walk has none.
+    /// When the step on the lock screen ends; nil where it has no countdown
+    static func ends(_ step: JourneyStep) -> Date? {
+        switch step {
+        case .leave(_, let r, _): r?.departure
+        case .board(_, let r, _): r.departure
+        case .ride(_, let r, _): r.arrival
+        case .walk, .there: nil
+        }
+    }
+
+    /// How long before a step's end the countdown changes its form: the app looks then (ActiveJourney.run)
+    static let turns: [TimeInterval] = [120, nowS]
+    private static let nowS: TimeInterval = 10
+
+    /// Whole hours from two hours up, half minutes under three, seconds under two, "now" at the end: what the system's countdown
+    /// can't change to by itself is told only while the app is kept awake. A walk has none.
     private static func countdown(_ step: JourneyActivityAttributes.Step?) -> String? {
-        guard let step, step.kind != .walk, JourneyAwake.shared.running else { return nil }
+        guard let step, step.kind != .walk else { return nil }
         let s = step.until.timeIntervalSinceNow
+        // (nobody will be there to go over to seconds: they run from the start, or the last minute would read "0 min")
+        guard JourneyAwake.shared.running else { return s > 0 && s < 3600 ? "s" : nil }
         if s >= 2 * 3600 { return "h" }
-        // (behind, the app looks every two minutes: half minutes and seconds would stand still)
-        if s >= 180 || s <= 0 || JourneyAwake.shared.behind { return nil }
-        if s < 60 { return "s" }
+        if s >= 180 || s <= 0 { return nil }
+        if s <= nowS + 0.5 { return "now" }
+        if s <= 120.5 { return "s" }
+        // (behind, the app looks only now and then: half minutes would stand still)
+        if JourneyAwake.shared.behind { return nil }
         let c = Countdown.upcoming(s)
         return [c.value, c.unit].compactMap { $0 }.joined(separator: " ")
     }

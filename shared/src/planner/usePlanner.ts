@@ -3,8 +3,9 @@ import { localDate } from '../schedule/engine'
 import { realtimeNow } from '../schedule/realtime'
 import { scheduleEngine, scheduleExits, scheduleWalks, storedScheduleLoaded, useSchedule } from '../schedule/store'
 import { snapshotStation, useStopsSnapshot, type SnapshotStation } from '../stopsSnapshot'
-import { hungarianLine, hungarianStop, type Case } from '../hungarian'
+import { hungarianLine, hungarianStop, shortened, type Case } from '../hungarian'
 import type { TFunction } from '../i18n'
+import { shortNames } from '../shortNames'
 import { realtimeStatus } from '../realtimeStatus'
 import { buildNetwork, stopsFromSnapshot, timetableFor, type Network, type PlanDelays } from './network'
 import { journeyKey, leastS, liveDelays, planArriveBy, planJourneys, planLater, type Connection, type Journey, type LaterFrom, type PlanResult, type RideLeg, type WalkLeg } from './plan'
@@ -356,10 +357,11 @@ export function othersFolded(j: Journey, i: number, baseMs: number, now = Date.n
 
 /**
  * A stop's name inside a sentence, without the metro and HÉV letters some names end in. In Hungarian the whole phrase, with its
- * article and ending: "a Batthyány térnél" (`../hungarian.ts`).
+ * article and ending: "a Batthyány térnél" (`../hungarian.ts`). A landmark added to it is left off, unless the setting is off (T-87).
  */
 export function stopPhrase(locale: string, name: string, form: Case) {
-  return locale === 'hu' && name ? hungarianStop(name, form) : name.replace(/\s+[MH](\s*\+\s*[MH])*$/, '')
+  const short = shortNames()
+  return locale === 'hu' && name ? hungarianStop(name, form, short) : (short ? shortened(name) : name).replace(/\s+[MH](\s*\+\s*[MH])*$/, '')
 }
 /** A line as what you catch or miss: "M2", in Hungarian "az M2-est" */
 export const linePhrase = (locale: string, line: string) => (locale === 'hu' && line ? hungarianLine(line) : line)

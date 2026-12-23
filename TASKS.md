@@ -1342,12 +1342,14 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Exceptions known:** híd takes back vowels, Sashalom → Sashalmon, settlements and districts by hand (about 40-50 in BKK, about 1,100 train stations),
   "vá." is vasútállomás and stays. Also fixes "a MNB" (az MNB).
 
-## T-87: Stop names made of two places in a Hungarian sentence
+## T-87: Landmarks added to a stop's name left off in sentences
 - **Status:** built on all three 2026-12-23 (owner's note from the review); not seen in the apps
-- **Rule:** only in Hungarian sentences; lists, headings and the map keep the full name. "Szent Gellért tér - Műegyetem" is "a Szent Gellért téren", "Békásmegyer,
-  Újmegyeri tér" "az Újmegyeri téren", "Budafoki út / Karinthy Frigyes út" "a Karinthy Frigyes útnál".
-- **Not when unclear:** if another stop on one of the same lines could be meant, a name with a comma stays whole, and a street corner is "a Baross utca és a
-  Fóti út sarkán". The 247 short forms are `short` in `hungarian.json`, written by `dump-hungarian-cases.ts --review` (again after a new timetable).
+- **Rule:** only in sentences, in every language, with one list; lists, headings and the map keep the full name. "Szent Gellért tér - Műegyetem" is
+  "a Szent Gellért téren". Street corners ("a Baross utca és a Fóti út sarkán") and "Town, place" names stay whole (owner, 2026-12-23: not shortening
+  at any price).
+- **Setting:** "Short stop names", on by default (`short-names`).
+- **Not when unclear:** if another stop on one of the same lines could be meant, the name stays whole. The 14 short forms are `short` in
+  `hungarian.json`, written by `dump-hungarian-cases.ts --review` (again after a new timetable).
 
 ## T-88: "Use colloquialisms" switch, with crowdsourced names
 - **Status:** todo (owner's idea, 2026-12-23)

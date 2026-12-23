@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { formatDistance } from '@gone/shared/geo'
+import { formatDistance, nearBlack } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { missesChange } from '@gone/shared/planner/live'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
@@ -52,9 +52,11 @@ export default function JourneyTimeline({ live, swaps, onSwap }: { live: LiveJou
 }
 
 const End = () => <span className="h-3 w-3 rounded-full bg-accent" />
+/** The thin sides of a line that is black on dark */
+export const sides = (color: string) => (nearBlack(color) ? 'inset 1px 0 var(--line-edge), inset -1px 0 var(--line-edge)' : undefined)
 /** The line's colour running down beside a ride's rows */
 const Bar = ({ color, half }: { color: string; half?: 'top' | 'bottom' }) => (
-  <span className="absolute left-1/2 w-1.5 -translate-x-1/2" style={{ background: color, top: half === 'bottom' ? '50%' : 0, bottom: half === 'top' ? '50%' : 0 }} />
+  <span className="absolute left-1/2 w-1.5 -translate-x-1/2" style={{ background: color, boxShadow: sides(color), top: half === 'bottom' ? '50%' : 0, bottom: half === 'top' ? '50%' : 0 }} />
 )
 
 function Row({ time, tone = '', planned, mark, children }: { time?: string; tone?: string; /** The timetable's time, crossed out under a real one that differs */ planned?: string | null; mark?: ReactNode; children: ReactNode }) {
@@ -130,7 +132,7 @@ function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; o
     const p = plannedTime(leg, end)
     return p == null ? null : clock(baseMs, p)
   }
-  const ring = <span className="relative h-3.5 w-3.5 rounded-full border-[3px] bg-surface" style={{ borderColor: color }} />
+  const ring = <span className="relative h-3.5 w-3.5 rounded-full border-[3px] bg-surface" style={{ borderColor: color, backgroundColor: nearBlack(color) ? 'var(--line-inside)' : undefined }} />
   const stop = (s: { stopId: string; name: string }, bold = true) => (
     <Link to={`/stops/${encodeURIComponent(s.stopId)}`} className={`block truncate active:opacity-60 ${bold ? 'py-2 text-[17px] font-semibold' : 'py-1 text-[15px] text-secondary'}`}>
       {s.name}

@@ -7,6 +7,7 @@ import { formatDistance } from '@gone/shared/geo'
 import { formatBytes, intlLocale, LANGUAGE_OPTIONS, useLocaleSetting, useT, type LocaleSetting, type MessageKey } from '@gone/shared/i18n'
 import { RADII, useNearbyRadius, type Radius } from '@gone/shared/nearbyRadius'
 import { useHomeNearby } from '@gone/shared/homeNearby'
+import { useShortNames } from '@gone/shared/shortNames'
 import { useTabByPlace } from '@gone/shared/tabByPlace'
 import { resetSchedule, useSchedule } from '@gone/shared/schedule/store'
 import { useShownMarks, type ShownMark } from '@gone/shared/shownMarks'
@@ -48,6 +49,7 @@ export default function Settings() {
   const [language, setLanguage] = useLocaleSetting()
   const [radius, setRadius] = useNearbyRadius()
   const [homeNearby, setHomeNearby] = useHomeNearby()
+  const [shortNames, setShortNames] = useShortNames()
   const [tabByPlace, setTabByPlace] = useTabByPlace()
   const [animateNumbers, setAnimateNumbers] = useAnimateNumbers()
   const [view, setView] = useDeparturesView()
@@ -138,6 +140,9 @@ export default function Settings() {
             options: LANGUAGE_OPTIONS.map((o) => ({ value: o.value, title: t(o.label) })),
             onChange: (v) => setLanguage(v as LocaleSetting),
           })}
+          <Row label={t('settings.shortNames')} note={t('settings.shortNamesHint')}>
+            <Switch value={shortNames} onValueChange={setShortNames} trackColor={{ true: c.accent, false: c.fill }} thumbColor="#ffffff" accessibilityLabel={t('settings.shortNames')} />
+          </Row>
         </Group>
 
         <Group title={t('nav.nearby')}>

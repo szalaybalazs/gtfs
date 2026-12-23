@@ -7,6 +7,8 @@ the `.ts` sources). pnpm workspace at the repo root.
 - No DOM. `tsconfig.json` has no DOM lib on purpose; `src/globals.d.ts` declares the few globals both runtimes have (fetch,
   timers, TextDecoder). Anything else (storage, files, device language, location, foreground events, analytics) goes
   through `src/platform.ts`, which each app installs before any shared module runs (`web/src/platform.ts`).
+- `src/i18n.ts`, `src/i18n.pt.ts`: every text of web and Android, and the source of the iPhone's shared ones: after changing one run
+  `npx tsx ../shared/scripts/sync-ios-strings.ts` from `server/`.
 - React hooks are fine (`react`, `@tanstack/react-query` are peer dependencies); markup is not: UI stays in each app.
 - `src/hungarian.ts` + `.json`: Hungarian endings on stop names and lines; mirrored by iOS, check with `app/parity/hungarian/run.sh` (T-86).
 - `src/schedule/{decode,engine}.ts` are also imported by `server/scripts/check-schedule-parity.ts` and mirrored line by line

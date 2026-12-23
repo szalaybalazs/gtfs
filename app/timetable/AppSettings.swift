@@ -106,6 +106,11 @@ final class AppSettings {
         didSet { defaults.set(animateNumbers, forKey: "animate-numbers") }
     }
 
+    /// Sentences leave off a landmark added to a stop's name (on by default; `stopPhrase`).
+    var shortNames: Bool {
+        didSet { defaults.set(shortNames, forKey: Hungarian.shortKey) }
+    }
+
     static let walkSpeeds: [Double] = [4, 5, 6, 7]
     /// Your walking pace, for the journey planner and the leave-now reminder.
     var walkKmh: Double {
@@ -127,6 +132,7 @@ final class AppSettings {
         homeNearby = defaults.object(forKey: "home-nearby") as? Bool ?? true
         tabByPlace = defaults.bool(forKey: TabByPlace.key)
         animateNumbers = defaults.object(forKey: "animate-numbers") as? Bool ?? true
+        shortNames = defaults.object(forKey: Hungarian.shortKey) as? Bool ?? true
         // Older versions kept the language only in the app's own defaults: copy it for the widgets
         if SharedDefaults.suite.string(forKey: L10n.key) == nil { SharedDefaults.suite.set(language.rawValue, forKey: L10n.key) }
     }

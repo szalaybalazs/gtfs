@@ -193,7 +193,12 @@ final class ActiveJourney {
             // (asleep nobody saves it: what a new launch in the background goes on from)
             if JourneyAwake.shared.behind { keep() }
             // (behind, live times come every two minutes: looking at them more often than this tells nothing new)
-            try? await Task.sleep(for: .seconds(JourneyAwake.shared.behind ? 30 : 10))
+            // (and right when the lock screen's countdown goes over to seconds or to "now")
+            var wait: TimeInterval = JourneyAwake.shared.behind ? 30 : 10
+            if let end = JourneyActivity.ends(model.journey.step(Date()).step) {
+                for turn in JourneyActivity.turns { let left = end.timeIntervalSinceNow - turn; if left > 0.2, left < wait { wait = left } }
+            }
+            try? await Task.sleep(for: .seconds(wait))
         }
         _ = await live
     }

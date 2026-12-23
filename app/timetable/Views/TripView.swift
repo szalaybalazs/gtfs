@@ -182,7 +182,7 @@ struct TripBody: View {
         let started = phase.started, finished = phase.finished, fix = phase.fix
         let nextIndex = phase.nextIndex
         let reference = stops.first { $0.stopId == target.from }
-        let color = Color.line(trip.route?.color ?? "#6b7280")
+        let hex = trip.route?.color ?? "#6b7280"
         // Seconds only when the data has them (like the web)
         let hasSeconds = stops.contains { TimeFormat.hasSeconds($0.arrival) || TimeFormat.hasSeconds($0.departure) }
         // Stops behind the vehicle are folded (see `TripView.fold`), never the one you came from
@@ -211,8 +211,8 @@ struct TripBody: View {
                 stop: stops[i], trip: trip, first: i == 0, last: i == stops.count - 1,
                 passed: nextIndex == -1 || i < nextIndex,
                 highlighted: stops[i].stopId == target.from,
-                color: color, referenceTime: reference?.departure, showSeconds: hasSeconds, greyTo: greyTo(i),
-                vehicle: started && !finished && i == nextIndex ? VehicleMark(line: trip.route, color: color, progress: p) : nil,
+                hex: hex, referenceTime: reference?.departure, showSeconds: hasSeconds, greyTo: greyTo(i),
+                vehicle: started && !finished && i == nextIndex ? VehicleMark(line: trip.route, hex: hex, progress: p) : nil,
                 arrival: arrival
             )
         }
@@ -227,8 +227,8 @@ struct TripBody: View {
                             if isFolded(i) {
                                 if !isFolded(i - 1) {
                                     let n = run(i)
-                                    EarlierStops(count: n, color: color, indented: reference != nil, atTop: i == 0) { shown in
-                                        ForEach(i..<(i + n), id: \.self) { k in row(k, arrival: .init(shown: shown, order: i + n - 1 - k)) }
+                                    EarlierStops(count: n, hex: hex, indented: reference != nil, atTop: i == 0) { shown in
+                                        ForEach(i..<(i + n), id: \.self) { k in row(k, arrival: .init(shown: shown, order: i + n - 1 - k, count: n)) }
                                     }
                                     .id(trip.tripId)
                                 }
@@ -253,25 +253,31 @@ struct TripBody: View {
             if !model.path.isEmpty || stops.contains(where: { $0.lat != nil }) {
                 VStack(spacing: 0) {
                     SectionTitle("Map")
-                    TripMiniMap(trip: trip, vehicle: model.vehicle, path: model.path, box: model.box, color: color)
+                    TripMiniMap(trip: trip, vehicle: model.vehicle, path: model.path, box: model.box, color: Color.mapLine(hex))
                 }
             }
         }
     }
 }
 
-/// How a row that was folded away comes in: its line is there at once, the rest slides down into place, one row after another.
+/// How a row that was folded away comes in: as the line filling up reaches it, its dot swells out of the line and its texts
+/// come from there (trip.ts: the same times).
 private struct RowArrival: ViewModifier {
     var shown = true
-    /// 0: first to come
+    /// 0: first to come, of `count`
     var order = 0
+    var count = 1
+    var dot = false
+
+    static let pull = 0.38, fillAfter = 0.24
+    static func fill(_ count: Int) -> Double { 0.35 + min(0.45, 0.03 * Double(count)) }
+    /// When the line's full width gets to the row's middle: it slows down on its way (`EarlierStops`)
+    private var wait: Double { Self.fillAfter + Self.fill(count) * (1 - sqrt(1 - min(1, (Double(order) + 0.5) / Double(count)))) }
 
     func body(content: Content) -> some View {
-        // Only these two wait: the row itself moves with the list
-        // Each a little sooner after the one before than that one was: a long list neither takes long nor ends with a dozen
-        // rows arriving at once (trip.ts `stopInWait`)
-        content.animation(.smooth(duration: 0.36).delay(0.04 + 0.32 * (1 - exp(-Double(order) / 5)))) {
-            $0.opacity(shown ? 1 : 0).offset(y: shown ? 0 : -12)
+        // Only these wait: the row itself moves with the list
+        content.animation((dot ? Animation.spring(duration: 0.3, bounce: 0.4) : .smooth(duration: 0.28)).delay(wait)) {
+            $0.opacity(shown ? 1 : 0).scaleEffect(shown || !dot ? 1 : 0.2).offset(x: shown || dot ? 0 : -8)
         }
     }
 }
@@ -283,7 +289,7 @@ private struct TripStopRow: View {
     let last: Bool
     let passed: Bool
     let highlighted: Bool
-    let color: Color
+    let hex: String
     let referenceTime: Date?
     var showSeconds = false
     /// The line is faded from the top of the row down to here (0...48); the rest is in colour.
@@ -292,7 +298,7 @@ private struct TripStopRow: View {
     var arrival = RowArrival()
 
     var body: some View {
-        let s = stop
+        let s = stop, color = Color(hex: hex), line = LineStripe(hex: hex, width: 8)
         // At the last stop only the arrival matters; elsewhere the departure is the main time
         let main = last ? s.arrival : s.departure
         let delay = last ? (s.arrivalDelay ?? s.departureDelay) : (s.departureDelay ?? s.arrivalDelay)
@@ -318,16 +324,16 @@ private struct TripStopRow: View {
                     VStack(spacing: 0) {
                         Color.clear.frame(height: top)
                         // (the line starts round at the first stop: it is seen before the stop's dot comes in over it)
-                        color.opacity(0.45).frame(height: cut - top).clipShape(UnevenRoundedRectangle(topLeadingRadius: first ? 4 : 0, topTrailingRadius: first ? 4 : 0))
-                        color.frame(height: bottom - cut).clipShape(UnevenRoundedRectangle(topLeadingRadius: first && cut <= top ? 4 : 0, topTrailingRadius: first && cut <= top ? 4 : 0))
+                        line.opacity(0.45).frame(height: cut - top).clipShape(UnevenRoundedRectangle(topLeadingRadius: first ? 4 : 0, topTrailingRadius: first ? 4 : 0))
+                        line.frame(height: bottom - cut).clipShape(UnevenRoundedRectangle(topLeadingRadius: first && cut <= top ? 4 : 0, topTrailingRadius: first && cut <= top ? 4 : 0))
                         Color.clear.frame(height: 48 - bottom)
                     }
                     .frame(width: 8)
                     // A passed stop's ring is paler, the dot itself stays solid: see-through, the line's end showed inside the first one
-                    Circle().fill(Theme.surface)
-                        .overlay(Circle().strokeBorder(highlighted ? Color.primary : color, lineWidth: 2).opacity(passed ? 0.45 : 1))
+                    Circle().fill(Color.lineInside(hex, card: Theme.surface))
+                        .overlay(Circle().strokeBorder(highlighted && !Color.nearBlack(hex) ? Color.primary : color, lineWidth: 2).opacity(passed ? 0.45 : 1))
                         .frame(width: highlighted ? 16 : 10, height: highlighted ? 16 : 10)
-                        .modifier(RowArrival(shown: arrival.shown, order: arrival.order))
+                        .modifier(RowArrival(shown: arrival.shown, order: arrival.order, count: arrival.count, dot: true))
                 }
                 .frame(width: 28, height: 48)
                 .overlay(alignment: .top) {
@@ -374,25 +380,26 @@ private struct TripStopRow: View {
 /// The vehicle on the stop list: its pictogram on a white disc in the line's colour.
 struct VehicleMark: View {
     let line: LineRef?
-    let color: Color
+    let hex: String
     /// 0 = just left the previous stop, 1 = at this one.
     let progress: Double
 
     var body: some View {
         ZStack {
-            Circle().fill(Theme.surface)
-            if let line { ModeIcon(category: LineCategory.of(line), size: 22, flat: color) }
+            Circle().fill(Color.lineInside(hex, card: Theme.surface))
+            if let line { ModeIcon(category: LineCategory.of(line), size: 22, flat: Color(hex: hex)) }
         }
         .frame(width: 28, height: 28)
         .accessibilityLabel(tr("Vehicle"))
     }
 }
 
-/// "12 earlier stops", and those stops once it is tapped. They are made then; the list grows downwards with its line, and
-/// the stops slide in along it, the one nearest the vehicle first.
+/// "12 earlier stops", and those stops once it is tapped. They are made then. The list opening pulls
+/// its line out into a thin string; the line then fills up from the vehicle's end, a drip climbing it, and each stop appears
+/// as it is reached (owner, 2026-12-23).
 private struct EarlierStops<Rows: View>: View {
     let count: Int
-    let color: Color
+    let hex: String
     let indented: Bool
     /// At the top of the list its line begins as a drip; under a stop that stays shown (the one you got on at) that stop's line
     /// runs out into a point and the drip begins below it: stops are missing here
@@ -400,6 +407,7 @@ private struct EarlierStops<Rows: View>: View {
     @ViewBuilder let rows: (_ shown: Bool) -> Rows
     @State private var opened = false
     @State private var grown = false
+    @State private var filled = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static var closedHeight: CGFloat { 44 }
     private static var rowHeight: CGFloat { 48 }
@@ -410,20 +418,29 @@ private struct EarlierStops<Rows: View>: View {
                 VStack(spacing: 0) { rows(grown || reduceMotion) }
                     .frame(height: grown ? Self.rowHeight * CGFloat(count) : Self.closedHeight, alignment: .bottom)
                     .clipped()
-                    // The line's upper end, while the rows come: the same drip the closed fold shows, in the same place, drawn back
-                    // as they arrive. One line all the way: the fold's own is gone at once (two over each other were darker)
+                    // The rows' own line, cut to the string and the drip: closed it is what the fold shows, in the same place. One
+                    // line all the way: the fold's own is gone at once (two over each other were darker)
                     .mask {
                         HStack(spacing: 0) {
-                            Rectangle().frame(width: lineX - 4)
-                            VStack(spacing: 0) {
-                                start.frame(width: 8, height: grown ? 0 : Self.closedHeight)
-                                Rectangle()
-                            }
-                            .frame(width: 16)
+                            Rectangle().frame(width: max(0, lineX - 4))
+                            Pulled(atTop: atTop, closed: Self.closedHeight, full: Self.rowHeight * CGFloat(count), filled: filled || reduceMotion ? 1 : 0)
+                                .frame(width: 16)
                             Rectangle()
                         }
                     }
-                    .onAppear { withAnimation(reduceMotion ? nil : .smooth(duration: 0.5)) { grown = true } }
+                    // (a black line's thin border, dark mode: the string is the middle of the line, without its sides)
+                    .overlay(alignment: .topLeading) {
+                        if Color.nearBlack(hex) {
+                            Pulled(atTop: atTop, closed: Self.closedHeight, full: Self.rowHeight * CGFloat(count), filled: filled || reduceMotion ? 1 : 0, thinOnly: true)
+                                .stroke(Color.lineEdge(hex), lineWidth: 1).frame(width: 16).padding(.leading, max(0, lineX - 4))
+                                .opacity(filled || reduceMotion ? 0 : 1).clipped().allowsHitTesting(false)
+                        }
+                    }
+                    .onAppear {
+                        withAnimation(reduceMotion ? nil : .smooth(duration: RowArrival.pull)) { grown = true }
+                        // (this curve is 1 - (1 - t)²: `RowArrival` counts with it)
+                        withAnimation(reduceMotion ? nil : .timingCurve(1 / 3, 2 / 3, 2 / 3, 1, duration: RowArrival.fill(count)).delay(RowArrival.fillAfter)) { filled = true }
+                    }
             }
             if !grown { button.transition(.opacity.animation(.easeOut(duration: 0.15))) }
         }
@@ -439,7 +456,7 @@ private struct EarlierStops<Rows: View>: View {
             HStack(spacing: 0) {
                 if indented { Color.clear.frame(width: 34 * TextScale.factor).padding(.leading, 8) }
                 // At the top of the list the line begins as a drip: a point that widens to the line (owner, 2026-12-18)
-                start.fill(color.opacity(0.45))
+                start.fill(Color(hex: hex).opacity(0.45)).overlay { start.stroke(Color.lineEdge(hex), lineWidth: 1) }
                     .frame(width: 8, height: Self.closedHeight)
                     .opacity(opened ? 0 : 1)
                     .frame(width: 28)
@@ -463,6 +480,32 @@ private struct EarlierStops<Rows: View>: View {
 
 private struct Still: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+/// The fold's line as it opens (a mask 16 wide): a string from the top, a drip that widens to the line, and below it everything.
+private struct Pulled: Shape {
+    let atTop: Bool
+    let closed: CGFloat
+    /// The rows' whole height, and how much of it the line has filled from below, 0...1
+    let full: CGFloat
+    var filled: CGFloat
+    /// Without the part that is full
+    var thinOnly = false
+    var animatableData: CGFloat { get { filled } set { filled = newValue } }
+
+    func path(in r: CGRect) -> Path {
+        let drip = atTop ? closed : closed * 0.47, bottom = r.maxY - full * filled, top = bottom - drip
+        var p = thinOnly ? Path() : Path(CGRect(x: r.minX, y: bottom, width: r.width, height: max(0, r.maxY - bottom)))
+        p.addPath(Drip().path(in: CGRect(x: r.midX - 4, y: top, width: 8, height: drip)))
+        // (under a stop that stays shown its line runs out into the string)
+        if !atTop {
+            let above = Drip().path(in: CGRect(x: r.midX - 4, y: 0, width: 8, height: drip))
+            p.addPath(above, transform: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: r.minY + drip))
+        }
+        let from = atTop ? r.minY : r.minY + drip - 2
+        if top > from + 4 { p.addRect(CGRect(x: r.midX - 1.2, y: from, width: 2.4, height: top + 2 - from)) }
+        return p
+    }
 }
 
 /// A line that runs out into a point and begins again as a drip

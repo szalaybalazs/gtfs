@@ -255,8 +255,7 @@ struct TripHeader: View {
             Text("Past trip").foregroundStyle(Theme.secondary)
         } else if let first = trip.stops.first, !phase.started {
             let secs = first.departure.timeIntervalSince(now)
-            (Text("Scheduled").fontWeight(.medium) + Text(" · ")
-                + Text(secs < 3600 ? tr("departing in \(max(1, Int((secs / 60).rounded(.up)))) min") : tr("departing at \(TimeFormat.clock(first.departure))")))
+            Text(secs < 3600 ? tr("Scheduled to depart in \(max(1, Int((secs / 60).rounded(.up)))) min") : tr("Scheduled to depart at \(TimeFormat.clock(first.departure))"))
                 .foregroundStyle(Theme.secondary).lineLimit(1)
         } else {
             DelayStatus(delay: latestDelay(trip.stops, now: now))

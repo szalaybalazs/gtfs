@@ -13,7 +13,7 @@ const NEAR = lower(data.near), ON = lower(data.onWords), BACK = lower(data.back)
 const NAMES = { near: new Set(data.names.near), on: new Set(data.names.on), stop: new Set<string>(data.names.stop), in: new Set(data.names.in) }
 const ARTICLE = { yes: new Set<string>(data.article.yes), no: new Set<string>(data.article.no), noWords: lower(data.article.noWords) }
 const STEMS: Record<string, string> = data.stems
-/** Two-part names BKK's lines have, as they are said (T-87), where no other stop on the same lines could be meant: Szent Gellért tér - Műegyetem */
+/** Stops with a landmark added to their name, without it (T-87), where no other stop on the same lines could be meant: Szent Gellért tér - Műegyetem */
 const SHORT: Record<string, string> = data.short
 const STREETS = lower(data.streets)
 
@@ -51,6 +51,9 @@ const long = (s: string) => (s.endsWith('a') ? `${s.slice(0, -1)}á` : s.endsWit
 /** The name as it is said: no metro and HÉV letters, no brackets, "vá." in full */
 export const spoken = (name: string) => name.replace(/\s*(\([^)]*\)|\[[^\]]*\])/g, '').replace(/\s+[MH](\s*\+\s*[MH])*$/, '').replace(/\s+vá\.$/, ' vasútállomás').trim()
 
+/** Without the landmark added to it, in any language */
+export const shortened = (name: string) => SHORT[spoken(name)] ?? name
+
 /** By its last word, unless the name itself is listed */
 const byWord = (s: string, words: Set<string>) => !NAMES.near.has(s) && !NAMES.stop.has(s) && !NAMES.in.has(s) && !/[/,]/.test(s) && words.has(s.toLowerCase().split(/[\s-]/).at(-1)!)
 const lastOf = (s: string) => s.toLowerCase().split(/[\s-]/).at(-1)!
@@ -83,8 +86,8 @@ function stem(s: string) {
 }
 
 /** "a Batthyány térnél", "Csillaghegyre", "a Gyömrői út 105. megállótól" */
-export function hungarianStop(name: string, form: Case) {
-  const full = spoken(name), s = SHORT[full] ?? full, two = corner(s)
+export function hungarianStop(name: string, form: Case, short = true) {
+  const full = spoken(name), s = short ? (SHORT[full] ?? full) : full, two = corner(s)
   if (two) return `${article(two[0])} ${two[0]} és ${article(two[1])} ${two[1]} ${['sarkán', 'sarkára', 'sarkáról', 'sarkához'][['at', 'to', 'from', 'reach'].indexOf(form)]}`
   const h = harmony(s), back = h === 'back', at = { at: 0, to: 1, from: 2, reach: 1 }[form]
   const the = hasArticle(s) ? `${article(s)} ` : ''

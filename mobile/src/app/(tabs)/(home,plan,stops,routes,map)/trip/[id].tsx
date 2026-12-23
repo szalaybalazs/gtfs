@@ -2,7 +2,7 @@ import LiveIcon from '../../../../components/LiveIcon'
 import type { TripStop } from '@gone/shared/api'
 import { CATEGORIES, categoryOf, type Category } from '@gone/shared/categories'
 import { latestDelay } from '@gone/shared/delay'
-import { hex } from '@gone/shared/geo'
+import { hex, nearBlack } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { useTrip, useTripPath } from '@gone/shared/linesAndTrips'
 import { stationQuery } from '@gone/shared/mapData'
@@ -37,7 +37,7 @@ import { Text } from '../../../../components/Text'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AlertsBanner } from '../../../../components/Alerts'
-import EarlierStops, { Arriving } from '../../../../components/EarlierStops'
+import EarlierStops, { Arriving, TripLine } from '../../../../components/EarlierStops'
 import CategoryIcon from '../../../../components/CategoryIcon'
 import FollowButton from '../../../../components/FollowButton'
 import Header from '../../../../components/Header'
@@ -138,7 +138,7 @@ export default function TripScreen() {
   }
 
   /** `order`: set on a row that was folded away, when it slides in */
-  const row = (i: number, order?: number) => (
+  const row = (i: number, order?: number, of?: number) => (
     <TripStopRow
       // (by place: the API numbers the stops otherwise than the stored schedule, and the rows must stay the same ones)
       key={i}
@@ -155,6 +155,7 @@ export default function TripScreen() {
       tripId={tripId}
       showSeconds={showSeconds}
       order={order}
+      of={of}
     />
   )
 
@@ -192,7 +193,7 @@ export default function TripScreen() {
                   <Text style={{ color: c.secondary, fontSize: 15 }}>{t('trip.past')}</Text>
                 ) : !started ? (
                   <Text style={{ color: c.secondary, fontSize: 15 }}>
-                    <Text style={{ fontWeight: '500' }}>{t('trip.scheduled')}</Text> · {departingNote(stops, now.getTime(), t, formatTime)}
+                    {departingNote(stops, now.getTime(), t, formatTime)}
                   </Text>
                 ) : (
                   <DelayStatus delay={delay} />
@@ -211,7 +212,7 @@ export default function TripScreen() {
                   return (
                     <EarlierStops key={`fold|${foldKey}|${i}`} count={n} rowHeight={ROW} color={color} indented={referenceTime != null} atTop={i === 0}>
                       {/* The one nearest the vehicle comes first */}
-                      {() => Array.from({ length: n }, (_, k) => row(i + k, n - 1 - k))}
+                      {() => Array.from({ length: n }, (_, k) => row(i + k, n - 1 - k, n))}
                     </EarlierStops>
                   )
                 })}
@@ -266,6 +267,7 @@ function TripStopRowView({
   tripId,
   showSeconds,
   order,
+  of,
 }: {
   stop: TripStop
   first: boolean
@@ -281,8 +283,9 @@ function TripStopRowView({
   referenceTime: number | null
   tripId: string
   showSeconds: boolean
-  /** The row was folded away: its line is there at once, the rest slides in, 0 first */
+  /** The row was folded away: it comes in as its line fills up to it, 0 first, of so many */
   order?: number
+  of?: number
 }) {
   const t = useT()
   const c = useColors()
@@ -301,7 +304,7 @@ function TripStopRowView({
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: ROW, paddingLeft: referenceTime != null ? 8 : 12, paddingRight: 12, backgroundColor: pressed ? c.fill : undefined })}
     >
       {referenceTime != null && (
-        <Arriving order={order} style={{ width: 30 }}>
+        <Arriving order={order} of={of} style={{ width: 30 }}>
           <Text
             style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: c.secondary, opacity: dim }}
             accessibilityLabel={relative != null ? t('trip.minutes', { n: relative }) : undefined}
@@ -311,12 +314,12 @@ function TripStopRowView({
         </Arriving>
       )}
       <View style={{ width: 28, height: ROW, marginRight: 6, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ position: 'absolute', top: lineTop, height: cut - lineTop, width: 8, backgroundColor: color, opacity: 0.45 }} />
-        <View style={{ position: 'absolute', top: cut, height: lineBottom - cut, width: 8, backgroundColor: color }} />
-        <Arriving order={order}>
+        <TripLine top={lineTop} height={cut - lineTop} color={color} opacity={0.45} />
+        <TripLine top={cut} height={lineBottom - cut} color={color} />
+        <Arriving order={order} of={of} dot>
           {/* A passed stop's ring is paler, the dot itself stays solid: see-through, the line's end showed inside the first one */}
-          <View style={{ width: highlighted ? 16 : 10, height: highlighted ? 16 : 10, borderRadius: 8, backgroundColor: c.surface }}>
-            <View style={{ flex: 1, borderRadius: 8, borderWidth: 2, borderColor: highlighted ? c.label : color, opacity: dim }} />
+          <View style={{ width: highlighted ? 16 : 10, height: highlighted ? 16 : 10, borderRadius: 8, backgroundColor: nearBlack(color) ? c.lineInside : c.surface }}>
+            <View style={{ flex: 1, borderRadius: 8, borderWidth: 2, borderColor: highlighted && !nearBlack(color) ? c.label : color, opacity: dim }} />
           </View>
         </Arriving>
         {vehicleProgress != null && (
@@ -330,7 +333,7 @@ function TripStopRowView({
               width: 28,
               height: 28,
               borderRadius: 14,
-              backgroundColor: c.surface,
+              backgroundColor: nearBlack(color) ? c.lineInside : c.surface,
               alignItems: 'center',
               justifyContent: 'center',
               elevation: 3,
@@ -340,7 +343,7 @@ function TripStopRowView({
           </View>
         )}
       </View>
-      <Arriving order={order} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+      <Arriving order={order} of={of} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
         <Text numberOfLines={1} style={{ flex: 1, marginRight: 8, color: c.label, fontSize: 17, fontWeight: highlighted ? '700' : '400', opacity: dim }}>
           {s.stop.name ?? s.stop.stopId}
         </Text>

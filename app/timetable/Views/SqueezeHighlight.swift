@@ -3,7 +3,7 @@
 //  timetable
 //
 //  The border of what is chosen: it closes in on its view from outside while the view gives a little, then both come to rest.
-//  Purple for a choice or the vehicle you are on; red for a vehicle that won't be caught.
+//  Purple for a choice; red for a vehicle that won't be caught.
 //
 
 import SwiftUI

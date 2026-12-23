@@ -20,6 +20,12 @@ export function formatDistance(metres: number) {
 export const hex = (value: string | null | undefined, fallback: string) =>
   value && /^#?[0-9a-f]{6}$/i.test(value) ? (value.startsWith('#') ? value : `#${value}`) : fallback
 
+/** The night buses' colour, or nearly: on a dark background it needs a thin border to be seen; its colour is never changed (owner, 2026-12-23) */
+export const nearBlack = (color: string) => {
+  const v = parseInt(color.replace('#', ''), 16)
+  return (0.2126 * ((v >> 16) & 255) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255 < 0.12
+}
+
 /** Convex hull (monotone chain) of [lat, lon] points, padded slightly. */
 export function hull(points: [number, number][]): [number, number][] {
   const pts = [...points].sort((a, b) => a[1] - b[1] || a[0] - b[0])

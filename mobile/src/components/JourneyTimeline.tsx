@@ -1,11 +1,10 @@
-import { formatDistance } from '@gone/shared/geo'
+import { formatDistance, hex, nearBlack } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { missesChange } from '@gone/shared/planner/live'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
 import { clock, durationText } from '@gone/shared/planner/text'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { exitText, isRisky, minutes, optionArrival, othersFolded, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
-import { hex } from '@gone/shared/geo'
 import { formatDelay } from '@gone/shared/time'
 import { router } from 'expo-router'
 import { useState, type ReactNode } from 'react'
@@ -83,9 +82,10 @@ function Row({ time, tone, planned, mark, children }: { time?: string; tone?: st
 }
 
 /** The line's colour running down beside a ride's rows */
-const Bar = ({ color, half }: { color: string; half?: 'top' | 'bottom' }) => (
-  <View style={{ position: 'absolute', left: 13, width: 6, top: half === 'bottom' ? '50%' : 0, bottom: half === 'top' ? '50%' : 0, backgroundColor: color }} />
-)
+function Bar({ color, half }: { color: string; half?: 'top' | 'bottom' }) {
+  const c = useColors()
+  return <View style={{ position: 'absolute', left: 13, width: 6, top: half === 'bottom' ? '50%' : 0, bottom: half === 'top' ? '50%' : 0, backgroundColor: color, borderColor: c.lineEdge, borderLeftWidth: nearBlack(color) ? 1 : 0, borderRightWidth: nearBlack(color) ? 1 : 0 }} />
+}
 
 function Walk({ leg, baseMs, started }: { leg: WalkLeg; baseMs: number; started: boolean }) {
   const t = useT()
@@ -147,7 +147,7 @@ function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; o
     const p = plannedTime(leg, end)
     return p == null ? null : clock(baseMs, p)
   }
-  const ring = <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 3, borderColor: color, backgroundColor: c.surface }} />
+  const ring = <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 3, borderColor: color, backgroundColor: nearBlack(color) ? c.lineInside : c.surface }} />
   const stop = (s: { stopId: string; name: string }, bold = true) => (
     <Pressable onPress={() => router.push(`/stop/${encodeURIComponent(s.stopId)}` as never)} accessibilityRole="button" style={({ pressed }) => ({ paddingVertical: bold ? 8 : 5, opacity: pressed ? 0.6 : 1 })}>
       <Text numberOfLines={bold ? 2 : 1} style={{ color: bold ? c.label : c.secondary, fontSize: bold ? 17 : 15, fontWeight: bold ? '600' : '400' }}>

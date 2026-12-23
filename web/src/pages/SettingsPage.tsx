@@ -12,6 +12,7 @@ import NavBar from '../components/NavBar'
 import { useDeparturesView, type DeparturesView } from '@gone/shared/departuresView'
 import { useFavorites } from '@gone/shared/favorites'
 import { useHomeNearby } from '@gone/shared/homeNearby'
+import { useShortNames } from '@gone/shared/shortNames'
 import { useTabByPlace } from '@gone/shared/tabByPlace'
 import { formatBytes, intlLocale, LANGUAGE_OPTIONS, useLocaleSetting, useT } from '@gone/shared/i18n'
 import { THEME_OPTIONS } from '@gone/shared/themeSetting'
@@ -64,6 +65,7 @@ export default function SettingsPage() {
   const [animateNumbers, setAnimateNumbers] = useAnimateNumbers()
   const { favorites, tabs, clear, exportJson, importJson } = useFavorites()
   const [homeNearby, setHomeNearby] = useHomeNearby()
+  const [shortNames, setShortNames] = useShortNames()
   const [tabByPlace, setTabByPlace] = useTabByPlace()
   const [view, setView] = useDeparturesView()
   const schedule = useSchedule()
@@ -125,6 +127,13 @@ export default function SettingsPage() {
                 </span>
               }
             />
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-3 rounded-2xl bg-surface py-3 pr-4 pl-4">
+            <div>
+              <div className="text-[17px]">{t('settings.shortNames')}</div>
+              <div className="text-[13px] text-secondary">{t('settings.shortNamesHint')}</div>
+            </div>
+            <input type="checkbox" className="h-6 w-11 shrink-0 accent-accent" checked={shortNames} onChange={(e) => setShortNames(e.target.checked)} aria-label={t('settings.shortNames')} />
           </div>
         </section>
 

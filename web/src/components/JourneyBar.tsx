@@ -157,19 +157,22 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
   // What it does now, to compare arrivals with; crossed out once that vehicle can't be caught
   const now = restNow(live.journey, at)
   const gone = restFrom(live.journey, a.planned.baseMs, at, Date.now()).gone
-  const way = ({ rest, whole }: Way) => (
+  /** Tapped: nothing changes before OK (owner, 2026-12-23) */
+  const [picked, setPicked] = useState<Way | null>(null)
+  const way = (w: Way) => {
+    const { rest } = w, on = picked?.rest.key === rest.key && picked.rest.baseMs === rest.baseMs
+    return (
     <button
       key={`${rest.baseMs}|${rest.key}`}
       type="button"
-      onClick={() => {
-        if (activeJourney() === a) changeJourney(whole)
-        onDone()
-      }}
-      className="block w-full rounded-2xl bg-surface px-gutter py-row text-left active:bg-fill"
+      onClick={() => setPicked(on ? null : w)}
+      aria-pressed={on}
+      className={`block w-full rounded-2xl bg-surface px-gutter py-row text-left active:bg-fill ${on ? 'ring-2 ring-accent' : ''}`}
     >
       <JourneySummary onward planned={rest} now={null} />
     </button>
-  )
+    )
+  }
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3 px-1">
@@ -211,6 +214,19 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
       {status === 'loading' && [0, 1].map((i) => <div key={i} className="h-28 animate-pulse rounded-2xl bg-surface" />)}
       {status === 'done' && !list.length && <p className="rounded-2xl bg-surface p-gutter text-secondary">{t('journey.noOthers')}</p>}
       {list.map(way)}
+      <div className="sticky bottom-0 pt-2">
+        <button
+          type="button"
+          disabled={!picked}
+          onClick={() => {
+            if (picked && activeJourney() === a) changeJourney(picked.whole)
+            onDone()
+          }}
+          className="w-full rounded-2xl bg-accent py-3.5 text-[17px] font-semibold text-white shadow-lg active:opacity-80 disabled:hidden"
+        >
+          {t('common.ok')}
+        </button>
+      </div>
     </div>
   )
 }

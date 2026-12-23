@@ -52,13 +52,28 @@ struct TroubleChip: View {
 }
 
 extension Color {
-    /// A line's own colour as something drawn (a badge, a tile, a trip's line): the nearly black ones, the night buses', are
-    /// lifted to a grey in dark mode, where they were black on black (automated testing, 2026-12-19). Text colours stay as given.
-    static func line(_ hex: String) -> Color {
-        let own = UIColor(Color(hex: hex))
+    /// The night buses' colour, or nearly: not seen on a dark background without `lineEdge`
+    static func nearBlack(_ hex: String) -> Bool {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        own.getRed(&r, green: &g, blue: &b, alpha: &a)
-        guard 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.12 else { return Color(own) }
-        return Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.34, alpha: 1) : own })
+        UIColor(Color(hex: hex)).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.12
+    }
+
+    /// The thin border that shows a nearly black line in dark mode; its colour is never changed (owner, 2026-12-23). Clear for every other
+    static func lineEdge(_ hex: String?) -> Color {
+        guard nearBlack(hex ?? "#000000") else { return .clear }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.45) : .clear })
+    }
+
+    /// What is inside a line's rings and behind its pictogram: the card's colour, white where the line is black on dark
+    static func lineInside(_ hex: String?, card: Color) -> Color {
+        guard nearBlack(hex ?? "#000000") else { return card }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? .white : UIColor(card).resolvedColor(with: $0) })
+    }
+
+    /// On a map, where a line has no border: a nearly black one is a grey in dark mode
+    static func mapLine(_ hex: String) -> Color {
+        let own = UIColor(Color(hex: hex))
+        return nearBlack(hex) ? Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.34, alpha: 1) : own }) : Color(own)
     }
 }
