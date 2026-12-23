@@ -1425,8 +1425,8 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   rebuilt between 2017 and 2023, so its stations need checking first. It doesn't say which exit letter an escalator leads to.
 - **Our own instead:** first see what OpenStreetMap has of platforms and escalators underground (from the extract the walking graph is built from), then fill in the rest on
   rides: a small page where you tap the door you got off at and what was in front of it.
-- **The drawing (owner, 2026-12-24; done on the iPhone):** a rounded square for each carriage, its doors as grey lines standing on the bottom edge, not reaching the top, the
-  door to use in the brand colour. No icons, no numbers.
+- **The drawing (owner, 2026-12-24; done on the iPhone):** a low rounded box for each carriage (about 40 by 10), its doors as grey lines standing on the bottom edge, not reaching
+  the top, the door to use in the brand colour, an arrow at the front the way it goes. No other icons, no numbers.
 - **Which way it faces (owner, 2026-12-24):** as you see it standing on the platform, phone pointing at the train: it goes right to left on a platform between the tracks, left
   to right on one beside them (the metro keeps to the right); the boarding station decides. Done; platforms beside the tracks are sure at ten stations
   (`beside` in `MetroDoors.swift`), the others are taken to be between them. To check: Göncz Árpád városközpont, Lehel tér, Semmelweis Klinikák, Nagyvárad tér,
