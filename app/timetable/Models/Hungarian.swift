@@ -1,0 +1,107 @@
+//
+//  Hungarian.swift
+//  timetable
+//
+//  Hungarian endings on stop names and line numbers (T-86): "Nem éred el az 56-ost a Batthyány térnél". The twin of
+//  shared/src/hungarian.ts, and hungarian.json is its copy: after changing any of them run app/parity/hungarian/run.sh.
+//
+
+import Foundation
+
+struct Hungarian {
+    /// Where (térnél), to (térhez), from (tértől)
+    enum Case: Int { case at, to, from }
+    private enum Harmony { case back, front, round }
+    private struct Lists: Decodable {
+        struct Names: Decodable { let near: Set<String>, on: Set<String>, theOn: Set<String>, stop: Set<String>, `in`: Set<String> }
+        let near: Set<String>, names: Names, stems: [String: String], back: Set<String>, front: Set<String>
+    }
+
+    /// (without its list every name says "megállónál")
+    static let shared = Hungarian(Bundle.main.url(forResource: "hungarian", withExtension: "json").flatMap { try? Data(contentsOf: $0) })
+
+    private let lists: Lists
+    init(_ data: Data?) {
+        lists = data.flatMap { try? JSONDecoder().decode(Lists.self, from: $0) }
+            ?? Lists(near: [], names: .init(near: [], on: [], theOn: [], stop: [], in: []), stems: [:], back: [], front: [])
+    }
+
+    private static let vowels = "aáeéiíoóöőuúüű"
+    private func lastWord(_ s: String) -> String {
+        s.lowercased().split(omittingEmptySubsequences: false) { $0.isWhitespace || $0 == "-" }.last.map(String.init) ?? ""
+    }
+
+    /// The last word's: its last vowel decides, but i and í leave it to the one before.
+    private func harmony(_ name: String) -> Harmony {
+        let word = lastWord(name)
+        if lists.back.contains(word) || (letters(name) && (word.hasSuffix("h") || word.hasSuffix("k"))) { return .back }
+        if lists.front.contains(word) { return .front }
+        var last = true
+        for c in word.reversed() {
+            if "aáoóuú".contains(c) { return .back }
+            if "öőüű".contains(c) { return last ? .round : .front }
+            if "eé".contains(c) { return .front }
+            if "ií".contains(c) { last = false }
+        }
+        return .front
+    }
+
+    /// "az" before a vowel as it is read aloud: egy, öt, ezer; the letters of MNB; ötödik for V.
+    private func article(_ text: String) -> String {
+        let digits = text.prefix { "0123456789".contains($0) }
+        if let first = digits.first { return first == "5" || (first == "1" && (digits.count - 1) % 3 == 0) ? "az" : "a" }
+        if let r = text.range(of: #"^[IVX]+\."#, options: .regularExpression) { return ["I.", "V."].contains(text[r]) ? "az" : "a" }
+        if text.range(of: "^[B-DF-HJ-NP-TV-Z]+(?![A-ZÁÉÍÓÖŐÚÜŰa-záéíóöőúüű])", options: .regularExpression) != nil {
+            return "FLMNRSXY".contains(text.first!) ? "az" : "a"
+        }
+        return text.lowercased().first.map { Self.vowels.contains($0) } == true ? "az" : "a"
+    }
+
+    /// Ends in letters said one by one, all consonants (MNB): the last one's name decides (há, ká).
+    private func letters(_ s: String) -> Bool { s.range(of: #"(^|[\s-])[B-DF-HJ-NP-TV-Z]{2,}$"#, options: .regularExpression) != nil }
+
+    /// Final a and e grow long before an ending: Astoria, Astoriánál.
+    private func long(_ s: String) -> String { s.hasSuffix("a") ? s.dropLast() + "á" : s.hasSuffix("e") ? s.dropLast() + "é" : s }
+
+    /// The name as it is said: no metro and HÉV letters, no brackets, "vá." in full.
+    private func spoken(_ name: String) -> String {
+        [(#"\s*(\([^)]*\)|\[[^\]]*\])"#, ""), (#"\s+[MH](\s*\+\s*[MH])*$"#, ""), (#"\s+vá\.$"#, " vasútállomás")]
+            .reduce(name) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) }
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// "a Batthyány térnél", "Csillaghegyre", "a Gyömrői út 105. megállótól"
+    func stop(_ name: String, _ form: Case) -> String {
+        let s = spoken(name), h = harmony(s), back = h == .back, at = form.rawValue, names = lists.names
+        if names.on.contains(s) || names.theOn.contains(s) {
+            let the = names.theOn.contains(s) ? article(s) + " " : ""
+            if form == .at {
+                if let c = s.lowercased().last, Self.vowels.contains(c) { return the + long(s) + "n" }
+                return the + (lists.stems[s] ?? s) + (back ? "on" : h == .round ? "ön" : "en")
+            }
+            return the + long(s) + (form == .to ? (back ? "ra" : "re") : back ? "ról" : "ről")
+        }
+        if names.in.contains(s) { return long(s) + (back ? ["ban", "ba", "ból"] : ["ben", "be", "ből"])[at] }
+        if names.near.contains(s) || (!names.stop.contains(s) && !s.contains("/") && !s.contains(",") && lists.near.contains(lastWord(s))) {
+            return article(s) + " " + (letters(s) ? s + "-" : long(s)) + (back ? ["nál", "hoz", "tól"] : ["nél", h == .round ? "höz" : "hez", "től"])[at]
+        }
+        return article(s) + " " + s + " " + ["megállónál", "megállóhoz", "megállótól"][at]
+    }
+
+    /// A line as the object: "az 56-ost", "az M2-est", "a 164B-t"; "a Mátra járatot" for a name.
+    func line(_ line: String) -> String {
+        guard line.range(of: #"^([A-Z]{1,2}|[0-9]+-)?[0-9]+[A-Z]?$"#, options: .regularExpression) != nil else { return "\(article(line)) \(line) járatot" }
+        let end: String
+        if let c = line.last, c.isLetter { end = "FLMNRSXY".contains(c) ? "et" : "t" } else {
+            let zeros = line.reversed().prefix { $0 == "0" }.count
+            let digit = line.dropLast(zeros).last?.wholeNumberValue ?? 0
+            end = switch zeros {
+            case 0: ["", "est", "est", "ast", "est", "öst", "ost", "est", "ast", "est"][digit]
+            case 1: ["", "est", "ast", "ast", "est", "est", "ast", "est", "ast", "est"][digit]
+            case 2: "ast"
+            default: "est"
+            }
+        }
+        return "\(article(line)) \(line)-\(end)"
+    }
+}

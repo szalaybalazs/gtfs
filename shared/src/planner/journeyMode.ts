@@ -2,7 +2,7 @@ import type { TFunction } from '../i18n'
 import { missesChange } from './live'
 import { DEFAULT_SETTINGS, journeyKey, leastS, type Connection, type Journey, type Leg, type RideLeg, type WalkLeg } from './plan'
 import { clock } from './text'
-import { minutes, stopPhrase, type PlannedJourney } from './usePlanner'
+import { linePhrase, minutes, stopPhrase, type PlannedJourney } from './usePlanner'
 
 /**
  * Journey mode's rules (T-71; no state, no DOM): where you are in a started journey by the clock and the live times, what is
@@ -90,8 +90,8 @@ export function stepText(t: TFunction, j: Journey, baseMs: number, { step, troub
 }
 
 export function troubleText(t: TFunction, { kind, ride }: Trouble) {
-  const stop = stopPhrase(t.locale, ride.from.name)
-  return kind === 'cancelled' ? t('journey.cancelled', { line: ride.line }) : kind === 'missed' ? t('journey.missed', { line: ride.line, stop }) : t('plan.riskyAt', { stop })
+  const stop = stopPhrase(t.locale, ride.from.name, 'at')
+  return kind === 'cancelled' ? t('journey.cancelled', { line: ride.line }) : kind === 'missed' ? t('journey.missed', { line: linePhrase(t.locale, ride.line), stop }) : t('plan.riskyAt', { stop })
 }
 
 /** "I caught it" makes sense from this long before the vehicle leaves: the warning can come long before */

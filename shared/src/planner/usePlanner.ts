@@ -3,6 +3,7 @@ import { localDate } from '../schedule/engine'
 import { realtimeNow } from '../schedule/realtime'
 import { scheduleEngine, scheduleExits, scheduleWalks, storedScheduleLoaded, useSchedule } from '../schedule/store'
 import { snapshotStation, useStopsSnapshot, type SnapshotStation } from '../stopsSnapshot'
+import { hungarianLine, hungarianStop, type Case } from '../hungarian'
 import type { TFunction } from '../i18n'
 import { realtimeStatus } from '../realtimeStatus'
 import { buildNetwork, stopsFromSnapshot, timetableFor, type Network, type PlanDelays } from './network'
@@ -326,14 +327,14 @@ export function hurryUntil({ journey: j, baseMs }: Pick<PlannedJourney, 'journey
 export function hurryText(t: TFunction, { journey: j, baseMs }: Pick<PlannedJourney, 'journey' | 'baseMs'>, w: JourneyWarning, now: number, clock: (seconds: number) => string) {
   const n = Math.max(0, Math.floor(w.dep / 60 - Math.max((now - baseMs) / 1000, j.departure) / 60))
   const gain = w.gainS == null ? 0 : Math.round(w.gainS / 60)
-  const stop = stopPhrase(t.locale, w.stop)
+  const stop = stopPhrase(t.locale, w.stop, 'to')
   const first = gain > 0 ? t('plan.reachGain', { n, stop, gain }) : t('plan.reach', { n, stop })
   return [first, w.ifMissed != null && t('plan.miss', { time: clock(w.ifMissed) })].filter(Boolean).map((s) => `${s}.`).join(' ')
 }
 
 /** "You can no longer catch it at Astoria. You arrive at 18:34 instead." */
 export function goneText(t: TFunction, w: JourneyWarning, clock: (seconds: number) => string) {
-  return [t('plan.gone', { stop: stopPhrase(t.locale, w.stop) }), w.ifMissed != null && t('plan.instead', { time: clock(w.ifMissed) })].filter(Boolean).map((s) => `${s}.`).join(' ')
+  return [t('plan.gone', { stop: stopPhrase(t.locale, w.stop, 'at') }), w.ifMissed != null && t('plan.instead', { time: clock(w.ifMissed) })].filter(Boolean).map((s) => `${s}.`).join(' ')
 }
 /**
  * When one of a ride's other vehicles gets you to the destination (null: not known). Only this is shown beside its departure,
@@ -354,17 +355,17 @@ export function othersFolded(j: Journey, i: number, baseMs: number, now = Date.n
 }
 
 /**
- * A stop's name inside a sentence. Hungarian needs its article ("a Községház utca", "az Örs vezér tere"); the sentence goes on
- * with "megállóhoz" or "megállónál", so the name itself takes no ending. The metro and HÉV letters some names end in go.
+ * A stop's name inside a sentence, without the metro and HÉV letters some names end in. In Hungarian the whole phrase, with its
+ * article and ending: "a Batthyány térnél" (`../hungarian.ts`).
  */
-export function stopPhrase(locale: string, name: string) {
-  const plain = name.replace(/\s+[MH](\s*\+\s*[MH])*$/, '')
-  if (locale !== 'hu' || !plain) return plain
-  const digits = /^\d*/.exec(plain)![0]
-  // Read aloud: egy, öt, ötven, ezer… start with a vowel too
-  const vowel = digits ? digits[0] === '5' || (digits[0] === '1' && (digits.length - 1) % 3 === 0) : /^[aáeéiíoóöőuúüű]/i.test(plain)
-  return `${vowel ? 'az' : 'a'} ${plain}`
+export function stopPhrase(locale: string, name: string, form: Case) {
+  return locale === 'hu' && name ? hungarianStop(name, form) : name.replace(/\s+[MH](\s*\+\s*[MH])*$/, '')
 }
+/** A line as what you catch or miss: "M2", in Hungarian "az M2-est" */
+export const linePhrase = (locale: string, line: string) => (locale === 'hu' && line ? hungarianLine(line) : line)
+/** "Other ways from Astoria"; without a stop, from where you are */
+export const othersFrom = (t: TFunction, stop: string | undefined) =>
+  t('journey.othersFrom', { stop: stop ? stopPhrase(t.locale, stop, 'from') : t.locale === 'hu' ? 'innen' : t('plan.myLocation') })
 
 /**
  * What a walk says of the metro exits it uses: "Exit C" where it leaves a platform, "Entrance A" where it goes down to one

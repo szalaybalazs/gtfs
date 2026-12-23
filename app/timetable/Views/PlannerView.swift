@@ -258,7 +258,7 @@ struct JourneyCard: View {
             if !bare { switch j.warning {
             case .hurry, .gone: if !onward { HurryNow(journey: j) }
             case .risky(let stop):
-                Label(tr("Risky change at \(stopPhrase(stop))"), systemImage: "exclamationmark.triangle.fill").font(.app(size: 13, weight: .medium)).foregroundStyle(.orange)
+                Label(tr("Risky change at \(stopPhrase(stop, .at))"), systemImage: "exclamationmark.triangle.fill").font(.app(size: 13, weight: .medium)).foregroundStyle(.orange)
             case nil: EmptyView()
             } }
         }
@@ -359,7 +359,7 @@ struct HurryNow: View {
     @ViewBuilder private var notice: some View {
         if case .gone(let stop, let instead) = journey.warning {
             // Said plainly, nothing to hurry for
-            Text([tr("You can no longer catch it at \(stopPhrase(stop))") + ".", instead.map { tr("You arrive at \(TimeFormat.clock($0)) instead") + "." }].compactMap { $0 }.joined(separator: " "))
+            Text([tr("You can no longer catch it at \(stopPhrase(stop, .at))") + ".", instead.map { tr("You arrive at \(TimeFormat.clock($0)) instead") + "." }].compactMap { $0 }.joined(separator: " "))
                 .font(.app(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Theme.color(.late))
                 .padding(10)
@@ -369,7 +369,7 @@ struct HurryNow: View {
         if case .hurry(let ride, let missed) = journey.warning, let until = journey.hurryUntil, until > Date(), over != until {
             TimelineView(.periodic(from: .now, by: 10)) { context in
                 let left = max(0, Int(ride.departure.timeIntervalSince(max(context.date, journey.departure)) / 60))
-                let stop = stopPhrase(ride.from.name ?? ""), gain = journey.gainS.map { Int((Double($0) / 60).rounded()) } ?? 0
+                let stop = stopPhrase(ride.from.name ?? "", .to), gain = journey.gainS.map { Int((Double($0) / 60).rounded()) } ?? 0
                 let first = gain > 0 ? tr("Reach \(stop) within \(left) min and you arrive \(gain) min earlier") : tr("Reach \(stop) within \(left) min to catch it")
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "figure.run").font(.app(size: 14, weight: .semibold))
@@ -389,16 +389,15 @@ struct HurryNow: View {
     }
 }
 
-/// A stop's name inside a sentence. Hungarian needs its article ("a Községház utca", "az Örs vezér tere"); the sentence goes on
-/// with "megállóhoz" or "megállónál", so the name itself takes no ending. The metro and HÉV letters some names end in go.
-func stopPhrase(_ name: String) -> String {
-    let plain = name.replacingOccurrences(of: #"\s+[MH](\s*\+\s*[MH])*$"#, with: "", options: .regularExpression)
-    guard L10n.code == "hu", let c = plain.lowercased().first else { return plain }
-    let digits = plain.prefix { $0.isNumber }
-    // Read aloud: egy, öt, ötven, ezer… start with a vowel too
-    let vowel = digits.isEmpty ? "aáeéiíoóöőuúüű".contains(c) : digits.first == "5" || (digits.first == "1" && (digits.count - 1) % 3 == 0)
-    return (vowel ? "az " : "a ") + plain
+/// A stop's name inside a sentence, without the metro and HÉV letters some names end in. In Hungarian the whole phrase, with its
+/// article and ending: "a Batthyány térnél" (Hungarian.swift).
+func stopPhrase(_ name: String, _ form: Hungarian.Case) -> String {
+    L10n.code == "hu" && !name.isEmpty ? Hungarian.shared.stop(name, form)
+        : name.replacingOccurrences(of: #"\s+[MH](\s*\+\s*[MH])*$"#, with: "", options: .regularExpression)
 }
+
+/// A line as what you catch or miss: "M2", in Hungarian "az M2-est".
+func linePhrase(_ line: String) -> String { L10n.code == "hu" && !line.isEmpty ? Hungarian.shared.line(line) : line }
 
 /// Leave now, leave at or arrive by.
 private struct PlanTimeSheet: View {

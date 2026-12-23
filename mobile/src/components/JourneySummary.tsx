@@ -77,7 +77,7 @@ export default function JourneySummary({ planned, now, chosen, onward, struck }:
         </View>
       )}
       {!onward && <HurryNow planned={planned} />}
-      {warning?.kind === 'risky' && <Text style={{ color: c.warn, fontSize: 15, fontWeight: '500' }}>{t('plan.riskyAt', { stop: stopPhrase(t.locale, warning.stop) })}</Text>}
+      {warning?.kind === 'risky' && <Text style={{ color: c.warn, fontSize: 15, fontWeight: '500' }}>{t('plan.riskyAt', { stop: stopPhrase(t.locale, warning.stop, 'at') })}</Text>}
     </View>
   )
 }

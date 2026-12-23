@@ -3986,7 +3986,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Más út innen: %@"
+            "value" : "Más út %@"
           }
         },
         "pt-PT" : {
@@ -4245,7 +4245,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ha %2$lld perc alatt odaérsz %1$@ megállóhoz, %3$lld perccel előbb érkezel"
+            "value" : "Ha %2$lld perc alatt %1$@ érsz, %3$lld perccel előbb érkezel"
           }
         },
         "pt-PT" : {
@@ -4262,7 +4262,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ha %2$lld perc alatt odaérsz %1$@ megállóhoz, még eléred"
+            "value" : "Ha %2$lld perc alatt %1$@ érsz, még eléred"
           }
         },
         "pt-PT" : {
@@ -4500,7 +4500,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Necces átszállás %@ megállónál"
+            "value" : "Necces átszállás %@"
           }
         },
         "pt-PT" : {
@@ -6241,7 +6241,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ezt már nem éred el %@ megállónál"
+            "value" : "Ezt már nem éred el %@"
           }
         },
         "pt-PT" : {
@@ -6258,7 +6258,7 @@
         "hu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@: ezt nem éred el %@ megállónál"
+            "value" : "Nem éred el %@ %@"
           }
         },
         "pt-PT" : {

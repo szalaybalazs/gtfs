@@ -220,7 +220,7 @@ private struct RestList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(tr("Other ways from \(from)")).font(.app(size: 20, weight: .bold)).padding(.horizontal, 4)
+                Text(tr("Other ways from \(stopPhrase(from, .from))")).font(.app(size: 20, weight: .bold)).padding(.horizontal, 4)
                 if ways != nil, !asked || earlier?.more == true {
                     Button { pages += 1 } label: {
                         Label("Earlier departures", systemImage: "chevron.up").font(.app(size: 15, weight: .semibold)).foregroundStyle(Theme.accent)
@@ -303,10 +303,10 @@ extension JourneyTrouble {
         }
     }
     var text: String {
-        let line = ride.line.shortName ?? ride.line.routeId, stop = stopPhrase(ride.from.name ?? "")
+        let line = ride.line.shortName ?? ride.line.routeId, stop = stopPhrase(ride.from.name ?? "", .at)
         return switch kind {
         case .cancelled: tr("\(line) is cancelled")
-        case .missed: tr("You won’t catch \(line) at \(stop)")
+        case .missed: tr("You won’t catch \(linePhrase(line)) at \(stop)")
         case .risky: tr("Risky change at \(stop)")
         }
     }

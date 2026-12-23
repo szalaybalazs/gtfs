@@ -73,7 +73,7 @@ export default function JourneySummary({ planned, now, bare, onward, struck }: {
           <HurryNow planned={planned} />
         </div>
       )}
-      {warning?.kind === 'risky' && <p className="mt-2 text-[15px] font-medium text-[#c2410c] dark:text-[#fb923c]">{t('plan.riskyAt', { stop: stopPhrase(t.locale, warning.stop) })}</p>}
+      {warning?.kind === 'risky' && <p className="mt-2 text-[15px] font-medium text-[#c2410c] dark:text-[#fb923c]">{t('plan.riskyAt', { stop: stopPhrase(t.locale, warning.stop, 'at') })}</p>}
     </>
   )
 }

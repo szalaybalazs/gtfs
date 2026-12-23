@@ -9,7 +9,7 @@ import { canCatch, journeyStep, troubleText } from '@gone/shared/planner/journey
 import type { Journey, RideLeg } from '@gone/shared/planner/plan'
 import { walkKmhNow } from '@gone/shared/planner/places'
 import { clock } from '@gone/shared/planner/text'
-import { rideRoute } from '@gone/shared/planner/usePlanner'
+import { rideRoute, stopPhrase } from '@gone/shared/planner/usePlanner'
 import { storage } from '@gone/shared/platform'
 import { formatTime } from '@gone/shared/time'
 import { realtimeStatus } from '@gone/shared/realtimeStatus'
@@ -102,7 +102,7 @@ function content(trip: Trip, f: Followed) {
     alight: name(alight),
     waiting: t('follow.leaves', { stop: name(board) }),
     riding: t('follow.getOff', { stop: name(alight) }),
-    arrived: t('follow.there', { stop: name(alight) }),
+    arrived: t('follow.there', { stop: stopPhrase(getLocale(), name(alight), 'to') }),
     warning: t('follow.next'),
     stop: t('follow.stop'),
     channel: t('follow.channel'),
@@ -248,7 +248,7 @@ function journeyContent(j: Journey, baseMs: number, now = Date.now()) {
     // wrong has its own line above them when opened, and takes the small line when closed
     waiting: `${t('journey.note.leaves')} ${ride.from.name}`,
     riding: ride.to.name,
-    arrived: t('follow.there', { stop: ride.to.name }),
+    arrived: t('follow.there', { stop: stopPhrase(getLocale(), ride.to.name, 'to') }),
     // (before boarding: where it is headed, BKK's "via ► destination" cut to the destination, above where it leaves from)
     waitingText: ride.headsign?.split('►').at(-1)?.trim() || ride.to.name,
     ridingText: t('journey.note.off'),

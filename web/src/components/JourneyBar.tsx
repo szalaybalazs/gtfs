@@ -3,11 +3,11 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '@gone/shared/i18n'
 import { activeJourney, catchRide, changeJourney, endJourney, keepProgress, openJourneySheet, OVER_MS, useActiveJourney, useEarlier, useJourneySheet, useRest, type ActiveJourney, type Way } from '@gone/shared/planner/activeJourney'
-import { canCatch, canSwap, journeyStep, stepText, troubleText } from '@gone/shared/planner/journeyMode'
+import { canCatch, canSwap, journeyStep, stepText, troubleText, type Trouble } from '@gone/shared/planner/journeyMode'
 import { useWalkKmh } from '@gone/shared/planner/places'
 import { clock, durationText } from '@gone/shared/planner/text'
 import { useLiveJourney, type LiveJourney } from '@gone/shared/planner/useLiveJourney'
-import { rideRoute } from '@gone/shared/planner/usePlanner'
+import { othersFrom, rideRoute } from '@gone/shared/planner/usePlanner'
 import { useNow } from '@gone/shared/useTimetable'
 import { useDragDown } from '../lib/useDragDown'
 import { useSheetHistory } from '../lib/useSheetHistory'
@@ -76,6 +76,28 @@ async function notify(title: string, body: string) {
   else new Notification(title, options)
 }
 
+/** What is wrong with the journey, the other ways on, and "I caught it" when that can be */
+export function TroubleCard({ trouble, canCatch, onOthers }: { trouble: Trouble; canCatch: boolean; onOthers: () => void }) {
+  const t = useT()
+  return (
+    <div className="overflow-hidden rounded-2xl bg-surface">
+      <button type="button" onClick={onOthers} className="flex w-full items-center justify-between gap-3 px-gutter py-row text-left active:opacity-60">
+        {/* The state as a solid chip, the sentence in the text's own colour: coloured text didn't read (owner, 2026-12-18) */}
+        <span className="min-w-0">
+          <span className={`inline-block rounded-full px-2 py-px text-[12px] font-semibold ${trouble.kind === 'risky' ? 'bg-[#f59e0b] text-black' : 'bg-[#dc2626] text-white'}`}>{t(`journey.word.${trouble.kind}`)}</span>
+          <span className="mt-1.5 block text-[15px] font-medium">{troubleText(t, trouble)}</span>
+        </span>
+        <span className="shrink-0 text-[15px] font-semibold text-accent">{t('journey.others')}</span>
+      </button>
+      {canCatch && (
+        <button type="button" onClick={() => catchRide(trouble.ride)} className="w-full border-t border-separator px-gutter py-row text-[15px] font-semibold text-accent active:opacity-60">
+          {t('journey.caught')}
+        </button>
+      )}
+    </div>
+  )
+}
+
 function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: number }) {
   const t = useT()
   const close = () => openJourneySheet(false)
@@ -104,23 +126,7 @@ function Sheet({ a, live, now }: { a: ActiveJourney; live: LiveJourney; now: num
             <Rest key={swap} a={a} live={live} at={swap} onDone={() => setSwap(null)} />
           ) : (
             <>
-              {trouble && (
-                <div className="overflow-hidden rounded-2xl bg-surface">
-                <button type="button" onClick={() => setSwap(trouble.at)} className="flex w-full items-center justify-between gap-3 px-gutter py-row text-left active:opacity-60">
-                  {/* The state as a solid chip, the sentence in the text's own colour: coloured text didn't read (owner, 2026-12-18) */}
-                  <span className="min-w-0">
-                    <span className={`inline-block rounded-full px-2 py-px text-[12px] font-semibold ${trouble.kind === 'risky' ? 'bg-[#f59e0b] text-black' : 'bg-[#dc2626] text-white'}`}>{t(`journey.word.${trouble.kind}`)}</span>
-                    <span className="mt-1.5 block text-[15px] font-medium">{troubleText(t, trouble)}</span>
-                  </span>
-                  <span className="shrink-0 text-[15px] font-semibold text-accent">{t('journey.others')}</span>
-                </button>
-                {canCatch(trouble, baseMs, now) && (
-                  <button type="button" onClick={() => catchRide(trouble.ride)} className="w-full border-t border-separator px-gutter py-row text-[15px] font-semibold text-accent active:opacity-60">
-                    {t('journey.caught')}
-                  </button>
-                )}
-                </div>
-              )}
+              {trouble && <TroubleCard trouble={trouble} canCatch={canCatch(trouble, baseMs, now)} onOthers={() => setSwap(trouble.at)} />}
               <div className="relative isolate">
                 <Suspense fallback={<div className="h-[220px] rounded-2xl bg-surface" />}>
                   <MiniMap height={220} preview={<JourneyMap live={live} />} expand={(shut) => <JourneyMap live={live} onClose={shut} />} />
@@ -167,7 +173,7 @@ function Rest({ a, live, at, onDone }: { a: ActiveJourney; live: LiveJourney; at
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-3 px-1">
-        <h3 className="text-xl font-bold">{t('journey.othersFrom', { stop: from?.name ?? t('plan.myLocation') })}</h3>
+        <h3 className="text-xl font-bold">{othersFrom(t, from?.name)}</h3>
         <button type="button" onClick={onDone} className="shrink-0 text-[17px] text-accent active:opacity-60">
           {t('common.cancel')}
         </button>

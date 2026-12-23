@@ -20,6 +20,15 @@
       "port": 5174
     },
     {
+      "name": "hungarian-review",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd web && pnpm dev --port 5177 --strictPort --host"
+      ],
+      "port": 5177
+    },
+    {
       "name": "storybook",
       "runtimeExecutable": "sh",
       "runtimeArgs": [

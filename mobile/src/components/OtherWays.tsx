@@ -1,3 +1,4 @@
+import { othersFrom } from '@gone/shared/planner/usePlanner'
 import { restFrom, restNow } from '@gone/shared/planner/journeyMode'
 import { useT } from '@gone/shared/i18n'
 import { activeJourney, changeJourney, useEarlier, useRest, type ActiveJourney, type Way } from '@gone/shared/planner/activeJourney'
@@ -40,7 +41,7 @@ export default function OtherWays({ a, live, at, onDone }: { a: ActiveJourney; l
   return (
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingHorizontal: 4 }}>
-        <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{breakable(t('journey.othersFrom', { stop: from?.name ?? t('plan.myLocation') }))}</Text>
+        <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{breakable(othersFrom(t, from?.name))}</Text>
         <Pressable onPress={onDone} accessibilityRole="button" hitSlop={10}>
           <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
         </Pressable>
