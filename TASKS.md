@@ -1255,14 +1255,16 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   - The button is there only while the trip is under way (it has left its first stop and has a stop ahead). Its words say what it assumes:
     "I'm on it: where to?". Nothing asks where you got on: the journey starts at the last stop the vehicle left.
   - It doesn't replace Follow, which also serves a vehicle still to come. Both stay on the trip page; Follow goes with T-74, on its own.
-- **Later:** finding the vehicle by the phone's position, T-82.
+- **Main way in (owner, 2026-12-23):** the planner's start: "the vehicle I'm on", found by the phone's position (T-82). The trip page's button is
+  the second way, and the one for the metro, which has no GPS and sends no positions.
 - **Done when:** for random trips under way, every journey found begins with that trip, its first change is at a stop still ahead, and it arrives
   no later than the best of one plan from each stop ahead (at most 4 more rides); TypeScript and Swift agree in `app/parity/planner/run.sh`; on
   iOS, a late vehicle's page leads to a started journey that says when to get off.
 
 ## T-82: "Which vehicle am I on?", found by position
 
-- **Status:** todo (idea, after T-81; the matching is untested)
+- **Status:** todo, built together with T-81's iPhone screen (owner, 2026-12-23: the start of a journey could be the vehicle you are on, found by
+  GPS); the matching is untested
 - **Added:** 2026-12-23 (owner: "could be a cool function")
 - **Area:** iOS first: the planner's start, `LocationManager.swift`, `VehiclesQuery` (`MapViewModel.swift`); the matching rule in `shared/`
 - **What:** in the planner, "I'm on a vehicle" as a start. The app compares the phone's position with the vehicles around it and suggests the
