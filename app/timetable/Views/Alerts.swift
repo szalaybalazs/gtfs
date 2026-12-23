@@ -375,12 +375,10 @@ struct AlertsListView: View {
     }
 }
 
-/// The change itself: its text, with a way out to BKK's page. The sheet is as tall as the notice; one longer than half the screen
-/// opens at half and can be pulled up (owner, 2026-12-23: full height was too much for two lines).
+/// The change itself: its text, with a way out to BKK's page. Always full height, however short: a lower sheet is see-through on
+/// iOS 26, and long notices would open cut off (tried and turned down by the owner, 2026-12-23).
 struct AlertSheet: View {
     let alert: ServiceAlert
-    /// The notice's own height, once measured
-    @State private var height: CGFloat = 320
 
     var body: some View {
         ScrollView {
@@ -401,13 +399,10 @@ struct AlertSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             // Clear of the grabber and of the sheet's round corners (wide on iOS 26)
             .padding(.horizontal, 24).padding(.top, 32).padding(.bottom, 16)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
         // (no "Close": nothing is entered here, a swipe down does it, as on the system's own reading sheets)
-        .presentationDetents(height < Self.half ? [.height(height)] : [.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
-
-    private static var half: CGFloat { UIScreen.main.bounds.height * 0.55 }
 }
