@@ -254,7 +254,7 @@ export function usePlanner(q: PlannerQuery) {
       const shown = show(plan(latest.current.live))
       // The walks at the ends, measured: planned again with them (twice at most: the second plan may use other stops)
       const measure = (list: PlannedJourney[], rounds: number) => {
-        const need = missingWalks(list.map((p) => p.journey))
+        const need = missingWalks(list.map((p) => p.journey), net?.net)
         if (!need.length) return
         void fetchWalks(need).then((learnt) => {
           if (stale || !learnt) return

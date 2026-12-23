@@ -111,6 +111,14 @@ const changes = stations.flatMap((s) => s.changes);
 const sameLine = changes.filter((c) => [...(metroLines.get(c.a) ?? [])].some((l) => metroLines.get(c.b)?.has(l)));
 check(changes.length > 0 && !sameLine.length && !change("F01289", "F01290") && !change("056227", "056228"), `${changes.length} changes, none between two platforms of one line`);
 
+// The halls under four junctions are walked through, and are no exits: every way out there has a letter or is a lift, at the hall's seconds and its own
+for (const [name, stopId, letters, seconds] of [["Astoria", "F01018", "ABCDEFGHIJ", 90], ["Blaha Lujza tér", "F01291", "ABCDEFGHI", 90], ["Batthyány tér", "F00062", "ABCD", 0], ["Határ út", "F01541", "AB", 0]] as const) {
+  const p = platforms.get(stopId)!, own = stations[p.station].exits;
+  const bare = p.links.filter((l) => !own[l.exit].label && !(own[l.exit].flags & LIFT));
+  const has = [...new Set(p.links.map((l) => own[l.exit].label).filter(Boolean))].sort().join("");
+  check(!bare.length && has === letters && (!seconds || p.links.every((l) => l.out >= seconds)), `${name}: exits ${has} and ${p.links.filter((l) => own[l.exit].flags & LIFT).length} lifts, no hall among them (${[...new Set(p.links.map((l) => l.out))].sort((a, b) => a - b).join(", ")} s)`);
+}
+
 // Corvin-negyed: BKK's letters stay, the difference is logged
 const corvin = stations[platforms.get("F01188")!.station];
 const corvinLetters = corvin.exits.filter((e) => !(e.flags & OSM_ONLY)).map((e) => e.label).filter(Boolean).sort().join("");

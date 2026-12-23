@@ -4,6 +4,7 @@ import type { RealtimeStatus } from '../realtimeStatus'
 import { scheduleEngine } from '../schedule/store'
 import type { SnapshotStation } from '../stopsSnapshot'
 import { formatTime } from '../time'
+import type { ExitRef } from './exits'
 import { walkEnds, walkKey } from './osmFootRouter'
 import type { Journey, RideLeg } from './plan'
 import { ridePath, type LngLat, type PathLine } from './ridePath'
@@ -24,7 +25,7 @@ export const journeyStops = ({ journey, baseMs }: Pick<LiveJourney, 'journey' | 
   )
 
 /** A small label of a journey's full map; its middle is `dx`, `dy` px from `at` */
-export type JourneyLabel = { key: string; kind: 'time' | 'ride' | 'walk'; text: string; live: boolean; ride: RideLeg | null; at: LngLat; dx: number; dy: number }
+export type JourneyLabel = { key: string; kind: 'time' | 'ride' | 'walk' | 'exit'; text: string; live: boolean; ride: RideLeg | null; at: LngLat; dx: number; dy: number }
 /** What of the map is on the screen: MapLibre's zoom, its turn in degrees, its middle and its size in px */
 export type LabelView = { zoom: number; bearing: number; center: LngLat; width: number; height: number }
 type Side = 'right' | 'left' | 'below' | 'above'
@@ -35,17 +36,20 @@ const LONG = 130
  * the minutes of each walk. A label is there only while it has room, clear of the labels before it and of the stops' dots, so
  * the map stays clean zoomed out and says more as you zoom in. First when you set off and arrive, then the rides, the times at
  * the changes (once their ride is `LONG` on the screen: a stop's time says little while its ride is a speck), the walks
- * last. A line's label is in the middle of the part in view. As AppMapView.placeLabels on iOS. `minutes`: "14 min" for a number.
+ * last. Before all but the two ends come the metro exits the walks go through (`exitText`; none without it): that is what you look
+ * for (owner, 2026-12-23). A line's label is in the middle of the part in view. As AppMapView.placeLabels on iOS. `minutes`: "14 min" for a number.
  */
-export function journeyLabels({ journey, baseMs }: Pick<LiveJourney, 'journey' | 'baseMs'>, features: ShapeFeature[], { zoom, bearing, center, width, height }: LabelView, minutes: (n: number) => string): JourneyLabel[] {
+export function journeyLabels({ journey, baseMs }: Pick<LiveJourney, 'journey' | 'baseMs'>, features: ShapeFeature[], { zoom, bearing, center, width, height }: LabelView, minutes: (n: number) => string, exitText?: (e: ExitRef, entering: boolean) => string): JourneyLabel[] {
   type Wanted = Pick<JourneyLabel, 'key' | 'kind' | 'text' | 'live' | 'ride'> & { path: LngLat[]; sides: Side[]; needs?: string }
   // (one line for each leg, in their order)
   const ways = features.flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : []))
   const clockAt = (s: number) => formatTime(new Date(baseMs + s * 1000)), mins = (s: number) => minutes(Math.max(1, Math.round(s / 60)))
-  const ends: Wanted[] = [], rides: Wanted[] = [], times: Wanted[] = [], walks: Wanted[] = []
+  const ends: Wanted[] = [], rides: Wanted[] = [], times: Wanted[] = [], walks: Wanted[] = [], exits: Wanted[] = []
   const right: Side[] = ['right', 'left', 'below', 'above'], left: Side[] = ['left', 'right', 'below', 'above']
   journey.legs.forEach((l, i) => {
     if (l.kind === 'walk') {
+      for (const [e, entering] of [[l.fromExit, false], [l.toExit, true]] as const)
+        if (e && exitText) exits.push({ key: `${i}:${entering ? 'in' : 'out'}`, kind: 'exit', text: exitText(e, entering), live: false, ride: null, path: [[e.lon, e.lat]], sides: entering ? right : left })
       if (l.durationS >= 30) walks.push({ key: `${i}:walk`, kind: 'walk', text: mins(l.durationS), live: false, ride: null, path: ways[i] ?? [], sides: right })
       return
     }
@@ -85,7 +89,7 @@ export function journeyLabels({ journey, baseMs }: Pick<LiveJourney, 'journey' |
     !dots.some((d) => (!own || Math.hypot(own.x - d.x, own.y - d.y) > 5) && Math.abs(d.x - x) < w / 2 + DOT && Math.abs(d.y - y) < LABEL_H / 2 + DOT)
   const out: JourneyLabel[] = []
   const longs = new Map<string, number>()
-  for (const { path, sides, needs, ...l } of [...ends, ...rides, ...times, ...walks]) {
+  for (const { path, sides, needs, ...l } of [...ends, ...exits, ...rides, ...times, ...walks]) {
     // Close to what the 11 px text comes to
     const w = 10 + l.text.length * 6.6 + (l.live ? 13 : 0) + (l.kind === 'walk' ? 16 : 0) + (l.ride ? 14 + l.ride.line.length * 7 : 0)
     const put = (p: { x: number; y: number }, at: LngLat, dx: number, dy: number, own: boolean) => {
@@ -156,7 +160,8 @@ export const boxWith = (box: Box, at: LngLat[]): Box => [
 
 /**
  * The journey drawn: rides along their line's own path ('ride', with its colour), walks ('walk': along the streets where
- * `walks` has their line, by `walkKey` of osmFootRouter.ts, else straight), the stops passed ('via') and the two ends ('end');
+ * `walks` has their line, by `walkKey` of osmFootRouter.ts, else straight), what is walked inside a metro station ('inside', platform
+ * to exit) and the exits ('exit'), the stops passed ('via') and the two ends ('end');
  * and the area they cover.
  */
 export function journeyShape(journey: Journey, paths: PathLine[], walks?: Map<string, LngLat[]>): { data: { type: 'FeatureCollection'; features: ShapeFeature[] }; bounds: Box } {
@@ -172,12 +177,20 @@ export function journeyShape(journey: Journey, paths: PathLine[], walks?: Map<st
     if (l.kind === 'walk') {
       // Along the streets between the ends walked between: a metro platform's exit, not its point (a straight link joins them)
       const [a, b] = walkEnds(l)
-      const way = walks?.get(walkKey(a, b)) ?? [at(a), at(b)]
-      line([...(l.fromExit ? [at(l.from)] : []), ...way, ...(l.toExit ? [at(l.to)] : [])], { kind: 'walk' })
+      line(walks?.get(walkKey(a, b)) ?? [at(a), at(b)], { kind: 'walk' })
     } else {
       const ids = scheduleEngine()?.book.routeVariants(l.routeId) ?? [l.routeId]
       line(ridePath(paths, ids, l.type ?? undefined, [l.from, ...l.via, l.to].map(at)), { kind: 'ride', color: hex(l.color, '#666666') })
       for (const v of l.via) point(at(v), { kind: 'via' })
+    }
+  }
+  // (after the legs' own lines: `journeyLabels` finds a leg's line by its place)
+  for (const l of journey.legs) {
+    if (l.kind !== 'walk') continue
+    for (const [platform, exit] of [[l.from, l.fromExit], [l.to, l.toExit]] as const) {
+      if (!exit) continue
+      line([at(platform), at(exit)], { kind: 'inside' })
+      point(at(exit), { kind: 'exit' })
     }
   }
   const legs = journey.legs

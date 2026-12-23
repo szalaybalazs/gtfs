@@ -13,6 +13,9 @@ import CoreLocation
 import Foundation
 import MapKit
 
+/// A metro platform's exit with the seconds between them
+struct PlatformExit: Sendable { let exit: JourneyExit; let out: Int; let into: Int }
+
 actor WalkRouter {
     static let shared = WalkRouter()
 
@@ -50,8 +53,21 @@ actor WalkRouter {
         return w
     }
 
-    /// Measures the walks at the ends of these journeys that aren't measured yet; true when something was learnt.
-    func measure(_ journeys: [Journey]) async -> Bool {
+    /// Besides the exit a plan chose by the straight line, this many of a platform's next best ones are measured, so the best one by the
+    /// streets is found; so many of them in one round
+    private static let otherExits = 3, othersPerRound = 9
+    /// Seconds a straight metre takes, about: only to tell which exits are worth measuring
+    private static let secPerM = 1.3 * 3.6 / 5
+
+    /// The exits of a platform worth measuring to or from a place, by the straight line and their seconds
+    private static func worth(_ exits: [PlatformExit], _ p: JourneyPoint, entering: Bool) -> [JourneyPoint] {
+        exits.map { (e: $0.exit, s: PlannerNetwork.metres(p.lat, p.lon, $0.exit.lat, $0.exit.lon) * secPerM + Double(entering ? $0.into : $0.out)) }
+            .sorted { $0.s < $1.s }.prefix(otherExits + 1).map { JourneyPoint(lat: $0.e.lat, lon: $0.e.lon) }
+    }
+
+    /// Measures the walks at the ends of these journeys that aren't measured yet, and those to the next best metro exits (`exits`: by
+    /// platform); true when something was learnt.
+    func measure(_ journeys: [Journey], exits: [String: [PlatformExit]] = [:]) async -> Bool {
         guard Date() >= pausedUntil else { return false }
         var wanted: [(String, JourneyPoint, JourneyPoint)] = []
         for j in journeys {
@@ -60,12 +76,27 @@ actor WalkRouter {
                 if metres[k] == nil, !wanted.contains(where: { $0.0 == k }) { wanted.append((k, a, b)) }
             }
         }
+        var others: [(String, JourneyPoint, JourneyPoint)] = []
+        for j in journeys {
+            for case .walk(let w) in j.legs where w.role != .transfer && w.metres > 0 {
+                func add(_ k: String, _ a: JourneyPoint, _ b: JourneyPoint) {
+                    if metres[k] == nil, !wanted.contains(where: { $0.0 == k }), !others.contains(where: { $0.0 == k }) { others.append((k, a, b)) }
+                }
+                if w.fromExit != nil, let list = w.from.stopId.flatMap({ exits[$0] }) {
+                    for e in Self.worth(list, w.to, entering: false) { add("e:\(PlannerExits.key(e.lat, e.lon))>\(Self.end(w.to))", e, w.to) }
+                }
+                if w.toExit != nil, let list = w.to.stopId.flatMap({ exits[$0] }) {
+                    for e in Self.worth(list, w.from, entering: true) { add("\(Self.end(w.from))>e:\(PlannerExits.key(e.lat, e.lon))", w.from, e) }
+                }
+            }
+        }
+        wanted = Array(wanted.prefix(Self.perRound)) + others.prefix(Self.othersPerRound)
         guard !wanted.isEmpty else { return false }
         if metres.count + wanted.count > Self.maxKept { metres = [:]; lines = [:] }
         var learnt = false
         // Three at a time
         await withTaskGroup(of: (String, Found).self) { group in
-            var next = wanted.prefix(Self.perRound).makeIterator()
+            var next = wanted.makeIterator()
             func add() {
                 guard let (k, a, b) = next.next() else { return }
                 group.addTask { (k, await Self.walk(a, b)) }

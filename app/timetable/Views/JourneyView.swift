@@ -208,7 +208,7 @@ struct JourneyTimeline: View {
                         switch leg {
                         case .walk(let w): WalkRow(started: swaps != nil, walk: w, first: i == 0, last: i == journey.legs.count - 1, arrival: journey.arrival)
                         case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey), at: i, swaps: swaps,
-                                                    mark: journey.lost(at: i) ? TroubleChip.red : nil)
+                                                    mark: journey.lost(at: i) ? TroubleChip.red : nil, next: journey.nextLine(after: i))
                         }
                     }
                 }
@@ -227,6 +227,11 @@ private func brief(_ i: Int, _ j: Journey) -> Bool {
     return j.legs[..<i].contains { if case .ride(let b) = $0 { b.departure > now } else { false } }
 }
 
+private extension Journey {
+    /// The line of the ride after the one at `i`
+    func nextLine(after i: Int) -> LineRef? { legs[(i + 1)...].lazy.compactMap { if case .ride(let r) = $0 { r.line } else { nil } }.first }
+}
+
 /// Rides along their line's own path in its colour, walks dotted, and the vehicles you are about to take.
 struct JourneyMap: View {
     let model: JourneyViewModel
@@ -239,7 +244,7 @@ struct JourneyMap: View {
 
     var body: some View {
         if let region = big ? model.wideRegion : model.region {
-            AppMapView(initialRegion: region, regionID: "\(model.paths.count)", lines: lines, stops: stops, labels: big ? labels : [],
+            AppMapView(initialRegion: region, regionID: "\(model.paths.count)", lines: inside + lines, stops: stops, labels: big ? labels : exits,
                        vehicles: model.vehicles.map { MapVehicle(id: $0.id, coordinate: $0.coordinate, bearing: $0.bearing, line: $0.route) },
                        selectedVehicleId: { if case .vehicle(let id)? = selection { id } else { nil } }(),
                        interactive: big, showsUserLocation: true, showsCompass: big,
@@ -253,17 +258,46 @@ struct JourneyMap: View {
     private var lines: [MapLine] {
         model.journey.legs.enumerated().map { i, leg -> MapLine in
             switch leg {
-            // Along the streets between the ends walked between: a metro platform's exit, not its point (a straight link joins them)
+            // Along the streets between the ends walked between: a metro platform's exit, not its point (`inside` joins them)
             case .walk(let w):
                 let way = model.walkPaths[i] ?? [w.fromExit?.coordinate ?? w.from.coordinate, w.toExit?.coordinate ?? w.to.coordinate]
-                return MapLine(id: "\(i)", coordinates: (w.fromExit == nil ? [] : [w.from.coordinate]) + way + (w.toExit == nil ? [] : [w.to.coordinate]), color: .secondary, width: 5, dotted: true)
+                return MapLine(id: "\(i)", coordinates: way, color: .secondary, width: 5, dotted: true)
             case .ride(let r): return MapLine(id: "\(i)", coordinates: model.paths[i] ?? ([r.from] + r.via + [r.to]).map(\.coordinate), color: color(r), width: 5)
+            }
+        }
+    }
+
+    private var walks: [(at: Int, walk: Journey.Walk)] { model.journey.legs.enumerated().compactMap { i, leg in if case .walk(let w) = leg { (i, w) } else { nil } } }
+
+    /// Inside a metro station, from the platform to the exit: faint, no street goes there
+    private var inside: [MapLine] {
+        walks.flatMap { i, w in
+            [("out", w.from, w.fromExit), ("in", w.to, w.toExit)].compactMap { end, platform, exit in
+                exit.map { MapLine(id: "\(i)-\(end)", coordinates: [platform.coordinate, $0.coordinate], color: .secondary.opacity(0.4), width: 3) }
+            }
+        }
+    }
+
+    /// The metro exits it goes through, by name (owner, 2026-12-23: the exit was named, but not on the map)
+    private var exits: [MapLabel] {
+        walks.flatMap { i, w in
+            [("out", w.fromExit, false), ("in", w.toExit, true)].compactMap { (end, exit, entering) -> MapLabel? in
+                exit.map { e in
+                    let name = e.lift ? (entering ? tr("Entrance by lift") : tr("Exit by lift"))
+                        : e.label.isEmpty ? (entering ? tr("Entrance") : tr("Exit")) : entering ? tr("Entrance \(e.label)") : tr("Exit \(e.label)")
+                    return MapLabel(id: "\(i)-\(end)", content: .exit(name), path: [e.coordinate], sides: entering ? [.right, .left, .below, .above] : [.left, .right, .below, .above])
+                }
             }
         }
     }
 
     private var stops: [MapStop] {
         var out: [MapStop] = []
+        for (i, w) in walks {
+            for (end, exit) in [("out", w.fromExit), ("in", w.toExit)] {
+                if let exit { out.append(MapStop(id: "\(i)-\(end)", coordinate: exit.coordinate, selection: .journey, tint: .primary, filled: false, dot: 11, tappable: false)) }
+            }
+        }
         for (i, r) in model.journey.rides.enumerated() {
             func stop(_ p: JourneyPoint, _ n: Int, main: Bool = true) {
                 let sel = MapSelection.station(p.stopId ?? "", stopId: p.stopId)
@@ -301,7 +335,7 @@ struct JourneyMap: View {
             }
         }
         if case .walk(let w)? = j.legs.last { ends.append(MapLabel(id: "end", content: .time(TimeFormat.clock(j.arrival), realtime: false), path: [w.to.coordinate])) }
-        return ends + rides + times + walks
+        return ends + exits + rides + times + walks
     }
 }
 
@@ -521,6 +555,8 @@ private struct RideRows: View {
     let swaps: JourneySwaps?
     /// The border of its badge: a vehicle that can't be caught
     let mark: Color?
+    /// The line changed to where this ride ends; nil: on foot from there
+    let next: LineRef?
     @State private var open = false
     @State private var othersOpen = false
 
@@ -549,6 +585,13 @@ private struct RideRows: View {
                 .padding(.vertical, 6).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+        }
+        // On the metro: where to stand on the train for the way out or the change
+        if let line = ride.line.shortName, let doors = MetroDoors.plan(line: line, from: ride.from.name ?? "", to: ride.to.name ?? "", next: next?.shortName) {
+            let metro = next.flatMap { LineCategory.of($0) == .metro ? $0 : nil }
+            JourneyRow { bar } content: {
+                MetroTrain(plan: doors, next: metro, color: color, onColor: Color(hex: ride.line.textColor ?? "#ffffff")).padding(.vertical, 8)
+            }
         }
         if let swaps, swaps.at(at) {
             JourneyRow { bar } content: {

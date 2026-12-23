@@ -1,5 +1,5 @@
 import { applyExits, type ExitsTable } from './exits'
-import type { Network } from './network'
+import { metres, type Network } from './network'
 import type { Journey, KnownWalks, Place, StopRef } from './plan'
 
 /**
@@ -121,8 +121,24 @@ const exitPoint = (e: { key: string }): Point => {
   return { lat, lon }
 }
 
-/** The walks at the ends of these journeys that the router hasn't answered yet (none without a router) */
-export function missingWalks(journeys: Journey[]): [Point, Point][] {
+/** Besides the exit a plan chose by the straight line, this many of a platform's next best ones are measured, so the best one by the streets is found */
+const OTHER_EXITS = 3
+/** Seconds a straight metre takes, about: only to tell which exits are worth measuring */
+const S_PER_M = (1.3 * 3.6) / 5
+
+/** The exits of this platform worth measuring to or from a place: `OTHER_EXITS` + 1 at most, by the straight line and their seconds */
+function exitsWorth(net: Network, stopId: string | null | undefined, place: Point, entering: boolean): Point[] {
+  const s = stopId == null ? undefined : net.data.stopNumber.get(stopId), x = net.exits
+  if (!x || s === undefined || s >= net.n || x.platform[s] < 0) return []
+  return x.platforms[x.platform[s]].links
+    .map((l) => ({ e: x.refs[l.exit], s: metres(place.lat, place.lon, x.refs[l.exit].lat, x.refs[l.exit].lon) * S_PER_M + (entering ? l.in : l.out) }))
+    .sort((a, b) => a.s - b.s)
+    .slice(0, OTHER_EXITS + 1)
+    .map(({ e }) => exitPoint(e))
+}
+
+/** The walks at the ends of these journeys that the router hasn't answered yet (none without a router); with `net` also those to the next best metro exits */
+export function missingWalks(journeys: Journey[], net?: Network | null): [Point, Point][] {
   if (!router || Date.now() - failedAt < RETRY_MS) return []
   const out = new Map<string, [Point, Point]>()
   for (const j of journeys)
@@ -132,8 +148,14 @@ export function missingWalks(journeys: Journey[]): [Point, Point][] {
       const a: Point = l.fromExit ? exitPoint(l.fromExit) : (l.from as Place | StopRef), b: Point = l.toExit ? exitPoint(l.toExit) : (l.to as Place | StopRef)
       // (a stop picked as the end: its platform is the end, nothing to walk)
       if (at(a) === at(b)) continue
-      const k = keyOf(a, b)
-      if (!cache.has(k)) out.set(k, [a, b])
+      const want = (a: Point, b: Point) => {
+        const k = keyOf(a, b)
+        if (!cache.has(k)) out.set(k, [a, b])
+      }
+      want(a, b)
+      if (!net) continue
+      if (l.fromExit) for (const e of exitsWorth(net, (l.from as StopRef).stopId, b, false)) want(e, b)
+      if (l.toExit) for (const e of exitsWorth(net, (l.to as StopRef).stopId, a, true)) want(a, e)
     }
   return [...out.values()]
 }

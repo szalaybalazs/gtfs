@@ -1400,7 +1400,8 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Done when:** each page has been seen at the three widths before and after, and the shared parts still suit Android.
 
 ## T-92: Metro exits on the map, and the right one chosen
-- **Status:** todo (owner, 2026-12-23: Astoria's exit was named but not on the map)
+- **Status:** doing: all three steps done in code (2026-12-24), markers on the iPhone and the web. Left: Android's marker (one argument to
+  `journeyLabels`), the server's deploy and an import, after which Astoria's hall is gone from the apps too
 - **Found (2026-12-23):** every exit has a position (48 stations, 273 exits) and the walk already starts from the chosen one; the maps just don't mark
   it. The dots also run straight from the platform to it.
 - **Wrong data:** where all exits hang off one underground hall (`LM2AS1` at Astoria: 60 s from the platforms, 30 s more to each of A to J), the hall is
@@ -1411,12 +1412,21 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Limits:** BKK's times to the exits are rough steps (90 s to every exit at Astoria); only timing on site makes them better.
 
 ## T-93: Which carriage and door to board on the metro
-- **Status:** todo, after T-92 (owner, 2026-12-23). M2, M3 and M4; not M1, which is too short to matter.
+- **Status:** doing (owner, 2026-12-24): the data is in (`MetroDoors.swift`, from the article below), a first drawing is on the iPhone's journey page
+  (`MetroTrain.swift`). The owner picks the final drawing from eight; then web and Android. M2, M3 and M4; not M1, which is too short to matter.
 - **What:** in a journey, the train drawn simply, carriage by carriage, with the door nearest the way out or the way to the next line marked.
 - **Needs, per platform and direction:** where the escalators and stairs meet the platform (metres from the front of the train), which exit or line each leads to, the
   train's length, carriages and doors.
 - **Not from the Leszálló app:** its door data is a developer's own collected work, partly sold in it, and copying it whole is likely protected by the EU's database
   right. Its author can be asked for a licence.
+- **Door, not only the carriage (owner, 2026-12-24).**
+- **A list to start from (owner's find):** https://velvet.hu/bpma/2015/06/17/metro/ : four pictures (M1 to M4) with the carriage and the door at each station, both
+  directions, collected by its journalists in 2015. The article is © Index.hu, so its pictures aren't copied; what it says is checked against our own rides. M3 was
+  rebuilt between 2017 and 2023, so its stations need checking first. It doesn't say which exit letter an escalator leads to.
 - **Our own instead:** first see what OpenStreetMap has of platforms and escalators underground (from the extract the walking graph is built from), then fill in the rest on
   rides: a small page where you tap the door you got off at and what was in front of it.
+- **The drawing (owner, 2026-12-24):** plain and angular, white carriages with a grey border (or the line's colour), unused doors grey, the door to use in the brand colour.
+- **Which way it faces (owner, 2026-12-24):** as you see it standing on the platform, phone pointing at the train: it goes right to left on a platform between the tracks, left
+  to right on one beside them (the metro keeps to the right). Needs each station's kind of platform on M2, M3 and M4 (OpenStreetMap, then checked by the owner);
+  the boarding station decides.
 - **Done when:** right on ten real changes and exits, on all three lines.

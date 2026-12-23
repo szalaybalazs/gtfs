@@ -194,7 +194,7 @@ final class PlannerViewModel {
                 // use other stops), and with the real times at hand
                 for _ in 0..<2 where !Task.isCancelled {
                     let at = when
-                    guard await WalkRouter.shared.measure(journeys), let q = await query(walkKmh),
+                    guard await WalkRouter.shared.measure(journeys, exits: ScheduleStore.shared.exits(of: journeys)), let q = await query(walkKmh),
                           let again = await ScheduleStore.shared.journeys(q, time, seen: isSoon ? journeys : [], ask: false), !Task.isCancelled else { break }
                     merge(again, at: at)
                 }

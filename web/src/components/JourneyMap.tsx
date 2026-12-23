@@ -19,6 +19,9 @@ import { SelectionCard } from './TransitMap'
 const LAYERS = [
   { id: 'journey-ride-edge', type: 'line' as const, filter: ['==', ['get', 'kind'], 'ride'], layout: { 'line-cap': 'round' as const, 'line-join': 'round' as const }, paint: { 'line-color': '#ffffff', 'line-width': 7 } },
   { id: 'journey-ride', type: 'line' as const, filter: ['==', ['get', 'kind'], 'ride'], layout: { 'line-cap': 'round' as const, 'line-join': 'round' as const }, paint: { 'line-color': ['get', 'color'], 'line-width': 4.5 } },
+  // (inside a metro station: under everything, faint)
+  { id: 'journey-inside', type: 'line' as const, filter: ['==', ['get', 'kind'], 'inside'], layout: { 'line-cap': 'round' as const }, paint: { 'line-color': '#8e8e93', 'line-width': 3, 'line-opacity': 0.4 } },
+  { id: 'journey-exit', type: 'circle' as const, filter: ['==', ['get', 'kind'], 'exit'], paint: { 'circle-radius': 4.5, 'circle-color': '#ffffff', 'circle-stroke-width': 2.5, 'circle-stroke-color': '#1c1c1e' } },
   { id: 'journey-via', type: 'circle' as const, filter: ['==', ['get', 'kind'], 'via'], minzoom: 12.5, paint: { 'circle-radius': 2, 'circle-color': '#ffffff' } },
   { id: 'journey-end', type: 'circle' as const, filter: ['==', ['get', 'kind'], 'end'], paint: { 'circle-radius': 5.5, 'circle-color': ['get', 'color'], 'circle-stroke-width': 2.5, 'circle-stroke-color': '#ffffff' } },
 ]
@@ -114,7 +117,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
   }, [map, !!onClose])
 
   const stops = useMemo(() => journeyStops({ journey, baseMs }), [journey, baseMs])
-  const labels = useMemo(() => (onClose && view ? journeyLabels({ journey, baseMs }, data.features, view, (n) => `${n} ${t('unit.min')}`) : []), [!!onClose, journey, baseMs, data, view, t]) // eslint-disable-line react-hooks/exhaustive-deps
+  const labels = useMemo(() => (onClose && view ? journeyLabels({ journey, baseMs }, data.features, view, (n) => `${n} ${t('unit.min')}`, (e, entering) => (e.lift ? t(entering ? 'plan.entranceLift' : 'plan.exitLift') : e.label ? t(entering ? 'plan.entrance' : 'plan.exit', { letter: e.label }) : t(entering ? 'plan.entrancePlain' : 'plan.exitPlain'))) : []), [!!onClose, journey, baseMs, data, view, t]) // eslint-disable-line react-hooks/exhaustive-deps
   const fix = useLatestFix()
   const markers = useMemo<HtmlMarker[]>(() => {
     const big = !!onClose
@@ -134,7 +137,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
       out.push({
         key: `label:${l.key}`,
         at: l.at,
-        html: `<div style="position:absolute;left:${l.dx}px;top:${l.dy}px;transform:translate(-50%,-50%);width:max-content;display:flex;align-items:center;gap:4px;font:600 11px/18px system-ui;padding:0 5px;border-radius:6px;background:#fff;color:#111;pointer-events:none">${l.kind === 'walk' ? WALK_ICON_HTML : ''}${l.ride ? `<span style="padding:0 5px;border-radius:4px;line-height:14px;background:${hex(l.ride.color, '#666666')};color:${hex(rideRoute(l.ride).textColor, '#ffffff')}">${escapeHtml(l.ride.line)}</span>` : ''}${l.text}${l.live ? LIVE_ICON_HTML : ''}</div>`,
+        html: `<div style="position:absolute;left:${l.dx}px;top:${l.dy}px;transform:translate(-50%,-50%);width:max-content;display:flex;align-items:center;gap:4px;font:600 11px/18px system-ui;padding:0 5px;border-radius:6px;${l.kind === 'exit' ? 'background:#1c1c1e;color:#fff' : 'background:#fff;color:#111'};pointer-events:none">${l.kind === 'walk' ? WALK_ICON_HTML : ''}${l.ride ? `<span style="padding:0 5px;border-radius:4px;line-height:14px;background:${hex(l.ride.color, '#666666')};color:${hex(rideRoute(l.ride).textColor, '#ffffff')}">${escapeHtml(l.ride.line)}</span>` : ''}${l.text}${l.live ? LIVE_ICON_HTML : ''}</div>`,
         z: 1000,
       })
     for (const v of vehicles) {

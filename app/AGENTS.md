@@ -95,6 +95,8 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   times (`VehicleMatch`, no state; `app/parity/vehicle/run.sh` tries it on a minute of live positions). Metro: the trains that just left the
   stations nearby. The planner's `aboard` is in `app/parity/planner/run.sh`. Such a journey's first ride is marked `caught`.
 
+- Metro exits on a journey's map (`JourneyMap.exits`, `inside`) and where to stand on the train (`MetroDoors`, M2 to M4; `MetroDoors.gaps` must be empty): T-92, T-93.
+
 ## Traps
 - Routes page (`RoutesView`): no lazy stacks. On iOS 18 (the owner's phone) they make the page scroll down by itself; iOS 26
   doesn't show it. Fixed in 733c704, broken again by b9d524e, restored 2026-11-29.

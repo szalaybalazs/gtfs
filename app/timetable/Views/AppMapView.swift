@@ -76,6 +76,8 @@ struct MapLabel: Identifiable {
         case time(String, realtime: Bool)
         case ride(LineRef, String)
         case walk(String)
+        /// A metro exit
+        case exit(String)
     }
     enum Side { case right, left, below, above }
     let id: String
@@ -764,13 +766,17 @@ struct MapLabelContent: View {
             case .walk(let minutes):
                 Image(systemName: "figure.walk")
                 Text(minutes)
+            case .exit(let name): Text(name).foregroundStyle(Color(UIColor.systemBackground))
             }
         }
         .font(.app(size: 11, weight: .semibold)).monospacedDigit()
         .fixedSize()
         .padding(.horizontal, 5).padding(.vertical, 2)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
+        .background(isExit ? Color.primary : Theme.surface, in: RoundedRectangle(cornerRadius: 6))
     }
+
+    /// The other way round from the rest: what you look for as you come up
+    private var isExit: Bool { if case .exit = content { true } else { false } }
 }
 
 /// A vehicle's line disc with its arrow, always above stops; the selected one above the other vehicles (web: z 2000 vs 500,

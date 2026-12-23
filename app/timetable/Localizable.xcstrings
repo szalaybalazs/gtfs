@@ -1099,6 +1099,23 @@
         }
       }
     },
+    "Any of the marked doors is good" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bármelyik jelölt ajtó jó"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualquer das portas marcadas serve"
+          }
+        }
+      }
+    },
     "Appearance" : {
       "localizations" : {
         "hu" : {
@@ -1315,6 +1332,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancelado"
+          }
+        }
+      }
+    },
+    "Carriage %lld, door %lld from the front" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elölről a %lld. kocsi %lld. ajtaja"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carruagem %lld, porta %lld a contar da frente"
           }
         }
       }
@@ -2206,6 +2240,23 @@
         }
       }
     },
+    "Entrance" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bejárat"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrada"
+          }
+        }
+      }
+    },
     "Entrance %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2253,6 +2304,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "EVENTO"
+          }
+        }
+      }
+    },
+    "Exit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kijárat"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saída"
           }
         }
       }

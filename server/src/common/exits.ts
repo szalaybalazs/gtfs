@@ -44,7 +44,12 @@ export type MetroStation = {
   /** "a b" (a < b) for every two platforms with a way between them inside, also those of one line */
   joined: Set<string>;
 };
-export type Exits = { stations: MetroStation[]; exits: Exit[] };
+export type Exits = {
+  stations: MetroStation[];
+  exits: Exit[];
+  /** the feed's entrances that are underground halls: ways lead through them, nobody comes up there (`readExits`) */
+  halls: { id: string; lat: number; lon: number }[];
+};
 
 /**
  * The letter of an entrance and whether it is a lift, from its name. Free text, so strict: only a name ending in one
@@ -66,7 +71,9 @@ const osmLetter = (ref: string) => (/^[A-Z]$/.test(ref.trim()) ? ref.trim() : ""
  * BKK's exits: every station that has entrances, its platforms (the stops trips call at) and the least seconds over the
  * pathways between each platform and each entrance, and between platforms. `linesOf` gives the lines calling at a stop:
  * a change is two platforms that share none (two directions of one line are joined through the concourse too, which is
- * not a change anyone makes). Null when the feed has no entrances or pathways.
+ * not a change anyone makes). An entrance without a letter that leads on to two or more others is the hall under a junction
+ * (Astoria, Blaha Lujza tér, Határ út, Batthyány tér): 30 s nearer than its exits, it was named the best way out of most
+ * journeys (owner, 2026-12-23). It is walked through and is no exit itself. Null when the feed has no entrances or pathways.
  */
 export function readExits(all: All, linesOf: (stopId: string) => string[]): Exits | null {
   const has = (name: string) => all("SELECT 1 FROM sqlite_master WHERE name = ? UNION ALL SELECT 1 FROM sqlite_temp_master WHERE name = ?", name, name).length > 0;
@@ -109,8 +116,14 @@ export function readExits(all: All, linesOf: (stopId: string) => string[]): Exit
     return best;
   };
 
+  const doorIds = new Set(rows.filter((r) => Number(r.location_type) === 2).map((r) => String(r.stop_id)));
+  const isHall = (r: any) =>
+    doorIds.has(String(r.stop_id)) && !exitLabel(r.stop_name).label && !exitLabel(r.stop_name).lift &&
+    new Set([...(out.get(String(r.stop_id)) ?? []), ...(back.get(String(r.stop_id)) ?? [])].map((e) => e.to).filter((to) => to !== String(r.stop_id) && doorIds.has(to))).size >= 2;
+
   const stations: MetroStation[] = [];
   const exits: Exit[] = [];
+  const halls: Exits["halls"] = [];
   const byStation = new Map<string, any[]>();
   for (const r of rows) {
     const list = byStation.get(String(r.parent_station));
@@ -119,7 +132,8 @@ export function readExits(all: All, linesOf: (stopId: string) => string[]): Exit
   }
   for (const [id, children] of [...byStation].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const placed = children.filter((r) => Number.isFinite(num(r.stop_lat)) && Number.isFinite(num(r.stop_lon)));
-    const doors = placed.filter((r) => Number(r.location_type) === 2);
+    const doors = placed.filter((r) => Number(r.location_type) === 2 && !isHall(r));
+    halls.push(...placed.filter(isHall).map((r) => ({ id: String(r.stop_id), lat: r.stop_lat, lon: r.stop_lon })));
     const stops = placed.filter((r) => !Number(r.location_type));
     if (!doors.length || !stops.length) continue;
     const parent = parents.get(id);
@@ -158,7 +172,7 @@ export function readExits(all: All, linesOf: (stopId: string) => string[]): Exit
       }
     stations.push(station);
   }
-  return stations.length ? { stations, exits } : null;
+  return stations.length ? { stations, exits, halls } : null;
 }
 
 /** An OpenStreetMap entrance is BKK's entrance when it names its id (and is no further than this), or is this near one */
@@ -185,7 +199,10 @@ export function mergeOsmEntrances(x: Exits, osm: OsmEntrance[]) {
   const bkk = x.exits.length;
   const at = (e: OsmEntrance) => ({ lat: e.lat7 / 1e7, lon: e.lon7 / 1e7 });
   const far = (e: OsmEntrance, p: { lat: number; lon: number }) => metres(e.lat7 / 1e7, e.lon7 / 1e7, p.lat, p.lon);
-  const order = osm.map((_, i) => i);
+  // (a hall is mapped as an entrance there too, by BKK's id or without a letter at the same place)
+  const HALL_M = 15;
+  const hall = (e: OsmEntrance) => x.halls.some((h) => e.refBkk.trim() === h.id || (!osmLetter(e.ref) && !e.lift && far(e, h) <= HALL_M));
+  const order = osm.flatMap((e, i) => (hall(e) ? [] : [i]));
   const matchOf = new Map<number, number>(); // BKK exit -> OSM entrance
   const taken = new Set<number>();
   const take = (pairs: { o: number; exit: number; d: number }[]) => {
@@ -204,7 +221,7 @@ export function mergeOsmEntrances(x: Exits, osm: OsmEntrance[]) {
     return exit !== undefined && d <= ID_MATCH_M ? [{ o, exit, d }] : [];
   }));
   const byIdCount = matchOf.size;
-  const nearest = order.map((o) => {
+  const nearest = osm.map((_, o) => {
     let best = -1, d = Infinity;
     for (let k = 0; k < bkk; k++) {
       const dk = far(osm[o], x.exits[k]);
@@ -214,7 +231,7 @@ export function mergeOsmEntrances(x: Exits, osm: OsmEntrance[]) {
   });
   take(order.flatMap((o) => (taken.has(o) ? [] : x.exits.slice(0, bkk).flatMap((e, exit) => (far(osm[o], e) <= NEAR_M ? [{ o, exit, d: far(osm[o], e) }] : [])))));
 
-  const stats = { osm: osm.length, bkk, byId: byIdCount, byPosition: matchOf.size - byIdCount, anchored: 0, wheelchairFilled: 0, lettersAgree: 0, lettersDiffer: 0, osmLetterOnly: 0, added: 0, addedAnchored: 0, addedUnlinked: 0, duplicates: 0, elsewhere: 0 };
+  const stats = { osm: osm.length, halls: osm.length - order.length, bkk, byId: byIdCount, byPosition: matchOf.size - byIdCount, anchored: 0, wheelchairFilled: 0, lettersAgree: 0, lettersDiffer: 0, osmLetterOnly: 0, added: 0, addedAnchored: 0, addedUnlinked: 0, duplicates: 0, elsewhere: 0 };
   const wheelchairOf = (e: OsmEntrance) => (e.wheelchair === "yes" || e.wheelchair === "designated" ? 1 : e.wheelchair === "no" ? 2 : 0);
   for (const [k, o] of [...matchOf].sort((p, q) => p[0] - q[0])) {
     const exit = x.exits[k], e = osm[o];

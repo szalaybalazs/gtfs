@@ -390,6 +390,19 @@ actor ScheduleStore {
         return delays
     }
 
+    /// The exits of the metro platforms these journeys start or end at on foot, by platform
+    func exits(of journeys: [Journey]) -> [String: [PlatformExit]] {
+        guard let network, let x = network.exits else { return [:] }
+        var out: [String: [PlatformExit]] = [:]
+        for case .walk(let w) in journeys.flatMap(\.legs) where w.role != .transfer {
+            for id in [w.fromExit == nil ? nil : w.from.stopId, w.toExit == nil ? nil : w.to.stopId].compactMap({ $0 }) where out[id] == nil {
+                guard let s = network.data.stopNumber[id].map(Int.init), s < network.n, x.platform[s] >= 0 else { continue }
+                out[id] = x.platforms[Int(x.platform[s])].links.map { PlatformExit(exit: x.refs[$0.exit], out: $0.out, into: $0.into) }
+            }
+        }
+        return out
+    }
+
     private func settings(_ walkKmh: Double) -> PlannerSettings {
         var S = PlannerSettings()
         S.walkKmh = walkKmh
