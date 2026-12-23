@@ -15,7 +15,7 @@ struct Hungarian {
     private struct Lists: Decodable {
         struct Names: Decodable { let near: Set<String>, on: Set<String>, stop: Set<String>, `in`: Set<String> }
         struct Article: Decodable { let yes: Set<String>, no: Set<String>, noWords: Set<String> }
-        let near: Set<String>, names: Names, article: Article, stems: [String: String], back: Set<String>, front: Set<String>
+        let near: Set<String>, onWords: Set<String>, names: Names, article: Article, stems: [String: String], back: Set<String>, front: Set<String>
     }
 
     /// (without its list every name says "megállónál")
@@ -24,7 +24,7 @@ struct Hungarian {
     private let lists: Lists
     init(_ data: Data?) {
         lists = data.flatMap { try? JSONDecoder().decode(Lists.self, from: $0) }
-            ?? Lists(near: [], names: .init(near: [], on: [], stop: [], in: []), article: .init(yes: [], no: [], noWords: []), stems: [:], back: [], front: [])
+            ?? Lists(near: [], onWords: [], names: .init(near: [], on: [], stop: [], in: []), article: .init(yes: [], no: [], noWords: []), stems: [:], back: [], front: [])
     }
 
     private static let vowels = "aáeéiíoóöőuúüű"
@@ -77,6 +77,19 @@ struct Hungarian {
         return a.yes.contains(s) || (!a.no.contains(s) && !n.on.contains(s) && !n.in.contains(s) && !a.noWords.contains(lastWord(s)))
     }
 
+    /// By its last word, unless the name itself is listed.
+    private func byWord(_ s: String, _ words: Set<String>) -> Bool {
+        let n = lists.names
+        return !n.near.contains(s) && !n.stop.contains(s) && !n.in.contains(s) && !s.contains("/") && !s.contains(",") && words.contains(lastWord(s))
+    }
+
+    /// What -on goes on when the word changes: Sashalm-on, Irhás árk-on.
+    private func stem(_ s: String) -> String {
+        if let whole = lists.stems[s] { return whole }
+        let word = s.split { $0.isWhitespace || $0 == "-" }.last.map(String.init) ?? ""
+        return lists.stems[word].map { s.dropLast(word.count) + $0 } ?? s
+    }
+
     /// "a Batthyány térnél", "Csillaghegyre", "a Gyömrői út 105. megállótól"
     func stop(_ name: String, _ form: Case) -> String {
         let s = spoken(name), h = harmony(s), back = h == .back, at = form == .reach ? 1 : form.rawValue, names = lists.names
@@ -84,15 +97,16 @@ struct Hungarian {
         if form == .reach, names.on.contains(s) || names.in.contains(s) {
             return article(s) + " " + s + " megállóhoz"
         }
-        if names.on.contains(s) {
+        // (walking to it, a square is still reached: a Batthyány térhez érsz)
+        if names.on.contains(s) || (form != .reach && byWord(s, lists.onWords)) {
             if form == .at {
                 if let c = s.lowercased().last, Self.vowels.contains(c) { return the + long(s) + "n" }
-                return the + (lists.stems[s] ?? s) + (back ? "on" : h == .round ? "ön" : "en")
+                return the + stem(s) + (back ? "on" : h == .round ? "ön" : "en")
             }
             return the + long(s) + (at == 1 ? (back ? "ra" : "re") : back ? "ról" : "ről")
         }
         if names.in.contains(s) { return the + long(s) + (back ? ["ban", "ba", "ból"] : ["ben", "be", "ből"])[at] }
-        if names.near.contains(s) || (!names.stop.contains(s) && !s.contains("/") && !s.contains(",") && lists.near.contains(lastWord(s))) {
+        if names.near.contains(s) || byWord(s, lists.near) || byWord(s, lists.onWords) {
             return the + (letters(s) ? s + "-" : long(s)) + (back ? ["nál", "hoz", "tól"] : ["nél", h == .round ? "höz" : "hez", "től"])[at]
         }
         return the + s + " " + ["megállónál", "megállóhoz", "megállótól"][at]

@@ -467,5 +467,153 @@
  "Fót": {
   "set": "on",
   "article": false
+ },
+ "Gödöllő": {
+  "set": "on",
+  "article": false
+ },
+ "Gyál": {
+  "set": "on",
+  "article": false
+ },
+ "Hárshegy": {
+  "set": "on",
+  "article": true
+ },
+ "Isaszeg": {
+  "set": "on",
+  "article": false
+ },
+ "Jánoshegy": {
+  "set": "on",
+  "article": true
+ },
+ "Kaszásdűlő": {
+  "set": "on",
+  "article": false
+ },
+ "Kerepes": {
+  "set": "on",
+  "article": false
+ },
+ "Kispest": {
+  "set": "on",
+  "article": false
+ },
+ "Kistarcsa": {
+  "set": "on",
+  "article": false
+ },
+ "Mogyoród": {
+  "set": "on",
+  "article": false
+ },
+ "Monor": {
+  "set": "on",
+  "article": false
+ },
+ "Óbuda": {
+  "set": "on",
+  "article": false
+ },
+ "Pécel": {
+  "set": "on",
+  "article": false
+ },
+ "Pesterzsébet": {
+  "set": "on",
+  "article": false
+ },
+ "Pestszentimre": {
+  "set": "on",
+  "article": false
+ },
+ "Pestszentlőrinc": {
+  "set": "on",
+  "article": false
+ },
+ "Pomáz": {
+  "set": "on",
+  "article": false
+ },
+ "Ráckeve": {
+  "set": "on",
+  "article": false
+ },
+ "Rákoscsaba": {
+  "set": "on",
+  "article": false
+ },
+ "Rákosfalva": {
+  "set": "on",
+  "article": false
+ },
+ "Rákoshegy": {
+  "set": "on",
+  "article": false
+ },
+ "Rákoskert": {
+  "set": "on",
+  "article": false
+ },
+ "Rákosliget": {
+  "set": "on",
+  "article": false
+ },
+ "Rómaifürdő": {
+  "set": "on",
+  "article": false
+ },
+ "Sashalom": {
+  "set": "on",
+  "article": false
+ },
+ "Solymár": {
+  "set": "on",
+  "article": false
+ },
+ "Soroksár": {
+  "set": "on",
+  "article": false
+ },
+ "Svábhegy": {
+  "set": "on",
+  "article": true
+ },
+ "…utca": {
+  "set": "near",
+  "article": true
+ },
+ "…út": {
+  "set": "near",
+  "article": true
+ },
+ "…útja": {
+  "set": "near",
+  "article": true
+ },
+ "…tér": {
+  "set": "on",
+  "article": true
+ },
+ "…tere": {
+  "set": "near",
+  "article": true
+ },
+ "…köz": {
+  "set": "near",
+  "article": true
+ },
+ "…sor": {
+  "set": "near",
+  "article": true
+ },
+ "…körút": {
+  "set": "near",
+  "article": true
+ },
+ "…körútja": {
+  "set": "near",
+  "article": true
  }
 }

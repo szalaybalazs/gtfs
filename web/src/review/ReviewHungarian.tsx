@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RouteType } from '@gone/shared/api'
 import { CATEGORIES, categoryOf, compareLines } from '@gone/shared/categories'
-import { hungarianStop, place } from '@gone/shared/hungarian'
+import { hungarianStop, place, placeWord } from '@gone/shared/hungarian'
 import { useT } from '@gone/shared/i18n'
 import type { Journey, RideLeg, StopRef, WalkLeg } from '@gone/shared/planner/plan'
 import { othersFrom, stopPhrase } from '@gone/shared/planner/usePlanner'
@@ -14,7 +14,7 @@ import data from '../../review/names.json'
 type Set_ = 'near' | 'on' | 'in' | 'stop'
 /** `word`: every name that ends in it; `name`: the one drawn */
 type Card = { id: string; key: string; word: boolean; name: string; more: string[]; set: Set_; article: boolean; listed: Set_ | null; group: 'list' | 'none' | 'word' }
-type Lists = { near: string[]; names: Record<Set_, string[]>; article: { yes: string[]; no: string[]; noWords: string[] } }
+type Lists = { near: string[]; onWords: string[]; names: Record<Set_, string[]>; article: { yes: string[]; no: string[]; noWords: string[] } }
 type Decisions = Record<string, { set: Set_; article: boolean; note?: string }>
 
 const LABEL: Record<Set_, string> = { near: '-nál / -nél', on: '-on / -en', in: '-ban / -ben', stop: 'megállónál' }
@@ -27,18 +27,19 @@ const names = Object.keys(linesAt)
 /** What the ending goes with unless told otherwise */
 const usual = (set: Set_) => set !== 'on' && set !== 'in'
 
-function cardsOf(l: Lists): Card[] {
+function cardsOf(l: Lists, done: Decisions): Card[] {
+  const wordSet = (key: string): Set_ => (l.near.includes(key) ? 'near' : l.onWords.includes(key) ? 'on' : 'stop')
   const article = (key: string, set: Set_) => l.article.yes.includes(key) || (!l.article.no.includes(key) && usual(set) && !l.article.noWords.includes(lastWord(key)))
   const listed = (['on', 'in', 'near', 'stop'] as const).flatMap((set) => l.names[set].filter((key) => linesAt[key]).map((key): Card => ({ id: key, key, word: false, name: key, more: [], set, article: article(key, set), listed: set, group: 'list' })))
-  const seen = new Set(listed.map((c) => c.key)), near = new Set(l.near)
+  const seen = new Set(listed.map((c) => c.key)), words = new Set([...l.near, ...l.onWords, ...Object.keys(done).filter((k) => k[0] === '…').map((k) => k.slice(1))])
   // (a comma, a slash, a house number or an abbreviation: those always keep "megállónál")
   const plain = names.filter((n) => !seen.has(n) && !/[/,.]|\d$/.test(n))
-  const none = plain.filter((n) => !near.has(lastWord(n))).map((key): Card => ({ id: key, key, word: false, name: key, more: [], set: 'stop', article: article(key, 'stop'), listed: null, group: 'none' }))
-  const words = l.near.flatMap((key): Card[] => {
+  const none = plain.filter((n) => !words.has(lastWord(n))).map((key): Card => ({ id: key, key, word: false, name: key, more: [], set: 'stop', article: article(key, 'stop'), listed: null, group: 'none' }))
+  const byWord = [...words].flatMap((key): Card[] => {
     const of = plain.filter((n) => lastWord(n) === key)
-    return of.length ? [{ id: `…${key}`, key, word: true, name: of[0], more: of.slice(1), set: 'near', article: !l.article.noWords.includes(key), listed: 'near', group: 'word' }] : []
+    return of.length ? [{ id: `…${key}`, key, word: true, name: of[0], more: of.slice(1), set: wordSet(key), article: !l.article.noWords.includes(key), listed: wordSet(key), group: 'word' }] : []
   })
-  return [...listed, ...none, ...words]
+  return [...listed, ...none, ...byWord]
 }
 
 const send = async (body: object) => {
@@ -54,7 +55,7 @@ export default function ReviewHungarian() {
   const [trail, setTrail] = useState<{ card: Card }[]>([])
   useEffect(() => {
     fetch('/__hungarian').then((r) => r.json()).then(({ lists, decisions }: { lists: Lists; decisions: Decisions }) => {
-      setCards(cardsOf(lists))
+      setCards(cardsOf(lists, decisions))
       setDone(decisions)
     }).catch((e) => setError(String(e)))
   }, [])
@@ -105,7 +106,7 @@ export default function ReviewHungarian() {
 
 /** Right (or →): good as it is. Left (or ←): wrong, the next ending. */
 function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, article: boolean, note: string) => Promise<void>; onUndo: () => void }) {
-  const options: Set_[] = card.word ? ['near', 'stop'] : ['near', 'on', 'in', 'stop']
+  const options: Set_[] = card.word ? ['near', 'on', 'stop'] : ['near', 'on', 'in', 'stop']
   const [set, setSet] = useState(card.set)
   const [article, setArticle] = useState(card.article)
   const [note, setNote] = useState('')
@@ -115,7 +116,8 @@ function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, a
   const choose = (s: Set_) => {
     if (s === set) return
     setSet(s)
-    setArticle(s === card.set ? card.article : usual(s))
+    // (a word keeps its own: a Batthyány téren)
+    if (!card.word) setArticle(s === card.set ? card.article : usual(s))
   }
   const next = () => choose(options[(options.indexOf(set) + 1) % options.length])
   const accept = async () => {
@@ -147,7 +149,8 @@ function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, a
     setDx(0)
   }
   // What is drawn below follows the choice
-  place(card.name, set, article)
+  if (card.word) placeWord(card.key, set as 'near' | 'on' | 'stop', article)
+  else place(card.name, set, article)
   const t = useT()
   const kinds = useMemo(() => {
     const lines = (linesAt[card.name] ?? []).map((i) => ({ routeId: routes[i][0], shortName: routes[i][1], color: routes[i][2], textColor: routes[i][3], type: routes[i][4] as RouteType | null })).sort(compareLines)

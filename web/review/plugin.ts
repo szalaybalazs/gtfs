@@ -7,7 +7,7 @@ const at = (path: string) => new URL(path, import.meta.url)
 const LISTS = [at('../../shared/src/hungarian.json'), at('../../app/timetable/hungarian.json')]
 const DONE = at('./decisions.json')
 const SETS = ['near', 'on', 'in', 'stop']
-type Lists = { near: string[]; names: Record<string, string[]>; article: { yes: string[]; no: string[]; noWords: string[] } } & Record<string, unknown>
+type Lists = { near: string[]; onWords: string[]; names: Record<string, string[]>; article: { yes: string[]; no: string[]; noWords: string[] } } & Record<string, unknown>
 type Decision = { set: string; article: boolean; note?: string }
 
 const decisions = (): Record<string, Decision> => (existsSync(DONE) ? JSON.parse(readFileSync(DONE, 'utf8')) : {})
@@ -23,9 +23,10 @@ function save({ key, word, set, article, note, undo }: { key: string; word: bool
   if (word) {
     a.noWords = without(a.noWords)
     if (!article) a.noWords.push(key)
-    const rest = lists.near.filter((w) => w !== key)
-    if (set !== 'near') lists.near = rest
-    else if (rest.length === lists.near.length) lists.near.push(key)
+    for (const [s, l] of [['near', 'near'], ['on', 'onWords']] as const) {
+      if (set !== s) lists[l] = without(lists[l])
+      else if (!lists[l].includes(key)) lists[l].push(key)
+    }
   } else {
     for (const s of SETS) lists.names[s] = lists.names[s].filter((n) => n !== key)
     a.yes = without(a.yes)
