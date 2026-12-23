@@ -13,8 +13,9 @@ struct Hungarian {
     enum Case: Int { case at, to, from }
     private enum Harmony { case back, front, round }
     private struct Lists: Decodable {
-        struct Names: Decodable { let near: Set<String>, on: Set<String>, theOn: Set<String>, stop: Set<String>, `in`: Set<String> }
-        let near: Set<String>, names: Names, stems: [String: String], back: Set<String>, front: Set<String>
+        struct Names: Decodable { let near: Set<String>, on: Set<String>, stop: Set<String>, `in`: Set<String> }
+        struct Article: Decodable { let yes: Set<String>, no: Set<String>, noWords: Set<String> }
+        let near: Set<String>, names: Names, article: Article, stems: [String: String], back: Set<String>, front: Set<String>
     }
 
     /// (without its list every name says "megállónál")
@@ -23,7 +24,7 @@ struct Hungarian {
     private let lists: Lists
     init(_ data: Data?) {
         lists = data.flatMap { try? JSONDecoder().decode(Lists.self, from: $0) }
-            ?? Lists(near: [], names: .init(near: [], on: [], theOn: [], stop: [], in: []), stems: [:], back: [], front: [])
+            ?? Lists(near: [], names: .init(near: [], on: [], stop: [], in: []), article: .init(yes: [], no: [], noWords: []), stems: [:], back: [], front: [])
     }
 
     private static let vowels = "aáeéiíoóöőuúüű"
@@ -70,22 +71,28 @@ struct Hungarian {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Places that take -on or -ban have no article (Csillaghegyen), the others do (a Batthyány térnél), but for those listed.
+    private func hasArticle(_ s: String) -> Bool {
+        let a = lists.article, n = lists.names
+        return a.yes.contains(s) || (!a.no.contains(s) && !n.on.contains(s) && !n.in.contains(s) && !a.noWords.contains(lastWord(s)))
+    }
+
     /// "a Batthyány térnél", "Csillaghegyre", "a Gyömrői út 105. megállótól"
     func stop(_ name: String, _ form: Case) -> String {
         let s = spoken(name), h = harmony(s), back = h == .back, at = form.rawValue, names = lists.names
-        if names.on.contains(s) || names.theOn.contains(s) {
-            let the = names.theOn.contains(s) ? article(s) + " " : ""
+        let the = hasArticle(s) ? article(s) + " " : ""
+        if names.on.contains(s) {
             if form == .at {
                 if let c = s.lowercased().last, Self.vowels.contains(c) { return the + long(s) + "n" }
                 return the + (lists.stems[s] ?? s) + (back ? "on" : h == .round ? "ön" : "en")
             }
             return the + long(s) + (form == .to ? (back ? "ra" : "re") : back ? "ról" : "ről")
         }
-        if names.in.contains(s) { return long(s) + (back ? ["ban", "ba", "ból"] : ["ben", "be", "ből"])[at] }
+        if names.in.contains(s) { return the + long(s) + (back ? ["ban", "ba", "ból"] : ["ben", "be", "ből"])[at] }
         if names.near.contains(s) || (!names.stop.contains(s) && !s.contains("/") && !s.contains(",") && lists.near.contains(lastWord(s))) {
-            return article(s) + " " + (letters(s) ? s + "-" : long(s)) + (back ? ["nál", "hoz", "tól"] : ["nél", h == .round ? "höz" : "hez", "től"])[at]
+            return the + (letters(s) ? s + "-" : long(s)) + (back ? ["nál", "hoz", "tól"] : ["nél", h == .round ? "höz" : "hez", "től"])[at]
         }
-        return article(s) + " " + s + " " + ["megállónál", "megállóhoz", "megállótól"][at]
+        return the + s + " " + ["megállónál", "megállóhoz", "megállótól"][at]
     }
 
     /// A line as the object: "az 56-ost", "az M2-est", "a 164B-t"; "a Mátra járatot" for a name.

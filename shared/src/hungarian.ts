@@ -10,7 +10,8 @@ type Harmony = 'back' | 'front' | 'round'
 
 const lower = (list: string[]) => new Set(list.map((s) => s.toLowerCase()))
 const NEAR = lower(data.near), BACK = lower(data.back), FRONT = lower(data.front)
-const NAMES = { near: new Set(data.names.near), on: new Set(data.names.on), theOn: new Set(data.names.theOn), stop: new Set<string>(data.names.stop), in: new Set(data.names.in) }
+const NAMES = { near: new Set(data.names.near), on: new Set(data.names.on), stop: new Set<string>(data.names.stop), in: new Set(data.names.in) }
+const ARTICLE = { yes: new Set<string>(data.article.yes), no: new Set<string>(data.article.no), noWords: lower(data.article.noWords) }
 const STEMS: Record<string, string> = data.stems
 
 /** The last word's: its last vowel decides, but i and í leave it to the one before */
@@ -47,30 +48,29 @@ const long = (s: string) => (s.endsWith('a') ? `${s.slice(0, -1)}á` : s.endsWit
 /** The name as it is said: no metro and HÉV letters, no brackets, "vá." in full */
 export const spoken = (name: string) => name.replace(/\s*(\([^)]*\)|\[[^\]]*\])/g, '').replace(/\s+[MH](\s*\+\s*[MH])*$/, '').replace(/\s+vá\.$/, ' vasútállomás').trim()
 
-/** Whether the name itself takes an ending; the others say "megállónál" (for the list of names to look at) */
-export function inflects(name: string) {
-  const s = spoken(name)
-  return NAMES.on.has(s) || NAMES.theOn.has(s) || NAMES.in.has(s) || nearly(s)
-}
 const nearly = (s: string) => NAMES.near.has(s) || (!NAMES.stop.has(s) && !/[/,]/.test(s) && NEAR.has(s.toLowerCase().split(/[\s-]/).at(-1)!))
 
+/** Places that take -on or -ban have no article (Csillaghegyen), the others do (a Batthyány térnél), but for those listed */
+const hasArticle = (s: string) => ARTICLE.yes.has(s) || (!ARTICLE.no.has(s) && !NAMES.on.has(s) && !NAMES.in.has(s) && !ARTICLE.noWords.has(s.toLowerCase().split(/[\s-]/).at(-1)!))
+
 /** Only for the review page (web/review.html): puts a name in another set until the page is reloaded */
-export function place(name: string, set: keyof typeof NAMES) {
-  for (const s of Object.values(NAMES)) s.delete(name)
+export function place(name: string, set: keyof typeof NAMES, withArticle: boolean) {
+  for (const s of [...Object.values(NAMES), ARTICLE.yes, ARTICLE.no]) s.delete(name)
   NAMES[set].add(name)
+  ARTICLE[withArticle ? 'yes' : 'no'].add(name)
 }
 
 /** "a Batthyány térnél", "Csillaghegyre", "a Gyömrői út 105. megállótól" */
 export function hungarianStop(name: string, form: Case) {
   const s = spoken(name), h = harmony(s), back = h === 'back', at = { at: 0, to: 1, from: 2 }[form]
-  if (NAMES.on.has(s) || NAMES.theOn.has(s)) {
-    const the = NAMES.theOn.has(s) ? `${article(s)} ` : ''
+  const the = hasArticle(s) ? `${article(s)} ` : ''
+  if (NAMES.on.has(s)) {
     if (form === 'at') return `${the}${/[aáeéiíoóöőuúüű]$/i.test(s) ? `${long(s)}n` : `${STEMS[s] ?? s}${back ? 'on' : h === 'round' ? 'ön' : 'en'}`}`
     return `${the}${long(s)}${form === 'to' ? (back ? 'ra' : 're') : back ? 'ról' : 'ről'}`
   }
-  if (NAMES.in.has(s)) return long(s) + (back ? ['ban', 'ba', 'ból'] : ['ben', 'be', 'ből'])[at]
-  if (nearly(s)) return `${article(s)} ${letters(s) ? `${s}-` : long(s)}${(back ? ['nál', 'hoz', 'tól'] : ['nél', h === 'round' ? 'höz' : 'hez', 'től'])[at]}`
-  return `${article(s)} ${s} ${['megállónál', 'megállóhoz', 'megállótól'][at]}`
+  if (NAMES.in.has(s)) return the + long(s) + (back ? ['ban', 'ba', 'ból'] : ['ben', 'be', 'ből'])[at]
+  if (nearly(s)) return `${the}${letters(s) ? `${s}-` : long(s)}${(back ? ['nál', 'hoz', 'tól'] : ['nél', h === 'round' ? 'höz' : 'hez', 'től'])[at]}`
+  return `${the}${s} ${['megállónál', 'megállóhoz', 'megállótól'][at]}`
 }
 
 /** A line as the object: "az 56-ost", "az M2-est", "a 164B-t"; "a Mátra járatot" for a name */

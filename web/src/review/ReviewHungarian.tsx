@@ -1,32 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { RouteType } from '@gone/shared/api'
+import { CATEGORIES, categoryOf, compareLines } from '@gone/shared/categories'
 import { hungarianStop, place } from '@gone/shared/hungarian'
 import { useT } from '@gone/shared/i18n'
 import type { Journey, RideLeg, StopRef, WalkLeg } from '@gone/shared/planner/plan'
 import { othersFrom, stopPhrase } from '@gone/shared/planner/usePlanner'
 import { TroubleCard } from '../components/JourneyBar'
 import JourneySummary from '../components/JourneySummary'
-import names from '../../review/names.json'
+import RouteBadge from '../components/RouteBadge'
+import data from '../../review/names.json'
 
 /** Which ending a name takes; `stop`: none, "X megállónál" */
-type Set_ = 'near' | 'on' | 'theOn' | 'in' | 'stop'
+type Set_ = 'near' | 'on' | 'in' | 'stop'
 /** `word`: every name that ends in it; `name`: the one drawn */
-type Card = { id: string; key: string; word: boolean; name: string; more: string[]; set: Set_; listed: Set_ | null; group: 'list' | 'none' | 'word' }
-type Lists = { near: string[]; names: Record<Set_, string[]> }
-type Decisions = Record<string, { set: Set_; note?: string }>
+type Card = { id: string; key: string; word: boolean; name: string; more: string[]; set: Set_; article: boolean; listed: Set_ | null; group: 'list' | 'none' | 'word' }
+type Lists = { near: string[]; names: Record<Set_, string[]>; article: { yes: string[]; no: string[]; noWords: string[] } }
+type Decisions = Record<string, { set: Set_; article: boolean; note?: string }>
 
-const LABEL: Record<Set_, string> = { near: '-nál / -nél', on: '-on / -en', theOn: 'a …-on / -en', in: '-ban / -ben', stop: 'megállónál' }
+const LABEL: Record<Set_, string> = { near: '-nál / -nél', on: '-on / -en', in: '-ban / -ben', stop: 'megállónál' }
 const GROUPS = { list: 'Kivétellistán', none: 'Rag nélkül', word: 'Utolsó szó' }
 const lastWord = (n: string) => n.toLowerCase().split(/[\s-]/).at(-1)!
 
+/** The lines that stop at each name: [route id, label, colour, text colour, type] */
+const { routes, names: linesAt } = data as unknown as { routes: [string, string, string, string, string | null][]; names: Record<string, number[]> }
+const names = Object.keys(linesAt)
+/** What the ending goes with unless told otherwise */
+const usual = (set: Set_) => set !== 'on' && set !== 'in'
+
 function cardsOf(l: Lists): Card[] {
-  const listed = (['on', 'theOn', 'in', 'near', 'stop'] as const).flatMap((set) => l.names[set].map((key): Card => ({ id: key, key, word: false, name: key, more: [], set, listed: set, group: 'list' })))
+  const article = (key: string, set: Set_) => l.article.yes.includes(key) || (!l.article.no.includes(key) && usual(set) && !l.article.noWords.includes(lastWord(key)))
+  const listed = (['on', 'in', 'near', 'stop'] as const).flatMap((set) => l.names[set].filter((key) => linesAt[key]).map((key): Card => ({ id: key, key, word: false, name: key, more: [], set, article: article(key, set), listed: set, group: 'list' })))
   const seen = new Set(listed.map((c) => c.key)), near = new Set(l.near)
   // (a comma, a slash, a house number or an abbreviation: those always keep "megállónál")
   const plain = names.filter((n) => !seen.has(n) && !/[/,.]|\d$/.test(n))
-  const none = plain.filter((n) => !near.has(lastWord(n))).map((key): Card => ({ id: key, key, word: false, name: key, more: [], set: 'stop', listed: null, group: 'none' }))
+  const none = plain.filter((n) => !near.has(lastWord(n))).map((key): Card => ({ id: key, key, word: false, name: key, more: [], set: 'stop', article: article(key, 'stop'), listed: null, group: 'none' }))
   const words = l.near.flatMap((key): Card[] => {
     const of = plain.filter((n) => lastWord(n) === key)
-    return of.length ? [{ id: `…${key}`, key, word: true, name: of[0], more: of.slice(1), set: 'near', listed: 'near', group: 'word' }] : []
+    return of.length ? [{ id: `…${key}`, key, word: true, name: of[0], more: of.slice(1), set: 'near', article: !l.article.noWords.includes(key), listed: 'near', group: 'word' }] : []
   })
   return [...listed, ...none, ...words]
 }
@@ -51,12 +61,12 @@ export default function ReviewHungarian() {
   const inGroup = useMemo(() => cards?.filter((c) => !group || c.group === group) ?? [], [cards, group])
   const left = inGroup.filter((c) => !done[c.id]), card = left[0]
 
-  const decide = async (set: Set_, note: string) => {
+  const decide = async (set: Set_, article: boolean, note: string) => {
     try {
-      await send({ key: card.key, word: card.word, set, note })
+      await send({ key: card.key, word: card.word, set, article, note })
       setError(null)
       setTrail((t) => [...t, { card }])
-      setDone((d) => ({ ...d, [card.id]: { set, note } }))
+      setDone((d) => ({ ...d, [card.id]: { set, article, note } }))
     } catch (e) {
       setError(`Nem mentette el: ${e}`)
     }
@@ -65,7 +75,7 @@ export default function ReviewHungarian() {
     const last = trail.at(-1)
     if (!last) return
     try {
-      await send({ key: last.card.key, word: last.card.word, set: last.card.listed, undo: true })
+      await send({ key: last.card.key, word: last.card.word, set: last.card.listed, article: last.card.article, undo: true })
       setTrail((t) => t.slice(0, -1))
       setDone(({ [last.card.id]: _, ...rest }) => rest)
     } catch (e) {
@@ -94,29 +104,37 @@ export default function ReviewHungarian() {
 }
 
 /** Right (or →): good as it is. Left (or ←): wrong, the next ending. */
-function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, note: string) => Promise<void>; onUndo: () => void }) {
-  const options: Set_[] = card.word ? ['near', 'stop'] : ['near', 'on', 'theOn', 'in', 'stop']
+function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, article: boolean, note: string) => Promise<void>; onUndo: () => void }) {
+  const options: Set_[] = card.word ? ['near', 'stop'] : ['near', 'on', 'in', 'stop']
   const [set, setSet] = useState(card.set)
+  const [article, setArticle] = useState(card.article)
   const [note, setNote] = useState('')
   const [dx, setDx] = useState(0)
   const start = useRef<{ x: number; y: number } | null>(null), busy = useRef(false)
-  const next = () => setSet((s) => options[(options.indexOf(s) + 1) % options.length])
+  // A new ending comes with its usual article
+  const choose = (s: Set_) => {
+    if (s === set) return
+    setSet(s)
+    setArticle(s === card.set ? card.article : usual(s))
+  }
+  const next = () => choose(options[(options.indexOf(set) + 1) % options.length])
   const accept = async () => {
     if (busy.current) return
     busy.current = true
     setDx(500)
-    await onDecide(set, note.trim())
+    await onDecide(set, article, note.trim())
     // (still here: it wasn't saved)
     busy.current = false
     setDx(0)
   }
-  const keys = useRef({ next, accept, onUndo })
-  keys.current = { next, accept, onUndo }
+  const keys = useRef({ next, accept, onUndo, setArticle })
+  keys.current = { next, accept, onUndo, setArticle }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.repeat) return
       if (e.key === 'ArrowRight') void keys.current.accept()
       else if (e.key === 'ArrowLeft') keys.current.next()
+      else if (e.key === 'a') keys.current.setArticle((v) => !v)
       else if (e.key === 'z') keys.current.onUndo()
     }
     addEventListener('keydown', onKey)
@@ -128,8 +146,13 @@ function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, n
     if (dx < -110) next()
     setDx(0)
   }
-  // A listed name keeps its ending also where its last word has one
-  if (!card.word || set !== card.set) place(card.name, set)
+  // What is drawn below follows the choice
+  place(card.name, set, article)
+  const t = useT()
+  const kinds = useMemo(() => {
+    const lines = (linesAt[card.name] ?? []).map((i) => ({ routeId: routes[i][0], shortName: routes[i][1], color: routes[i][2], textColor: routes[i][3], type: routes[i][4] as RouteType | null })).sort(compareLines)
+    return CATEGORIES.map((c) => [c.key, lines.filter((l) => categoryOf(l).key === c.key)] as const).filter(([, of]) => of.length)
+  }, [card.name])
   return (
     <>
       <article
@@ -150,15 +173,32 @@ function Swipe({ card, onDecide, onUndo }: { card: Card; onDecide: (set: Set_, n
           <p className="text-[15px] text-secondary">{(['at', 'to', 'from'] as const).map((c) => hungarianStop(card.name, c)).join(' · ')}</p>
           {card.word && <p className="mt-0.5 line-clamp-2 text-[13px] text-secondary">{card.more.length + 1} név: {[card.name, ...card.more.slice(0, 5)].join(', ')}</p>}
         </div>
+        {/* Which services stop there: whether it reads as a place or a stop depends on it */}
+        <div className="px-1">
+          {card.word && <p className="mb-1 text-[13px] text-secondary">Itt áll meg ({card.name}):</p>}
+          {kinds.map(([kind, of]) => (
+            <div key={kind} className="mt-1 flex flex-wrap items-center gap-1">
+              <span className="mr-1 text-[13px] text-secondary">{t(`category.${kind}`)}</span>
+              {of.slice(0, 16).map((l) => <RouteBadge key={l.routeId} route={l} />)}
+              {of.length > 16 && <span className="text-[13px] text-secondary">+{of.length - 16}</span>}
+            </div>
+          ))}
+        </div>
         {/* The real components; a tap in them must not start anything */}
         <div className="pointer-events-none space-y-3" inert>
-          <Uses key={set} name={card.name} />
+          <Uses key={`${set}${article}`} name={card.name} />
         </div>
       </article>
       <div className="sticky bottom-0 z-10 -mx-4 -mb-4 space-y-3 bg-canvas/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
       <div className="flex flex-wrap gap-2">
         {options.map((o) => (
-          <button key={o} type="button" onClick={() => setSet(o)} aria-pressed={o === set} className={`rounded-full px-3 py-2 text-[15px] font-medium ${o === set ? 'bg-accent text-white' : 'bg-fill'}`}>{LABEL[o]}</button>
+          <button key={o} type="button" onClick={() => choose(o)} aria-pressed={o === set} className={`rounded-full px-3 py-2 text-[15px] font-medium ${o === set ? 'bg-accent text-white' : 'bg-fill'}`}>{LABEL[o]}</button>
+        ))}
+      </div>
+      <div role="group" aria-label="Névelő" className="flex items-center gap-2">
+        <span className="text-[15px] text-secondary">Névelő (A)</span>
+        {[true, false].map((v) => (
+          <button key={String(v)} type="button" onClick={() => setArticle(v)} aria-pressed={v === article} className={`rounded-full px-3 py-2 text-[15px] font-medium ${v === article ? 'bg-accent text-white' : 'bg-fill'}`}>{v ? 'a / az' : 'nincs'}</button>
         ))}
       </div>
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Egyik sem jó? Írd be, hogyan mondanád" className="w-full rounded-xl bg-surface px-3 py-2.5 text-[16px]" />
