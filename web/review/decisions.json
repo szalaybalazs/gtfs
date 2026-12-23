@@ -8,8 +8,8 @@
   "article": true
  },
  "Adyliget": {
-  "set": "near",
-  "article": true
+  "set": "on",
+  "article": false
  },
  "Albertfalva kitérő": {
   "set": "near",
@@ -52,7 +52,7 @@
   "article": true
  },
  "Csepel-Királyerdő": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Csepeli BKM": {
@@ -120,7 +120,7 @@
   "article": true
  },
  "Háros": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Homokiszőlők": {
@@ -144,7 +144,7 @@
   "article": true
  },
  "Ilonatelep": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Injekcióüzem": {
@@ -164,7 +164,7 @@
   "article": true
  },
  "Kelenvölgy-Péterhegy": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Keserűvíztelep": {
@@ -188,7 +188,7 @@
   "article": true
  },
  "Madárhegy": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Magyar Aszfalt": {
@@ -212,15 +212,15 @@
   "article": true
  },
  "Millenniumtelep": {
-  "set": "near",
-  "article": true
+  "set": "on",
+  "article": false
  },
  "Nagyhíd": {
   "set": "on",
   "article": false
  },
  "Nagyicce": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Obszervatórium": {
@@ -236,7 +236,7 @@
   "article": true
  },
  "Örsöddűlő": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Pál-völgyi cseppkőbarlang": {
@@ -244,8 +244,8 @@
   "article": true
  },
  "Pannóniatelep": {
-  "set": "near",
-  "article": true
+  "set": "on",
+  "article": false
  },
  "Pesterzsébet felső": {
   "set": "near",
@@ -272,7 +272,7 @@
   "article": true
  },
  "Rózsaliget": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Rózsavölgy alsó": {
@@ -284,7 +284,7 @@
   "article": false
  },
  "Sebestyéndomb": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Soroksár felső": {
@@ -292,12 +292,12 @@
   "article": false
  },
  "Sósfürdő": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Sörgyár": {
   "set": "near",
-  "article": false
+  "article": true
  },
  "Szabadságtelep": {
   "set": "on",
@@ -321,11 +321,11 @@
   "note": "a szent gellért téren is lehetne... nem tudom hoyg kéne kezelni, egyelőre jo így aztán visszatérünk, vegyél fel egy ticketet"
  },
  "Szentistvántelep": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Szentjakab": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Szépilona": {
@@ -341,7 +341,7 @@
   "article": false
  },
  "Szigetszentmárton-Szigetújfalu": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Szigetszentmiklós alsó": {
@@ -349,7 +349,7 @@
   "article": false
  },
  "Szigetszentmiklós-Gyártelep": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Szolgáltatóház": {
@@ -409,51 +409,51 @@
   "article": false
  },
  "Angyalföld": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Békásmegyer": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Budafok": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Budakalász": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Budaörs": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Cinkota": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Csepel": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Csillaghegy": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Csillebérc": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Csömör": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Dunaharaszti": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Dunakeszi": {
-  "set": "near",
+  "set": "on",
   "article": false
  },
  "Érd": {
