@@ -878,7 +878,7 @@
  },
  "…erdő": {
   "set": "near",
-  "article": false
+  "article": true
  },
  "…part": {
   "set": "on",
@@ -1223,5 +1223,13 @@
  "…bíróság": {
   "set": "near",
   "article": true
+ },
+ "József Attila-telep": {
+  "set": "on",
+  "article": false
+ },
+ "Szent Lőrinc-telep": {
+  "set": "on",
+  "article": false
  }
 }
