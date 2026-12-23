@@ -615,5 +615,37 @@
  "…körútja": {
   "set": "near",
   "article": true
+ },
+ "…körtér": {
+  "set": "on",
+  "article": true
+ },
+ "…körönd": {
+  "set": "near",
+  "article": true
+ },
+ "…sugárút": {
+  "set": "near",
+  "article": true
+ },
+ "…fasor": {
+  "set": "near",
+  "article": true
+ },
+ "…sétány": {
+  "set": "near",
+  "article": true
+ },
+ "…lépcső": {
+  "set": "near",
+  "article": true
+ },
+ "…lejtő": {
+  "set": "near",
+  "article": true
+ },
+ "…dűlő": {
+  "set": "near",
+  "article": true
  }
 }
