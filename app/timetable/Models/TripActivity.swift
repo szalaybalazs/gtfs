@@ -67,9 +67,9 @@ struct JourneyActivityAttributes: ActivityAttributes {
         /// The state in a word, for the chip before it
         var troubleWord: String?
         /// How the time to the first step's end is counted. nil: by the system alone, hours and minutes, then minutes (right
-        /// even with the app asleep). "s": minutes and seconds, "1:45", also by the system (the last two minutes; the last hour when
+        /// even with the app asleep). "s": minutes and seconds, "2:45", also by the system (the last three minutes; the last hour when
         /// nobody would change it in time). Set only while the app is kept awake: "h" whole hours (two hours and more), "now"
-        /// the last seconds, else the words to show as they are ("2½ min", under three minutes; not in the island).
+        /// the last seconds.
         var countdown: String?
     }
 }
