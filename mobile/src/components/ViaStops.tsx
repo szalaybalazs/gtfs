@@ -38,7 +38,7 @@ export default function ViaStops({ open, color, count, children }: { open: boole
   const rows = useAnimatedStyle(() => ({ opacity: opening.value ? 1 : Math.max(0, 1 - ms.value / 120) }))
   const line = useAnimatedProps(() => {
     const { grown, filled } = viaAt(ms.value, count, opening.value)
-    return { d: strungLine(full * grown, filled) }
+    return { d: strungLine(full * grown, filled, !opening.value) }
   }, [full, count])
   if (!there) return null
   return (

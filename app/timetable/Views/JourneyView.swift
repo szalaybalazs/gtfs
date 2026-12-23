@@ -457,7 +457,7 @@ private struct ViaStops: View {
         }
         .frame(height: grown ? full : 0, alignment: .top)
         .background(alignment: .topLeading) {
-            StrungLine(filled: filled ? 1 : 0).fill(color).frame(width: 6).padding(.leading, JourneyColumns.time + (JourneyColumns.line - 6) / 2)
+            StrungLine(filled: filled ? 1 : 0, closing: !open).fill(color).frame(width: 6).padding(.leading, JourneyColumns.time + (JourneyColumns.line - 6) / 2)
         }
         .clipped()
         .accessibilityHidden(!open)
@@ -478,25 +478,28 @@ private struct ViaStops: View {
     }
 }
 
-/// A line full for `filled` of its height, then a string that widens again to join the line below (trip.ts `strungLine`).
+/// A line full for `filled` of its height, then a string that widens again to join the line below; closing, the neck
+/// thickens as the two ends near each other, so they melt together (trip.ts `strungLine`).
 private struct StrungLine: Shape {
     var filled: CGFloat
+    var closing = false
     var animatableData: CGFloat { get { filled } set { filled = newValue } }
 
     func path(in r: CGRect) -> Path {
         guard r.height > 0 else { return Path() }
-        let h = r.maxY, s = r.minY + r.height * filled, t = min(18, (h - s) / 2), l = r.minX, w = r.maxX, a = r.midX - 1, b = r.midX + 1
+        let h = r.maxY, s = r.minY + r.height * filled, gap = max(0, h - s), t = min(closing ? 28 : 18, gap / 2), l = r.minX, w = r.maxX
+        let x = min(1, gap / 110), neck = closing ? 3 - 2 * x * x * (3 - 2 * x) : 1, k = t * (closing ? 0.4 : 0.55), a = r.midX - neck, b = r.midX + neck
         var p = Path()
         p.move(to: CGPoint(x: l, y: r.minY))
         p.addLine(to: CGPoint(x: w, y: r.minY))
         p.addLine(to: CGPoint(x: w, y: s))
-        p.addCurve(to: CGPoint(x: b, y: s + t), control1: CGPoint(x: w, y: s + t * 0.6), control2: CGPoint(x: b, y: s + t * 0.55))
+        p.addCurve(to: CGPoint(x: b, y: s + t), control1: CGPoint(x: w, y: s + t * 0.6), control2: CGPoint(x: b, y: s + k))
         p.addLine(to: CGPoint(x: b, y: h - t))
-        p.addCurve(to: CGPoint(x: w, y: h), control1: CGPoint(x: b, y: h - t * 0.55), control2: CGPoint(x: w, y: h - t * 0.6))
+        p.addCurve(to: CGPoint(x: w, y: h), control1: CGPoint(x: b, y: h - k), control2: CGPoint(x: w, y: h - t * 0.6))
         p.addLine(to: CGPoint(x: l, y: h))
-        p.addCurve(to: CGPoint(x: a, y: h - t), control1: CGPoint(x: l, y: h - t * 0.6), control2: CGPoint(x: a, y: h - t * 0.55))
+        p.addCurve(to: CGPoint(x: a, y: h - t), control1: CGPoint(x: l, y: h - t * 0.6), control2: CGPoint(x: a, y: h - k))
         p.addLine(to: CGPoint(x: a, y: s + t))
-        p.addCurve(to: CGPoint(x: l, y: s), control1: CGPoint(x: a, y: s + t * 0.55), control2: CGPoint(x: l, y: s + t * 0.6))
+        p.addCurve(to: CGPoint(x: l, y: s), control1: CGPoint(x: a, y: s + k), control2: CGPoint(x: l, y: s + t * 0.6))
         p.closeSubpath()
         return p
     }

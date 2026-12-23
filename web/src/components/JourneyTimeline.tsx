@@ -85,7 +85,7 @@ function ViaStops({ open, color, count, children }: { open: boolean; color: stri
       }
       const { grown, filled } = viaAt(ms, count, open), height = full * grown
       li.style.height = `${height}px`
-      line.current?.setAttribute('d', strungLine(height, filled))
+      line.current?.setAttribute('d', strungLine(height, filled, !open))
       frame = requestAnimationFrame(draw)
     }
     draw(start)

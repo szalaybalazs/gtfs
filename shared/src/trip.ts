@@ -170,11 +170,16 @@ export function viaAt(ms: number, count: number, open: boolean) {
   const a = Math.min(1, ms / 280), b = Math.min(1, ms / 160)
   return { grown: 1 - a * a * (3 - 2 * a), filled: (1 - b) * (1 - b) }
 }
-/** That line as an SVG path, 6 wide and `h` tall: full for `filled` of it, then a string that widens again to join the line below */
-export function strungLine(h: number, filled: number) {
+/**
+ * That line as an SVG path, 6 wide and `h` tall: full for `filled` of it, then a string that widens again to join the line below.
+ * `closing`: longer, softer shoulders, and from 110 px apart the neck thickens as the two ends near each other, so they melt together
+ * instead of meeting as two square tips (owner, 2026-12-23)
+ */
+export function strungLine(h: number, filled: number, closing = false) {
   'worklet'
-  const s = h * filled, t = Math.min(18, (h - s) / 2), e = h - t
-  return `M0 0H6V${s}C6 ${s + t * 0.6} 4 ${s + t * 0.55} 4 ${s + t}V${e}C4 ${h - t * 0.55} 6 ${h - t * 0.6} 6 ${h}H0C0 ${h - t * 0.6} 2 ${h - t * 0.55} 2 ${e}V${s + t}C2 ${s + t * 0.55} 0 ${s + t * 0.6} 0 ${s}Z`
+  const s = h * filled, gap = h - s, t = Math.min(closing ? 28 : 18, gap / 2), e = h - t, k = t * (closing ? 0.4 : 0.55)
+  const x = Math.min(1, gap / 110), n = closing ? 3 - 2 * x * x * (3 - 2 * x) : 1, a = 3 - n, b = 3 + n
+  return `M0 0H6V${s}C6 ${s + t * 0.6} ${b} ${s + k} ${b} ${s + t}V${e}C${b} ${h - k} 6 ${h - t * 0.6} 6 ${h}H0C0 ${h - t * 0.6} ${a} ${h - k} ${a} ${e}V${s + t}C${a} ${s + k} 0 ${s + t * 0.6} 0 ${s}Z`
 }
 
 /** Minutes to or from the reference stop, always positive; null on the stop itself or without one */
