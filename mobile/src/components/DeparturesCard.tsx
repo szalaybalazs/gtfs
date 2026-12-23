@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { ActivityIndicator, Pressable } from 'react-native'
 import { Text } from './Text'
 import { rememberTrip } from '../lib/tripPreview'
-import { useColors } from '../theme'
+import { SPACE, TYPE, useColors } from '../theme'
 import Departures, { LastDeparture } from './Departures'
 import { Section } from './Screen'
 
@@ -39,9 +39,9 @@ export default function DeparturesCard({
         <>
           {list.toolbar}
           {list.isPending ? (
-            <ActivityIndicator style={{ padding: 24 }} color={c.secondary} />
+            <ActivityIndicator style={{ padding: SPACE.xl }} color={c.secondary} />
           ) : list.error && list.departures.length === 0 ? (
-            <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>
+            <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>
               {t('departures.loadError')}{' '}
               {list.onRetry && (
                 <Text onPress={list.onRetry} style={{ color: c.accent, fontWeight: '500' }}>
@@ -50,7 +50,7 @@ export default function DeparturesCard({
               )}
             </Text>
           ) : list.departures.length === 0 ? (
-            <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>{list.empty ?? t('departures.empty')}</Text>
+            <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>{list.empty ?? t('departures.empty')}</Text>
           ) : (
             board
           )}
@@ -66,8 +66,8 @@ export function MoreButton({ onPress }: { onPress: () => void }) {
   const t = useT()
   const c = useColors()
   return (
-    <Pressable onPress={onPress} android_ripple={{ color: c.fill }} style={{ borderTopWidth: 0.5, borderTopColor: c.separator, paddingVertical: 12, alignItems: 'center' }}>
-      <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{t('departures.more')}</Text>
+    <Pressable onPress={onPress} android_ripple={{ color: c.fill }} style={{ borderTopWidth: 0.5, borderTopColor: c.separator, paddingVertical: SPACE.m, alignItems: 'center' }}>
+      <Text style={{ color: c.accent, ...TYPE.body, fontWeight: '500' }}>{t('departures.more')}</Text>
     </Pressable>
   )
 }

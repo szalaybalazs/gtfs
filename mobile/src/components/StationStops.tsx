@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Modal, Pressable, View } from 'react-native'
 import { Text } from './Text'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { SPACE, useColors } from '../theme'
+import { ROW, SPACE, TYPE, useColors } from '../theme'
 import MiniMap from './MiniMap'
 import LineBadges from './LineBadges'
 import { Section } from './Screen'
@@ -28,9 +28,9 @@ function PlatformRow({ stop, highlighted, onPress, last }: { stop: Platform; hig
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
+        gap: SPACE.m,
         paddingHorizontal: SPACE.gutter,
-        paddingVertical: SPACE.row,
+        ...ROW,
         backgroundColor: highlighted ? c.fill : 'transparent',
         borderBottomWidth: last ? 0 : 0.5,
         borderBottomColor: c.separator,
@@ -38,19 +38,19 @@ function PlatformRow({ stop, highlighted, onPress, last }: { stop: Platform; hig
     >
       {highlighted && <View style={{ position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 2, backgroundColor: c.accent }} />}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontWeight: '600' }}>
+        <Text numberOfLines={1} style={{ color: c.label, ...TYPE.row, fontWeight: '600' }}>
           {stop.name ?? stop.stopId}
-          {stop.code && stop.code !== stop.stopId ? <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '400' }}>{`  #${stop.code}`}</Text> : null}
+          {stop.code && stop.code !== stop.stopId ? <Text style={{ color: c.secondary, ...TYPE.note, fontWeight: '400' }}>{`  #${stop.code}`}</Text> : null}
         </Text>
         {stop.headsigns && stop.headsigns.length > 0 ? (
-          <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 15 }}>
+          <Text numberOfLines={1} style={{ color: c.secondary, ...TYPE.body }}>
             {t('common.towards', { to: stop.headsigns.join(' / ') })}
           </Text>
         ) : (
-          routes.length > 0 && <Text style={{ color: c.secondary, fontSize: 15 }}>{t('stop.terminus')}</Text>
+          routes.length > 0 && <Text style={{ color: c.secondary, ...TYPE.body }}>{t('stop.terminus')}</Text>
         )}
         {routes.length > 0 && (
-          <View style={{ marginTop: 6 }}>
+          <View style={{ marginTop: SPACE.xs }}>
             <LineBadges routes={routes} />
           </View>
         )}
@@ -66,7 +66,7 @@ export function StopDetailsCard({ stop }: { stop: { stopId: string; code?: strin
   const c = useColors()
   return (
     <Section title={t('stop.details')}>
-      <Text style={{ padding: SPACE.gutter, color: c.label, fontSize: 15, fontWeight: '500', fontFamily: 'monospace' }}>#{stop.code || stop.stopId}</Text>
+      <Text style={{ padding: SPACE.gutter, color: c.label, ...TYPE.body, fontWeight: '500', fontFamily: 'monospace' }}>#{stop.code || stop.stopId}</Text>
     </Section>
   )
 }
@@ -113,7 +113,7 @@ export default function StationStops({
         trailing={
           current ? (
             <Pressable onPress={() => onSelect(null)} hitSlop={8}>
-              <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{t('stations.showAll')}</Text>
+              <Text style={{ color: c.accent, ...TYPE.body, fontWeight: '500' }}>{t('stations.showAll')}</Text>
             </Pressable>
           ) : undefined
         }

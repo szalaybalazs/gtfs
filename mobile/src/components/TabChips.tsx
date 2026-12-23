@@ -3,7 +3,7 @@ import { useT } from '@gone/shared/i18n'
 import { useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { Text } from './Text'
-import { useColors } from '../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import { ChevronDownIcon, PlusIcon } from './Icons'
 import ReorderList from './ReorderList'
 
@@ -35,28 +35,28 @@ export default function TabChips({
         accessibilityRole={options ? 'button' : 'tab'}
         accessibilityState={{ selected: on }}
         accessibilityHint={options ? t('home.tab.options') : undefined}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: on ? c.accent : c.surface, opacity: pressed ? 0.6 : 1 })}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.m, paddingVertical: SPACE.s, backgroundColor: on ? c.accent : c.surface, opacity: pressed ? 0.6 : 1 })}
       >
-        <Text numberOfLines={1} style={{ color: on ? '#ffffff' : c.label, fontSize: 15, fontWeight: '600', maxWidth: 200 }}>
+        <Text numberOfLines={1} style={{ color: on ? '#ffffff' : c.label, ...TYPE.body, fontWeight: '600', maxWidth: 200 }}>
           {x.name || t('home.tab.main')}
         </Text>
-        {options && <ChevronDownIcon size={16} color="#ffffff" />}
+        {options && <ChevronDownIcon size={ICON.s} color="#ffffff" />}
       </Pressable>
     )
   }
   return (
-    <ScrollView horizontal scrollEnabled={!dragging} showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 4, alignItems: 'center' }}>
+    <ScrollView horizontal scrollEnabled={!dragging} showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.s, paddingHorizontal: SPACE.xs, alignItems: 'center' }}>
       {edit && tabs.length > 1 ? <ReorderList horizontal items={tabs} onMove={edit.onMove} onDragging={setDragging} render={chip} /> : tabs.map(chip)}
       {edit && (
         <Pressable
           onPress={edit.onAdd}
           accessibilityRole="button"
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.m, paddingVertical: SPACE.s, backgroundColor: c.surface, opacity: pressed ? 0.6 : 1 })}
         >
-          <Text numberOfLines={1} style={{ color: c.label, fontSize: 15, fontWeight: '600' }}>
+          <Text numberOfLines={1} style={{ color: c.label, ...TYPE.body, fontWeight: '600' }}>
             {t('home.tab.new')}
           </Text>
-          <PlusIcon size={16} color={c.label} />
+          <PlusIcon size={ICON.s} color={c.label} />
         </Pressable>
       )}
     </ScrollView>

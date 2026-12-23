@@ -4,7 +4,7 @@ import { useT } from '@gone/shared/i18n'
 import { useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Pressable, useWindowDimensions, View, type ViewInstance } from 'react-native'
 import { Text, TEXT_MAX } from './Text'
-import { SPACE, useColors } from '../theme'
+import { ICON, SPACE, TYPE, useColors } from '../theme'
 import { ChevronDownIcon, ChevronUpIcon } from './Icons'
 import RouteBadge, { badgeWidth } from './RouteBadge'
 
@@ -63,12 +63,12 @@ export default function LineBadges({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ expanded: all }}
-      style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 2, height: 24 * scale, paddingHorizontal: 4, opacity: pressed ? 0.5 : 1 })}
+      style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 2, height: 24 * scale, paddingHorizontal: SPACE.xs, opacity: pressed ? 0.5 : 1 })}
     >
-      <Text numberOfLines={1} style={{ color: c.accent, fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
+      <Text numberOfLines={1} style={{ color: c.accent, ...TYPE.body, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
         {text}
       </Text>
-      <Glyph size={16} color={c.accent} />
+      <Glyph size={ICON.s} color={c.accent} />
     </Pressable>
   )
   return (
@@ -83,7 +83,7 @@ export default function LineBadges({
             (expands ? (
               toggle(`+${hidden}`, `+${hidden}, ${t('stations.showAll')}`, ChevronDownIcon)
             ) : (
-              <Text style={{ paddingHorizontal: 4, color: c.secondary, fontSize: 14, fontWeight: '600', lineHeight: 24, fontVariant: ['tabular-nums'] }}>+{hidden}</Text>
+              <Text style={{ paddingHorizontal: SPACE.xs, color: c.secondary, ...TYPE.body, fontWeight: '600', fontVariant: ['tabular-nums'] }}>+{hidden}</Text>
             ))}
         </View>
       ))}

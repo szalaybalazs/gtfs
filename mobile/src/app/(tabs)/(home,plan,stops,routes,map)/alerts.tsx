@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AlertCard, useAlertSheet } from '../../../components/Alerts'
 import Header from '../../../components/Header'
 import { Message } from '../../../components/Screen'
-import { SPACE, useColors } from '../../../theme'
+import { RADIUS, SPACE, TYPE, useColors } from '../../../theme'
 
 /**
  * Every service change for some lines / stops (`/alerts?routes=a,b&stops=c`), as web's AlertsPage: what's happening now
@@ -40,11 +40,11 @@ export default function Alerts() {
 
   const group = (title: string, alerts: Alert[]) => (
     <View>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, paddingHorizontal: 4, paddingBottom: 8 }}>
-        <Text style={{ color: c.label, fontSize: 20, fontWeight: '700' }}>{title}</Text>
-        <Text style={{ color: c.secondary, fontSize: 15 }}>{alerts.length}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SPACE.s, paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s }}>
+        <Text style={{ color: c.label, ...TYPE.section }}>{title}</Text>
+        <Text style={{ color: c.secondary, ...TYPE.body }}>{alerts.length}</Text>
       </View>
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: SPACE.s }}>
         {alerts.map((a) => (
           <AlertCard key={a.id} alert={a} onOpen={() => open(a)} />
         ))}
@@ -56,13 +56,13 @@ export default function Alerts() {
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={t('alerts.title')} />
       <ScrollView
-        contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + 32, gap: SPACE.section }}
+        contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {query.isLoading && (
-          <View style={{ gap: 8 }}>
+          <View style={{ gap: SPACE.s }}>
             {[0, 1, 2].map((i) => (
-              <View key={i} style={{ height: 80, borderRadius: 16, backgroundColor: c.surface }} />
+              <View key={i} style={{ height: 80, borderRadius: RADIUS.card, backgroundColor: c.surface }} />
             ))}
           </View>
         )}

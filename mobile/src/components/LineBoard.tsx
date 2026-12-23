@@ -1,15 +1,16 @@
 import LiveIcon from './LiveIcon'
 import type { Departure } from '@gone/shared/api'
+import { departuresShown } from '@gone/shared/departureRows'
 import { dayBreak } from '@gone/shared/dayBreaks'
 import { useT } from '@gone/shared/i18n'
-import { boardCountdown, boardRowTarget, lineBoardRows } from '@gone/shared/lineBoard'
-import { useNow } from '@gone/shared/useTimetable'
+import { BOARD_LINGER_S, boardCountdown, boardRowTarget, lineBoardRows } from '@gone/shared/lineBoard'
+import { useNowShown } from '@gone/shared/useTimetable'
 import { router } from 'expo-router'
 import { useRef } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from './Text'
 import Animated, { LinearTransition } from 'react-native-reanimated'
-import { SPACE, useColors } from '../theme'
+import { RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
 import Chevron from './Chevron'
@@ -27,7 +28,7 @@ type Carry = { after?: string; at?: string; earlier?: string }
  * departures from its platform, keeping the chosen time.
  */
 export default function LineBoard({ departures, stationId, reference, carry }: { departures: Departure[]; stationId: string; reference?: Date | null; carry?: Carry }) {
-  const live = useNow(1_000)
+  const live = useNowShown((at) => departuresShown(departures, at, { linger: BOARD_LINGER_S }))
   const now = reference ?? live
   const shownUpcoming = useRef(new Set<string>())
   const rows = lineBoardRows(departures, now, reference, shownUpcoming.current)
@@ -80,25 +81,25 @@ function BoardRow({
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 10,
+        gap: SPACE.s,
         paddingHorizontal: SPACE.gutter,
-        paddingVertical: SPACE.row,
+        ...ROW,
         borderBottomWidth: last ? 0 : 0.5,
         borderBottomColor: c.separator,
       }}
     >
       {d.route && <RouteBadge route={d.route} />}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={2} textBreakStrategy="simple" style={{ color: c.label, fontSize: 17, fontWeight: '500', lineHeight: 22 }}>
+        <Text numberOfLines={2} textBreakStrategy="simple" style={{ color: c.label, ...TYPE.row, fontWeight: '500' }}>
           {breakable(d.headsign) ?? '—'}
         </Text>
         {d.terminates && (
-          <View style={{ alignSelf: 'flex-start', marginTop: 2, borderRadius: 6, backgroundColor: c.fill, paddingHorizontal: 6 }}>
-            <Text style={{ color: c.secondary, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', lineHeight: 18 }}>{t('departures.arrives')}</Text>
+          <View style={{ alignSelf: 'flex-start', marginTop: 2, borderRadius: RADIUS.small, backgroundColor: c.fill, paddingHorizontal: SPACE.xs }}>
+            <Text style={{ color: c.secondary, ...TYPE.note, fontWeight: '600', textTransform: 'uppercase' }}>{t('departures.arrives')}</Text>
           </View>
         )}
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m }}>
         {shown.map((n, i) => (
           // Keyed by trip, so a time keeps its view as it moves from small to big
           <Animated.View key={n.tripId} layout={LinearTransition.duration(400)}>
@@ -122,14 +123,14 @@ function Countdown({ d, now, small, fixed }: { d: Departure; now: Date; small: b
   const { value, under, left, live, long } = boardCountdown(d, now, fixed, t)
   return (
     <View style={{ width: small ? 36 : 44, alignItems: 'flex-end', opacity: left ? 0.45 : 1 }}>
-      <View style={{ height: small ? 18 : 28, justifyContent: 'flex-end' }}>
+      <View style={{ height: small ? 18 : 26, justifyContent: 'flex-end' }}>
         <RollingNumber
           value={value}
-          style={{ color: small ? c.secondary : c.label, fontSize: small ? (long ? 13 : 16) : long ? 18 : 24, fontWeight: '700', fontVariant: ['tabular-nums'], lineHeight: small ? 18 : 28 }}
+          style={{ color: small ? c.secondary : c.label, ...(small ? (long ? TYPE.note : TYPE.row) : long ? TYPE.section : TYPE.title), lineHeight: small ? 18 : 26, fontWeight: '700', fontVariant: ['tabular-nums'] }}
         />
         {live && <LiveIcon size={small ? 8 : 10} color={c.secondary} style={{ position: 'absolute', top: 0, right: -10 }} />}
       </View>
-      <Text numberOfLines={1} style={{ color: c.secondary, fontSize: small ? 10 : 11, fontWeight: '500' }}>
+      <Text numberOfLines={1} style={{ color: c.secondary, ...TYPE.tag, fontWeight: '500' }}>
         {under || ' '}
       </Text>
     </View>

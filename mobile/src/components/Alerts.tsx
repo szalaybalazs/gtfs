@@ -1,16 +1,16 @@
 import type { Alert } from '@gone/shared/api'
-import { alertBlocks, alertCardMeta, alertsSummary, alertSheetMeta, useAlerts } from '@gone/shared/alerts'
+import { alertBlocks, alertCardMeta, alertSheetMeta, splitAlerts, useAlerts } from '@gone/shared/alerts'
 import { alertPageUrl } from '@gone/shared/alertUrl'
 import { useT } from '@gone/shared/i18n'
 import { useState } from 'react'
 import { Linking, Pressable, ScrollView, View } from 'react-native'
 import { Text } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import RouteBadge from './RouteBadge'
 import Chevron from './Chevron'
-import { ChevronIcon, CloseIcon, DangerIcon } from './Icons'
+import { ChevronIcon, DangerIcon } from './Icons'
 
 /** One alert as a yellow card; tap opens it (web's AlertCard) */
 export function AlertCard({ alert: a, onOpen }: { alert: Alert; onOpen: () => void }) {
@@ -23,28 +23,28 @@ export function AlertCard({ alert: a, onOpen }: { alert: Alert; onOpen: () => vo
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'flex-start',
-        gap: 12,
-        borderRadius: 16,
+        gap: SPACE.m,
+        borderRadius: RADIUS.card,
         paddingHorizontal: SPACE.gutter,
-        paddingVertical: SPACE.row,
+        ...ROW,
         backgroundColor: c.alert,
         opacity: pressed ? 0.8 : 1,
       })}
     >
       {/* web: a ⚠︎ glyph, text-lg (18 px) */}
-      <DangerIcon size={18} color={c.alertText} style={{ marginTop: 2 }} />
+      <DangerIcon size={ICON.s} color={c.alertText} style={{ marginTop: 2 }} />
       <View style={{ flex: 1, minWidth: 0 }}>
         {a.routes.length > 0 && (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 4 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs, marginBottom: SPACE.xs }}>
             {a.routes.slice(0, 6).map((r) => (
               <RouteBadge key={r.routeId} route={r} fit />
             ))}
           </View>
         )}
-        <Text numberOfLines={2} style={{ color: c.alertText, fontSize: 15, fontWeight: '600', lineHeight: 20 }}>
+        <Text numberOfLines={2} style={{ color: c.alertText, ...TYPE.body, fontWeight: '600' }}>
           {a.header}
         </Text>
-        <Text style={{ color: c.alertText, opacity: 0.7, fontSize: 13, marginTop: 2 }}>{alertCardMeta(a, t)}</Text>
+        <Text style={{ color: c.alertText, opacity: 0.7, ...TYPE.note, marginTop: 2 }}>{alertCardMeta(a, t)}</Text>
       </View>
       <Chevron color={c.alertText} />
     </Pressable>
@@ -59,8 +59,9 @@ export function useAlertSheet() {
 }
 
 /**
- * Banner of the service alerts in effect for these lines / stops (nothing when there are none): the ones `shownAlerts`
- * picks, and a row with how many more are ongoing / planned that opens all of them in place (web's Alerts).
+ * The service changes of these lines / stops as one row, right under the card of what the page is about (nothing when there
+ * are none), so the stops and times under it stay where they are. A single one is named and opens at once; more are counted
+ * and open in place.
  */
 export function AlertsBanner({ routeIds, stopIds = [] }: { routeIds: string[]; stopIds?: string[] }) {
   const t = useT()
@@ -70,37 +71,26 @@ export function AlertsBanner({ routeIds, stopIds = [] }: { routeIds: string[]; s
   const { open, sheet } = useAlertSheet()
   const alerts = query.data?.alerts ?? []
   if (alerts.length === 0) return null
-  const { ongoing, planned, shown, moreOngoing, morePlanned } = alertsSummary(alerts)
+  const { ongoing, planned } = splitAlerts(alerts)
+  const only = alerts.length === 1 ? alerts[0] : null
+  // Counted only when both kinds are there, or all are still to come
+  const later = planned.length > 0 && (only ? t('alerts.planned') : t('alerts.morePlanned', { n: planned.length }))
   return (
-    <View style={{ gap: 8 }}>
-      {(expanded ? [...ongoing, ...planned] : shown).map((a) => (
-        <AlertCard key={a.id} alert={a} onOpen={() => open(a)} />
-      ))}
-      {moreOngoing + morePlanned > 0 && (
-        <Pressable
-          onPress={() => setExpanded((e) => !e)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 12,
-            borderRadius: 16,
-            paddingHorizontal: SPACE.gutter,
-            paddingVertical: SPACE.row,
-            backgroundColor: c.alert,
-            opacity: pressed ? 0.8 : 1,
-          })}
-        >
-          <Text style={{ flex: 1, color: c.alertText, fontSize: 15, fontWeight: '600' }}>
-            {expanded
-              ? t('alerts.showLess')
-              : [moreOngoing > 0 && t('alerts.moreOngoing', { n: moreOngoing }), morePlanned > 0 && t('alerts.morePlanned', { n: morePlanned })].filter(Boolean).join(' · ')}
-          </Text>
-          {/* web: ChevronIcon h-4 w-4 opacity-50, turned down (up when open) */}
-          <ChevronIcon size={16} color={c.alertText} style={{ opacity: 0.5, transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }} />
-        </Pressable>
-      )}
+    <View style={{ gap: SPACE.s }}>
+      <Pressable
+        onPress={() => (only ? open(only) : setExpanded((e) => !e))}
+        accessibilityRole="button"
+        accessibilityState={only ? undefined : { expanded }}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: SPACE.s, borderRadius: RADIUS.card, paddingHorizontal: SPACE.gutter, ...ROW, backgroundColor: c.alert, opacity: pressed ? 0.8 : 1 })}
+      >
+        <DangerIcon size={ICON.m} color={c.alertText} />
+        <Text numberOfLines={1} style={{ flex: 1, color: c.alertText, ...TYPE.body, fontWeight: '600' }}>
+          {only ? only.header : `${t('alerts.title')} · ${alerts.length}`}
+        </Text>
+        {later && <Text style={{ color: c.alertText, opacity: 0.7, ...TYPE.note }}>{later}</Text>}
+        {only ? <Chevron color={c.alertText} /> : <ChevronIcon size={ICON.s} color={c.alertText} style={{ opacity: 0.5, transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }} />}
+      </Pressable>
+      {expanded && [...ongoing, ...planned].map((a) => <AlertCard key={a.id} alert={a} onOpen={() => open(a)} />)}
       {sheet}
     </View>
   )
@@ -110,17 +100,17 @@ export function AlertsBanner({ routeIds, stopIds = [] }: { routeIds: string[]; s
 export function AlertDescription({ text }: { text: string }) {
   const c = useColors()
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: SPACE.m }}>
       {alertBlocks(text).map((b, i) =>
         b.bullet ? (
-          <View key={i} style={{ flexDirection: 'row', gap: 10, paddingLeft: 4 }}>
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.secondary, marginTop: 11 }} />
-            <Text style={{ flex: 1, color: c.label, fontSize: 17, lineHeight: 27 }} selectable>
+          <View key={i} style={{ flexDirection: 'row', gap: SPACE.s, paddingLeft: SPACE.xs }}>
+            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.secondary, marginTop: SPACE.s }} />
+            <Text style={{ flex: 1, color: c.label, ...TYPE.row }} selectable>
               {b.text}
             </Text>
           </View>
         ) : (
-          <Text key={i} style={{ color: c.label, fontSize: 17, lineHeight: 27 }} selectable>
+          <Text key={i} style={{ color: c.label, ...TYPE.row }} selectable>
             {b.text}
           </Text>
         ),
@@ -129,7 +119,7 @@ export function AlertDescription({ text }: { text: string }) {
   )
 }
 
-/** The change itself in a sheet from the bottom: its lines, title, period and full text, with a link to BKK's page for it */
+/** The change itself in a sheet of the whole height, long or short: its lines, title, period and full text, with a link to BKK's page for it */
 function AlertSheet({ alert: a, onClose }: { alert: Alert | null; onClose: () => void }) {
   const t = useT()
   const c = useColors()
@@ -137,39 +127,32 @@ function AlertSheet({ alert: a, onClose }: { alert: Alert | null; onClose: () =>
   if (!a) return null
   const url = alertPageUrl(a.url, t.locale)
   return (
-    <BottomSheet onClose={onClose} style={{ height: '92%', backgroundColor: c.canvas, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}>
-      {(close) => (
+    <BottomSheet
+      onClose={onClose}
+      full
+      title={
         <>
-            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: SPACE.gutter, paddingTop: 18, paddingBottom: 12, borderBottomWidth: 0.5, borderBottomColor: c.separator }}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                {a.routes.length > 0 && (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 4 }}>
-                    {a.routes.slice(0, 10).map((r) => (
-                      <RouteBadge key={r.routeId} route={r} size="lg" fit />
-                    ))}
-                  </View>
-                )}
-                <Text style={{ color: c.label, fontSize: 24, fontWeight: '700', lineHeight: 29, marginTop: 8 }}>{a.header}</Text>
-                <Text style={{ color: c.secondary, fontSize: 15, marginTop: 4 }}>{alertSheetMeta(a, t)}</Text>
-              </View>
-              <Pressable
-                onPress={() => close()}
-                accessibilityLabel={t('common.close')}
-                hitSlop={8}
-                style={({ pressed }) => ({ backgroundColor: c.fill, borderRadius: 999, padding: 8, opacity: pressed ? 0.6 : 1 })}
-              >
-                <CloseIcon size={20} color={c.label} />
-              </Pressable>
+          {a.routes.length > 0 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs, marginBottom: SPACE.s }}>
+              {a.routes.slice(0, 10).map((r) => (
+                <RouteBadge key={r.routeId} route={r} fit onCanvas />
+              ))}
             </View>
-            <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 16, paddingBottom: insets.bottom + 16 }}>
-              <AlertDescription text={a.description || t('alerts.noDetails')} />
-              {url && (
-                <Pressable onPress={() => void Linking.openURL(url)} style={({ pressed }) => ({ marginTop: 20, alignSelf: 'flex-start', opacity: pressed ? 0.5 : 1 })} accessibilityRole="link">
-                  <Text style={{ color: c.accent, fontSize: 17, fontWeight: '600' }}>{t('alerts.openInBrowser')} ↗</Text>
-                </Pressable>
-              )}
-            </ScrollView>
+          )}
+          <Text style={{ color: c.label, ...TYPE.title }}>{a.header}</Text>
+          <Text style={{ color: c.secondary, ...TYPE.note, marginTop: SPACE.xs }}>{alertSheetMeta(a, t)}</Text>
         </>
+      }
+    >
+      {() => (
+        <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.xl, paddingTop: SPACE.xs, paddingBottom: insets.bottom + SPACE.l }}>
+          <AlertDescription text={a.description || t('alerts.noDetails')} />
+          {url && (
+            <Pressable onPress={() => void Linking.openURL(url)} style={({ pressed }) => ({ marginTop: SPACE.l, alignSelf: 'flex-start', opacity: pressed ? 0.5 : 1 })} accessibilityRole="link">
+              <Text style={{ color: c.accent, ...TYPE.row, fontWeight: '600' }}>{t('alerts.openInBrowser')} ↗</Text>
+            </Pressable>
+          )}
+        </ScrollView>
       )}
     </BottomSheet>
   )

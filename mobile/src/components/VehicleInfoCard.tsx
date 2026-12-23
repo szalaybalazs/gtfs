@@ -8,9 +8,8 @@ import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import { Text } from './Text'
-import { SvgXml } from 'react-native-svg'
-import { SPACE, useColors } from '../theme'
-import { MarkIcon } from './Icons'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
+import { Drawing, MarkIcon } from './Icons'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
 
@@ -26,7 +25,7 @@ export default function VehicleInfoCard({
   wheelchair,
   via,
   status,
-  age,
+  reportedAt,
   bare,
   children,
 }: {
@@ -38,8 +37,8 @@ export default function VehicleInfoCard({
   /** BKK's via, right under the destination; undefined while not known yet (its line is kept free), null when there is none */
   via?: string | null
   status?: ReactNode
-  /** Seconds since the last position report */
-  age?: number | null
+  /** When its position was reported (ms): the age counts by itself */
+  reportedAt?: number | null
   bare?: boolean
   children?: ReactNode
 }) {
@@ -53,33 +52,33 @@ export default function VehicleInfoCard({
   const type = headsign ? name : null
   const number = formatPlate(plate ?? null)
   return (
-    <View style={bare ? undefined : { backgroundColor: c.surface, borderRadius: 16, padding: SPACE.gutter }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <View style={bare ? undefined : { backgroundColor: c.surface, borderRadius: RADIUS.card, padding: SPACE.gutter }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s }}>
         {route && <RouteBadge route={route} />}
-        <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700', lineHeight: 24 }}>{title}</Text>
+        <Text style={{ flex: 1, color: c.label, ...TYPE.section }}>{title}</Text>
       </View>
       {via !== null && (
-        <Text style={{ marginTop: 4, minHeight: 20, color: c.secondary, fontSize: 15 }}>
+        <Text style={{ marginTop: SPACE.xs, minHeight: 20, color: c.secondary, ...TYPE.body }}>
           {via ? t.rich('trip.via', { stops: <Text style={{ color: c.label }}>{via}</Text> }) : ''}
         </Text>
       )}
       {/* A long type gives way, the plate never does */}
       {(type || number) && (
-        <View style={{ marginTop: 4, flexDirection: 'row' }}>
+        <View style={{ marginTop: SPACE.xs, flexDirection: 'row' }}>
           {type ? (
-            <Text numberOfLines={1} style={{ flexShrink: 1, color: c.secondary, fontSize: 15 }}>
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: c.secondary, ...TYPE.body }}>
               {type}
             </Text>
           ) : null}
-          {number ? <Text style={{ flexShrink: 0, color: c.secondary, fontSize: 15 }}>{type ? ` · ${number}` : number}</Text> : null}
+          {number ? <Text style={{ flexShrink: 0, color: c.secondary, ...TYPE.body }}>{type ? ` · ${number}` : number}</Text> : null}
         </View>
       )}
-      {(status || accessible || age != null) && (
-        <View style={{ marginTop: 6, minHeight: 20, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      {(status || accessible || reportedAt != null) && (
+        <View style={{ marginTop: SPACE.xs, minHeight: 20, flexDirection: 'row', alignItems: 'center', gap: SPACE.s }}>
           {status}
           {/* web: MarkIcon lowFloor at 1.1em of 15 px, text-secondary */}
-          {accessible && <MarkIcon mark="lowFloor" size={16.5} color={c.secondary} label={t('common.wheelchair')} />}
-          {age != null && <RefreshedAge seconds={age} />}
+          {accessible && <MarkIcon mark="lowFloor" size={ICON.s} color={c.secondary} label={t('common.wheelchair')} />}
+          {reportedAt != null && <AgeSince at={reportedAt} />}
         </View>
       )}
       {children}
@@ -95,15 +94,15 @@ const AGE_CLOCK =
 const OLD_S = 120
 
 /** How old a live position is: a stopwatch and the age ("40s", "3'"), right aligned */
-export function RefreshedAge({ seconds }: { seconds: number }) {
+function RefreshedAge({ seconds }: { seconds: number }) {
   const t = useT()
   const c = useColors()
   const s = Math.max(0, Math.floor(seconds))
   const color = s >= OLD_S ? c.late : c.secondary
   return (
-    <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <SvgXml xml={AGE_CLOCK} width={14} height={14} color={color} />
-      <RollingNumber value={s < 60 ? t('short.seconds', { n: s }) : t('short.minutes', { n: Math.floor(s / 60) })} style={{ color, fontSize: 15 }} />
+    <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs }}>
+      <Drawing xml={AGE_CLOCK} width={14} height={14} color={color} />
+      <RollingNumber value={s < 60 ? t('short.seconds', { n: s }) : t('short.minutes', { n: Math.floor(s / 60) })} style={{ color, ...TYPE.body }} />
     </View>
   )
 }
@@ -120,12 +119,12 @@ export function DelayStatus({ delay }: { delay: number | null }) {
   const c = useColors()
   if (delay == null)
     return (
-      <View style={{ borderRadius: 999, backgroundColor: c.fill, paddingHorizontal: 10, paddingVertical: 2 }}>
-        <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '500' }}>{t('trip.scheduled')}</Text>
+      <View style={{ borderRadius: RADIUS.pill, backgroundColor: c.fill, paddingHorizontal: SPACE.s, paddingVertical: 2 }}>
+        <Text style={{ color: c.secondary, ...TYPE.note, fontWeight: '500' }}>{t('trip.scheduled')}</Text>
       </View>
     )
   const minutes = Math.round(Math.abs(delay) / 60)
-  if (realtimeStatus(true, delay) === 'onTime') return <Text style={{ color: c.live, fontSize: 15, fontWeight: '600' }}>{t('trip.onTime')}</Text>
+  if (realtimeStatus(true, delay) === 'onTime') return <Text style={{ color: c.live, ...TYPE.body, fontWeight: '600' }}>{t('trip.onTime')}</Text>
   const late = delay > 0
-  return <Text style={{ color: late ? c.late : c.early, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{t(late ? 'trip.late' : 'trip.early', { n: minutes })}</Text>
+  return <Text style={{ color: late ? c.late : c.early, ...TYPE.body, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{t(late ? 'trip.late' : 'trip.early', { n: minutes })}</Text>
 }

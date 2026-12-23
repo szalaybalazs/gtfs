@@ -4,18 +4,18 @@ import { useRunKeys } from '@gone/shared/useRunKeys'
 import Animated, { FadeInLeft, FadeOutLeft, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
 import { DangerIcon } from './Icons'
 import LiveIcon from './LiveIcon'
-import { departureKey } from '@gone/shared/departureRows'
+import { departureKey, departuresShown } from '@gone/shared/departureRows'
 import { favoritePath, useFavoriteCard, type DepartureFavorite } from '@gone/shared/favoriteCard'
-import { favoriteRuns, shortTime } from '@gone/shared/favoriteRuns'
+import { favoriteRuns, LEAVE_S, MAX_TIMES, shortTime } from '@gone/shared/favoriteRuns'
 import { useT } from '@gone/shared/i18n'
 import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import { formatTime } from '@gone/shared/time'
-import { useNow } from '@gone/shared/useTimetable'
+import { useNowShown } from '@gone/shared/useTimetable'
 import { router } from 'expo-router'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { memo, useEffect, useRef, type ReactNode } from 'react'
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { Text } from './Text'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
 import RouteTile from './RouteTile'
@@ -27,7 +27,7 @@ const leave = FadeOutLeft.duration(260)
 /** A favourite's row: [badge] 1' 5'  [badge] 7' …, in time order, side-scrolling when long (web's LineTimesRow) */
 function LineTimesRow({ departures, pending, fallback, scrolls }: { departures: Departure[]; pending: boolean; fallback: RouteRef[]; scrolls: boolean }) {
   const c = useColors()
-  const now = useNow(1_000)
+  const now = useNowShown((at) => departuresShown(departures, at, { linger: LEAVE_S, count: MAX_TIMES }))
   const shown = useRef(new Set<string>())
   const groups = favoriteRuns(departures, now, undefined, shown.current)
   const keys = useRunKeys(groups)
@@ -35,31 +35,23 @@ function LineTimesRow({ departures, pending, fallback, scrolls }: { departures: 
     shown.current = new Set(groups.flatMap((g) => g.times.map(departureKey)))
   })
   return (
-    <ScrollView horizontal scrollEnabled={scrolls} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, alignItems: 'center' }} style={{ marginTop: 8 }}>
+    <ScrollView horizontal scrollEnabled={scrolls} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: SPACE.s, alignItems: 'center' }} style={{ marginTop: SPACE.s }}>
       {pending || groups.length === 0 ? (
         fallback.map((r) => (
-          <View key={r.routeId} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View key={r.routeId} style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s }}>
             <RouteBadge route={r} fit />
-            <Text style={{ color: c.secondary, fontSize: 15 }}>{pending ? '…' : '–'}</Text>
+            <Text style={{ color: c.secondary, ...TYPE.body }}>{pending ? '…' : '–'}</Text>
           </View>
         ))
       ) : (
         // What the row opens with is just there; later arrivals and departures slide
         <LayoutAnimationConfig skipEntering skipExiting>
           {groups.map(({ route, times }, i) => (
-            <Animated.View key={keys[i]} layout={slide} entering={enter} exiting={leave} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Animated.View key={keys[i]} layout={slide} entering={enter} exiting={leave} style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s }}>
               <RouteBadge route={route} fit />
               {times.map((d) => {
                 const { text, seconds } = shortTime(d, now)
-                const live = realtimeStatus(d.realtime, d.departureDelay ?? d.arrivalDelay) !== 'scheduled'
-                return (
-                  <Animated.View key={departureKey(d)} layout={slide} entering={enter} exiting={leave}>
-                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', opacity: seconds < 0 ? 0.45 : 1 }}>
-                      <RollingNumber value={text} style={{ color: c.label, fontSize: 17, fontWeight: '600' }} />
-                      {live && seconds >= 0 ? <LiveIcon size={10} color={c.secondary} style={{ marginLeft: 2, marginTop: 2 }} /> : null}
-                    </View>
-                  </Animated.View>
-                )
+                return <Time key={departureKey(d)} text={text} gone={seconds < 0} live={realtimeStatus(d.realtime, d.departureDelay ?? d.arrivalDelay) !== 'scheduled'} />
               })}
             </Animated.View>
           ))}
@@ -69,6 +61,19 @@ function LineTimesRow({ departures, pending, fallback, scrolls }: { departures: 
   )
 }
 
+/** One of a row's times. On its own, so a row's tick draws only the times that changed */
+const Time = memo(function Time({ text, gone, live }: { text: string; gone: boolean; live: boolean }) {
+  const c = useColors()
+  return (
+    <Animated.View layout={slide} entering={enter} exiting={leave} style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+      <View style={{ opacity: gone ? 0.45 : 1 }}>
+        <RollingNumber value={text} style={{ color: c.label, ...TYPE.row, fontWeight: '600' }} />
+      </View>
+      {live && !gone ? <LiveIcon size={ICON.xs} color={c.secondary} style={{ marginLeft: 2, marginTop: 2 }} /> : null}
+    </Animated.View>
+  )
+})
+
 /** A small "Disruption" tag while any of these lines / stops has a service alert in effect (as web and iOS) */
 function DisruptionTag({ routeIds, stopIds }: { routeIds: string[]; stopIds: string[] }) {
   const t = useT()
@@ -76,9 +81,9 @@ function DisruptionTag({ routeIds, stopIds }: { routeIds: string[]; stopIds: str
   const alerts = useAlerts(routeIds, stopIds)
   if (!anyInEffect(alerts.data?.alerts ?? [])) return null
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 6, paddingHorizontal: 6, backgroundColor: c.alert }}>
-      <DangerIcon size={14} color={c.alertText} />
-      <Text style={{ color: c.alertText, fontSize: 12, lineHeight: 20, fontWeight: '600' }}>{t('fav.disruption')}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, borderRadius: RADIUS.small, paddingHorizontal: SPACE.xs, backgroundColor: c.alert }}>
+      <DangerIcon size={ICON.xs} color={c.alertText} />
+      <Text style={{ color: c.alertText, ...TYPE.note, fontWeight: '600' }}>{t('fav.disruption')}</Text>
     </View>
   )
 }
@@ -95,16 +100,16 @@ function Card({ title, subtitle, to, link, children, alertsFor }: { title: strin
       onPress={() => router.push(to as never)}
       disabled={!link}
       accessibilityRole={link ? 'button' : undefined}
-      style={({ pressed }) => ({ paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface })}
+      style={({ pressed }) => ({ paddingHorizontal: SPACE.gutter, ...ROW, borderRadius: RADIUS.card, backgroundColor: pressed ? c.fill : c.surface })}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text numberOfLines={1} style={{ flexShrink: 1, color: c.label, fontSize: 17, fontWeight: '600' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s }}>
+        <Text numberOfLines={1} style={{ flexShrink: 1, color: c.label, ...TYPE.row, fontWeight: '600' }}>
           {title}
         </Text>
         <DisruptionTag {...alertsFor} />
       </View>
       {subtitle ? (
-        <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 13 }}>
+        <Text numberOfLines={1} style={{ color: c.secondary, ...TYPE.note }}>
           {subtitle}
         </Text>
       ) : null}
@@ -128,7 +133,7 @@ export function LinesCard({ routes, inset = 0 }: { routes: RouteRef[]; inset?: n
   // Rounded down: a fraction too wide would push the last one to the next row
   const width = Math.floor((inner - TILE_GAP * (cols - 1)) / cols)
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP, padding: SPACE.gutter, borderRadius: 16, backgroundColor: c.surface }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP, padding: SPACE.gutter, borderRadius: RADIUS.card, backgroundColor: c.surface }}>
       {routes.map((r) => (
         <RouteTile key={r.routeId} route={r} width={width} />
       ))}
@@ -147,7 +152,7 @@ export function FavoriteCard({ fav, link = true }: { fav: DepartureFavorite; lin
   return (
     <Card title={card.title} subtitle={card.subtitle} to={favoritePath(card.link, PAGES)} link={link} alertsFor={card.alertsFor}>
       <LineTimesRow departures={card.departures} pending={card.pending} fallback={card.routes} scrolls={link} />
-      {card.last && <Text style={{ marginTop: 6, color: c.secondary, fontSize: 13 }}>{t('dep.last', { time: formatTime(card.last) })}</Text>}
+      {card.last && <Text style={{ marginTop: SPACE.xs, color: c.secondary, ...TYPE.note }}>{t('dep.last', { time: formatTime(card.last) })}</Text>}
     </Card>
   )
 }

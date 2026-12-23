@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from './Text'
 import { breakable } from '../lib/breakable'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import { ChevronIcon } from './Icons'
 import JourneySummary from './JourneySummary'
 
@@ -32,34 +32,34 @@ export default function OtherWays({ a, live, at, picked, onPick, onDone }: { a: 
       onPress={() => onPick(on ? null : w)}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
-      style={({ pressed }) => ({ borderRadius: 16, outlineWidth: 2, outlineColor: on ? c.accent : 'transparent', backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row })}
+      style={({ pressed }) => ({ borderRadius: RADIUS.card, outlineWidth: 2, outlineColor: on ? c.accent : 'transparent', backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, ...ROW })}
     >
       <JourneySummary onward planned={rest} now={null} />
     </Pressable>
     )
   }
-  const heading = (text: string) => <Text style={{ color: c.label, fontSize: 17, fontWeight: '600', paddingHorizontal: 4, paddingTop: 4 }}>{text}</Text>
+  const heading = (text: string) => <Text style={{ color: c.label, ...TYPE.row, fontWeight: '600', paddingHorizontal: SPACE.xs, paddingTop: SPACE.xs }}>{text}</Text>
   return (
-    <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingHorizontal: 4 }}>
-        <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{breakable(othersFrom(t, from?.name))}</Text>
+    <View style={{ gap: SPACE.m }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SPACE.m, paddingHorizontal: SPACE.xs }}>
+        <Text style={{ flex: 1, color: c.label, ...TYPE.section }}>{breakable(othersFrom(t, from?.name))}</Text>
         <Pressable onPress={onDone} accessibilityRole="button" hitSlop={10}>
-          <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
+          <Text style={{ color: c.accent, ...TYPE.row }}>{t('common.cancel')}</Text>
         </Pressable>
       </View>
       {status === 'done' && (!asked || earlier?.more) && (
-        <Pressable onPress={() => setPages((n) => n + 1)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row })}>
-          <ChevronIcon size={14} color={c.accent} style={{ transform: [{ rotate: '-90deg' }] }} />
-          <Text style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>{t('journey.earlier')}</Text>
+        <Pressable onPress={() => setPages((n) => n + 1)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.s, borderRadius: RADIUS.card, backgroundColor: pressed ? c.fill : c.surface, paddingHorizontal: SPACE.gutter, ...ROW })}>
+          <ChevronIcon size={ICON.xs} color={c.accent} style={{ transform: [{ rotate: '-90deg' }] }} />
+          <Text style={{ color: c.accent, ...TYPE.body, fontWeight: '600' }}>{t('journey.earlier')}</Text>
         </Pressable>
       )}
-      {asked && !earlier && <View style={{ height: 112, borderRadius: 16, backgroundColor: c.surface }} />}
-      {earlier && !earlier.left.length && !earlier.ahead.length && <Text style={{ color: c.secondary, fontSize: 15, paddingHorizontal: 4 }}>{t('journey.noEarlier')}</Text>}
+      {asked && !earlier && <View style={{ height: 112, borderRadius: RADIUS.card, backgroundColor: c.surface }} />}
+      {earlier && !earlier.left.length && !earlier.ahead.length && <Text style={{ color: c.secondary, ...TYPE.body, paddingHorizontal: SPACE.xs }}>{t('journey.noEarlier')}</Text>}
       {!!earlier?.left.length && (
         <>
           <View>
             {heading(t('journey.alreadyLeft'))}
-            <Text style={{ color: c.secondary, fontSize: 13, paddingHorizontal: 4 }}>{t('journey.alreadyLeftHint')}</Text>
+            <Text style={{ color: c.secondary, ...TYPE.note, paddingHorizontal: SPACE.xs }}>{t('journey.alreadyLeftHint')}</Text>
           </View>
           {earlier.left.map(way)}
         </>
@@ -71,14 +71,14 @@ export default function OtherWays({ a, live, at, picked, onPick, onDone }: { a: 
         </>
       )}
       {now && (
-        <View style={{ borderRadius: 16, backgroundColor: c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, opacity: 0.7, gap: 4 }}>
-          <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '600' }}>{t('journey.planNow')}</Text>
+        <View style={{ borderRadius: RADIUS.card, backgroundColor: c.surface, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.m, opacity: 0.7, gap: SPACE.xs }}>
+          <Text style={{ color: c.secondary, ...TYPE.note, fontWeight: '600' }}>{t('journey.planNow')}</Text>
           <JourneySummary onward struck={gone} planned={{ baseMs: a.planned.baseMs, journey: now }} now={null} />
         </View>
       )}
       {asked && earlier && !!list.length && heading(t('journey.later'))}
-      {status === 'loading' && [0, 1].map((i) => <View key={i} style={{ height: 112, borderRadius: 16, backgroundColor: c.surface }} />)}
-      {status === 'done' && !list.length && <Text style={{ color: c.secondary, fontSize: 15, paddingHorizontal: 4 }}>{t('journey.noOthers')}</Text>}
+      {status === 'loading' && [0, 1].map((i) => <View key={i} style={{ height: 112, borderRadius: RADIUS.card, backgroundColor: c.surface }} />)}
+      {status === 'done' && !list.length && <Text style={{ color: c.secondary, ...TYPE.body, paddingHorizontal: SPACE.xs }}>{t('journey.noOthers')}</Text>}
       {list.map(way)}
     </View>
   )

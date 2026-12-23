@@ -5,7 +5,7 @@ import { Text } from '../Text'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import Animated, { SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
-import { SPACE, useColors } from '../../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../../theme'
 import { CloseIcon } from '../Icons'
 
 /**
@@ -49,18 +49,18 @@ export default function MapCard({ onClose, action, children, bottom }: { onClose
           onLayout={(e) => {
             height.value = e.nativeEvent.layout.height
           }}
-          style={[{ backgroundColor: c.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 16 + bottom, elevation: 12 }, moved]}
+          style={[{ backgroundColor: c.surface, borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingBottom: SPACE.l + bottom, elevation: 12 }, moved]}
         >
           <View style={{ height: 36, alignItems: 'center' }}>
-            <View style={{ marginTop: 8, width: 36, height: 4, borderRadius: 2, backgroundColor: c.separator }} />
+            <View style={{ marginTop: SPACE.s, width: 36, height: 4, borderRadius: 2, backgroundColor: c.separator }} />
             <Pressable
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={t('card.close')}
               hitSlop={8}
-              style={({ pressed }) => ({ position: 'absolute', top: 8, right: 12, borderRadius: 999, backgroundColor: c.fill, padding: 6, opacity: pressed ? 0.6 : 1 })}
+              style={({ pressed }) => ({ position: 'absolute', top: 8, right: 12, borderRadius: RADIUS.pill, backgroundColor: c.fill, padding: SPACE.xs, opacity: pressed ? 0.6 : 1 })}
             >
-              <CloseIcon size={16} color={c.label} />
+              <CloseIcon size={ICON.s} color={c.label} />
             </Pressable>
           </View>
           {children}
@@ -68,9 +68,9 @@ export default function MapCard({ onClose, action, children, bottom }: { onClose
             <Pressable
               onPress={action.onPress}
               accessibilityRole="button"
-              style={({ pressed }) => ({ marginTop: 4, marginHorizontal: SPACE.gutter, borderRadius: 14, backgroundColor: c.accent, paddingVertical: 14, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}
+              style={({ pressed }) => ({ marginTop: SPACE.xs, marginHorizontal: SPACE.gutter, borderRadius: RADIUS.control, backgroundColor: c.accent, paddingVertical: SPACE.m, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}
             >
-              <Text style={{ color: '#ffffff', fontSize: 17, fontWeight: '600' }}>{action.label}</Text>
+              <Text style={{ color: '#ffffff', ...TYPE.row, fontWeight: '600' }}>{action.label}</Text>
             </Pressable>
           )}
         </Animated.View>

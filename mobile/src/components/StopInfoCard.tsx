@@ -7,19 +7,13 @@ import { Text } from './Text'
 import { textOn } from '@gone/shared/lineVariants'
 import { useTimetableColours } from '@gone/shared/timetableView'
 import { useDark } from '../lib/basemap'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import CategoryIcon from './CategoryIcon'
 import LineBadges from './LineBadges'
 import { AgeSince } from './VehicleInfoCard'
 
 /** Room the last row leaves for the age. Always kept, so the badges stay put when it comes */
 const CORNER = 72
-
-/** A pictogram in its BKK colour; the black ones (metro, night) in the label colour so they show on a dark surface */
-export function CategoryPictogram({ category, size = 22 }: { category: Category; size?: number }) {
-  const c = useColors()
-  return <CategoryIcon category={category} size={size} color={category.color === '#000000' ? c.label : undefined} />
-}
 
 /** The kinds of transport among these lines, in BKK's order */
 export const categoriesOf = (routes: RouteRef[]) => CATEGORIES.filter((cat) => routes.some((r) => categoryOf(r).key === cat.key))
@@ -58,24 +52,24 @@ export default function StopInfoCard({
     return { ...r, color: bg, textColor: textOn(bg) }
   }
   return (
-    <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: SPACE.gutter }}>
-      <Text style={{ color: c.label, fontSize: 24, fontWeight: '700', lineHeight: 29 }}>{name}</Text>
+    <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, padding: SPACE.gutter }}>
+      <Text style={{ color: c.label, ...TYPE.title }}>{name}</Text>
       {headsigns && headsigns.length > 0 && (
-        <Text style={{ color: c.secondary, fontSize: 15, marginTop: 4 }}>
+        <Text style={{ color: c.secondary, ...TYPE.body, marginTop: SPACE.xs }}>
           {t.rich('common.towards', { to: <Text style={{ color: c.label, fontWeight: '500' }}>{headsigns.join(' / ')}</Text> })}
         </Text>
       )}
       {/* A platform where lines only arrive: say it's a terminus */}
-      {headsigns && headsigns.length === 0 && routes.length > 0 && <Text style={{ color: c.secondary, fontSize: 15, marginTop: 4 }}>{t('stop.terminus')}</Text>}
-      {note ? <Text style={{ color: c.secondary, fontSize: 13, marginTop: 4 }}>{note}</Text> : null}
+      {headsigns && headsigns.length === 0 && routes.length > 0 && <Text style={{ color: c.secondary, ...TYPE.body, marginTop: SPACE.xs }}>{t('stop.terminus')}</Text>}
+      {note ? <Text style={{ color: c.secondary, ...TYPE.note, marginTop: SPACE.xs }}>{note}</Text> : null}
       {routes.length > 0 && (
-        <View style={{ marginTop: 12 }}>
+        <View style={{ marginTop: SPACE.m }}>
           {compact ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: CORNER }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingRight: CORNER }}>
               {categoriesOf(routes).map((cat) => (
-                <CategoryPictogram key={cat.key} category={cat} size={24} />
+                <CategoryIcon key={cat.key} category={cat} size={ICON.l} />
               ))}
-              <Text numberOfLines={1} style={{ flexShrink: 1, color: c.secondary, fontSize: 15, marginLeft: 4 }}>
+              <Text numberOfLines={1} style={{ flexShrink: 1, color: c.secondary, ...TYPE.body, marginLeft: SPACE.xs }}>
                 {t('stop.lineCount', { n: routes.length })}
               </Text>
             </View>

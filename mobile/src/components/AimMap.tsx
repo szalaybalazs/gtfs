@@ -5,7 +5,7 @@ import { Camera, GeoJSONSource, Layer, Map } from '@maplibre/maplibre-react-nati
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { useBasemapStyle, useDark } from '../lib/basemap'
-import { useColors } from '../theme'
+import { RADIUS, useColors } from '../theme'
 
 const HEIGHT = 240
 /** Where you sit, from the top: three quarters down (as iOS) */
@@ -44,7 +44,7 @@ export default function AimMap({ here, spots, heading, range, angle }: { here: C
     [spots, here, heading, range, angle],
   )
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: HEIGHT, borderRadius: 16, overflow: 'hidden', backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: HEIGHT, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
       {width > 0 && (
         <>
           {/* Twice as tall as down to you, so its centre (you) sits there; the rest is clipped */}

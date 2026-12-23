@@ -13,7 +13,7 @@ import { CloseIcon, SearchIcon } from '../../../components/Icons'
 import RouteBadge from '../../../components/RouteBadge'
 import RouteTile from '../../../components/RouteTile'
 import { Message } from '../../../components/Screen'
-import { SPACE, useColors } from '../../../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../../../theme'
 
 const GAP = 8
 /** Tiles at least this wide, as many per row as fit (web: minmax(4.5rem, 1fr)) */
@@ -71,22 +71,22 @@ export default function Routes() {
   }, [routes, groups, searching, cols, t])
 
   const header = (
-    <View style={{ paddingTop: insets.top + 8, gap: 12 }}>
-      <Text style={{ color: c.label, fontSize: 34, fontWeight: '700', paddingHorizontal: 4 }}>{t('nav.routes')}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: 10, paddingHorizontal: 10, gap: 6 }}>
-        <SearchIcon size={16} color={c.secondary} />
+    <View style={{ paddingTop: insets.top + 8, gap: SPACE.m }}>
+      <Text style={{ color: c.label, ...TYPE.page, paddingHorizontal: SPACE.xs }}>{t('nav.routes')}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: RADIUS.control, paddingHorizontal: SPACE.s, gap: SPACE.xs }}>
+        <SearchIcon size={ICON.s} color={c.secondary} />
         <TextInput
           value={search}
           onChangeText={setSearch}
           placeholder={t('search.placeholder')}
           placeholderTextColor={c.secondary}
-          style={{ flex: 1, color: c.label, fontSize: 17, paddingVertical: 8 }}
+          style={{ flex: 1, color: c.label, ...TYPE.row, paddingVertical: SPACE.s }}
           autoCorrect={false}
           returnKeyType="search"
         />
         {search !== '' && (
           <Pressable onPress={() => setSearch('')} hitSlop={8} accessibilityLabel={t('common.clear')}>
-            <CloseIcon size={16} color={c.secondary} />
+            <CloseIcon size={ICON.s} color={c.secondary} />
           </Pressable>
         )}
       </View>
@@ -104,8 +104,8 @@ export default function Routes() {
 
   const footer = pending ? (
     // Tile-shaped placeholder: the grid appears in one go when the lines arrive
-    <View style={{ paddingTop: SPACE.section, gap: 12 }}>
-      <View style={{ width: 128, height: 28, borderRadius: 6, backgroundColor: c.fill }} />
+    <View style={{ paddingTop: SPACE.section, gap: SPACE.m }}>
+      <View style={{ width: 128, height: 28, borderRadius: RADIUS.small, backgroundColor: c.fill }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>
         {Array.from({ length: cols * 4 }, (_, i) => (
           <View key={i} style={{ width: tileWidth, height: tileWidth / 2, borderRadius: (tileWidth * 5) / 48, backgroundColor: c.fill }} />
@@ -115,7 +115,7 @@ export default function Routes() {
   ) : routes.length === 0 && !error ? (
     <Message>{t('routes.none')}</Message>
   ) : !selecting && allRoutes.length > 0 ? (
-    <Text style={{ paddingTop: 8, paddingBottom: 24, textAlign: 'center', color: c.secondary, fontSize: 13 }}>{t('routes.tip')}</Text>
+    <Text style={{ paddingTop: SPACE.s, paddingBottom: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.note }}>{t('routes.tip')}</Text>
   ) : undefined
 
   return (
@@ -141,17 +141,18 @@ export default function Routes() {
                   selecting={selecting}
                   selected={selected.some((s) => s.routeId === r.routeId)}
                   onSelect={() => toggle(r)}
+                  onCanvas
                 />
               ))}
             </View>
           ) : item.kind === 'title' ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: SPACE.section, paddingBottom: 8 }}>
-              {item.category && <CategoryIcon category={item.category} size={28} />}
-              <Text style={{ color: c.label, fontSize: 20, fontWeight: '700' }}>{item.text}</Text>
-              {item.count != null && <Text style={{ color: c.secondary, fontSize: 15 }}>{item.count}</Text>}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingTop: SPACE.section, paddingBottom: SPACE.s }}>
+              {item.category && <CategoryIcon category={item.category} size={ICON.l} />}
+              <Text style={{ color: c.label, ...TYPE.section }}>{item.text}</Text>
+              {item.count != null && <Text style={{ color: c.secondary, ...TYPE.body }}>{item.count}</Text>}
             </View>
           ) : (
-            <Text style={{ color: c.secondary, fontSize: 15, fontWeight: '600', paddingTop: 8, paddingBottom: 8 }}>
+            <Text style={{ color: c.secondary, ...TYPE.body, fontWeight: '600', paddingTop: SPACE.s, paddingBottom: SPACE.s }}>
               {item.text} <Text style={{ fontWeight: '400' }}>{item.count}</Text>
             </Text>
           )
@@ -167,16 +168,16 @@ export default function Routes() {
             bottom: 0,
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 12,
+            gap: SPACE.m,
             paddingHorizontal: SPACE.gutter,
-            paddingVertical: 12,
+            paddingVertical: SPACE.m,
             backgroundColor: c.surface,
             borderTopWidth: 0.5,
             borderTopColor: c.separator,
             elevation: 8,
           }}
         >
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: SPACE.xs, alignItems: 'center' }}>
             {selected.map((r) => (
               <Pressable key={r.routeId} onPress={() => toggle(r)} accessibilityLabel={t('routes.remove', { line: r.shortName ?? r.routeId })}>
                 <RouteBadge route={r} fit />
@@ -184,14 +185,14 @@ export default function Routes() {
             ))}
           </ScrollView>
           <Pressable onPress={() => setSelected([])} hitSlop={8}>
-            <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{t('common.clear')}</Text>
+            <Text style={{ color: c.accent, ...TYPE.body, fontWeight: '500' }}>{t('common.clear')}</Text>
           </Pressable>
           <Pressable
             disabled={selected.length < 2}
             onPress={() => router.push(linesUrl(selected.map((r) => r.routeId)))}
-            style={({ pressed }) => ({ borderRadius: 999, backgroundColor: c.accent, paddingHorizontal: SPACE.gutter, paddingVertical: 8, opacity: selected.length < 2 ? 0.4 : pressed ? 0.7 : 1 })}
+            style={({ pressed }) => ({ borderRadius: RADIUS.pill, backgroundColor: c.accent, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.s, opacity: selected.length < 2 ? 0.4 : pressed ? 0.7 : 1 })}
           >
-            <Text style={{ color: '#ffffff', fontSize: 15, fontWeight: '600' }}>{selected.length < 2 ? t('routes.pickOneMore') : t('lines.title')}</Text>
+            <Text style={{ color: '#ffffff', ...TYPE.body, fontWeight: '600' }}>{selected.length < 2 ? t('routes.pickOneMore') : t('lines.title')}</Text>
           </Pressable>
         </View>
       )}

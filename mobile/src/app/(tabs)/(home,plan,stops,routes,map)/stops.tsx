@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { RangeIcon, SearchIcon } from '../../../components/Icons'
 import { Message } from '../../../components/Screen'
 import StationRow from '../../../components/StationRow'
-import { SPACE, useColors } from '../../../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../../../theme'
 
 /** Stops tab: every stop group, nearest first, searchable (web's StopsPage, same hook) */
 export default function Stops() {
@@ -18,21 +18,21 @@ export default function Stops() {
   const [search, setSearch] = useState('')
   const list = useStationList(search)
   const header = (
-    <View style={{ paddingTop: insets.top + 8, paddingBottom: 12, gap: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 }}>
-        <Text style={{ flex: 1, color: c.label, fontSize: 34, fontWeight: '700' }}>{t('tab.stops')}</Text>
-        <Pressable onPress={() => router.push('/nearby')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('stops.nearbyRow')} style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
-          <RangeIcon size={24} color={c.label} />
+    <View style={{ paddingTop: insets.top + 8, paddingBottom: SPACE.m, gap: SPACE.m }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.xs }}>
+        <Text style={{ flex: 1, color: c.label, ...TYPE.page }}>{t('tab.stops')}</Text>
+        <Pressable onPress={() => router.push('/nearby')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('stops.nearbyRow')} style={({ pressed }) => ({ padding: SPACE.xs, opacity: pressed ? 0.5 : 1 })}>
+          <RangeIcon size={ICON.l} color={c.label} />
         </Pressable>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: 10, paddingHorizontal: 10, gap: 6 }}>
-        <SearchIcon size={16} color={c.secondary} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: RADIUS.control, paddingHorizontal: SPACE.s, gap: SPACE.xs }}>
+        <SearchIcon size={ICON.s} color={c.secondary} />
         <TextInput
           value={search}
           onChangeText={setSearch}
           placeholder={t('search.stops')}
           placeholderTextColor={c.secondary}
-          style={{ flex: 1, color: c.label, fontSize: 17, paddingVertical: 8 }}
+          style={{ flex: 1, color: c.label, ...TYPE.row, paddingVertical: SPACE.s }}
           autoCorrect={false}
           returnKeyType="search"
         />
@@ -49,18 +49,18 @@ export default function Stops() {
       </Text>
     </Message>
   ) : list.isPending ? (
-    <ActivityIndicator style={{ padding: 24 }} color={c.secondary} />
+    <ActivityIndicator style={{ padding: SPACE.xl }} color={c.secondary} />
   ) : (
     <Message>{t('search.noStopMatch', { q: list.debounced })}</Message>
   )
   return (
     <FlatList
       style={{ flex: 1, backgroundColor: c.canvas }}
-      contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: 32 }}
+      contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: SPACE.xl }}
       data={list.stations}
       keyExtractor={({ station }) => station.stationId}
       ListHeaderComponent={header}
-      ListEmptyComponent={<View style={{ backgroundColor: c.surface, borderRadius: 16 }}>{empty}</View>}
+      ListEmptyComponent={<View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card }}>{empty}</View>}
       // Rows on one rounded card: round the first and last
       renderItem={({ item: { station, distance }, index }) => (
         <View

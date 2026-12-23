@@ -1,6 +1,7 @@
 import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { serviceDateOf, VEHICLES_FULL_ZOOM } from '@gone/shared/mapData'
+import type { ExitRef } from '@gone/shared/planner/exits'
 import { boxWith, journeyLabels, journeyShape, journeyStops, journeyStopSelection, usesRegional, type LabelView } from '@gone/shared/planner/journeyMap'
 import { rideRoute } from '@gone/shared/planner/usePlanner'
 import { useWalkPaths } from '@gone/shared/planner/osmFootRouter'
@@ -8,7 +9,7 @@ import { pathLines } from '@gone/shared/planner/ridePath'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { useRegionalLines, useScheduleLines } from '@gone/shared/schedule/store'
 import { useStopsSnapshot } from '@gone/shared/stopsSnapshot'
-import { Camera, GeoJSONSource, Images, Layer, Map, Marker, NativeUserLocation, type CameraRef, type MapRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
+import { Camera, GeoJSONSource, Images, Layer, Map, Marker, type CameraRef, type MapRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useMemo, useRef, useState } from 'react'
@@ -19,11 +20,12 @@ import { walkDots } from '../lib/mapFeatures'
 import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
 import { useStable } from '../lib/useStable'
-import { useColors } from '../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import { CloseIcon, WalkIcon } from './Icons'
 import LiveIcon from './LiveIcon'
 import MapCard from './map/MapCard'
 import VehicleLayers from './map/VehicleLayers'
+import You from './map/You'
 import { MAP_IMAGES, RoundButton, StopCard, stationPath, tripPath, VehicleCard } from './TransitMap'
 
 type Tap = NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>
@@ -88,7 +90,10 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
   }
 
   const stops = useMemo(() => journeyStops({ journey, baseMs }), [journey, baseMs])
-  const labels = useMemo(() => (big && view ? journeyLabels({ journey, baseMs }, data.features, view, (n) => `${n} ${t('unit.min')}`) : []), [big, journey, baseMs, data, view, t])
+  const exitText = (e: ExitRef, entering: boolean) =>
+    e.lift ? t(entering ? 'plan.entranceLift' : 'plan.exitLift') : e.label ? t(entering ? 'plan.entrance' : 'plan.exit', { letter: e.label }) : t(entering ? 'plan.entrancePlain' : 'plan.exitPlain')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const labels = useMemo(() => (big && view ? journeyLabels({ journey, baseMs }, data.features, view, (n) => `${n} ${t('unit.min')}`, exitText) : []), [big, journey, baseMs, data, view, t])
   const stopData = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
@@ -170,6 +175,9 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           <GeoJSONSource id="journey" data={data as GeoJSON.FeatureCollection}>
             <Layer id="journey-ride-edge" type="line" filter={['==', ['get', 'kind'], 'ride']} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': '#ffffff', 'line-width': 7 }} />
             <Layer id="journey-ride" type="line" filter={['==', ['get', 'kind'], 'ride']} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5 }} />
+            {/* What is walked inside a metro station, faint, and its exits */}
+            <Layer id="journey-inside" type="line" filter={['==', ['get', 'kind'], 'inside']} layout={{ 'line-cap': 'round' }} paint={{ 'line-color': '#8e8e93', 'line-width': 3, 'line-opacity': 0.4 }} />
+            <Layer id="journey-exit" type="circle" filter={['==', ['get', 'kind'], 'exit']} paint={{ 'circle-radius': 4.5, 'circle-color': '#ffffff', 'circle-stroke-width': 2.5, 'circle-stroke-color': '#1c1c1e' }} />
             <Layer id="journey-via" type="circle" minzoom={12.5} filter={['==', ['get', 'kind'], 'via']} paint={{ 'circle-radius': 2, 'circle-color': '#ffffff' }} />
             <Layer id="journey-end" type="circle" filter={['==', ['get', 'kind'], 'end']} paint={{ 'circle-radius': 5.5, 'circle-color': ['get', 'color'], 'circle-stroke-width': 2.5, 'circle-stroke-color': '#ffffff' }} />
           </GeoJSONSource>
@@ -178,25 +186,25 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           </GeoJSONSource>
           {labels.map((l) => (
             <Marker key={l.key} id={l.key} lngLat={l.at} offset={[l.dx, l.dy]}>
-              <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 18, paddingHorizontal: 5, borderRadius: 6, backgroundColor: '#ffffff' }}>
-                {l.kind === 'walk' && <WalkIcon size={13} color="#111111" />}
+              <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, height: 18, paddingHorizontal: SPACE.xs, borderRadius: RADIUS.small, backgroundColor: l.kind === 'exit' ? '#1c1c1e' : '#ffffff' }}>
+                {l.kind === 'walk' && <WalkIcon size={ICON.xs} color="#111111" />}
                 {l.ride && (
-                  <View style={{ borderRadius: 4, paddingHorizontal: 5, backgroundColor: hex(l.ride.color, '#666666') }}>
-                    <Text allowFontScaling={false} style={{ fontSize: 11, lineHeight: 14, fontWeight: '600', color: hex(rideRoute(l.ride).textColor, '#ffffff') }}>{l.ride.line}</Text>
+                  <View style={{ borderRadius: 4, paddingHorizontal: SPACE.xs, backgroundColor: hex(l.ride.color, '#666666') }}>
+                    <Text allowFontScaling={false} style={{ ...TYPE.tag, fontWeight: '600', color: hex(rideRoute(l.ride).textColor, '#ffffff') }}>{l.ride.line}</Text>
                   </View>
                 )}
-                <Text allowFontScaling={false} style={{ fontSize: 11, lineHeight: 16, fontWeight: '600', color: '#111111' }}>{l.text}</Text>
-                {l.live && <LiveIcon size={10} color="#111111" />}
+                <Text allowFontScaling={false} style={{ ...TYPE.tag, fontWeight: '600', color: l.kind === 'exit' ? '#ffffff' : '#111111' }}>{l.text}</Text>
+                {l.live && <LiveIcon size={ICON.xs} color="#111111" />}
               </View>
             </Marker>
           ))}
           <VehicleLayers vehicles={vehicles} selected={picked} full={big && full} onPress={big ? tapVehicle : undefined} />
-          {geo.coords && <NativeUserLocation />}
+          <You at={geo.coords} still={!big} />
         </Map>
       )}
       {big && (
         <RoundButton onPress={onClose!} label={t('map.close')} style={{ position: 'absolute', top: insets.top + 12, right: 12 }} c={c}>
-          <CloseIcon size={20} color={c.label} />
+          <CloseIcon size={ICON.m} color={c.label} />
         </RoundButton>
       )}
       {big && (

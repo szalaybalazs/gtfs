@@ -29,7 +29,7 @@ import Timetable from '../../../../components/Timetable'
 import { TimetableSwitch, type PageView } from '../../../../components/ViewSwitch'
 import { useGeolocation } from '../../../../lib/useGeolocation'
 import { markFresh } from '../../../../platform'
-import { SPACE, useColors } from '../../../../theme'
+import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../../../../theme'
 
 // BKK's legend marks for a line, in legend order (web's lineMarks)
 const LINE_MARKS: { mark: Mark; label: MessageKey; on: (f: RouteFlags) => boolean }[] = [
@@ -48,9 +48,9 @@ function LineMarks({ flags }: { flags: RouteFlags | null | undefined }) {
   if (marks.length === 0) return null
   return (
     // web: LineMarks mt-1.5 gap-1, MarkIcon 1.1em of 18 px (20 px), text-secondary
-    <View style={{ flexDirection: 'row', gap: 4, marginTop: 6 }}>
+    <View style={{ flexDirection: 'row', gap: SPACE.xs, marginTop: SPACE.xs }}>
       {marks.map((m) => (
-        <MarkIcon key={m.mark} mark={m.mark} size={20} color={c.secondary} label={t(m.label)} />
+        <MarkIcon key={m.mark} mark={m.mark} size={ICON.m} color={c.secondary} label={t(m.label)} />
       ))}
     </View>
   )
@@ -150,7 +150,7 @@ export default function RoutePage() {
     setRefreshing(false)
   }
 
-  const row = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, borderRadius: 16, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, overflow: 'hidden' as const }
+  const row = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACE.m, borderRadius: RADIUS.card, paddingHorizontal: SPACE.gutter, ...ROW, overflow: 'hidden' as const }
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
@@ -158,14 +158,14 @@ export default function RoutePage() {
         title={route ? (route.shortName ?? route.routeId) : ''}
         trailing={
           route && (
-            <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityLabel={t('common.favourites')} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
-              <StarIcon filled={favorite} size={24} color={favorite ? c.accent : c.label} />
+            <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityLabel={t('common.favourites')} style={({ pressed }) => ({ padding: SPACE.s, opacity: pressed ? 0.5 : 1 })}>
+              <StarIcon filled={favorite} size={ICON.l} color={favorite ? c.accent : c.label} />
             </Pressable>
           )
         }
       />
       <ScrollView
-        contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + 32, gap: SPACE.section }}
+        contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {routeQuery.isError && !route && (
@@ -177,24 +177,22 @@ export default function RoutePage() {
           </Message>
         )}
         {routeQuery.isPending && !route && (
-          <View style={{ height: 128, borderRadius: 16, backgroundColor: c.surface, justifyContent: 'center' }}>
+          <View style={{ height: 128, borderRadius: RADIUS.card, backgroundColor: c.surface, justifyContent: 'center' }}>
             <ActivityIndicator color={c.secondary} />
           </View>
         )}
 
-        {route && <AlertsBanner routeIds={[routeId]} stopIds={[]} />}
-
         {route && direction && stop && (
-          <View style={{ gap: 8 }}>
-            <View style={{ borderRadius: 16, backgroundColor: c.surface, padding: SPACE.gutter }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ gap: SPACE.s }}>
+            <View style={{ borderRadius: RADIUS.card, backgroundColor: c.surface, padding: SPACE.gutter }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m }}>
                 <RouteBadge route={route} size="lg" />
-                <Text style={{ flex: 1, color: c.label, fontSize: 24, fontWeight: '700', lineHeight: 29 }}>{route.desc ?? route.longName}</Text>
+                <Text style={{ flex: 1, color: c.label, ...TYPE.title }}>{route.desc ?? route.longName}</Text>
               </View>
               <LineMarks flags={route.flags} />
-              {hint ? <Text style={{ color: c.secondary, fontSize: 15, marginTop: 4 }}>{hint}</Text> : null}
+              {hint ? <Text style={{ color: c.secondary, ...TYPE.body, marginTop: SPACE.xs }}>{hint}</Text> : null}
             </View>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: SPACE.s }}>
               <StopPicker
                 stops={direction.stops.slice(0, -1) /* not the last stop: nothing departs there */}
                 value={stop}
@@ -208,9 +206,9 @@ export default function RoutePage() {
                     location.request()
                   }}
                   accessibilityLabel={t('route.nearestStop')}
-                  style={({ pressed }) => ({ width: 48, borderRadius: 16, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}
+                  style={({ pressed }) => ({ width: 48, borderRadius: RADIUS.card, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}
                 >
-                  <LocationIcon size={20} color={c.accent} />
+                  <LocationIcon size={ICON.m} color={c.accent} />
                 </Pressable>
               )}
             </View>
@@ -221,17 +219,19 @@ export default function RoutePage() {
               accessibilityLabel={otherDirection ? t('route.swap') : undefined}
               style={({ pressed }) => ({ ...row, backgroundColor: pressed ? c.fill : c.surface })}
             >
-              <Text style={{ width: 72, color: c.secondary, fontSize: 17 }}>{t('route.towards')}</Text>
-              <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 17, fontWeight: '500' }}>
+              <Text style={{ width: 64, color: c.secondary, ...TYPE.row }}>{t('route.towards')}</Text>
+              <Text numberOfLines={1} style={{ flex: 1, color: c.label, ...TYPE.row, fontWeight: '500' }}>
                 {direction.headsign}
               </Text>
-              {otherDirection && <SwapIcon size={20} color={c.label} />}
+              {otherDirection && <SwapIcon size={ICON.m} color={c.label} />}
             </Pressable>
           </View>
         )}
 
+        {route && <AlertsBanner routeIds={[routeId]} stopIds={[]} />}
+
         {route && stop && (
-          <View style={{ gap: 8 }}>
+          <View style={{ gap: SPACE.s }}>
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
               <TimetableSwitch value={view} onChange={(v) => setParam({ view: v === 'timetable' ? v : null })} />
             </View>

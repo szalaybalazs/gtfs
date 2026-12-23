@@ -12,7 +12,7 @@ import LineBadges from '../../../components/LineBadges'
 import RouteBadge from '../../../components/RouteBadge'
 import { Message, Section } from '../../../components/Screen'
 import { useGeolocation } from '../../../lib/useGeolocation'
-import { SPACE, useColors } from '../../../theme'
+import { ROW, SPACE, TYPE, useColors } from '../../../theme'
 import Chevron from '../../../components/Chevron'
 
 /**
@@ -56,9 +56,9 @@ export default function Lines() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={t('lines.title')} />
-      <ScrollView contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + 32, gap: SPACE.section }}>
+      <ScrollView contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}>
         <Section>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: SPACE.gutter }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs, padding: SPACE.gutter }}>
             {routes.map((r) => (
               <RouteBadge key={r.routeId} route={r} />
             ))}
@@ -102,24 +102,24 @@ function Shared({ title, items, showLines }: { title: string; items: SharedStati
           style={({ pressed }) => ({
             flexDirection: 'row',
             alignItems: 'center',
-            gap: 12,
+            gap: SPACE.m,
             paddingHorizontal: SPACE.gutter,
-            paddingVertical: SPACE.row,
+            ...ROW,
             backgroundColor: pressed ? c.fill : undefined,
             borderTopWidth: i ? 0.5 : 0,
             borderTopColor: c.separator,
           })}
         >
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontWeight: '600' }}>
+            <Text numberOfLines={1} style={{ color: c.label, ...TYPE.row, fontWeight: '600' }}>
               {station.name}
               {distance != null && <Text style={{ color: c.secondary, fontWeight: '400' }}>{`  ${formatDistance(distance)}`}</Text>}
             </Text>
-            <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 13 }}>
+            <Text numberOfLines={1} style={{ color: c.secondary, ...TYPE.note }}>
               {platformNote(station.stops ?? [], routes, t)}
             </Text>
             {showLines && (
-              <View style={{ marginTop: 6 }}>
+              <View style={{ marginTop: SPACE.xs }}>
                 <LineBadges routes={routes} />
               </View>
             )}

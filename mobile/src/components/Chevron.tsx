@@ -1,4 +1,4 @@
-import { useColors } from '../theme'
+import { ICON, useColors } from '../theme'
 import { ChevronIcon, ChevronsIcon } from './Icons'
 
 /**
@@ -8,5 +8,5 @@ import { ChevronIcon, ChevronsIcon } from './Icons'
 export default function Chevron({ double = false, color }: { double?: boolean; color?: string }) {
   const c = useColors()
   const Glyph = double ? ChevronsIcon : ChevronIcon
-  return <Glyph size={16} color={color ?? c.secondary} style={{ opacity: 0.6 }} />
+  return <Glyph size={ICON.s} color={color ?? c.secondary} style={{ opacity: 0.6 }} />
 }

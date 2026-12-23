@@ -18,7 +18,7 @@ import OtherWays from '../../../components/OtherWays'
 import { breakable } from '../../../lib/breakable'
 import { JOURNEY_PAGE, journeyPageIs } from '../../../lib/openJourney'
 import { SheetPage } from '../../../lib/sheet'
-import { SPACE, useColors } from '../../../theme'
+import { RADIUS, ROW, SPACE, TYPE, useColors } from '../../../theme'
 
 /** The started journey, opened from its bar or its notification: a page like any other (owner: no bottom sheet on Android) */
 export default function ActiveJourneyScreen() {
@@ -91,37 +91,37 @@ function Page({ a }: { a: ActiveJourney }) {
     <SheetPage>
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={`${clock(baseMs, j.departure)} – ${clock(baseMs, j.arrival)} · ${durationText(t, j.arrival - j.departure)}`} />
-      <ScrollView ref={scroll} contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: 32, gap: SPACE.gutter }}>
+      <ScrollView ref={scroll} contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.gutter }}>
         {swap != null ? (
           <OtherWays key={swap} a={a} live={live} at={swap} picked={picked} onPick={setPicked} onDone={() => setSwap(null)} />
         ) : (
           <>
             {trouble && (
-              <View style={{ borderRadius: 16, backgroundColor: c.surface, overflow: 'hidden' }}>
-              <Pressable onPress={() => setSwap(trouble.at)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, opacity: pressed ? 0.6 : 1 })}>
+              <View style={{ borderRadius: RADIUS.card, backgroundColor: c.surface, overflow: 'hidden' }}>
+              <Pressable onPress={() => setSwap(trouble.at)} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.gutter, ...ROW, opacity: pressed ? 0.6 : 1 })}>
                 {/* The state as a solid chip, the sentence in the text's own colour: coloured text didn't read (owner, 2026-12-18) */}
-                <View style={{ flex: 1, alignItems: 'flex-start', gap: 6 }}>
-                  <View style={{ borderRadius: 999, backgroundColor: trouble.kind === 'risky' ? '#f59e0b' : '#dc2626', paddingHorizontal: 8, paddingVertical: 2 }}>
-                    <Text style={{ color: trouble.kind === 'risky' ? '#000000' : '#ffffff', fontSize: 12, fontWeight: '600' }}>{t(`journey.word.${trouble.kind}`)}</Text>
+                <View style={{ flex: 1, alignItems: 'flex-start', gap: SPACE.xs }}>
+                  <View style={{ borderRadius: RADIUS.pill, backgroundColor: trouble.kind === 'risky' ? '#f59e0b' : '#dc2626', paddingHorizontal: SPACE.s, paddingVertical: 2 }}>
+                    <Text style={{ color: trouble.kind === 'risky' ? '#000000' : '#ffffff', ...TYPE.note, fontWeight: '600' }}>{t(`journey.word.${trouble.kind}`)}</Text>
                   </View>
-                  <Text style={{ color: c.label, fontSize: 15, fontWeight: '500' }}>{breakable(troubleText(t, trouble, true))}</Text>
+                  <Text style={{ color: c.label, ...TYPE.body, fontWeight: '500' }}>{breakable(troubleText(t, trouble, true))}</Text>
                 </View>
-                <Text style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>{t('journey.others')}</Text>
+                <Text style={{ color: c.accent, ...TYPE.body, fontWeight: '600' }}>{t('journey.others')}</Text>
               </Pressable>
               {canCatch(trouble, baseMs, now) && (
-                <Pressable onPress={() => catchRide(trouble.ride)} accessibilityRole="button" style={({ pressed }) => ({ alignItems: 'center', borderTopWidth: 0.5, borderTopColor: c.separator, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, opacity: pressed ? 0.6 : 1 })}>
-                  <Text style={{ color: c.accent, fontSize: 15, fontWeight: '600' }}>{t('journey.caught')}</Text>
+                <Pressable onPress={() => catchRide(trouble.ride)} accessibilityRole="button" style={({ pressed }) => ({ alignItems: 'center', borderTopWidth: 0.5, borderTopColor: c.separator, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.m, opacity: pressed ? 0.6 : 1 })}>
+                  <Text style={{ color: c.accent, ...TYPE.body, fontWeight: '600' }}>{t('journey.caught')}</Text>
                 </Pressable>
               )}
               </View>
             )}
-            <View style={{ height: 220, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface }}>
+            <View style={{ height: 220, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: c.surface }}>
               <JourneyMap live={live} />
               <Pressable onPress={() => setMapOpen(true)} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
             </View>
             <JourneyTimeline live={live} swaps={(at) => canSwap(j, baseMs, at, now)} onSwap={setSwap} />
-            <Pressable onPress={endStarted} accessibilityRole="button" style={({ pressed }) => ({ borderRadius: 16, backgroundColor: pressed ? c.fill : c.surface, paddingVertical: 14, alignItems: 'center' })}>
-              <Text style={{ color: c.late, fontSize: 17, fontWeight: '600' }}>{t('journey.end')}</Text>
+            <Pressable onPress={endStarted} accessibilityRole="button" style={({ pressed }) => ({ borderRadius: RADIUS.card, backgroundColor: pressed ? c.fill : c.surface, paddingVertical: SPACE.m, alignItems: 'center' })}>
+              <Text style={{ color: c.late, ...TYPE.row, fontWeight: '600' }}>{t('journey.end')}</Text>
             </Pressable>
           </>
         )}
@@ -133,9 +133,9 @@ function Page({ a }: { a: ActiveJourney }) {
             setSwap(null)
           }}
           accessibilityRole="button"
-          style={({ pressed }) => ({ marginHorizontal: SPACE.gutter, marginVertical: 12, borderRadius: 16, backgroundColor: c.accent, paddingVertical: 14, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}
+          style={({ pressed }) => ({ marginHorizontal: SPACE.gutter, marginVertical: SPACE.m, borderRadius: RADIUS.card, backgroundColor: c.accent, paddingVertical: SPACE.m, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}
         >
-          <Text style={{ color: '#ffffff', fontSize: 17, fontWeight: '600' }}>{t('common.ok')}</Text>
+          <Text style={{ color: '#ffffff', ...TYPE.row, fontWeight: '600' }}>{t('common.ok')}</Text>
         </Pressable>
       )}
       <Modal visible={mapOpen} animationType="slide" onRequestClose={() => setMapOpen(false)} statusBarTranslucent navigationBarTranslucent>

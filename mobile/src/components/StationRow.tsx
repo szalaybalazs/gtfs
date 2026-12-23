@@ -8,9 +8,10 @@ import { router } from 'expo-router'
 import { memo } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from './Text'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import LineBadges from './LineBadges'
-import { categoriesOf, CategoryPictogram } from './StopInfoCard'
+import CategoryIcon from './CategoryIcon'
+import { categoriesOf } from './StopInfoCard'
 import Chevron from './Chevron'
 
 /**
@@ -34,23 +35,23 @@ function StationRow({ station, distance, last }: { station: Station; distance?: 
         onPress={() => router.push(`/station/${encodeURIComponent(station.stationId)}`)}
         android_ripple={{ color: c.fill }}
         accessibilityRole="button"
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.gutter, ...ROW }}
       >
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontWeight: '600' }}>
+          <Text numberOfLines={1} style={{ color: c.label, ...TYPE.row, fontWeight: '600' }}>
             {station.name}
             {distance != null && <Text style={{ color: c.secondary, fontWeight: '400' }}>{`  ${formatDistance(distance)}`}</Text>}
           </Text>
           {platforms ? (
             // The lines are listed once, per platform below; the group shows which kinds run here
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, marginTop: SPACE.xs }}>
               {categoriesOf(routes).map((cat) => (
-                <CategoryPictogram key={cat.key} category={cat} size={20} />
+                <CategoryIcon key={cat.key} category={cat} size={ICON.m} />
               ))}
-              <Text style={{ color: c.secondary, fontSize: 13, marginLeft: 2 }}>{t('stations.summary', { dirs: stops.length, lines: routes.length })}</Text>
+              <Text style={{ color: c.secondary, ...TYPE.note, marginLeft: 2 }}>{t('stations.summary', { dirs: stops.length, lines: routes.length })}</Text>
             </View>
           ) : (
-            <View style={{ marginTop: 6 }}>
+            <View style={{ marginTop: SPACE.xs }}>
               <LineBadges routes={routes} />
             </View>
           )}
@@ -59,7 +60,7 @@ function StationRow({ station, distance, last }: { station: Station; distance?: 
         <Chevron double={platforms} />
       </Pressable>
       {platforms && (
-        <View style={{ marginHorizontal: 8, marginBottom: 8, borderRadius: 12, overflow: 'hidden', backgroundColor: c.fill }}>
+        <View style={{ marginHorizontal: SPACE.s, marginBottom: SPACE.s, borderRadius: RADIUS.control, overflow: 'hidden', backgroundColor: c.fill }}>
           {stops.map((stop, i) => (
             <Pressable
               key={stop.stopId}
@@ -70,18 +71,18 @@ function StationRow({ station, distance, last }: { station: Station; distance?: 
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: 12,
-                paddingHorizontal: 8,
-                paddingVertical: 10,
+                gap: SPACE.m,
+                paddingHorizontal: SPACE.s,
+                paddingVertical: SPACE.s,
                 borderTopWidth: i ? 0.5 : 0,
                 borderTopColor: c.separator,
               }}
             >
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={1} style={{ color: c.label, fontSize: 15, fontWeight: '500' }}>
+                <Text numberOfLines={1} style={{ color: c.label, ...TYPE.body, fontWeight: '500' }}>
                   {(stop.headsigns ?? []).length > 0 ? t('common.towards', { to: stop.headsigns!.join(' / ') }) : t('stop.terminus')}
                 </Text>
-                <View style={{ marginTop: 4 }}>
+                <View style={{ marginTop: SPACE.xs }}>
                   <LineBadges routes={(stop.routes ?? []).filter((r) => r != null)} />
                 </View>
               </View>

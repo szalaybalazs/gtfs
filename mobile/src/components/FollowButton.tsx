@@ -3,7 +3,7 @@ import { useT } from '@gone/shared/i18n'
 import { useState } from 'react'
 import { Alert, Linking, Pressable } from 'react-native'
 import { canFollow, tripFollow, useFollowed } from '../lib/tripFollow'
-import { useColors } from '../theme'
+import { ICON, RADIUS, SPACE, useColors } from '../theme'
 import { FollowIcon } from './Icons'
 import PickerSheet from './PickerSheet'
 
@@ -32,9 +32,9 @@ export default function FollowButton({ trip, from, to }: { trip: NonNullable<Tri
         hitSlop={8}
         accessibilityRole="button"
         accessibilityLabel={t(on ? 'follow.following' : 'follow.start')}
-        style={({ pressed }) => ({ padding: 8, borderRadius: 999, backgroundColor: on ? c.accent : undefined, opacity: pressed ? 0.5 : 1 })}
+        style={({ pressed }) => ({ padding: SPACE.s, borderRadius: RADIUS.pill, backgroundColor: on ? c.accent : undefined, opacity: pressed ? 0.5 : 1 })}
       >
-        <FollowIcon size={22} color={on ? '#ffffff' : c.label} />
+        <FollowIcon size={ICON.m} color={on ? '#ffffff' : c.label} />
       </Pressable>
       <PickerSheet
         visible={open && on}

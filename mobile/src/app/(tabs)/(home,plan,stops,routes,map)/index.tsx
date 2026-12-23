@@ -21,7 +21,7 @@ import { Message, Screen, Section } from '../../../components/Screen'
 import StationRow from '../../../components/StationRow'
 import TabChips from '../../../components/TabChips'
 import { markFresh } from '../../../platform'
-import { SPACE, useColors } from '../../../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../../../theme'
 
 /**
  * Home: the selected tab's favourites as one list of cards in their saved order, then the stops around you. "Edit" turns
@@ -95,16 +95,16 @@ export default function Home() {
       scrollEnabled={!dragging}
       trailing={
         editing ? (
-          <Pressable onPress={() => setEditing(false)} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
-            <Text style={{ color: c.accent, fontSize: 17, fontWeight: '600' }}>{t('common.done')}</Text>
+          <Pressable onPress={() => setEditing(false)} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ padding: SPACE.xs, opacity: pressed ? 0.5 : 1 })}>
+            <Text style={{ color: c.accent, ...TYPE.row, fontWeight: '600' }}>{t('common.done')}</Text>
           </Pressable>
         ) : (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Pressable onPress={() => setEditing(true)} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
-              <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500' }}>{t('fav.edit')}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs }}>
+            <Pressable onPress={() => setEditing(true)} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ padding: SPACE.xs, opacity: pressed ? 0.5 : 1 })}>
+              <Text style={{ color: c.accent, ...TYPE.row, fontWeight: '500' }}>{t('fav.edit')}</Text>
             </Pressable>
-            <Pressable onPress={() => router.push('/settings')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('nav.settings')} style={({ pressed }) => ({ padding: 6, opacity: pressed ? 0.5 : 1 })}>
-              <GearIcon size={24} color={c.label} />
+            <Pressable onPress={() => router.push('/settings')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('nav.settings')} style={({ pressed }) => ({ padding: SPACE.xs, opacity: pressed ? 0.5 : 1 })}>
+              <GearIcon size={ICON.l} color={c.label} />
             </Pressable>
           </View>
         )
@@ -121,7 +121,7 @@ export default function Home() {
       )}
       {shown.length === 0 ? (
         <Section>
-          <Text style={{ padding: 16, color: c.secondary, fontSize: 15 }}>
+          <Text style={{ padding: SPACE.l, color: c.secondary, ...TYPE.body }}>
             {t(favorites.length === 0 ? 'home.empty' : 'home.tab.empty')}
             {/* Nothing saved at all: a way to the lines, where the stars are */}
             {favorites.length === 0 && !editing && (
@@ -147,7 +147,7 @@ export default function Home() {
           />
         </View>
       ) : (
-        <View style={{ gap: 12 }}>{shown.map((f) => (f.kind === 'badges' ? <LinesCard key={f.id} routes={f.routes} /> : <FavoriteCard key={f.id} fav={f} />))}</View>
+        <View style={{ gap: SPACE.m }}>{shown.map((f) => (f.kind === 'badges' ? <LinesCard key={f.id} routes={f.routes} /> : <FavoriteCard key={f.id} fav={f} />))}</View>
       )}
       {nearby && <NearbyStops refreshes={refreshes} />}
       {/* The selected tab's chip in edit mode (iOS: its menu) */}
@@ -207,21 +207,21 @@ function EditCard({ fav, lifted, onRemove, onMoveToTab, onEditLines }: { fav: Fa
   const shadow = useAnimatedStyle(() => ({ elevation: withTiming(lifted.value === id ? 8 : 0, { duration: reduced ? 0 : 150 }) }))
   return (
     <View style={{ paddingTop: BADGE_ROOM, paddingHorizontal: BADGE_ROOM }}>
-      <Animated.View style={[{ borderRadius: 16, backgroundColor: c.surface }, shadow]}>
+      <Animated.View style={[{ borderRadius: RADIUS.card, backgroundColor: c.surface }, shadow]}>
         {/* Nothing in the card takes a touch: a hold anywhere on it lifts it */}
         <View pointerEvents="none">{fav.kind === 'badges' ? <LinesCard routes={fav.routes} inset={EDIT_INSET} /> : <FavoriteCard fav={fav} link={false} />}</View>
         {fav.kind === 'badges' && (
-          <Pressable onPress={onEditLines} hitSlop={10} accessibilityRole="button" style={({ pressed }) => ({ alignSelf: 'flex-start', paddingHorizontal: SPACE.gutter, paddingTop: 2, paddingBottom: 14, opacity: pressed ? 0.5 : 1 })}>
-            <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{t('home.editLines')}</Text>
+          <Pressable onPress={onEditLines} hitSlop={10} accessibilityRole="button" style={({ pressed }) => ({ alignSelf: 'flex-start', paddingHorizontal: SPACE.gutter, paddingTop: 2, paddingBottom: SPACE.m, opacity: pressed ? 0.5 : 1 })}>
+            <Text style={{ color: c.accent, ...TYPE.body, fontWeight: '500' }}>{t('home.editLines')}</Text>
           </Pressable>
         )}
       </Animated.View>
       <Badge label={t('fav.removeConfirm')} onPress={onRemove} style={{ left: BADGE_ROOM - 22 }}>
-        <MinusIcon size={18} color="#262626" />
+        <MinusIcon size={ICON.s} color="#262626" />
       </Badge>
       {onMoveToTab && (
         <Badge label={t('home.tab.moveTo')} onPress={onMoveToTab} style={{ right: BADGE_ROOM - 22 }}>
-          <ArrowRightIcon size={18} color="#262626" />
+          <ArrowRightIcon size={ICON.s} color="#262626" />
         </Badge>
       )}
     </View>
@@ -232,7 +232,7 @@ function EditCard({ fav, lifted, onRemove, onMoveToTab, onEditLines }: { fav: Fa
 function Badge({ label, onPress, style, children }: { label: string; onPress: () => void; style: ViewStyle; children: ReactNode }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [{ position: 'absolute', top: BADGE_ROOM - 22, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 }, style]}>
-      <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(219,219,219,0.92)', borderWidth: 0.5, borderColor: 'rgba(0,0,0,0.12)' }}>{children}</View>
+      <View style={{ width: 28, height: 28, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(219,219,219,0.92)', borderWidth: 0.5, borderColor: 'rgba(0,0,0,0.12)' }}>{children}</View>
     </Pressable>
   )
 }
@@ -253,7 +253,7 @@ function NearbyStops({ refreshes }: { refreshes: number }) {
   const message: ReactNode = location.error ? (
     <>
       {location.error}.{'\n'}
-      <Text style={{ fontSize: 13 }}>{t(location.denied ? 'nearby.appHint' : 'nearby.tryAgain')}</Text>
+      <Text style={{ ...TYPE.note }}>{t(location.denied ? 'nearby.appHint' : 'nearby.tryAgain')}</Text>
       {/* Refused for good, Android doesn't ask again: only the app's page in the phone's settings can allow it */}
       {location.denied && (
         <>
@@ -289,21 +289,21 @@ function NearbyStops({ refreshes }: { refreshes: number }) {
       // A small pin by the heading asks for the position again (filled: one is in use, dimmed: looking for it)
       beside={
         <Pressable onPress={location.request} hitSlop={10} accessibilityRole="button" accessibilityLabel={t(location.coords ? 'nearby.update' : 'nearby.useMyLocation')} style={({ pressed }) => ({ opacity: pressed || location.loading ? 0.5 : 1 })}>
-          <LocationIcon filled={!!location.coords} size={20} color={c.accent} />
+          <LocationIcon filled={!!location.coords} size={ICON.m} color={c.accent} />
         </Pressable>
       }
       trailing={
         // The Stops tab has the whole list (and Nearby departures)
         <Pressable onPress={() => router.navigate('/(stops)/stops')} hitSlop={8} accessibilityRole="link" style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-          <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{t('home.seeAll')}</Text>
+          <Text style={{ color: c.accent, ...TYPE.body, fontWeight: '500' }}>{t('home.seeAll')}</Text>
         </Pressable>
       }
     >
       {/* Only without a position: a whole row that asks for it */}
       {off && (
-        <Pressable onPress={location.request} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 0.5, borderBottomColor: c.separator, opacity: pressed ? 0.5 : 1 })}>
-          <Text style={{ flex: 1, color: c.secondary, fontSize: 17 }}>{t('nearby.off')}</Text>
-          <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500' }}>{t('nearby.useMyLocation')}</Text>
+        <Pressable onPress={location.request} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.m, borderBottomWidth: 0.5, borderBottomColor: c.separator, opacity: pressed ? 0.5 : 1 })}>
+          <Text style={{ flex: 1, color: c.secondary, ...TYPE.row }}>{t('nearby.off')}</Text>
+          <Text style={{ color: c.accent, ...TYPE.row, fontWeight: '500' }}>{t('nearby.useMyLocation')}</Text>
         </Pressable>
       )}
       {message ? (

@@ -1,7 +1,7 @@
 import { useT } from '@gone/shared/i18n'
 import { useState } from 'react'
 import { Modal, Pressable, View } from 'react-native'
-import { SPACE, useColors } from '../theme'
+import { RADIUS, SPACE, TYPE, useColors } from '../theme'
 import { Text, TextInput } from './Text'
 
 /** Asks for a name (a tab's): a small dialog with one field */
@@ -15,9 +15,9 @@ export default function NameDialog({ title, initial, onDone, onClose }: { title:
   }
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable onPress={onClose} style={{ flex: 1, justifyContent: 'center', padding: 32, backgroundColor: 'rgba(0,0,0,0.3)' }}>
-        <Pressable style={{ borderRadius: 20, padding: SPACE.gutter, gap: 12, backgroundColor: c.surface }}>
-          <Text style={{ color: c.label, fontSize: 17, fontWeight: '600' }}>{title}</Text>
+      <Pressable onPress={onClose} style={{ flex: 1, justifyContent: 'center', padding: SPACE.xl, backgroundColor: 'rgba(0,0,0,0.3)' }}>
+        <Pressable style={{ borderRadius: RADIUS.sheet, padding: SPACE.gutter, gap: SPACE.m, backgroundColor: c.surface }}>
+          <Text style={{ color: c.label, ...TYPE.row, fontWeight: '600' }}>{title}</Text>
           <TextInput
             value={name}
             onChangeText={setName}
@@ -27,14 +27,14 @@ export default function NameDialog({ title, initial, onDone, onClose }: { title:
             placeholderTextColor={c.secondary}
             returnKeyType="done"
             onSubmitEditing={done}
-            style={{ borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: c.fill, color: c.label, fontSize: 17 }}
+            style={{ borderRadius: RADIUS.control, paddingHorizontal: SPACE.m, paddingVertical: SPACE.s, backgroundColor: c.fill, color: c.label, ...TYPE.row }}
           />
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 24 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.xl }}>
             <Pressable onPress={onClose} hitSlop={8}>
-              <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
+              <Text style={{ color: c.accent, ...TYPE.row }}>{t('common.cancel')}</Text>
             </Pressable>
             <Pressable onPress={done} hitSlop={8}>
-              <Text style={{ color: c.accent, fontSize: 17, fontWeight: '600' }}>{t('common.done')}</Text>
+              <Text style={{ color: c.accent, ...TYPE.row, fontWeight: '600' }}>{t('common.done')}</Text>
             </Pressable>
           </View>
         </Pressable>

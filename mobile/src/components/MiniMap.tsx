@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from './Text'
 import { useBasemapStyle, useDark } from '../lib/basemap'
-import { useColors } from '../theme'
+import { RADIUS, SPACE, TYPE, useColors } from '../theme'
 
 const PADDING = { top: 24, right: 24, bottom: 24, left: 24 }
 
@@ -67,7 +67,7 @@ export default function MiniMap({
     [vehicle?.lat, vehicle?.lon], // eslint-disable-line react-hooks/exhaustive-deps
   )
   return (
-    <View style={{ height, borderRadius: 16, overflow: 'hidden', backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
+    <View style={{ height, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
       {mapStyle && bounds && (
         <Map
           style={{ flex: 1 }}
@@ -114,8 +114,8 @@ export default function MiniMap({
       {onPress && (
         <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
           {hint && (
-            <View style={{ position: 'absolute', right: 8, bottom: 8, borderRadius: 999, backgroundColor: c.surface, opacity: 0.92, paddingHorizontal: 12, paddingVertical: 4, elevation: 2 }}>
-              <Text style={{ color: c.label, fontSize: 13, fontWeight: '600' }}>{hint}</Text>
+            <View style={{ position: 'absolute', right: 8, bottom: 8, borderRadius: RADIUS.pill, backgroundColor: c.surface, opacity: 0.92, paddingHorizontal: SPACE.m, paddingVertical: SPACE.xs, elevation: 2 }}>
+              <Text style={{ color: c.label, ...TYPE.note, fontWeight: '600' }}>{hint}</Text>
             </View>
           )}
         </Pressable>

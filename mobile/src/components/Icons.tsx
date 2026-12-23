@@ -1,8 +1,16 @@
 import type { Mark } from '@gone/shared/shownMarks'
 import { memo } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
-import { SvgXml } from 'react-native-svg'
+import { parse, SvgAst, type JsxAST, type SvgProps } from 'react-native-svg'
 import { ICON_XML, MARK_XML } from './iconXml'
+
+const parsed = new Map<string, JsxAST | null>()
+/** An SVG text as a drawing. react-native-svg's SvgXml reads the text again for every icon mounted; here once each */
+export function Drawing({ xml, ...props }: SvgProps & { xml: string }) {
+  let ast = parsed.get(xml)
+  if (ast === undefined) parsed.set(xml, (ast = parse(xml)))
+  return <SvgAst ast={ast} override={props} />
+}
 
 /**
  * The app's icons: the same drawings as the web app (Mynaui, mynaui.com/icons, plus its own), from iconXml.ts. Names follow
@@ -13,7 +21,7 @@ export type IconProps = { size?: number; color: string; style?: StyleProp<ViewSt
 
 export const Icon = memo(function Icon({ name, size = 24, color, style, label }: IconProps & { name: IconName }) {
   return (
-    <SvgXml
+    <Drawing
       xml={ICON_XML[name]}
       width={size}
       height={size}
@@ -75,5 +83,5 @@ export const StarIcon = ({ filled, ...p }: IconProps & { filled?: boolean }) => 
 
 /** One of BKK's legend marks (front door, replacement, accessible, on request, circular, bikes), as web's MarkIcon */
 export const MarkIcon = memo(function MarkIcon({ mark, size = 16, color, style, label }: IconProps & { mark: Mark | 'bikes' }) {
-  return <SvgXml xml={MARK_XML[mark]} width={size} height={size} color={color} style={style} accessibilityLabel={label} />
+  return <Drawing xml={MARK_XML[mark]} width={size} height={size} color={color} style={style} accessibilityLabel={label} />
 })

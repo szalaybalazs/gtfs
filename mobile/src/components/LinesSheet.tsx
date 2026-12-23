@@ -5,16 +5,15 @@ import { useEffect, useState } from 'react'
 import { Pressable, useWindowDimensions, View } from 'react-native'
 import { GestureHandlerRootView, ScrollView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, SPACE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import DragList, { DRAG_ROW } from './DragList'
 import { MinusIcon } from './Icons'
 import RouteBadge from './RouteBadge'
-import { Text } from './Text'
 
 /**
  * The lines of a Lines card (`id`), in a sheet as iOS's LinesEditor: drag by the handles, the minus takes one out (the
- * last one takes the card with it, and the sheet). A Modal: gestures need their own root view in it.
+ * last one takes the card with it, and the sheet). The sheet is its own window: gestures need their own root view in it.
  */
 export default function LinesSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const t = useT()
@@ -37,15 +36,9 @@ export default function LinesSheet({ id, onClose }: { id: string; onClose: () =>
     setLines(id, list)
   }
   return (
-    <BottomSheet onClose={onClose} style={{ backgroundColor: c.canvas, borderTopLeftRadius: 20, borderTopRightRadius: 20 }}>
-      {(close) => (
+    <BottomSheet onClose={onClose} title={t('home.editLines')}>
+      {() => (
         <GestureHandlerRootView style={{ paddingBottom: insets.bottom + SPACE.gutter }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', padding: SPACE.gutter }}>
-            <Text style={{ flex: 1, color: c.label, fontSize: 17, fontWeight: '600' }}>{t('home.editLines')}</Text>
-            <Pressable onPress={() => close()} hitSlop={8} accessibilityRole="button" style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-              <Text style={{ color: c.accent, fontSize: 17, fontWeight: '600' }}>{t('common.done')}</Text>
-            </Pressable>
-          </View>
           {/* As tall as its rows, up to most of the screen */}
           <ScrollView scrollEnabled={scrolling} style={{ height: Math.min(routes.length * DRAG_ROW, height * 0.6), marginHorizontal: SPACE.gutter }}>
             <DragList
@@ -60,10 +53,10 @@ export default function LinesSheet({ id, onClose }: { id: string; onClose: () =>
                     hitSlop={6}
                     accessibilityRole="button"
                     accessibilityLabel={t('routes.remove', { line: route.shortName ?? route.routeId })}
-                    style={({ pressed }) => ({ padding: 10, opacity: pressed ? 0.5 : 1 })}
+                    style={({ pressed }) => ({ padding: SPACE.s, opacity: pressed ? 0.5 : 1 })}
                   >
-                    <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: c.late }}>
-                      <MinusIcon size={16} color="#ffffff" />
+                    <View style={{ width: 22, height: 22, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: c.late }}>
+                      <MinusIcon size={ICON.s} color="#ffffff" />
                     </View>
                   </Pressable>
                   <RouteBadge route={route} />

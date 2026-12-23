@@ -5,11 +5,9 @@ import { useState } from 'react'
 import { FlatList, Pressable, View } from 'react-native'
 import { Text, TextInput } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, ROW, SPACE, TOUCH, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import { CheckIcon, SearchIcon, UpDownIcon } from './Icons'
-
-const ROW = 44
 
 /**
  * The "From" row of a line page (web's StopPicker): opens a sheet listing the direction's stops on the line colour, with
@@ -39,53 +37,47 @@ export default function StopPicker({ stops, value, color, onChange }: { stops: S
           minWidth: 0,
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 12,
-          borderRadius: 16,
+          gap: SPACE.m,
+          borderRadius: RADIUS.card,
           paddingHorizontal: SPACE.gutter,
-          paddingVertical: SPACE.row,
+          ...ROW,
           backgroundColor: pressed ? c.fill : c.surface,
           overflow: 'hidden',
         })}
       >
-        <Text style={{ width: 72, color: c.secondary, fontSize: 17 }}>{t('picker.from')}</Text>
-        <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 17, fontWeight: '500' }}>
+        <Text style={{ width: 72, color: c.secondary, ...TYPE.row }}>{t('picker.from')}</Text>
+        <Text numberOfLines={1} style={{ flex: 1, color: c.label, ...TYPE.row, fontWeight: '500' }}>
           {value.name}
         </Text>
-        <UpDownIcon size={16} color={c.secondary} />
+        <UpDownIcon size={ICON.s} color={c.secondary} />
       </Pressable>
 
       {open && (
-        <BottomSheet onClose={() => setOpen(false)} style={{ maxHeight: '80%', backgroundColor: c.canvas, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: insets.bottom }}>
+        <BottomSheet onClose={() => setOpen(false)} title={t('picker.from')}>
           {(close) => (
             <>
-            <View style={{ padding: SPACE.gutter, paddingBottom: 8 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-                <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('picker.from')}</Text>
-                <Pressable onPress={() => close()} hitSlop={8}>
-                  <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500' }}>{t('common.done')}</Text>
-                </Pressable>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: 10, paddingHorizontal: 8, gap: 6 }}>
-                <SearchIcon size={16} color={c.secondary} />
+            <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: SPACE.s }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: RADIUS.control, paddingHorizontal: SPACE.s, gap: SPACE.xs }}>
+                <SearchIcon size={ICON.s} color={c.secondary} />
                 <TextInput
                   value={q}
                   onChangeText={setQ}
                   placeholder={t('search.stops')}
                   placeholderTextColor={c.secondary}
                   autoCorrect={false}
-                  style={{ flex: 1, color: c.label, fontSize: 17, paddingVertical: 6 }}
+                  style={{ flex: 1, color: c.label, ...TYPE.row, paddingVertical: SPACE.xs }}
                 />
               </View>
             </View>
-            <View style={{ marginHorizontal: SPACE.gutter, marginBottom: 16, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface, flexShrink: 1 }}>
+            <View style={{ marginHorizontal: SPACE.gutter, marginBottom: insets.bottom + SPACE.gutter, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: c.surface, flexShrink: 1 }}>
               <FlatList
                 data={shown}
                 // A loop line can call at a stop twice
                 keyExtractor={(s, i) => `${s.stopId}-${i}`}
                 keyboardShouldPersistTaps="handled"
-                getItemLayout={(_, index) => ({ length: ROW, offset: ROW * index, index })}
+                getItemLayout={(_, index) => ({ length: TOUCH, offset: TOUCH * index, index })}
                 initialScrollIndex={!searching && selectedIndex > 3 ? selectedIndex - 3 : undefined}
-                ListEmptyComponent={<Text style={{ padding: 24, textAlign: 'center', color: c.secondary }}>{t('search.noStopMatch', { q })}</Text>}
+                ListEmptyComponent={<Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary }}>{t('search.noStopMatch', { q })}</Text>}
                 renderItem={({ item: s, index: i }) => {
                   const selected = s.stopId === value.stopId
                   return (
@@ -94,19 +86,19 @@ export default function StopPicker({ stops, value, color, onChange }: { stops: S
                         onChange(s.stopId)
                         close()
                       }}
-                      style={({ pressed }) => ({ height: ROW, flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 16, backgroundColor: selected || pressed ? c.fill : undefined })}
+                      style={({ pressed }) => ({ height: TOUCH, flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingRight: SPACE.l, backgroundColor: selected || pressed ? c.fill : undefined })}
                     >
                       {/* The line drawn through the stops, a ring for each */}
-                      <View style={{ width: 40, height: ROW, alignItems: 'center', justifyContent: 'center' }}>
+                      <View style={{ width: 40, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
                         {!searching && (
-                          <View style={{ position: 'absolute', width: 6, top: i === 0 ? ROW / 2 : 0, bottom: i === shown.length - 1 ? ROW / 2 : 0, backgroundColor: color }} />
+                          <View style={{ position: 'absolute', width: 6, top: i === 0 ? TOUCH / 2 : 0, bottom: i === shown.length - 1 ? TOUCH / 2 : 0, backgroundColor: color }} />
                         )}
                         <View style={{ width: 10, height: 10, borderRadius: 5, borderWidth: 2, borderColor: color, backgroundColor: c.surface }} />
                       </View>
-                      <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 17, fontWeight: selected ? '600' : '400' }}>
+                      <Text numberOfLines={1} style={{ flex: 1, color: c.label, ...TYPE.row, fontWeight: selected ? '600' : '400' }}>
                         {s.name ?? s.stopId}
                       </Text>
-                      {selected && <CheckIcon size={20} color={c.accent} />}
+                      {selected && <CheckIcon size={ICON.m} color={c.accent} />}
                     </Pressable>
                   )
                 }}

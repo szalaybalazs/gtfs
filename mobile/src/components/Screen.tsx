@@ -4,7 +4,7 @@ import { Pressable, RefreshControl, View, type ViewStyle } from 'react-native'
 import Animated, { type AnimatedRef } from 'react-native-reanimated'
 import { Text } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import { BackIcon } from './Icons'
 
 /**
@@ -37,16 +37,16 @@ export function Screen({
       ref={scrollRef}
       scrollEnabled={scrollEnabled}
       style={{ flex: 1, backgroundColor: c.canvas }}
-      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: 32, paddingHorizontal: SPACE.gutter, gap: SPACE.section }}
+      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: SPACE.xl, paddingHorizontal: SPACE.gutter, gap: SPACE.section }}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={insets.top} /> : undefined}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.xs }}>
         {back && (
-          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => ({ marginLeft: -6, padding: 10, opacity: pressed ? 0.5 : 1 })}>
-            <BackIcon size={24} color={c.label} />
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => ({ marginLeft: -6, padding: SPACE.s, opacity: pressed ? 0.5 : 1 })}>
+            <BackIcon size={ICON.l} color={c.label} />
           </Pressable>
         )}
-        <Text style={{ flex: 1, color: c.label, fontSize: 34, fontWeight: '700' }}>{title}</Text>
+        <Text style={{ flex: 1, color: c.label, ...TYPE.page }}>{title}</Text>
         {trailing}
       </View>
       {children}
@@ -61,19 +61,19 @@ export function Section({ title, beside, trailing, children, style }: { title?: 
   return (
     <View style={style}>
       {(title || trailing) && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, paddingBottom: 8 }}>
-          <Text style={{ flexShrink: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{title}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s }}>
+          <Text style={{ flexShrink: 1, color: c.label, ...TYPE.section }}>{title}</Text>
           {beside}
           <View style={{ flex: 1 }} />
           {trailing}
         </View>
       )}
-      <View style={{ backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' }}>{children}</View>
+      <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, overflow: 'hidden' }}>{children}</View>
     </View>
   )
 }
 
 export function Message({ children }: { children: ReactNode }) {
   const c = useColors()
-  return <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>{children}</Text>
+  return <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>{children}</Text>
 }

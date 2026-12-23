@@ -16,7 +16,7 @@ import PickerSheet from '../../../components/PickerSheet'
 import PlacePicker from '../../../components/PlacePicker'
 import { Screen } from '../../../components/Screen'
 import { useGeolocation } from '../../../lib/useGeolocation'
-import { SPACE, useColors } from '../../../theme'
+import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../../../theme'
 
 const MODES: { value: PlanMode; label: MessageKey }[] = [
   { value: 'now', label: 'plan.leaveNow' },
@@ -57,7 +57,7 @@ export default function Plan() {
     setPlanForm({ mode, at: mode === 'now' ? null : (form.at ?? start) })
   }
   const whenLabel = form.mode === 'now' ? t('plan.leaveNow') : t(form.mode === 'depart' ? 'plan.leaveAtTime' : 'plan.arriveByTime', { time: timeText(t, at, now) })
-  const card = { backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' } as const
+  const card = { backgroundColor: c.surface, borderRadius: RADIUS.card, overflow: 'hidden' } as const
 
   const endRow = (which: 'from' | 'to') => {
     const end = form[which]
@@ -66,12 +66,12 @@ export default function Plan() {
         onPress={() => setPicking(which)}
         android_ripple={{ color: c.fill }}
         accessibilityRole="button"
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: SPACE.row, paddingLeft: SPACE.gutter, paddingRight: 8, borderTopWidth: which === 'to' ? 0.5 : 0, borderTopColor: c.separator }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, ...ROW, paddingLeft: SPACE.gutter, paddingRight: SPACE.s, borderTopWidth: which === 'to' ? 0.5 : 0, borderTopColor: c.separator }}
       >
-        {end === 'here' ? <LocationIcon size={20} color={c.accent} /> : <PinIcon size={20} color={c.secondary} />}
+        {end === 'here' ? <LocationIcon size={ICON.m} color={c.accent} /> : <PinIcon size={ICON.m} color={c.secondary} />}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ color: c.secondary, fontSize: 13 }}>{t(which === 'from' ? 'plan.from' : 'plan.to')}</Text>
-          <Text numberOfLines={1} style={{ color: end ? c.label : c.secondary, fontSize: 17, fontWeight: '500' }}>
+          <Text style={{ color: c.secondary, ...TYPE.note }}>{t(which === 'from' ? 'plan.from' : 'plan.to')}</Text>
+          <Text numberOfLines={1} style={{ color: end ? c.label : c.secondary, ...TYPE.row, fontWeight: '500' }}>
             {end === 'here' ? t('plan.myLocation') : (end?.name ?? t('plan.choose'))}
           </Text>
         </View>
@@ -80,11 +80,11 @@ export default function Plan() {
   }
   /** A setting in the opened time card: its name and the value, which opens a sheet */
   const choice = (label: string, value: string, open: () => void) => (
-    <Pressable onPress={open} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4, opacity: pressed ? 0.6 : 1 })}>
-      <Text style={{ color: c.label, fontSize: 17 }}>{label}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <Text style={{ color: c.accent, fontSize: 17 }}>{value}</Text>
-        <UpDownIcon size={16} color={c.accent} />
+    <Pressable onPress={open} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: SPACE.xs, opacity: pressed ? 0.6 : 1 })}>
+      <Text style={{ color: c.label, ...TYPE.row }}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs }}>
+        <Text style={{ color: c.accent, ...TYPE.row }}>{value}</Text>
+        <UpDownIcon size={ICON.s} color={c.accent} />
       </View>
     </Pressable>
   )
@@ -109,27 +109,27 @@ export default function Plan() {
               {endRow('from')}
               {endRow('to')}
             </View>
-            <Pressable onPress={() => setPlanForm({ from: form.to, to: form.from })} accessibilityRole="button" accessibilityLabel={t('plan.swap')} hitSlop={6} style={({ pressed }) => ({ marginRight: 12, borderRadius: 999, padding: 10, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}>
-              <UpDownIcon size={20} color={c.label} />
+            <Pressable onPress={() => setPlanForm({ from: form.to, to: form.from })} accessibilityRole="button" accessibilityLabel={t('plan.swap')} hitSlop={6} style={({ pressed }) => ({ marginRight: SPACE.m, borderRadius: RADIUS.pill, padding: SPACE.s, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}>
+              <UpDownIcon size={ICON.m} color={c.label} />
             </Pressable>
           </View>
 
           <View style={card}>
-            <Pressable onPress={() => setTimeOpen(!timeOpen)} android_ripple={{ color: c.fill }} accessibilityRole="button" accessibilityState={{ expanded: timeOpen }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}>
-              <ClockIcon size={20} color={c.secondary} />
-              <Text numberOfLines={1} style={{ flex: 1, color: c.label, fontSize: 17, fontWeight: '500' }}>
+            <Pressable onPress={() => setTimeOpen(!timeOpen)} android_ripple={{ color: c.fill }} accessibilityRole="button" accessibilityState={{ expanded: timeOpen }} style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.gutter, ...ROW }}>
+              <ClockIcon size={ICON.m} color={c.secondary} />
+              <Text numberOfLines={1} style={{ flex: 1, color: c.label, ...TYPE.row, fontWeight: '500' }}>
                 {whenLabel}
               </Text>
-              <ChevronIcon size={16} color={c.secondary} style={{ opacity: 0.6, transform: [{ rotate: timeOpen ? '-90deg' : '90deg' }] }} />
+              <ChevronIcon size={ICON.s} color={c.secondary} style={{ opacity: 0.6, transform: [{ rotate: timeOpen ? '-90deg' : '90deg' }] }} />
             </Pressable>
             {timeOpen && (
-              <View style={{ gap: 12, borderTopWidth: 0.5, borderTopColor: c.separator, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}>
-                <View accessibilityRole="radiogroup" accessibilityLabel={t('plan.when')} style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ gap: SPACE.m, borderTopWidth: 0.5, borderTopColor: c.separator, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.m }}>
+                <View accessibilityRole="radiogroup" accessibilityLabel={t('plan.when')} style={{ flexDirection: 'row', gap: SPACE.s }}>
                   {MODES.map((m) => {
                     const on = m.value === form.mode
                     return (
-                      <Pressable key={m.value} onPress={() => setMode(m.value)} accessibilityRole="radio" accessibilityState={{ checked: on }} style={{ flex: 1, alignItems: 'center', borderRadius: 999, paddingVertical: 9, paddingHorizontal: 4, backgroundColor: on ? c.accent : c.fill }}>
-                        <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: on ? '#ffffff' : c.label }}>
+                      <Pressable key={m.value} onPress={() => setMode(m.value)} accessibilityRole="radio" accessibilityState={{ checked: on }} style={{ flex: 1, alignItems: 'center', borderRadius: RADIUS.pill, paddingVertical: SPACE.s, paddingHorizontal: SPACE.xs, backgroundColor: on ? c.accent : c.fill }}>
+                        <Text numberOfLines={1} style={{ ...TYPE.body, fontWeight: '600', color: on ? '#ffffff' : c.label }}>
                           {t(m.label)}
                         </Text>
                       </Pressable>
@@ -142,15 +142,15 @@ export default function Plan() {
             )}
           </View>
 
-          {message && <Text style={{ ...card, padding: SPACE.gutter, color: c.secondary, fontSize: 15 }}>{message}</Text>}
+          {message && <Text style={{ ...card, padding: SPACE.gutter, color: c.secondary, ...TYPE.body }}>{message}</Text>}
           {(status === 'loading' || status === 'planning') && (
             <View style={{ gap: SPACE.gutter }} accessibilityLabel={status === 'loading' ? t('plan.scheduleLoading') : t('common.loading')}>
-              {status === 'loading' && <Text style={{ paddingHorizontal: 4, color: c.secondary, fontSize: 15 }}>{t('plan.scheduleLoading')}</Text>}
+              {status === 'loading' && <Text style={{ paddingHorizontal: SPACE.xs, color: c.secondary, ...TYPE.body }}>{t('plan.scheduleLoading')}</Text>}
               {[0, 1, 2].map((i) => (
-                <View key={i} style={{ ...card, gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}>
-                  <View style={{ height: 24, width: '40%', borderRadius: 6, backgroundColor: c.fill }} />
-                  <View style={{ height: 24, width: '60%', borderRadius: 6, backgroundColor: c.fill }} />
-                  <View style={{ height: 16, width: '50%', borderRadius: 6, backgroundColor: c.fill }} />
+                <View key={i} style={{ ...card, gap: SPACE.m, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.m }}>
+                  <View style={{ height: 24, width: '40%', borderRadius: RADIUS.small, backgroundColor: c.fill }} />
+                  <View style={{ height: 24, width: '60%', borderRadius: RADIUS.small, backgroundColor: c.fill }} />
+                  <View style={{ height: 16, width: '50%', borderRadius: RADIUS.small, backgroundColor: c.fill }} />
                 </View>
               ))}
             </View>
@@ -164,15 +164,15 @@ export default function Plan() {
                 }}
                 android_ripple={{ color: c.fill }}
                 accessibilityRole="button"
-                style={{ paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}
+                style={{ paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.m }}
               >
                 <JourneySummary planned={p} now={form.mode === 'now' ? now : null} />
               </Pressable>
             </View>
           ))}
           {status === 'done' && canLater && (
-            <Pressable onPress={later} accessibilityRole="button" style={({ pressed }) => ({ alignItems: 'center', borderRadius: 999, paddingVertical: 13, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ color: c.label, fontSize: 15, fontWeight: '600' }}>{t('plan.later')}</Text>
+            <Pressable onPress={later} accessibilityRole="button" style={({ pressed }) => ({ alignItems: 'center', borderRadius: RADIUS.pill, paddingVertical: SPACE.m, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}>
+              <Text style={{ color: c.label, ...TYPE.body, fontWeight: '600' }}>{t('plan.later')}</Text>
             </Pressable>
           )}
         </View>

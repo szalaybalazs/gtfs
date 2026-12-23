@@ -7,7 +7,7 @@ import { Fragment } from 'react'
 import { View } from 'react-native'
 import { Text } from './Text'
 import { toneOf } from '../lib/status'
-import { useColors } from '../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import HurryNow from './HurryNow'
 import { ChevronIcon, WalkIcon } from './Icons'
 import LiveIcon from './LiveIcon'
@@ -32,52 +32,52 @@ export default function JourneySummary({ planned, now, chosen, onward, struck }:
   const before = first && plannedTime(first, 'dep')
   const tone = first ? toneOf(c, rideStatus(first)) : c.label
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-        <Text style={{ flexShrink: 1, color: struck ? c.secondary : c.label, textDecorationLine: struck ? 'line-through' : 'none', fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+    <View style={{ gap: SPACE.s }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: SPACE.m }}>
+        <Text style={{ flexShrink: 1, color: struck ? c.secondary : c.label, textDecorationLine: struck ? 'line-through' : 'none', ...TYPE.title, fontVariant: ['tabular-nums'] }}>
           {clock(baseMs, j.departure)} – {clock(baseMs, j.arrival)}
         </Text>
-        <Text style={{ color: c.secondary, fontSize: 17 }}>{durationText(t, j.arrival - j.departure)}</Text>
+        <Text style={{ color: c.secondary, ...TYPE.row }}>{durationText(t, j.arrival - j.departure)}</Text>
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, rowGap: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.xs, rowGap: SPACE.xs }}>
         {shown.map((l, i) => (
           <Fragment key={i}>
-            {i > 0 && <ChevronIcon size={14} color={c.secondary} style={{ opacity: 0.6 }} />}
+            {i > 0 && <ChevronIcon size={ICON.xs} color={c.secondary} style={{ opacity: 0.6 }} />}
             {l.kind === 'ride' ? (
               <RouteBadge route={rideRoute(l)} />
             ) : (
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <WalkIcon size={20} color={c.secondary} />
-                <Text style={{ color: c.secondary, fontSize: 15 }}>{Math.max(1, minutes(l.durationS))}</Text>
+                <WalkIcon size={ICON.m} color={c.secondary} />
+                <Text style={{ color: c.secondary, ...TYPE.body }}>{Math.max(1, minutes(l.durationS))}</Text>
               </View>
             )}
           </Fragment>
         ))}
       </View>
       {first && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-            <Text style={{ color: tone, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{clock(baseMs, first.dep)}</Text>
-            {first.live && <LiveIcon size={12} color={tone} label={t('plan.liveTimes')} />}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs }}>
+            <Text style={{ color: tone, ...TYPE.body, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{clock(baseMs, first.dep)}</Text>
+            {first.live && <LiveIcon size={ICON.xs} color={tone} label={t('plan.liveTimes')} />}
           </View>
           {before != null && <Struck text={clock(baseMs, before)} color={c.secondary} />}
-          <Text numberOfLines={1} style={{ flex: 1, color: c.secondary, fontSize: 15 }}>
+          <Text numberOfLines={1} style={{ flex: 1, color: c.secondary, ...TYPE.body }}>
             {first.from.name}
           </Text>
         </View>
       )}
       {(third.length > 0 || tags.length > 0) && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 6 }}>
-          <Text style={{ marginRight: 'auto', color: c.secondary, fontSize: 15 }}>{third.join(' · ')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.s, rowGap: SPACE.xs }}>
+          <Text style={{ marginRight: 'auto', color: c.secondary, ...TYPE.body }}>{third.join(' · ')}</Text>
           {tags.map((tag) => (
-            <View key={tag} style={{ borderRadius: 999, backgroundColor: `${c.accent}1a`, paddingHorizontal: 10, paddingVertical: 2 }}>
-              <Text style={{ color: c.accent, fontSize: 13, fontWeight: '500' }}>{t(tag)}</Text>
+            <View key={tag} style={{ borderRadius: RADIUS.pill, backgroundColor: `${c.accent}1a`, paddingHorizontal: SPACE.s, paddingVertical: 2 }}>
+              <Text style={{ color: c.accent, ...TYPE.note, fontWeight: '500' }}>{t(tag)}</Text>
             </View>
           ))}
         </View>
       )}
       {!onward && <HurryNow planned={planned} />}
-      {warning?.kind === 'risky' && <Text style={{ color: c.warn, fontSize: 15, fontWeight: '500' }}>{t('plan.riskyAt', { stop: stopPhrase(t.locale, warning.stop, 'at') })}</Text>}
+      {warning?.kind === 'risky' && <Text style={{ color: c.warn, ...TYPE.body, fontWeight: '500' }}>{t('plan.riskyAt', { stop: stopPhrase(t.locale, warning.stop, 'at') })}</Text>}
     </View>
   )
 }

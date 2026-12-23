@@ -11,7 +11,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
 import { useGeolocation } from '../lib/useGeolocation'
-import { SPACE, useColors } from '../theme'
+import { ICON, SPACE, TYPE, useColors } from '../theme'
 import { LocationIcon } from './Icons'
 import { RoundButton } from './TransitMap'
 
@@ -85,16 +85,16 @@ export default function PointPicker({ title, start, onPick, onClose }: { title: 
   return (
     <Modal accessibilityLabel={title} animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: SPACE.gutter }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, minHeight: 52, paddingHorizontal: SPACE.gutter }}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
-            <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
+            <Text style={{ color: c.accent, ...TYPE.row }}>{t('common.cancel')}</Text>
           </Pressable>
           {/* What is under the pin, between the buttons */}
           <View accessible style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
-            <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontWeight: '600' }}>
+            <Text numberOfLines={1} style={{ color: c.label, ...TYPE.row, fontWeight: '600' }}>
               {place.name}
             </Text>
-            <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 12 }}>
+            <Text numberOfLines={1} style={{ color: c.secondary, ...TYPE.note }}>
               {place.detail ?? ' '}
             </Text>
           </View>
@@ -106,7 +106,7 @@ export default function PointPicker({ title, start, onPick, onClose }: { title: 
             accessibilityState={{ disabled: moving }}
             style={({ pressed }) => ({ opacity: moving ? 0.4 : pressed ? 0.6 : 1 })}
           >
-            <Text style={{ color: c.accent, fontSize: 17, fontWeight: '600' }}>OK</Text>
+            <Text style={{ color: c.accent, ...TYPE.row, fontWeight: '600' }}>OK</Text>
           </Pressable>
         </View>
         <View style={{ flex: 1, overflow: 'hidden', backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
@@ -127,7 +127,7 @@ export default function PointPicker({ title, start, onPick, onClose }: { title: 
           )}
           <Pin lifted={moving} color={c.accent} />
           <RoundButton onPress={locate} label={t('map.showMyLocation')} style={{ position: 'absolute', right: 16, bottom: 16 + insets.bottom }} c={c}>
-            <LocationIcon filled={!!geo.coords} size={20} color={c.accent} style={{ opacity: geo.loading ? 0.5 : 1 }} />
+            <LocationIcon filled={!!geo.coords} size={ICON.m} color={c.accent} style={{ opacity: geo.loading ? 0.5 : 1 }} />
           </RoundButton>
         </View>
       </View>

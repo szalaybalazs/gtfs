@@ -22,7 +22,7 @@ import Header from '../../../components/Header'
 import PickerSheet, { type PickerGroup } from '../../../components/PickerSheet'
 import { BUILD, canUseApk } from '../../../lib/apk'
 import { checkUpdate, installUpdate } from '../../../lib/update'
-import { SPACE, useColors } from '../../../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../../../theme'
 import Chevron from '../../../components/Chevron'
 import { MarkIcon, MoonIcon, SunIcon, SystemThemeIcon, UpDownIcon, type IconProps } from '../../../components/Icons'
 
@@ -104,17 +104,17 @@ export default function Settings() {
 
   const selectRow = (label: string, value: string, group: Omit<PickerGroup, 'label'>) => (
     <Row label={label} onPress={() => setPicker({ ...group, label })}>
-      <Text style={{ color: c.secondary, fontSize: 17 }}>{value}</Text>
-      <UpDownIcon size={16} color={c.secondary} />
+      <Text style={{ color: c.secondary, ...TYPE.row }}>{value}</Text>
+      <UpDownIcon size={ICON.s} color={c.secondary} />
     </Row>
   )
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={t('nav.settings')} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 32, gap: SPACE.section }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}>
         <Group title={t('settings.appearance')}>
-          <View style={{ flexDirection: 'row', gap: 4, padding: 4 }} accessibilityRole="radiogroup" accessibilityLabel={t('settings.theme')}>
+          <View style={{ flexDirection: 'row', gap: SPACE.xs, padding: SPACE.xs }} accessibilityRole="radiogroup" accessibilityLabel={t('settings.theme')}>
             {THEME_OPTIONS.map((o) => {
               const on = theme === o.value
               const Icon = THEME_ICONS[o.value]
@@ -124,10 +124,10 @@ export default function Settings() {
                   onPress={() => setTheme(o.value)}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: on }}
-                  style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 4, paddingVertical: 8, borderRadius: 12, backgroundColor: on ? c.fill : undefined, opacity: pressed ? 0.6 : 1 })}
+                  style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: SPACE.xs, paddingVertical: SPACE.s, borderRadius: RADIUS.control, backgroundColor: on ? c.fill : undefined, opacity: pressed ? 0.6 : 1 })}
                 >
-                  <Icon size={20} color={on ? c.accent : c.label} />
-                  <Text style={{ color: on ? c.accent : c.label, fontSize: 15, fontWeight: '500' }}>{t(o.label)}</Text>
+                  <Icon size={ICON.m} color={on ? c.accent : c.label} />
+                  <Text style={{ color: on ? c.accent : c.label, ...TYPE.body, fontWeight: '500' }}>{t(o.label)}</Text>
                 </Pressable>
               )
             })}
@@ -186,7 +186,7 @@ export default function Settings() {
           <Group title={t('settings.favourites')}>
             <Row label={t('settings.favouriteCount', { n: favorites.length })} note={t('settings.storedOnDevice')}>
               <Pressable disabled={favorites.length === 0} onPress={askClear} hitSlop={8}>
-                <Text style={{ color: c.late, fontSize: 17, fontWeight: '500', opacity: favorites.length === 0 ? 0.4 : 1 }}>{t('common.clear')}</Text>
+                <Text style={{ color: c.late, ...TYPE.row, fontWeight: '500', opacity: favorites.length === 0 ? 0.4 : 1 }}>{t('common.clear')}</Text>
               </Pressable>
             </Row>
             {/* The "Departures" widget (src/widget): Android's own dialog asks where to put it */}
@@ -195,11 +195,11 @@ export default function Settings() {
             </Row>
           </Group>
           {/* Move favourites to another device or browser: copy as JSON there, paste here */}
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+          <View style={{ flexDirection: 'row', gap: SPACE.s, marginTop: SPACE.s }}>
             <Button label={t('settings.favExport')} onPress={copyFavorites} disabled={favorites.length === 0} />
             <Button label={t('settings.favImport')} onPress={pasteFavorites} />
           </View>
-          {favNote && <Text style={{ color: c.secondary, fontSize: 13, paddingHorizontal: 4, paddingTop: 8 }}>{favNote}</Text>}
+          {favNote && <Text style={{ color: c.secondary, ...TYPE.note, paddingHorizontal: SPACE.xs, paddingTop: SPACE.s }}>{favNote}</Text>}
         </View>
 
         {/* The offline schedule on this device: its size and when the server built it */}
@@ -215,7 +215,7 @@ export default function Settings() {
             }
           >
             <Pressable disabled={schedule.busy} onPress={() => void resetSchedule()} hitSlop={8} style={{ flexShrink: 0, maxWidth: '50%' }}>
-              <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500', textAlign: 'right', opacity: schedule.busy ? 0.4 : 1 }}>
+              <Text style={{ color: c.accent, ...TYPE.row, fontWeight: '500', textAlign: 'right', opacity: schedule.busy ? 0.4 : 1 }}>
                 {schedule.busy ? t('settings.offlineLoading') : t('settings.offlineReset')}
               </Text>
             </Pressable>
@@ -235,21 +235,21 @@ export default function Settings() {
         )}
 
         <Group title={t('settings.about')}>
-          <Text style={{ padding: SPACE.gutter, color: c.secondary, fontSize: 15 }}>{t('settings.aboutText')}</Text>
+          <Text style={{ padding: SPACE.gutter, color: c.secondary, ...TYPE.body }}>{t('settings.aboutText')}</Text>
         </Group>
 
         <View>
-          <Text style={{ color: c.label, fontSize: 20, fontWeight: '700', paddingHorizontal: 4 }}>{t('legend.title')}</Text>
-          <Text style={{ color: c.secondary, fontSize: 13, paddingHorizontal: 4, paddingVertical: 8 }}>{t('settings.marksHint')}</Text>
+          <Text style={{ color: c.label, ...TYPE.section, paddingHorizontal: SPACE.xs }}>{t('legend.title')}</Text>
+          <Text style={{ color: c.secondary, ...TYPE.note, paddingHorizontal: SPACE.xs, paddingVertical: SPACE.s }}>{t('settings.marksHint')}</Text>
           <Card>
             {MARKS.map((m, i) => {
               const on = shows(m.key)
               return (
-                <View key={m.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: 8, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}>
+                <View key={m.key} style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.s, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}>
                   <View style={{ width: 24, alignItems: 'center' }}>
-                    <MarkIcon mark={m.key} size={22} color={c.secondary} style={{ opacity: on ? 1 : 0.4 }} />
+                    <MarkIcon mark={m.key} size={ICON.m} color={c.secondary} style={{ opacity: on ? 1 : 0.4 }} />
                   </View>
-                  <Text style={{ flex: 1, color: on ? c.label : c.secondary, fontSize: 17 }}>{t(m.label)}</Text>
+                  <Text style={{ flex: 1, color: on ? c.label : c.secondary, ...TYPE.row }}>{t(m.label)}</Text>
                   <Switch value={on} onValueChange={() => toggle(m.key)} trackColor={{ true: c.accent, false: c.fill }} thumbColor="#ffffff" accessibilityLabel={t(m.label)} />
                 </View>
               )
@@ -264,14 +264,14 @@ export default function Settings() {
 
 function Card({ children }: { children: ReactNode }) {
   const c = useColors()
-  return <View style={{ backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' }}>{children}</View>
+  return <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, overflow: 'hidden' }}>{children}</View>
 }
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   const c = useColors()
   return (
     <View>
-      <Text style={{ color: c.label, fontSize: 20, fontWeight: '700', paddingHorizontal: 4, paddingBottom: 8 }}>{title}</Text>
+      <Text style={{ color: c.label, ...TYPE.section, paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s }}>{title}</Text>
       <Card>
         {/* Hairlines between rows */}
         {(Array.isArray(children) ? children : [children]).filter(Boolean).map((child, i) => (
@@ -291,11 +291,11 @@ function Row({ label, note, children, onPress, disabled }: { label: string; note
     <Pressable
       onPress={onPress}
       disabled={!onPress || disabled}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: SPACE.gutter, paddingVertical: 8, backgroundColor: pressed ? c.fill : undefined, opacity: disabled ? 0.4 : 1 })}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, minHeight: 50, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.s, backgroundColor: pressed ? c.fill : undefined, opacity: disabled ? 0.4 : 1 })}
     >
       <View style={{ flex: 1 }}>
-        <Text style={{ color: c.label, fontSize: 17 }}>{label}</Text>
-        {note && <Text style={{ color: c.secondary, fontSize: 13 }}>{note}</Text>}
+        <Text style={{ color: c.label, ...TYPE.row }}>{label}</Text>
+        {note && <Text style={{ color: c.secondary, ...TYPE.note }}>{note}</Text>}
       </View>
       {children}
     </Pressable>
@@ -308,9 +308,9 @@ function Button({ label, onPress, disabled }: { label: string; onPress: () => vo
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: SPACE.row, borderRadius: 16, backgroundColor: c.surface, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: SPACE.m, borderRadius: RADIUS.card, backgroundColor: c.surface, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 })}
     >
-      <Text style={{ color: c.accent, fontSize: 17, fontWeight: '500' }}>{label}</Text>
+      <Text style={{ color: c.accent, ...TYPE.row, fontWeight: '500' }}>{label}</Text>
     </Pressable>
   )
 }

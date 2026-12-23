@@ -29,10 +29,10 @@ import {
   tripStopLink,
   vehicleMark,
 } from '@gone/shared/trip'
-import { useNow } from '@gone/shared/useTimetable'
+import { useNowShown } from '@gone/shared/useTimetable'
 import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native'
 import { Text } from '../../../../components/Text'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -47,7 +47,7 @@ import VehicleInfoCard, { DelayStatus } from '../../../../components/VehicleInfo
 import RouteBadge from '../../../../components/RouteBadge'
 import { tripPreview } from '../../../../lib/tripPreview'
 import { markFresh } from '../../../../platform'
-import { SPACE, useColors, type Colors } from '../../../../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors, type Colors } from '../../../../theme'
 import Struck from '../../../../components/Struck'
 
 /** Each stop row's height; the line and the vehicle's place are worked out in it */
@@ -65,7 +65,6 @@ export default function TripScreen() {
   const date = one(params.date)
   const from = one(params.from) ?? null
   const to = one(params.to) ?? null
-  const now = useNow(1_000)
   useEffect(() => track('view_trip', { id: tripId }), [tripId])
   // Stops 0…foldEnd are folded away. Decided once, when the trip first loads; a tap opens them for good (EarlierStops). Kept per trip:
   // another trip shown by this same page (its params changed) decides for itself
@@ -80,6 +79,11 @@ export default function TripScreen() {
   const navigation = useNavigation()
   const [leaving, setLeaving] = useState(false)
   useEffect(() => (navigation as { addListener: (e: string, f: () => void) => () => void }).addListener('beforeRemove', () => setLeaving(true)), [navigation])
+  // The preview is under all the stops: a map is made only once it is nearly in view
+  const [mapNear, setMapNear] = useState(false)
+  const mapTop = useRef(Infinity)
+  const { height: screen } = useWindowDimensions()
+  const scrolled = (y: number) => !mapNear && y + screen * 1.5 > mapTop.current && setMapNear(true)
   const [refreshing, setRefreshing] = useState(false)
 
   // The tapped row's line also finds the trip in the stored schedule at once (kept: the preview itself may be dropped later)
@@ -91,6 +95,13 @@ export default function TripScreen() {
   const color = hex(route?.color, '#6b7280')
   const stops = useMemo(() => trip?.stops ?? [], [trip])
 
+  // Looked at every second, drawn when a stop is passed, the vehicle has moved a dp or the minute has turned
+  const fix = useRef<number | null>(null)
+  const now = useNowShown((at) => {
+    const p = tripProgress(stops, at.getTime())
+    const m = vehicleMark(stops, p, fix.current, at.getTime())
+    return `${p.nextIndex}|${m.index}|${Math.round(m.progress * ROW)}|${Math.floor(at.getTime() / 60_000)}`
+  })
   const progress = tripProgress(stops, now.getTime())
   const { nextIndex, started, finished, live } = progress
   const delay = latestDelay(stops, now.getTime())
@@ -107,7 +118,6 @@ export default function TripScreen() {
   const reference = stops.find((x) => x.stop.stopId === from)
   const referenceTime = reference ? new Date(reference.departure).getTime() : null
   const showSeconds = hasSecondsIn(stops)
-  const vehicleAge = vehicle?.timestamp ? (now.getTime() - new Date(vehicle.timestamp).getTime()) / 1000 : null
 
   // Where the vehicle is, in stop units: a reported position snapped onto the stops (kept until the next fix), else the timetable
   const fixKey = vehicle?.latitude != null && vehicle?.longitude != null ? `${vehicle.latitude},${vehicle.longitude},${vehicle.timestamp}` : null
@@ -120,6 +130,9 @@ export default function TripScreen() {
     return shownPos.current
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fixKey, stops.length])
+  useEffect(() => {
+    fix.current = fixPos
+  }, [fixPos])
   const mark = vehicleMark(stops, progress, fixPos, now.getTime())
 
   // Built once per data change, not on every 1 s tick: the maps re-upload whatever they're given
@@ -163,23 +176,23 @@ export default function TripScreen() {
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header trailing={trip && !finished && <FollowButton trip={trip} from={from} to={to} />} />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 32, gap: SPACE.section }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        onScroll={(e) => scrolled(e.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={100}
       >
         {query.isPending && !trip && <TripSkeleton c={c} preview={preview} />}
         {query.isError && !trip && (
-          <Pressable onPress={() => query.refetch()} style={{ padding: 24 }}>
-            <Text style={{ textAlign: 'center', color: c.secondary, fontSize: 15 }}>
+          <Pressable onPress={() => query.refetch()} style={{ padding: SPACE.xl }}>
+            <Text style={{ textAlign: 'center', color: c.secondary, ...TYPE.body }}>
               {t('trip.loadError')} <Text style={{ color: c.accent, fontWeight: '500' }}>{t('common.retry')}</Text>
             </Text>
           </Pressable>
         )}
-        {query.data && !trip && <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>{t('trip.gone')}</Text>}
+        {query.data && !trip && <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>{t('trip.gone')}</Text>}
 
         {trip && (
           <>
-            {route && <AlertsBanner routeIds={[route.routeId]} stopIds={[]} />}
-
             <VehicleInfoCard
               route={route}
               headsign={trip.headsign ?? stops.at(-1)?.stop.name}
@@ -190,21 +203,23 @@ export default function TripScreen() {
               // On time / late / early while it runs; "scheduled" when there is no realtime; a past or future trip gets its own note
               status={
                 finished ? (
-                  <Text style={{ color: c.secondary, fontSize: 15 }}>{t('trip.past')}</Text>
+                  <Text style={{ color: c.secondary, ...TYPE.body }}>{t('trip.past')}</Text>
                 ) : !started ? (
-                  <Text style={{ color: c.secondary, fontSize: 15 }}>
+                  <Text style={{ color: c.secondary, ...TYPE.body }}>
                     {departingNote(stops, now.getTime(), t, formatTime)}
                   </Text>
                 ) : (
                   <DelayStatus delay={delay} />
                 )
               }
-              age={live && vehicleAge != null ? vehicleAge : null}
+              reportedAt={live && vehicle?.timestamp ? new Date(vehicle.timestamp).getTime() : null}
             />
 
+            {route && <AlertsBanner routeIds={[route.routeId]} stopIds={[]} />}
+
             <View>
-              <Text style={{ paddingHorizontal: 4, paddingBottom: 8, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('common.stops')}</Text>
-              <View style={{ backgroundColor: c.surface, borderRadius: 16, paddingVertical: 8 }}>
+              <Text style={{ paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s, color: c.label, ...TYPE.section }}>{t('common.stops')}</Text>
+              <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, paddingVertical: SPACE.s }}>
                 {stops.map((_, i) => {
                   if (!isFoldedAt(end, i, fromIndex)) return row(i)
                   if (isFoldedAt(end, i - 1, fromIndex)) return null
@@ -221,19 +236,25 @@ export default function TripScreen() {
 
             {stats && (
               <View>
-                <Text style={{ paddingHorizontal: 4, paddingBottom: 8, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('trip.details')}</Text>
-                <Text style={{ backgroundColor: c.surface, borderRadius: 16, padding: SPACE.gutter, color: c.label, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{stats}</Text>
+                <Text style={{ paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s, color: c.label, ...TYPE.section }}>{t('trip.details')}</Text>
+                <Text style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, padding: SPACE.gutter, color: c.label, ...TYPE.body, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{stats}</Text>
               </View>
             )}
 
-            <View>
-              <Text style={{ paddingHorizontal: 4, paddingBottom: 8, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('common.map')}</Text>
+            <View
+              onLayout={(e) => {
+                mapTop.current = e.nativeEvent.layout.y
+                // (a short trip: in view without scrolling)
+                scrolled(0)
+              }}
+            >
+              <Text style={{ paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s, color: c.label, ...TYPE.section }}>{t('common.map')}</Text>
               {/* As on web: the trip's map in compact form (its vehicle, heading and stops as on the full map); tapping opens it */}
-              <View style={{ height: 260, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface }}>
-                {overlay && !leaving && <TransitMap compact paused={mapOpen} trip={overlay} bounds={bounds} />}
+              <View style={{ height: 260, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: c.surface }}>
+                {overlay && mapNear && !leaving && <TransitMap compact paused={mapOpen} trip={overlay} bounds={bounds} />}
                 <Pressable onPress={() => setMapOpen(true)} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
-                  <View style={{ position: 'absolute', right: 8, bottom: 8, borderRadius: 999, backgroundColor: c.surface, opacity: 0.92, paddingHorizontal: 12, paddingVertical: 4, elevation: 2 }}>
-                    <Text style={{ color: c.label, fontSize: 13, fontWeight: '600' }}>{t('map.tapToExplore')}</Text>
+                  <View style={{ position: 'absolute', right: 8, bottom: 8, borderRadius: RADIUS.pill, backgroundColor: c.surface, opacity: 0.92, paddingHorizontal: SPACE.m, paddingVertical: SPACE.xs, elevation: 2 }}>
+                    <Text style={{ color: c.label, ...TYPE.note, fontWeight: '600' }}>{t('map.tapToExplore')}</Text>
                   </View>
                 </Pressable>
               </View>
@@ -301,19 +322,19 @@ function TripStopRowView({
   return (
     <Pressable
       onPress={() => router.push(`/station/${encodeURIComponent(link.stationId)}${stationQuery(link)}` as never)}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: ROW, paddingLeft: referenceTime != null ? 8 : 12, paddingRight: 12, backgroundColor: pressed ? c.fill : undefined })}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: ROW, paddingLeft: referenceTime != null ? 8 : 12, paddingRight: SPACE.m, backgroundColor: pressed ? c.fill : undefined })}
     >
       {referenceTime != null && (
         <Arriving order={order} of={of} style={{ width: 30 }}>
           <Text
-            style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: c.secondary, opacity: dim }}
+            style={{ textAlign: 'right', fontFamily: 'monospace', ...TYPE.note, color: c.secondary, opacity: dim }}
             accessibilityLabel={relative != null ? t('trip.minutes', { n: relative }) : undefined}
           >
             {relative == null ? '' : `${relative}'`}
           </Text>
         </Arriving>
       )}
-      <View style={{ width: 28, height: ROW, marginRight: 6, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 28, height: ROW, marginRight: SPACE.xs, alignItems: 'center', justifyContent: 'center' }}>
         <TripLine top={lineTop} height={cut - lineTop} color={color} opacity={0.45} />
         <TripLine top={cut} height={lineBottom - cut} color={color} />
         <Arriving order={order} of={of} dot>
@@ -332,32 +353,32 @@ function TripStopRowView({
               top: ROW * vehicleProgress - 38,
               width: 28,
               height: 28,
-              borderRadius: 14,
+              borderRadius: RADIUS.pill,
               backgroundColor: c.surface,
               alignItems: 'center',
               justifyContent: 'center',
               elevation: 3,
             }}
           >
-            <CategoryIcon category={category} color={color} size={22} />
+            <CategoryIcon category={category} color={color} size={ICON.m} />
           </View>
         )}
       </View>
       <Arriving order={order} of={of} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
-        <Text numberOfLines={1} style={{ flex: 1, marginRight: 8, color: c.label, fontSize: 17, fontWeight: highlighted ? '700' : '400', opacity: dim }}>
+        <Text numberOfLines={1} style={{ flex: 1, marginRight: SPACE.s, color: c.label, ...TYPE.row, fontWeight: highlighted ? '700' : '400', opacity: dim }}>
           {s.stop.name ?? s.stop.stopId}
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, opacity: dim }} accessibilityLabel={t(statusLabel[status])}>
-          {waits && <Text style={{ fontSize: 12, color: tone, opacity: 0.75 }}>{formatTime(arrival)}</Text>}
-          {scheduled && <Struck text={formatTime(scheduled)} color={c.secondary} size={12} />}
-          <Text style={{ fontSize: 16, color: tone, fontWeight: status !== 'scheduled' ? '600' : '400', fontVariant: ['tabular-nums'] }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SPACE.xs, opacity: dim }} accessibilityLabel={t(statusLabel[status])}>
+          {waits && <Text style={{ ...TYPE.note, color: tone, opacity: 0.75 }}>{formatTime(arrival)}</Text>}
+          {scheduled && <Struck text={formatTime(scheduled)} color={c.secondary} />}
+          <Text style={{ ...TYPE.row, color: tone, fontWeight: status !== 'scheduled' ? '600' : '400', fontVariant: ['tabular-nums'] }}>
             {parts.hm}
-            {showSeconds && <Text style={{ fontSize: 11, opacity: 0.7 }}>:{parts.s}</Text>}
+            {showSeconds && <Text style={{ ...TYPE.tag, opacity: 0.7 }}>:{parts.s}</Text>}
           </Text>
-          {status !== 'scheduled' && <LiveIcon size={14} color={tone} label={t('trip.realtime')} />}
+          {status !== 'scheduled' && <LiveIcon size={ICON.xs} color={tone} label={t('trip.realtime')} />}
         </View>
         {/* web: h-4 w-4 text-secondary/60, opacity-45 once passed */}
-        <ChevronIcon size={16} color={c.secondary} style={{ marginLeft: 2, opacity: passed ? 0.27 : 0.6 }} />
+        <ChevronIcon size={ICON.s} color={c.secondary} style={{ marginLeft: 2, opacity: passed ? 0.27 : 0.6 }} />
       </Arriving>
     </Pressable>
   )
@@ -368,14 +389,14 @@ const toneOf = (c: Colors, s: RealtimeStatus) => (s === 'onTime' ? c.live : s ==
 /** Loading state shaped like the real page; with the tapped row's line and destination already filled in (as the card's first row) */
 function TripSkeleton({ c, preview }: { c: Colors; preview: TripPreview | null }) {
   const t = useT()
-  const bar = (width: number | `${number}%`, height = 16) => <View style={{ width, height, borderRadius: 6, backgroundColor: c.fill }} />
+  const bar = (width: number | `${number}%`, height = 16) => <View style={{ width, height, borderRadius: RADIUS.small, backgroundColor: c.fill }} />
   return (
     <>
-      <View style={{ backgroundColor: c.surface, borderRadius: 16, padding: SPACE.gutter, gap: 10 }}>
+      <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, padding: SPACE.gutter, gap: SPACE.s }}>
         {preview ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s }}>
             {preview.route ? <RouteBadge route={preview.route} /> : bar(48, 24)}
-            {preview.headsign ? <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700', lineHeight: 24 }}>{t('trip.headsign', { to: preview.headsign })}</Text> : bar('50%', 24)}
+            {preview.headsign ? <Text style={{ flex: 1, color: c.label, ...TYPE.section }}>{t('trip.headsign', { to: preview.headsign })}</Text> : bar('50%', 24)}
           </View>
         ) : (
           <>
@@ -386,11 +407,11 @@ function TripSkeleton({ c, preview }: { c: Colors; preview: TripPreview | null }
         {bar('50%')}
         {bar('33%')}
       </View>
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: SPACE.s }}>
         {bar(96, 22)}
-        <View style={{ backgroundColor: c.surface, borderRadius: 16, paddingVertical: 8 }}>
+        <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, paddingVertical: SPACE.s }}>
           {Array.from({ length: 8 }, (_, i) => (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, height: ROW, paddingHorizontal: SPACE.gutter }}>
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, height: ROW, paddingHorizontal: SPACE.gutter }}>
               <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.fill }} />
               <View style={{ flex: 1 }}>{bar(`${55 + ((i * 37) % 35)}%`)}</View>
               {bar(48)}

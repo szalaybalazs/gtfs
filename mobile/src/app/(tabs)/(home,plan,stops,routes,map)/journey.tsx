@@ -14,7 +14,7 @@ import Header from '../../../components/Header'
 import JourneyMap from '../../../components/JourneyMap'
 import JourneyTimeline from '../../../components/JourneyTimeline'
 import { journeyFollow } from '../../../lib/tripFollow'
-import { SPACE, useColors } from '../../../theme'
+import { RADIUS, SPACE, TYPE, useColors } from '../../../theme'
 
 /** One planned journey as it stands now: its legs and vehicles on the map, and as a timeline (web's JourneyPage) */
 export default function JourneyScreen() {
@@ -32,12 +32,12 @@ export default function JourneyScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={`${clock(baseMs, j.departure)} – ${clock(baseMs, j.arrival)} · ${durationText(t, j.arrival - j.departure)}`} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 32, gap: SPACE.section }}>
-        <View style={{ height: 220, borderRadius: 16, overflow: 'hidden', backgroundColor: c.surface }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}>
+        <View style={{ height: 220, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: c.surface }}>
           <JourneyMap live={live} />
           <Pressable onPress={() => setMapOpen(true)} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
-            <View style={{ position: 'absolute', right: 8, bottom: 8, borderRadius: 999, backgroundColor: c.surface, opacity: 0.92, paddingHorizontal: 12, paddingVertical: 4, elevation: 2 }}>
-              <Text style={{ color: c.label, fontSize: 13, fontWeight: '600' }}>{t('map.tapToExplore')}</Text>
+            <View style={{ position: 'absolute', right: 8, bottom: 8, borderRadius: RADIUS.pill, backgroundColor: c.surface, opacity: 0.92, paddingHorizontal: SPACE.m, paddingVertical: SPACE.xs, elevation: 2 }}>
+              <Text style={{ color: c.label, ...TYPE.note, fontWeight: '600' }}>{t('map.tapToExplore')}</Text>
             </View>
           </Pressable>
         </View>
@@ -50,9 +50,9 @@ export default function JourneyScreen() {
               router.back()
             }}
             accessibilityRole="button"
-            style={({ pressed }) => ({ borderRadius: 14, backgroundColor: c.accent, paddingVertical: 14, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => ({ borderRadius: RADIUS.control, backgroundColor: c.accent, paddingVertical: SPACE.m, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}
           >
-            <Text style={{ color: '#ffffff', fontSize: 17, fontWeight: '600' }}>{t('journey.start')}</Text>
+            <Text style={{ color: '#ffffff', ...TYPE.row, fontWeight: '600' }}>{t('journey.start')}</Text>
           </Pressable>
         )}
         <JourneyTimeline live={live} />

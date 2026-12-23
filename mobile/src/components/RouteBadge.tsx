@@ -5,6 +5,7 @@ import { hasSnow, withoutSnow } from '@gone/shared/snow'
 import { View } from 'react-native'
 import { Text } from './Text'
 import SnowIcon from './SnowIcon'
+import { useCanvasEdge } from '../theme'
 import { textScale, useTextScale } from './Text'
 
 const SIZES = { sm: 24, lg: 32 } as const
@@ -21,11 +22,15 @@ function RouteBadge({
   route,
   size = 'sm',
   fit = false,
+  onCanvas,
 }: {
   route: Pick<RouteSummary, 'shortName' | 'routeId' | 'color' | 'textColor'>
   size?: 'sm' | 'lg'
   fit?: boolean
+  /** It stands on the page itself, not on a card (`useCanvasEdge`) */
+  onCanvas?: boolean
 }) {
+  const edge = useCanvasEdge(route.color, onCanvas)
   // The badge grows with the phone's text size, and its text is sized by the badge alone: so it stays in the middle (T-72)
   const s = SIZES[size] * useTextScale()
   const full = route.shortName ?? route.routeId
@@ -48,6 +53,7 @@ function RouteBadge({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
+        ...edge,
       }}
     >
       <Text

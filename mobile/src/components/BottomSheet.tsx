@@ -1,33 +1,50 @@
+import { useT } from '@gone/shared/i18n'
 import { router } from 'expo-router'
 import { useCallback, useEffect, useRef, type ReactNode } from 'react'
-import type { StyleProp, ViewStyle } from 'react-native'
+import { Pressable, useWindowDimensions, View } from 'react-native'
 import { sheetStore } from '../lib/sheet'
+import { RADIUS, SPACE, TYPE, useColors } from '../theme'
+import { Text } from './Text'
+
+type Close = (then?: () => void) => void
+type Props = {
+  onClose: () => void
+  /** Its name at the top (a text, or whatever stands there); without one there is only the handle */
+  title?: ReactNode | ((close: Close) => ReactNode)
+  /** The whole height, whatever is in it: for texts and searches. Otherwise as tall as its content, up to 85 % */
+  full?: boolean
+  children: (close: Close) => ReactNode
+}
 
 /**
- * A sheet from the bottom, the system's own: it opens the `/sheet` page (a `formSheet`, as tall as its content, dragged
- * down or Back to close) and leaves its content in `sheetStore` for that page to draw. Mount it to open; `onClose` is
- * called once it is gone, however it went. Inside, call `close` (not `onClose`), optionally doing something after.
+ * A sheet from the bottom, the system's own: it opens the `/sheet` page (a `formSheet`, dragged down or Back to close) and
+ * leaves its content in `sheetStore` for that page to draw. Mount it to open; `onClose` is called once it is gone, however
+ * it went. Inside, call `close` (not `onClose`), optionally doing something after. Every sheet has the same frame: handle,
+ * title clear of the round corners, "Done".
  */
-export default function BottomSheet({ onClose, style, children }: { onClose: () => void; style?: StyleProp<ViewStyle>; children: (close: (then?: () => void) => void) => ReactNode }) {
+export default function BottomSheet(props: Props) {
   const after = useRef<(() => void) | undefined>(undefined)
-  const latest = useRef({ onClose, children, style })
-  latest.current = { onClose, children, style }
+  const latest = useRef(props)
+  latest.current = props
   const gone = useRef(false)
-  const close = useCallback((then?: () => void) => {
+  const close = useCallback<Close>((then) => {
     if (gone.current) return
     after.current = then
     if (router.canGoBack()) router.back()
   }, [])
-  // The page is gone (closed here, dragged down, Back): tell the owner, once
-  const left = useCallback(() => {
-    if (gone.current) return
-    gone.current = true
-    sheetStore.set(null)
-    ;(after.current ?? latest.current.onClose)()
-  }, [])
+  const show = useCallback(() => {
+    // The page is gone (closed here, dragged down, Back): tell the owner, once
+    const onClose = () => {
+      if (gone.current) return
+      gone.current = true
+      sheetStore.set(null)
+      ;(after.current ?? latest.current.onClose)()
+    }
+    sheetStore.set({ render: () => <Frame {...latest.current} close={close} />, onClose })
+  }, [close])
   useEffect(() => {
-    sheetStore.set({ render: () => latest.current.children(close), style: latest.current.style, onClose: left })
-    router.push('/sheet')
+    show()
+    router.push(latest.current.full ? '/sheet-full' : '/sheet')
     return () => {
       // Unmounted by its owner while still open: take the page away too
       if (!gone.current) {
@@ -36,11 +53,36 @@ export default function BottomSheet({ onClose, style, children }: { onClose: () 
         if (router.canGoBack()) router.back()
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [show])
   // The owner drew again (its state changed): so does the sheet
   useEffect(() => {
-    if (!gone.current && sheetStore.get()) sheetStore.set({ render: () => latest.current.children(close), style: latest.current.style, onClose: left })
+    if (!gone.current && sheetStore.get()) show()
   })
   return null
+}
+
+function Frame({ title, full, children, close }: Props & { close: Close }) {
+  const t = useT()
+  const c = useColors()
+  const { height } = useWindowDimensions()
+  return (
+    <View style={{ flex: full ? 1 : undefined, maxHeight: full ? undefined : height * 0.85, overflow: 'hidden', backgroundColor: c.canvas, borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingTop: SPACE.xl }}>
+      <Grabber />
+      {title != null && (
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.m, paddingHorizontal: SPACE.xl, paddingTop: SPACE.xs, paddingBottom: SPACE.m }}>
+          <View style={{ flex: 1, minWidth: 0 }}>{typeof title === 'string' ? <Text style={{ color: c.label, ...TYPE.title }}>{title}</Text> : typeof title === 'function' ? title(close) : title}</View>
+          <Pressable onPress={() => close()} hitSlop={12} accessibilityRole="button" style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+            <Text style={{ color: c.accent, ...TYPE.row, lineHeight: TYPE.title.lineHeight, fontWeight: '600' }}>{t('common.done')}</Text>
+          </Pressable>
+        </View>
+      )}
+      {children(close)}
+    </View>
+  )
+}
+
+/** The handle every sheet is dragged by */
+export function Grabber() {
+  const c = useColors()
+  return <View style={{ position: 'absolute', top: SPACE.s, alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: c.separator }} />
 }

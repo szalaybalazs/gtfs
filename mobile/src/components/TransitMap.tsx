@@ -40,7 +40,6 @@ import {
   Images,
   Layer,
   Map,
-  NativeUserLocation,
   type CameraRef,
   type LngLatBounds,
   type MapRef,
@@ -50,7 +49,7 @@ import { stationsNear, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as Location from 'expo-location'
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BackHandler, Pressable, View, type NativeSyntheticEvent } from 'react-native'
 import { Text } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -59,12 +58,13 @@ import { tripStopFeatures } from '../lib/mapFeatures'
 import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
 import { useStable } from '../lib/useStable'
-import { SPACE, useColors, type Colors } from '../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors, type Colors } from '../theme'
 import { CloseIcon, LayersIcon, LocationIcon } from './Icons'
 import LayersMenu from './LayersMenu'
 import MapCard from './map/MapCard'
 import StopLayers from './map/StopLayers'
 import VehicleLayers from './map/VehicleLayers'
+import You from './map/You'
 import StopInfoCard from './StopInfoCard'
 import VehicleInfoCard, { DelayStatus } from './VehicleInfoCard'
 
@@ -115,7 +115,9 @@ const viewOf = (e: ViewStateChangeEvent): MapView => {
  * `compact`: the small preview in a page (web's compact TransitMap): fitted to `bounds` with a 24 px margin, no gestures, no
  * taps, no buttons or cards. The vehicle and stops look exactly as on the full map.
  */
-export default function TransitMap({
+export default memo(TransitMap)
+
+function TransitMap({
   trip,
   bounds,
   onClose,
@@ -509,14 +511,14 @@ export default function TransitMap({
 
           <VehicleLayers vehicles={vehicles} selected={selected} tripId={trip?.tripId} full={fullVehicles} onPress={compact ? undefined : stableTapVehicle} />
 
-          {geo.coords && <NativeUserLocation />}
+          <You at={geo.coords} still={compact} />
         </Map>
       )}
 
       {/* Top: ✕ for a map opened over a page, and a trip's "show everything" (none in the compact preview) */}
       {!compact && onClose && (
         <RoundButton onPress={onClose} label={t('map.close')} style={{ position: 'absolute', top: insets.top + 12, right: 12 }} c={c}>
-          <CloseIcon size={20} color={c.label} />
+          <CloseIcon size={ICON.m} color={c.label} />
         </RoundButton>
       )}
       {trip && !compact && (
@@ -528,27 +530,27 @@ export default function TransitMap({
             position: 'absolute',
             top: insets.top + 12,
             left: 12,
-            borderRadius: 999,
-            paddingHorizontal: 16,
-            paddingVertical: 10,
+            borderRadius: RADIUS.pill,
+            paddingHorizontal: SPACE.gutter,
+            paddingVertical: SPACE.s,
             backgroundColor: showAll ? c.accent : c.surface,
             elevation: 4,
             opacity: pressed ? 0.7 : 1,
           })}
         >
-          <Text style={{ color: showAll ? '#ffffff' : c.label, fontSize: 15, fontWeight: '600' }}>{showAll ? t('map.onlyThisTrip') : t('map.showEverything')}</Text>
+          <Text style={{ color: showAll ? '#ffffff' : c.label, ...TYPE.body, fontWeight: '600' }}>{showAll ? t('map.onlyThisTrip') : t('map.showEverything')}</Text>
         </Pressable>
       )}
 
       {/* Right: layers and your location; above the card when one is open */}
-      {!compact && <View style={{ position: 'absolute', right: 16, bottom: (cardOpen ? cardHeight : 0) + 16 + (onClose ? insets.bottom : 0), gap: 12, alignItems: 'center' }}>
+      {!compact && <View style={{ position: 'absolute', right: 16, bottom: (cardOpen ? cardHeight : 0) + 16 + (onClose ? insets.bottom : 0), gap: SPACE.m, alignItems: 'center' }}>
         {showAll && (
           <RoundButton onPress={() => setLayersOpen((v) => !v)} label={t('layers.title')} c={c}>
-            <LayersIcon size={20} color={layersOpen ? c.accent : c.label} />
+            <LayersIcon size={ICON.m} color={layersOpen ? c.accent : c.label} />
           </RoundButton>
         )}
         <RoundButton onPress={locate} label={t('map.showMyLocation')} c={c}>
-          <LocationIcon filled={!!geo.coords} size={20} color={c.accent} style={{ opacity: geo.loading ? 0.5 : 1 }} />
+          <LocationIcon filled={!!geo.coords} size={ICON.m} color={c.accent} style={{ opacity: geo.loading ? 0.5 : 1 }} />
         </RoundButton>
       </View>}
       {layersOpen && showAll && !compact && <LayersMenu style={{ position: 'absolute', right: 76, bottom: (cardOpen ? cardHeight : 0) + 16 }} />}
@@ -575,7 +577,7 @@ export function RoundButton({ onPress, label, children, style, c }: { onPress: (
       accessibilityLabel={label}
       hitSlop={4}
       style={({ pressed }) => [
-        { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface, elevation: 4, opacity: pressed ? 0.7 : 1 },
+        { width: 48, height: 48, borderRadius: RADIUS.sheet, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface, elevation: 4, opacity: pressed ? 0.7 : 1 },
         style,
       ]}
     >
@@ -596,9 +598,9 @@ export function StopCard({ stop: s, qc }: CardProps & { stop: StopSelection }) {
   return (
       <StopInfoCard name={s.name} headsigns={s.headsigns} routes={s.routes} note={s.platforms != null ? t('card.stops', { n: s.platforms }) : undefined} compact={s.platforms != null}>
         {s.time && (
-          <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-            <Text style={{ color: tone, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{formatTime(s.time.time)}</Text>
-            {s.time.status !== 'scheduled' && <LiveIcon size={14} color={tone} />}
+          <View style={{ marginTop: SPACE.xs, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs }}>
+            <Text style={{ color: tone, ...TYPE.body, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{formatTime(s.time.time)}</Text>
+            {s.time.status !== 'scheduled' && <LiveIcon size={ICON.xs} color={tone} />}
           </View>
         )}
       </StopInfoCard>
@@ -608,8 +610,7 @@ export function StopCard({ stop: s, qc }: CardProps & { stop: StopSelection }) {
 export function VehicleCard({ v, qc }: CardProps & { v: VehiclePosition }) {
   const t = useT()
   const c = useColors()
-  // Ticks every second, so the age counts up between refreshes
-  const now = useNow(1_000)
+  const now = useNow(10_000)
   const tripId = v.trip?.tripId ?? null
   const serviceDate = serviceDateOf(v.tripStartDate)
   const active = useActive()
@@ -629,9 +630,8 @@ export function VehicleCard({ v, qc }: CardProps & { v: VehiclePosition }) {
   const via = useScheduleVia(tripId, serviceDate, trip.data?.trip?.stops, v.trip?.route?.routeId ?? trip.data?.trip?.route?.routeId)
   // The trip page reads the same query, so both show the same age
   const reported = trip.data?.trip?.vehicle?.timestamp ?? v.timestamp
-  const age = reported ? Math.max(0, (now.getTime() - new Date(reported).getTime()) / 1000) : null
   return (
-      <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: 8 }}>
+      <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: SPACE.s }}>
         <VehicleInfoCard
           bare
           route={v.trip?.route}
@@ -641,9 +641,9 @@ export function VehicleCard({ v, qc }: CardProps & { v: VehiclePosition }) {
           wheelchair={trip.data?.trip?.vehicle?.vehicleWheelchairAccessible}
           via={tripId ? via : null}
           status={trip.data?.trip ? <DelayStatus delay={delay} /> : null}
-          age={age}
+          reportedAt={reported ? new Date(reported).getTime() : null}
         >
-          {age == null && <Text style={{ marginTop: 6, color: c.secondary, fontSize: 15 }}>{t('trip.positionUnknown')}</Text>}
+          {!reported && <Text style={{ marginTop: SPACE.xs, color: c.secondary, ...TYPE.body }}>{t('trip.positionUnknown')}</Text>}
         </VehicleInfoCard>
       </View>
   )

@@ -14,7 +14,7 @@ import PickerSheet from '../../../components/PickerSheet'
 import { Message, Screen, Section } from '../../../components/Screen'
 import { useCompass, useHasCompass } from '../../../lib/useCompass'
 import { markFresh } from '../../../platform'
-import { useColors } from '../../../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../../../theme'
 
 /**
  * Nearby (from the Stops page): the platforms right around you and what leaves from them next, soonest first (web's NearbyDeparturesPage).
@@ -40,8 +40,8 @@ export default function Nearby() {
     setRefreshing(false)
   }
   const iconButton = (Glyph: ComponentType<IconProps>, label: string, onPress: () => void, on = false) => (
-    <Pressable onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
-      <Glyph size={24} color={on ? c.accent : c.label} />
+    <Pressable onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} style={({ pressed }) => ({ padding: SPACE.s, opacity: pressed ? 0.5 : 1 })}>
+      <Glyph size={ICON.l} color={on ? c.accent : c.label} />
     </Pressable>
   )
 
@@ -66,7 +66,7 @@ export default function Nearby() {
           </Section>
         )}
         {pointing && here && (
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: SPACE.s }}>
             <AimMap here={here} spots={spots} heading={heading} range={range} angle={angle} />
             <Pressable
               onPress={toggleFreeze}
@@ -76,23 +76,23 @@ export default function Nearby() {
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 8,
-                paddingVertical: 12,
-                borderRadius: 999,
+                gap: SPACE.s,
+                paddingVertical: SPACE.m,
+                borderRadius: RADIUS.pill,
                 backgroundColor: frozen ? c.accent : c.fill,
                 opacity: pressed ? 0.6 : 1,
               })}
             >
-              <SnowIcon size={20} color={frozen ? '#fff' : c.label} style={{ transform: [{ rotate: frozen ? '90deg' : '0deg' }, { scale: frozen ? 1.1 : 1 }] }} />
-              <Text style={{ color: frozen ? '#fff' : c.label, fontSize: 15, fontWeight: '600' }}>{t(frozen ? 'nearbyDep.unfreeze' : 'nearbyDep.freeze')}</Text>
+              <SnowIcon size={ICON.m} color={frozen ? '#fff' : c.label} style={{ transform: [{ rotate: frozen ? '90deg' : '0deg' }, { scale: frozen ? 1.1 : 1 }] }} />
+              <Text style={{ color: frozen ? '#fff' : c.label, ...TYPE.body, fontWeight: '600' }}>{t(frozen ? 'nearbyDep.unfreeze' : 'nearbyDep.freeze')}</Text>
             </Pressable>
           </View>
         )}
         <Section
           title={t('nearbyDep.title')}
           trailing={
-            <Pressable onPress={location.request} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('nearby.update')} style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.5 : 1 })}>
-              <LocationIcon filled={!!here} size={20} color={c.accent} style={{ opacity: location.loading ? 0.5 : 1 }} />
+            <Pressable onPress={location.request} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('nearby.update')} style={({ pressed }) => ({ padding: SPACE.xs, opacity: pressed ? 0.5 : 1 })}>
+              <LocationIcon filled={!!here} size={ICON.m} color={c.accent} style={{ opacity: location.loading ? 0.5 : 1 }} />
             </Pressable>
           }
         >

@@ -5,19 +5,30 @@ import { addRecentPlace, useRecentPlaces, type PlanEnd, type PlanPlace } from '@
 import type { Coords } from '@gone/shared/platform'
 import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react'
-import { Keyboard, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native'
+import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native'
 import { Text, TextInput } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
+import BottomSheet from './BottomSheet'
 import { ClockIcon, LocationIcon, MapIcon, PinIcon, SearchIcon } from './Icons'
 import LineBadges from './LineBadges'
 import PointPicker from './PointPicker'
 
+type Props = { title: string; here: Coords | null; /** The place this end has now: the map opens there */ chosen: PlanPlace | null; onPick: (end: PlanEnd) => void; onClose: () => void }
+
 /**
- * Full-screen choice of one end of a journey: the device's position, places picked lately, addresses and places
+ * The choice of one end of a journey, in a sheet of the whole height: the device's position, places picked lately, addresses and places
  * (OpenStreetMap's, see shared placeSearch.ts), and stop groups by name under them. Web's PlacePicker.
  */
-export default function PlacePicker({ title, here, chosen, onPick, onClose }: { title: string; here: Coords | null; /** The place this end has now: the map opens there */ chosen: PlanPlace | null; onPick: (end: PlanEnd) => void; onClose: () => void }) {
+export default function PlacePicker(props: Props) {
+  return (
+    <BottomSheet full title={props.title} onClose={props.onClose}>
+      {() => <Places {...props} />}
+    </BottomSheet>
+  )
+}
+
+function Places({ title, here, chosen, onPick }: Props) {
   const t = useT()
   const c = useColors()
   const insets = useSafeAreaInsets()
@@ -43,14 +54,14 @@ export default function PlacePicker({ title, here, chosen, onPick, onClose }: { 
       onPress={onPress}
       android_ripple={{ color: c.fill }}
       accessibilityRole="button"
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.gutter, ...ROW, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}
     >
       {icon}
       <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
     </Pressable>
   )
   const name = (s: string, bold = false) => (
-    <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, fontWeight: bold ? '500' : '400' }}>
+    <Text numberOfLines={1} style={{ color: c.label, ...TYPE.row, fontWeight: bold ? '500' : '400' }}>
       {s}
     </Text>
   )
@@ -59,25 +70,25 @@ export default function PlacePicker({ title, here, chosen, onPick, onClose }: { 
     <>
       {name(p.name)}
       {!!p.detail && (
-        <Text numberOfLines={1} style={{ color: c.secondary, fontSize: 13 }}>
+        <Text numberOfLines={1} style={{ color: c.secondary, ...TYPE.note }}>
           {p.detail}
         </Text>
       )}
     </>
   )
-  const card = { backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' } as const
+  const card = { backgroundColor: c.surface, borderRadius: RADIUS.card, overflow: 'hidden' } as const
   const stopList = shownStations.length > 0 && (
     <View style={card}>
       {shownStations.map((s, i) =>
         row(
           s.stationId,
           i,
-          <PinIcon size={20} color={c.secondary} />,
+          <PinIcon size={ICON.m} color={c.secondary} />,
           () => pick({ name: s.name, lat: s.lat, lon: s.lon, stationId: s.stationId }),
           <>
             {name(s.name, true)}
             {/* Its lines tell stops of the same name apart */}
-            <View style={{ marginTop: 4 }}>
+            <View style={{ marginTop: SPACE.xs }}>
               <LineBadges routes={s.routes.filter(Boolean)} />
             </View>
           </>,
@@ -87,33 +98,27 @@ export default function PlacePicker({ title, here, chosen, onPick, onClose }: { 
   )
   const addresses = !!query && (places.length > 0 || first) && (
     <View>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 4, paddingBottom: 6 }}>
-        <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '600', textTransform: 'uppercase' }}>{t('plan.addresses')}</Text>
-        {osm && <Text style={{ color: c.secondary, fontSize: 13 }}>© OpenStreetMap</Text>}
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: SPACE.xs, paddingBottom: SPACE.xs }}>
+        <Text style={{ color: c.secondary, ...TYPE.note, fontWeight: '600', textTransform: 'uppercase' }}>{t('plan.addresses')}</Text>
+        {osm && <Text style={{ color: c.secondary, ...TYPE.note }}>© OpenStreetMap</Text>}
       </View>
       <View style={card}>
         {first &&
           Array.from({ length: PLACE_ROWS }, (_, i) => (
             <View key={i} style={{ height: 62, justifyContent: 'center', paddingHorizontal: SPACE.gutter }}>
-              <View style={{ width: '65%', height: 16, borderRadius: 6, backgroundColor: c.fill }} />
+              <View style={{ width: '65%', height: 16, borderRadius: RADIUS.small, backgroundColor: c.fill }} />
             </View>
           ))}
-        {places.slice(0, layout.addresses).map((p, i) => row(`${p.name}|${p.detail ?? ''}`, i, <PinIcon size={20} color={c.accent} />, () => pick(p), place(p)))}
+        {places.slice(0, layout.addresses).map((p, i) => row(`${p.name}|${p.detail ?? ''}`, i, <PinIcon size={ICON.m} color={c.accent} />, () => pick(p), place(p)))}
       </View>
     </View>
   )
   return (
-    <Modal animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.canvas, paddingTop: insets.top }}>
-        <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>
-            <Text style={{ color: c.label, fontSize: 20, fontWeight: '700' }}>{title}</Text>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
-              <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
-            </Pressable>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: 10, paddingHorizontal: 10, gap: 6 }}>
-            <SearchIcon size={16} color={c.secondary} />
+    <>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: SPACE.s }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: RADIUS.control, paddingHorizontal: SPACE.s, gap: SPACE.xs }}>
+            <SearchIcon size={ICON.s} color={c.secondary} />
             <TextInput
               autoFocus
               value={text}
@@ -122,37 +127,37 @@ export default function PlacePicker({ title, here, chosen, onPick, onClose }: { 
               placeholderTextColor={c.secondary}
               autoCorrect={false}
               returnKeyType="search"
-              style={{ flex: 1, color: c.label, fontSize: 17, paddingVertical: 8 }}
+              style={{ flex: 1, color: c.label, ...TYPE.row, paddingVertical: SPACE.s }}
             />
           </View>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 8, paddingBottom: insets.bottom + 16, gap: SPACE.gutter }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: insets.bottom + SPACE.l, gap: SPACE.gutter }}>
           {!query && (
             <View style={card}>
-              {row('here', 0, <LocationIcon size={20} color={c.accent} />, () => onPick('here'), name(t('plan.myLocation'), true))}
+              {row('here', 0, <LocationIcon size={ICON.m} color={c.accent} />, () => onPick('here'), name(t('plan.myLocation'), true))}
               {row(
                 'map',
                 1,
-                <MapIcon size={20} color={c.accent} />,
+                <MapIcon size={ICON.m} color={c.accent} />,
                 () => {
                   Keyboard.dismiss()
                   setOnMap(true)
                 },
                 name(t('plan.onMap'), true),
               )}
-              {recent.map((p, i) => row(`${p.stationId ?? ''}|${p.name}|${p.lat}|${p.lon}`, i + 2, <ClockIcon size={20} color={c.secondary} label={t('plan.recent')} />, () => pick(p), place(p)))}
+              {recent.map((p, i) => row(`${p.stationId ?? ''}|${p.name}|${p.lat}|${p.lon}`, i + 2, <ClockIcon size={ICON.m} color={c.secondary} label={t('plan.recent')} />, () => pick(p), place(p)))}
             </View>
           )}
           {addresses}
           {stopList}
-          {!!query && failed && <Text style={{ textAlign: 'center', color: c.secondary, fontSize: 13 }}>{t('plan.addressesFailed')}</Text>}
+          {!!query && failed && <Text style={{ textAlign: 'center', color: c.secondary, ...TYPE.note }}>{t('plan.addressesFailed')}</Text>}
           {/* Not while the places are still being asked for: they may yet match */}
           {!!query && stations.length === 0 && places.length === 0 && !pending && !failed && (
-            <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>{t('plan.noMatch', { q: query })}</Text>
+            <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>{t('plan.noMatch', { q: query })}</Text>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
       {onMap && <PointPicker title={title} start={chosen ?? here} onPick={pick} onClose={() => setOnMap(false)} />}
-    </Modal>
+    </>
   )
 }

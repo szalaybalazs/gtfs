@@ -5,7 +5,7 @@ import { useMemo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { Text } from './Text'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
-import { useColors } from '../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import CategoryIcon from './CategoryIcon'
 
 export type { CategoryKey }
@@ -30,12 +30,12 @@ export default function CategoryChips({
   const c = useColors()
   // Which types to offer and each one's colour: shared routesList.ts
   const chips = useMemo(() => categoryChips(routes, keep), [routes, keep])
-  const chip = (on: boolean, bg: string) => ({ flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6, borderRadius: 999, paddingVertical: 5, backgroundColor: on ? bg : c.fill })
+  const chip = (on: boolean, bg: string) => ({ flexDirection: 'row' as const, alignItems: 'center' as const, gap: SPACE.xs, borderRadius: RADIUS.pill, paddingVertical: SPACE.xs, backgroundColor: on ? bg : c.fill })
 
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      <Pressable onPress={() => onChange(null)} style={[chip(!value, c.accent), { paddingHorizontal: 12 }]} accessibilityRole="button" accessibilityState={{ selected: !value }}>
-        <Text style={{ color: !value ? '#ffffff' : c.label, fontSize: 14, fontWeight: '500' }}>{t('routes.all')}</Text>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.s }}>
+      <Pressable onPress={() => onChange(null)} style={[chip(!value, c.accent), { paddingHorizontal: SPACE.m }]} accessibilityRole="button" accessibilityState={{ selected: !value }}>
+        <Text style={{ color: !value ? '#ffffff' : c.label, ...TYPE.body, fontWeight: '500' }}>{t('routes.all')}</Text>
       </Pressable>
       {chips.map(({ category: x, color: bg, stripes }) => {
         const on = value === x.key
@@ -44,13 +44,13 @@ export default function CategoryChips({
           <Pressable
             key={x.key}
             onPress={() => onChange(x.key)}
-            style={[chip(on, bg), { paddingLeft: 6, paddingRight: 12, overflow: 'hidden' }]}
+            style={[chip(on, bg), { paddingLeft: SPACE.xs, paddingRight: SPACE.m, overflow: 'hidden' }]}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
           >
             {on && stripes && <Gradient colors={stripes} />}
-            <CategoryIcon category={x} size={18} color={on ? fg : undefined} />
-            <Text style={{ color: fg, fontSize: 14, fontWeight: '500' }}>{t(`category.${x.key}`)}</Text>
+            <CategoryIcon category={x} size={ICON.s} color={on ? fg : undefined} />
+            <Text style={{ color: fg, ...TYPE.body, fontWeight: '500' }}>{t(`category.${x.key}`)}</Text>
           </Pressable>
         )
       })}

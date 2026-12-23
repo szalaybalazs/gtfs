@@ -1,7 +1,7 @@
 import LiveIcon from './LiveIcon'
 import type { Departure } from '@gone/shared/api'
 import { hoursAndMinutes, isSparse } from '@gone/shared/countdown'
-import { departureReading, departureTime, sameReading, useDepartureRows } from '@gone/shared/departureRows'
+import { departureReading, departuresShown, departureTime, sameReading, useDepartureRows } from '@gone/shared/departureRows'
 import { dayBreaks, dayBreakTitle, type DayBreak } from '@gone/shared/dayBreaks'
 import { intlLocale, useT } from '@gone/shared/i18n'
 import { LINGER_S } from '@gone/shared/lookAhead'
@@ -9,7 +9,7 @@ import { prefetchTrip } from '@gone/shared/prefetch'
 import { realtimeStatus, statusLabel, type RealtimeStatus } from '@gone/shared/realtimeStatus'
 import { useShownMarks } from '@gone/shared/shownMarks'
 import { formatTime } from '@gone/shared/time'
-import { useNow } from '@gone/shared/useTimetable'
+import { useNowShown } from '@gone/shared/useTimetable'
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { memo, type ReactNode } from 'react'
@@ -17,11 +17,11 @@ import { ActivityIndicator, Pressable, View } from 'react-native'
 import { Text } from './Text'
 import Animated, { FadeIn, FadeInDown, FadeInUp, FadeOutUp, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
 import { rememberTrip } from '../lib/tripPreview'
-import { SPACE, useColors, type Colors } from '../theme'
+import { ICON, RADIUS, ROW, SPACE, TYPE, type Colors, useColors } from '../theme'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
 import Chevron from './Chevron'
-import { Icon, MarkIcon } from './Icons'
+import { MarkIcon } from './Icons'
 import { breakable } from '../lib/breakable'
 import Struck from './Struck'
 
@@ -80,7 +80,7 @@ export default function Departures({
 }) {
   const t = useT()
   const c = useColors()
-  const live = useNow(1_000)
+  const live = useNowShown((at) => departuresShown(departures, at, { linger }))
   const now = reference ?? live
   // Which rows stay after leaving, which are new and from which side they come: shared departureRows.ts
   const { rows, keys, enter } = useDepartureRows(departures, now, { includePast, show, linger })
@@ -91,10 +91,10 @@ export default function Departures({
   const nextDay = hours ? breaks.findIndex(Boolean) : -1
 
   let body: ReactNode
-  if (isPending) body = <ActivityIndicator style={{ padding: 24 }} color={c.secondary} />
+  if (isPending) body = <ActivityIndicator style={{ padding: SPACE.xl }} color={c.secondary} />
   else if (error && rows.length === 0)
     body = (
-      <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>
+      <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>
         {t('departures.loadError')}{' '}
         {onRetry && (
           <Text style={{ color: c.accent, fontWeight: '500' }} onPress={onRetry}>
@@ -103,7 +103,7 @@ export default function Departures({
         )}
       </Text>
     )
-  else if (rows.length === 0) body = <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>{empty ?? t('departures.empty')}</Text>
+  else if (rows.length === 0) body = <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>{empty ?? t('departures.empty')}</Text>
   else
     body = (
       // The first rows appear in place; only later changes animate
@@ -118,7 +118,7 @@ export default function Departures({
               exiting={leave}
             >
               {breaks[i] && <DayBanner dayBreak={breaks[i]} />}
-              <DepartureRow departure={d} now={now} last={i === rows.length - 1 || !!breaks[i + 1]} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} linger={linger} hours={sparse || (nextDay >= 0 && i >= nextDay)} />
+              <DepartureRow departure={d} now={now} last={i === rows.length - 1 || !!breaks[i + 1]} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} linger={linger} hours={sparse || (nextDay >= 0 && i >= nextDay) || departureTime(d) - now.getTime() >= 86_400_000} />
             </Animated.View>
           ))}
         </View>
@@ -139,11 +139,10 @@ export function DayBanner({ dayBreak }: { dayBreak: DayBreak }) {
   const t = useT()
   const c = useColors()
   return (
-    // As wide as the rows and in their type size, tinted with the accent (10%): not to be missed, and part of the list
-    <View accessibilityRole="header" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: SPACE.gutter, paddingVertical: 11, backgroundColor: `${c.accent}1A` }}>
-      <Icon name="Calendar" size={18} color={c.accent} />
-      <Text style={{ flex: 1, color: c.accent, fontSize: 17, fontWeight: '600' }}>{dayBreakTitle(dayBreak, t, intlLocale())}</Text>
-    </View>
+    // As wide as the rows, tinted with the accent (10%) so it isn't missed; a small heading that starts where the badges do
+    <Text accessibilityRole="header" style={{ paddingHorizontal: SPACE.gutter, paddingVertical: 6, backgroundColor: `${c.accent}1A`, color: c.accent, ...TYPE.note, fontWeight: '600' }}>
+      {dayBreakTitle(dayBreak, t, intlLocale())}
+    </Text>
   )
 }
 
@@ -153,7 +152,7 @@ export function LastDeparture({ at }: { at?: Date | null }) {
   const c = useColors()
   if (!at) return null
   return (
-    <Text style={{ paddingHorizontal: SPACE.gutter, paddingVertical: 10, borderTopWidth: 0.5, borderTopColor: c.separator, color: c.secondary, fontSize: 13 }}>
+    <Text style={{ paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.s, borderTopWidth: 0.5, borderTopColor: c.separator, color: c.secondary, ...TYPE.note }}>
       {t('dep.last', { time: formatTime(at) })}
     </Text>
   )
@@ -177,7 +176,7 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
   const delay = d.departureDelay ?? d.arrivalDelay
   const status = realtimeStatus(d.realtime, delay)
   const { value, unit, justLeft, left, last: still } = departureReading(d, now, { fixed, linger })
-  const far = hours ? hoursAndMinutes((time.getTime() - now.getTime()) / 1000, t) : null
+  const far = hours ? hoursAndMinutes((time.getTime() - now.getTime()) / 1000, t, now.getTime()) : null
   const tone = toneOf(c, status)
   return (
     <Pressable
@@ -193,49 +192,49 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
         flexDirection: 'row',
         alignItems: 'center',
         paddingLeft: SPACE.gutter,
-        paddingRight: 10,
-        paddingVertical: SPACE.row,
+        paddingRight: SPACE.s,
+        ...ROW,
         backgroundColor: mine ? `${c.accent}1a` : pressed ? c.fill : undefined,
         borderBottomWidth: last ? 0 : 0.5,
         borderBottomColor: c.separator,
       })}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, opacity: justLeft || left ? 0.45 : 1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s, flex: 1, opacity: justLeft || left ? 0.45 : 1 }}>
         {d.route && <RouteBadge route={d.route} />}
         <View style={{ flex: 1, minWidth: 0 }}>
-          {mine && <Text style={{ color: c.accent, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>{t('departures.yourTrip')}</Text>}
-          <Text numberOfLines={2} textBreakStrategy="simple" style={{ color: c.label, fontSize: 17, fontWeight: '500' }}>
+          {mine && <Text style={{ color: c.accent, ...TYPE.note, fontWeight: '600', textTransform: 'uppercase' }}>{t('departures.yourTrip')}</Text>}
+          <Text numberOfLines={2} textBreakStrategy="simple" style={{ color: c.label, ...TYPE.row, fontWeight: '500' }}>
             {breakable(d.headsign) ?? '—'}
           </Text>
           {/* The trip's marks (one size), then the time. Too narrow for both: the time moves under them as a whole */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, marginTop: 2 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.xs, marginTop: 2 }}>
             {d.terminates && (
-              <Text style={{ backgroundColor: c.fill, borderRadius: 6, paddingHorizontal: 6, color: c.secondary, fontSize: 12, fontWeight: '600', textTransform: 'uppercase' }}>
+              <Text style={{ backgroundColor: c.fill, borderRadius: RADIUS.small, paddingHorizontal: SPACE.xs, color: c.secondary, ...TYPE.note, fontWeight: '600', textTransform: 'uppercase' }}>
                 {t('departures.arrives')}
               </Text>
             )}
-            {d.frontDoor && shows('frontDoor') && <MarkIcon mark="frontDoor" size={16} color={c.secondary} label={t('legend.frontDoor')} />}
-            {d.onRequest && shows('demand') && <MarkIcon mark="demand" size={16} color={c.secondary} label={t('legend.demand')} />}
-            {d.wheelchairAccessible === 'AVAILABLE' && shows('lowFloor') && <MarkIcon mark="lowFloor" size={16} color={c.secondary} label={t('common.wheelchair')} />}
-            {d.bikesAllowed === 'ALLOWED' && shows('bikes') && <MarkIcon mark="bikes" size={16} color={c.secondary} label={t('common.bikes')} />}
+            {d.frontDoor && shows('frontDoor') && <MarkIcon mark="frontDoor" size={ICON.s} color={c.secondary} label={t('legend.frontDoor')} />}
+            {d.onRequest && shows('demand') && <MarkIcon mark="demand" size={ICON.s} color={c.secondary} label={t('legend.demand')} />}
+            {d.wheelchairAccessible === 'AVAILABLE' && shows('lowFloor') && <MarkIcon mark="lowFloor" size={ICON.s} color={c.secondary} label={t('common.wheelchair')} />}
+            {d.bikesAllowed === 'ALLOWED' && shows('bikes') && <MarkIcon mark="bikes" size={ICON.s} color={c.secondary} label={t('common.bikes')} />}
             {/* The scheduled time struck through when it differs, the real one coloured, the live mark: never apart */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, marginLeft: 2 }}>
               {(status === 'late' || status === 'early') && (
                 <Struck text={formatTime(new Date(time.getTime() - delay! * 1000))} color={c.secondary} />
               )}
-              <Text style={{ color: status === 'scheduled' ? c.secondary : tone, fontSize: 15, fontVariant: ['tabular-nums'] }} accessibilityLabel={`${formatTime(time)} ${t(statusLabel[status])}`}>
+              <Text style={{ color: status === 'scheduled' ? c.secondary : tone, ...TYPE.body, fontVariant: ['tabular-nums'] }} accessibilityLabel={`${formatTime(time)} ${t(statusLabel[status])}`}>
                 {formatTime(time)}
               </Text>
-              {status !== 'scheduled' && <LiveIcon size={14} color={tone} label={t(statusLabel[status])} />}
+              {status !== 'scheduled' && <LiveIcon size={ICON.xs} color={tone} label={t(statusLabel[status])} />}
             </View>
           </View>
         </View>
         {/* Countdown stays plain (grey once gone); colour lives on the time line. As on web: at least 56 wide, with a
             14 px gutter on its right that holds the live mark, so live and scheduled numbers line up; the chevron follows at once */}
-        <View style={{ alignItems: 'flex-end', minWidth: 56, paddingRight: 14 }}>
-          {status !== 'scheduled' && <LiveIcon size={12} color={c.secondary} style={{ position: 'absolute', top: 0, right: 0 }} />}
-          <RollingNumber value={far?.value ?? value} still={still} style={{ color: left ? c.secondary : c.label, fontSize: 24, fontWeight: '700' }} />
-          <Text style={{ color: c.secondary, fontSize: 11, fontWeight: '500' }}>{far ? far.under : t(unit)}</Text>
+        <View style={{ alignItems: 'flex-end', minWidth: 56, paddingRight: SPACE.m }}>
+          {status !== 'scheduled' && <LiveIcon size={ICON.xs} color={c.secondary} style={{ position: 'absolute', top: 0, right: 0 }} />}
+          <RollingNumber value={far?.value ?? value} still={still} style={{ color: left ? c.secondary : c.label, ...TYPE.title }} />
+          <Text style={{ color: c.secondary, ...TYPE.tag, fontWeight: '500' }}>{far ? far.under : t(unit)}</Text>
         </View>
       </View>
       <Chevron />

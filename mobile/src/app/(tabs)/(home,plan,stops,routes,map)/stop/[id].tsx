@@ -24,7 +24,7 @@ import StopInfoCard from '../../../../components/StopInfoCard'
 import Timetable from '../../../../components/Timetable'
 import { TimetableSwitch } from '../../../../components/ViewSwitch'
 import { markFresh } from '../../../../platform'
-import { SPACE, useColors } from '../../../../theme'
+import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../../../../theme'
 import Chevron from '../../../../components/Chevron'
 
 /** One platform (web's StopPage): its lines, then departures or the combined timetable (view=timetable). */
@@ -81,8 +81,8 @@ export default function StopPage() {
 
   const star =
     favoriteOptions.length > 0 ? (
-      <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('common.favourites')} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
-        <StarIcon filled={favorite} size={24} color={favorite ? c.accent : c.label} />
+      <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('common.favourites')} style={({ pressed }) => ({ padding: SPACE.s, opacity: pressed ? 0.5 : 1 })}>
+        <StarIcon filled={favorite} size={ICON.l} color={favorite ? c.accent : c.label} />
       </Pressable>
     ) : null
 
@@ -90,12 +90,12 @@ export default function StopPage() {
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header trailing={star} />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 4, paddingBottom: insets.bottom + 32, gap: SPACE.section }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.xs, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {query.isPending && (
           <Section>
-            <ActivityIndicator style={{ padding: 32 }} color={c.secondary} />
+            <ActivityIndicator style={{ padding: SPACE.xl }} color={c.secondary} />
           </Section>
         )}
         {query.isError && !stop && (
@@ -109,15 +109,15 @@ export default function StopPage() {
 
         {stop && (
           <>
-            <View style={{ gap: 12 }}>
+            <View style={{ gap: SPACE.m }}>
               <StopInfoCard name={stop.name ?? stopId} headsigns={stop.headsigns} routes={routes} updated={updated} />
               {/* The whole stop group, opened at this platform */}
               <Pressable
                 onPress={() => router.push(`/station/${encodeURIComponent(stopId)}?from=${encodeURIComponent(stopId)}`)}
                 android_ripple={{ color: c.fill }}
-                style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, borderRadius: 16, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.row }}
+                style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, borderRadius: RADIUS.card, paddingHorizontal: SPACE.gutter, ...ROW }}
               >
-                <Text style={{ flex: 1, color: c.secondary, fontSize: 15 }}>
+                <Text style={{ flex: 1, color: c.secondary, ...TYPE.body }}>
                   {t.rich('stop.everythingAt', { name: <Text style={{ color: c.label, fontWeight: '500' }}>{stop.name}</Text> })}
                 </Text>
                 <Chevron />
@@ -147,8 +147,8 @@ export default function StopPage() {
               />
             ) : (
               <View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 8 }}>
-                  <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('departures.title')}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s }}>
+                  <Text style={{ flex: 1, color: c.label, ...TYPE.section }}>{t('departures.title')}</Text>
                   <TimetableSwitch value={view} onChange={setView} />
                 </View>
                 <Timetable lines={routes.map((route) => ({ route, stopId }))} />

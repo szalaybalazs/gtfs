@@ -4,6 +4,7 @@ import '../platform'
 import { initLocale } from '@gone/shared/i18n'
 import { startSchedule } from '@gone/shared/schedule/store'
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { NavigationBar } from 'expo-navigation-bar'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
@@ -47,7 +48,9 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>
+        {/* Both follow the app's own theme, not the phone's */}
         <StatusBar style="auto" />
+        <NavigationBar style="auto" />
         {/* Every page lives inside the tabs ((tabs)/(home,plan,stops,routes,map)/…), so the tab bar stays */}
         <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
           <Stack.Screen name="(tabs)" />

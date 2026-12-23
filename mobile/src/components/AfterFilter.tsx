@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
 import { Text } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import { ClockIcon } from './Icons'
 
@@ -73,11 +73,11 @@ function NumberColumn({ count, value, onChange, align }: { count: number; value:
             ref.current?.scrollTo({ y: i * ITEM, animated: true })
             onChange(i)
           }}
-          style={{ height: ITEM, justifyContent: 'center', paddingHorizontal: 14, alignItems: align === 'right' ? 'flex-end' : 'flex-start' }}
+          style={{ height: ITEM, justifyContent: 'center', paddingHorizontal: SPACE.m, alignItems: align === 'right' ? 'flex-end' : 'flex-start' }}
         >
           <Text
             style={{
-              fontSize: 23,
+              ...TYPE.title,
               fontVariant: ['tabular-nums'],
               color: c.label,
               fontWeight: i === centre ? '600' : '400',
@@ -126,27 +126,26 @@ export function TimeSheet({ initial, onClose, onApply }: { initial: Date | null;
     })
   const dateText = new Date(`${day}T12:00:00`).toLocaleDateString(intlLocale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
   return (
-    <BottomSheet onClose={onClose} style={{ backgroundColor: c.canvas, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: SPACE.gutter, paddingTop: 12, paddingBottom: insets.bottom + 16 }}>
-      {(close) => (
-        <>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingBottom: 8 }}>
-            <Pressable onPress={() => close(() => (onApply(null), onClose()))} hitSlop={10}>
-              <Text style={{ color: c.accent, fontSize: 17 }}>{t('after.now')}</Text>
-            </Pressable>
-            <Pressable onPress={() => close()} hitSlop={10}>
-              <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.done')}</Text>
-            </Pressable>
-          </View>
-
+    <BottomSheet
+      onClose={onClose}
+      title={(close) => (
+        // "Now" where the others have their name: it is the choice most come for
+        <Pressable onPress={() => close(() => (onApply(null), onClose()))} hitSlop={12} style={{ alignSelf: 'flex-start' }}>
+          <Text style={{ color: c.accent, ...TYPE.row, lineHeight: TYPE.title.lineHeight }}>{t('after.now')}</Text>
+        </Pressable>
+      )}
+    >
+      {() => (
+        <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: insets.bottom + SPACE.l }}>
           {/* The columns: a grey band marks the selected row. Hours and minutes turn independently. */}
           <View style={{ flexDirection: 'row', alignSelf: 'center', width: 224, alignItems: 'center' }}>
-            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: ITEM * Math.floor(VISIBLE / 2), height: ITEM, borderRadius: 10, backgroundColor: c.fill }} />
+            <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: ITEM * Math.floor(VISIBLE / 2), height: ITEM, borderRadius: RADIUS.control, backgroundColor: c.fill }} />
             <NumberColumn count={24} value={h} onChange={(v) => apply(day, v, m)} align="right" />
-            <Text style={{ color: c.label, fontSize: 23, fontWeight: '500' }}>:</Text>
+            <Text style={{ color: c.label, ...TYPE.title, fontWeight: '500' }}>:</Text>
             <NumberColumn count={60} value={m} onChange={(v) => apply(day, h, v)} align="left" />
           </View>
 
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
+          <View style={{ flexDirection: 'row', gap: SPACE.s, marginTop: SPACE.l }}>
             {days.map((d, i) => {
               // A day picked in the date row takes the third pill's place
               const other = custom && i === 2
@@ -157,9 +156,9 @@ export function TimeSheet({ initial, onClose, onApply }: { initial: Date | null;
                   onPress={() => apply(d, h, m)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
-                  style={{ flex: 1, alignItems: 'center', borderRadius: 999, paddingVertical: 10, backgroundColor: on ? c.accent : c.fill }}
+                  style={{ flex: 1, alignItems: 'center', borderRadius: RADIUS.pill, paddingVertical: SPACE.s, backgroundColor: on ? c.accent : c.fill }}
                 >
-                  <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '600', color: on ? '#fff' : c.label }}>
+                  <Text numberOfLines={1} style={{ ...TYPE.body, fontWeight: '600', color: on ? '#fff' : c.label }}>
                     {other ? t('after.otherDay') : dayLabel(d, days, t)}
                   </Text>
                 </Pressable>
@@ -169,12 +168,12 @@ export function TimeSheet({ initial, onClose, onApply }: { initial: Date | null;
           <Pressable
             onPress={pickDate}
             accessibilityRole="button"
-            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: c.surface }}
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACE.l, borderRadius: RADIUS.control, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.m, backgroundColor: c.surface }}
           >
-            <Text style={{ color: c.label, fontSize: 17 }}>{t('after.day')}</Text>
-            <Text style={{ color: c.accent, fontSize: 17 }}>{dateText}</Text>
+            <Text style={{ color: c.label, ...TYPE.row }}>{t('after.day')}</Text>
+            <Text style={{ color: c.accent, ...TYPE.row }}>{dateText}</Text>
           </Pressable>
-        </>
+        </View>
       )}
     </BottomSheet>
   )
@@ -199,15 +198,15 @@ export function TimeControl() {
         accessibilityRole="button"
         accessibilityLabel={t('after.dialog')}
         hitSlop={6}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.5 : 1, flexShrink: 1 })}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, opacity: pressed ? 0.5 : 1, flexShrink: 1 })}
       >
-        <ClockIcon size={16} color={tone} />
+        <ClockIcon size={ICON.s} color={tone} />
         <Text
           numberOfLines={1}
           onTextLayout={(e) => {
             if (label === long && e.nativeEvent.lines[0] && e.nativeEvent.lines[0].text.length < long.length) setShortFor(long)
           }}
-          style={{ color: tone, fontSize: 13, fontWeight: '500', fontVariant: ['tabular-nums'], flexShrink: 1 }}
+          style={{ color: tone, ...TYPE.note, fontWeight: '500', fontVariant: ['tabular-nums'], flexShrink: 1 }}
         >
           {label}
         </Text>
@@ -225,9 +224,9 @@ export function ToolbarChip({ label, on, onPress }: { label: string; on: boolean
       onPress={onPress}
       accessibilityRole="switch"
       accessibilityState={{ checked: on }}
-      style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: on ? c.accent : c.fill }}
+      style={{ borderRadius: RADIUS.pill, paddingHorizontal: SPACE.s, paddingVertical: SPACE.xs, backgroundColor: on ? c.accent : c.fill }}
     >
-      <Text style={{ fontSize: 13, fontWeight: '500', color: on ? '#fff' : c.label }}>{label}</Text>
+      <Text style={{ ...TYPE.note, fontWeight: '500', color: on ? '#fff' : c.label }}>{label}</Text>
     </Pressable>
   )
 }
@@ -302,9 +301,9 @@ export default function AfterFilter({
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
+        gap: SPACE.xs,
         paddingHorizontal: SPACE.gutter,
-        paddingVertical: 10,
+        paddingVertical: SPACE.s,
         borderBottomWidth: 0.5,
         borderBottomColor: c.separator,
       }}
@@ -315,8 +314,8 @@ export default function AfterFilter({
       {!none && !hideEarlier && (
         // A one-shot, not a toggle: plain text at rest, a pill that lights up while it loads and then fades back
         <Pressable onPress={earlier} disabled={busy} accessibilityRole="button" accessibilityLabel={t('after.showEarlier')} hitSlop={6}>
-          <Animated.View style={[{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }, flashStyle]}>
-            <Animated.Text style={[{ fontSize: 13, fontWeight: '500' }, flashText]}>{t('after.earlier')}</Animated.Text>
+          <Animated.View style={[{ borderRadius: RADIUS.pill, paddingHorizontal: SPACE.s, paddingVertical: SPACE.xs }, flashStyle]}>
+            <Animated.Text style={[{ ...TYPE.note, fontWeight: '500' }, flashText]}>{t('after.earlier')}</Animated.Text>
           </Animated.View>
         </Pressable>
       )}

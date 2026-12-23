@@ -1,7 +1,7 @@
 import { useT } from '@gone/shared/i18n'
 import { useEffect, useRef, type ComponentType } from 'react'
 import { Animated, Pressable, View } from 'react-native'
-import { useColors } from '../theme'
+import { ICON, useColors } from '../theme'
 import { TimeOrderIcon, TimetableViewIcon, type IconProps } from './Icons'
 
 export type ViewOption<T extends string> = { value: T; icon: ComponentType<IconProps>; label: string }
@@ -31,7 +31,7 @@ export default function ViewSwitch<T extends string>({ value, options, onChange 
           style={({ pressed }) => ({ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: SIZE / 2, backgroundColor: pressed ? c.fill : 'transparent' })}
         >
           {/* web: h-5 w-5, text-accent when chosen, else text-secondary/70 */}
-          <o.icon size={20} color={o.value === value ? c.accent : c.secondary} style={{ opacity: o.value === value ? 1 : 0.7 }} />
+          <o.icon size={ICON.m} color={o.value === value ? c.accent : c.secondary} style={{ opacity: o.value === value ? 1 : 0.7 }} />
         </Pressable>
       ))}
       <Animated.View

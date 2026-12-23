@@ -13,7 +13,7 @@ import Animated, { SlideInDown } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { JOURNEY_PAGE, openJourney } from '../lib/openJourney'
 import { journeyFollow } from '../lib/tripFollow'
-import { SPACE, useColors } from '../theme'
+import { ICON, SPACE, TYPE, useColors } from '../theme'
 import { ChevronIcon, WalkIcon } from './Icons'
 import RouteBadge from './RouteBadge'
 
@@ -56,14 +56,14 @@ function Bar({ a }: { a: ActiveJourney }) {
           onPress={() => openJourney()}
           accessibilityRole="button"
           accessibilityLabel={`${t('journey.title')}: ${title}, ${detail}`}
-          style={({ pressed }) => ({ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingLeft: insets.left + SPACE.gutter, paddingRight: insets.right + SPACE.gutter, backgroundColor: pressed ? c.fill : c.surface, borderTopWidth: 0.5, borderTopColor: c.separator })}
+          style={({ pressed }) => ({ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingVertical: SPACE.s, paddingLeft: insets.left + SPACE.gutter, paddingRight: insets.right + SPACE.gutter, backgroundColor: pressed ? c.fill : c.surface, borderTopWidth: 0.5, borderTopColor: c.separator })}
         >
-          <View style={{ minWidth: 40, alignItems: 'center' }}>{ride ? <RouteBadge route={rideRoute(ride)} /> : <WalkIcon size={24} color={c.accent} />}</View>
+          <View style={{ minWidth: 40, alignItems: 'center' }}>{ride ? <RouteBadge route={rideRoute(ride)} /> : <WalkIcon size={ICON.l} color={c.accent} />}</View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ color: c.label, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{title}</Text>
-            <Text numberOfLines={1} style={{ color: !tone ? c.secondary : tone === 'risky' ? c.warn : c.late, fontSize: 13, fontWeight: tone ? '500' : '400' }}>{detail}</Text>
+            <Text numberOfLines={1} style={{ color: c.label, ...TYPE.body, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{title}</Text>
+            <Text numberOfLines={1} style={{ color: !tone ? c.secondary : tone === 'risky' ? c.warn : c.late, ...TYPE.note, fontWeight: tone ? '500' : '400' }}>{detail}</Text>
           </View>
-          <ChevronIcon size={16} color={c.secondary} style={{ transform: [{ rotate: '-90deg' }] }} />
+          <ChevronIcon size={ICON.s} color={c.secondary} style={{ transform: [{ rotate: '-90deg' }] }} />
         </Pressable>
       </Animated.View>
   )

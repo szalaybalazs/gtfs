@@ -1,6 +1,7 @@
 import type { Category } from '@gone/shared/categories'
 import type { FC } from 'react'
 import type { SvgProps } from 'react-native-svg'
+import { useColors } from '../theme'
 // BKK's official pictograms (BKK-Icon-Pack, bkk.hu): the same files the web app uses (web/src/components/CategoryIcon.tsx)
 import Bus from '../../../shared/assets/bkk/bus_full.svg'
 import Boat from '../../../shared/assets/bkk/duna_full.svg'
@@ -23,8 +24,9 @@ export const CATEGORY_ICONS: Record<Category['key'], FC<SvgProps>> = {
   regional: Bus,
 }
 
-/** A BKK pictogram tinted with its category colour (the SVGs paint in currentColor; on web they are masks) */
+/** A BKK pictogram tinted with its category colour, the black ones (metro, night, HÉV) with the text's, so they show in the dark theme too (the SVGs paint in currentColor; on web they are masks) */
 export default function CategoryIcon({ category, size = 24, color }: { category: Category; size?: number; color?: string }) {
+  const c = useColors()
   const Icon = CATEGORY_ICONS[category.key]
-  return <Icon width={size} height={size} color={color ?? category.color} />
+  return <Icon width={size} height={size} color={color ?? (category.color === '#000000' ? c.label : category.color)} />
 }

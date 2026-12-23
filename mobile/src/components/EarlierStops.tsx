@@ -6,7 +6,7 @@ import { Text } from './Text'
 import Animated, { Easing, FadeInLeft, FadeOut, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import Svg, { Path } from 'react-native-svg'
-import { useColors } from '../theme'
+import { ICON, SPACE, TYPE, useColors } from '../theme'
 import { ChevronUpIcon } from './Icons'
 
 const CLOSED = 44
@@ -79,12 +79,12 @@ export default function EarlierStops({
           <Pressable
             onPress={() => setOpened(true)}
             accessibilityRole="button"
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: CLOSED, paddingLeft: indented ? 8 : 12, paddingRight: 12, backgroundColor: pressed ? c.fill : undefined })}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: CLOSED, paddingLeft: indented ? 8 : 12, paddingRight: SPACE.m, backgroundColor: pressed ? c.fill : undefined })}
           >
             {indented && <View style={{ width: 30 }} />}
-            <View style={{ width: 28, marginRight: 6 }} />
-            <ChevronUpIcon size={16} color={c.accent} />
-            <Text numberOfLines={1} style={{ flex: 1, marginLeft: 4, color: c.accent, fontSize: 15, fontWeight: '500' }}>
+            <View style={{ width: 28, marginRight: SPACE.xs }} />
+            <ChevronUpIcon size={ICON.s} color={c.accent} />
+            <Text numberOfLines={1} style={{ flex: 1, marginLeft: SPACE.xs, color: c.accent, ...TYPE.body, fontWeight: '500' }}>
               {t('trip.earlierStops', { n: count })}
             </Text>
           </Pressable>

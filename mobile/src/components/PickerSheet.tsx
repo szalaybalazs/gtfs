@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, View } from 'react-native'
 import { Text } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import { CheckIcon } from './Icons'
 
@@ -16,13 +16,13 @@ export default function PickerSheet({ visible, onClose, groups }: { visible: boo
   const insets = useSafeAreaInsets()
   if (!visible) return null
   return (
-    <BottomSheet onClose={onClose} style={{ backgroundColor: c.canvas, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '80%' }}>
+    <BottomSheet onClose={onClose}>
       {(close) => (
-          <ScrollView contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + SPACE.gutter, gap: SPACE.gutter }}>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: insets.bottom + SPACE.gutter, gap: SPACE.gutter }}>
             {groups.map((g, gi) => (
               <View key={gi}>
-                {g.label && <Text style={{ color: c.secondary, fontSize: 13, fontWeight: '600', paddingHorizontal: 4, paddingBottom: 6, textTransform: 'uppercase' }}>{g.label}</Text>}
-                <View style={{ backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' }}>
+                {g.label && <Text style={{ color: c.secondary, ...TYPE.note, fontWeight: '600', paddingHorizontal: SPACE.xs, paddingBottom: SPACE.xs, textTransform: 'uppercase' }}>{g.label}</Text>}
+                <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, overflow: 'hidden' }}>
                   {g.options.map((o, i) => (
                     <Pressable
                       key={o.value}
@@ -36,14 +36,14 @@ export default function PickerSheet({ visible, onClose, groups }: { visible: boo
                         flexDirection: 'row',
                         alignItems: 'center',
                         paddingHorizontal: SPACE.gutter,
-                        paddingVertical: SPACE.row,
+                        ...ROW,
                         backgroundColor: pressed ? c.fill : undefined,
                         borderTopWidth: i ? 0.5 : 0,
                         borderTopColor: c.separator,
                       })}
                     >
-                      <Text style={{ flex: 1, color: c.label, fontSize: 17 }}>{o.title}</Text>
-                      {o.value === g.value && <CheckIcon size={20} color={c.accent} />}
+                      <Text style={{ flex: 1, color: c.label, ...TYPE.row }}>{o.title}</Text>
+                      {o.value === g.value && <CheckIcon size={ICON.m} color={c.accent} />}
                     </Pressable>
                   ))}
                 </View>

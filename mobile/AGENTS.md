@@ -32,9 +32,17 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - Home's "Edit" edits in place, as iOS's HomeView.swift (no editor page): real cards with corner badges (`EditCard` in
   `index.tsx`), reordered by a hold and a drag with `ReorderList` (any sizes; cells are absolute, placed on the UI thread from
   measured sizes; also the tab chips, sideways); the Lines card's lines in `LinesSheet`. Not yet tried on a device (2026-12-18).
-- Sheets are the system's: `formSheet` pages in the tab stack's `_layout.tsx`. `BottomSheet` (same props as before) opens the `/sheet`
-  page and leaves its content in `lib/sheet.tsx`; don't draw a sheet in a `Modal`. The Map tab opens `sheet-station` / `sheet-trip` (the
-  real pages inside `SheetPage`, which `Header` reads with `useInSheet`) at 42 % with the map still live.
+- **Sizes** come from `src/theme.ts` and nowhere else: `TYPE` (seven roles by what a text is: page, title, section, row, body,
+  note, tag; line height included), `SPACE` (4 dp steps; `gutter` for a page's sides and a card's, `section` between groups), `ROW`
+  (any tappable row: 48 dp), `RADIUS`, `ICON`. Numbers only for drawings (dots, rings, the lines' marks) and the widget. A black badge directly on the
+  page gets `onCanvas` (its edge in the dark theme, `useCanvasEdge`); on a card it doesn't.
+- **Service changes** are one row (`AlertsBanner`) under the card of what the page is about, opening in place; never above it.
+- **Sheets** are the system's: `formSheet` pages in the tab stack's `_layout.tsx`, one radius. `BottomSheet` (`title`, `full`) draws the common
+  frame, opens `/sheet` (as tall as its content) or `/sheet-full` (always the whole height: service changes, the place picker) and
+  leaves its content in `lib/sheet.tsx`; don't draw a sheet in a `Modal`. The Map tab opens `sheet-station` / `sheet-trip` (the
+  real pages inside `SheetPage`, which `Header` reads with `useInSheet`) at 42 % with the map still live. `NameDialog` is a dialog, not a sheet.
+- **Weak phones:** a list of countdowns uses `useNowShown` (looks every second, draws only when its text changes), not `useNow(1_000)`;
+  long work at start goes through `inSlices` (shared/src/slices.ts), so taps get through; icons through `Drawing` (each SVG parsed once).
 - A full-screen map over a page is a `Modal` with its own `GestureHandlerRootView` (trip page, "Stops here").
 - `metro.config.js`: forces one copy of react / @tanstack/react-query (shared/ has its own dev copies for type-checking).
 - `android/` is generated (`npx expo prebuild -p android`), not committed: change `app.json` or a config plugin instead.

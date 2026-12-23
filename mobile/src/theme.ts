@@ -56,5 +56,37 @@ export function useColors(): Colors {
   return (theme === 'system' ? system : theme) === 'dark' ? DARK : LIGHT
 }
 
-/** Spacing shared by screens (the web's gutter / row / section) */
-export const SPACE = { gutter: 16, row: 12, section: 24 }
+/**
+ * The app's sizes: these and no others (mobile/AGENTS.md). Texts by what they are, each with its line height; the titles bring
+ * their weight, for the rest it is the place's own.
+ */
+export const TYPE = {
+  /** A tab's name */
+  page: { fontSize: 28, lineHeight: 34, fontWeight: '700' },
+  /** What a page or sheet is about: a stop, a line, a journey's times; the big minutes of a list */
+  title: { fontSize: 20, lineHeight: 26, fontWeight: '700' },
+  /** Over a group of rows, and in a page's top bar */
+  section: { fontSize: 18, lineHeight: 24, fontWeight: '700' },
+  /** A row's main text, buttons, fields */
+  row: { fontSize: 16, lineHeight: 22 },
+  body: { fontSize: 14, lineHeight: 20 },
+  /** Under a row's main text, chips, struck-out times */
+  note: { fontSize: 13, lineHeight: 18 },
+  /** Units under numbers, the tab bar, marks in capitals */
+  tag: { fontSize: 11, lineHeight: 14 },
+} as const
+
+/** Gaps and paddings, on 4 dp (2 only between two lines of one text). `gutter`: the page's sides and a card's; `section`: between groups */
+export const SPACE = { xs: 4, s: 8, m: 12, l: 16, xl: 24, gutter: 12, section: 20 }
+export const RADIUS = { small: 6, control: 12, card: 16, sheet: 24, pill: 999 }
+/** What a finger needs */
+export const TOUCH = 48
+/** Every tappable row's height */
+export const ROW = { paddingVertical: SPACE.s, minHeight: TOUCH } as const
+export const ICON = { xs: 12, s: 16, m: 20, l: 24 }
+
+/** The edge of a black badge that stands on the dark theme's black page, where it would not be seen; nowhere else */
+export function useCanvasEdge(colour: string | null | undefined, onCanvas = true) {
+  const { canvas } = useColors()
+  return onCanvas && canvas === DARK.canvas && /^#?0{6}$/.test(colour || '000000') ? { borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' } : undefined
+}

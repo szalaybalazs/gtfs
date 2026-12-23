@@ -4,7 +4,7 @@ import { View } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, SPACE, useColors } from '../theme'
 import { MenuIcon } from './Icons'
 
 export const DRAG_ROW = 60
@@ -48,7 +48,7 @@ export default function DragList<T extends { id: string }>({
     if (moved) onMove(id, before)
   }
   return (
-    <Animated.View style={[{ backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' }, listStyle]}>
+    <Animated.View style={[{ backgroundColor: c.surface, borderRadius: RADIUS.card, overflow: 'hidden' }, listStyle]}>
       {items.map((item, i) => (
         <Row key={item.id} id={item.id} index={i} count={items.length} order={order} dragging={dragging} dragY={dragY} onGrab={onGrab} onDrop={onDrop} handleLabel={handleLabel}>
           {render(item)}
@@ -132,11 +132,11 @@ function Row({
   })
   return (
     <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: DRAG_ROW, backgroundColor: c.surface, borderBottomWidth: 0.5, borderBottomColor: c.separator }, style]}>
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 4, paddingRight: SPACE.gutter }}>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingLeft: SPACE.xs, paddingRight: SPACE.gutter }}>
         {children}
         <GestureDetector gesture={pan}>
-          <View hitSlop={8} style={{ paddingVertical: 12, paddingLeft: 8 }} accessibilityLabel={handleLabel}>
-            <MenuIcon size={24} color={c.secondary} />
+          <View hitSlop={8} style={{ paddingVertical: SPACE.m, paddingLeft: SPACE.s }} accessibilityLabel={handleLabel}>
+            <MenuIcon size={ICON.l} color={c.secondary} />
           </View>
         </GestureDetector>
       </View>

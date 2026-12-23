@@ -4,7 +4,7 @@ import { Pressable, useWindowDimensions, View } from 'react-native'
 import { Text } from './Text'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useColors } from '../theme'
+import { SPACE, TYPE, useColors } from '../theme'
 import JourneyBar from './JourneyBar'
 
 type Props = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0]
@@ -33,7 +33,7 @@ export default function TabBar({ state, descriptors, emitter, navigateToTab }: P
   return (
     <>
     <JourneyBar />
-    <View style={{ backgroundColor: c.surface, borderTopWidth: 0.5, borderTopColor: c.separator, paddingTop: 7, paddingBottom: insets.bottom + 7, paddingLeft: insets.left, paddingRight: insets.right }}>
+    <View style={{ backgroundColor: c.surface, borderTopWidth: 0.5, borderTopColor: c.separator, paddingTop: SPACE.s, paddingBottom: insets.bottom + 7, paddingLeft: insets.left, paddingRight: insets.right }}>
       <View style={{ flexDirection: 'row' }} accessibilityRole="tablist">
         <Animated.View style={[{ position: 'absolute', top: 0, left: 0, height: PILL.height, borderRadius: PILL.height / 2, backgroundColor: `${c.accent}24` }, pill]} />
         {state.routes.map((route, i) => {
@@ -54,7 +54,7 @@ export default function TabBar({ state, descriptors, emitter, navigateToTab }: P
               style={{ flex: 1, alignItems: 'center' }}
             >
               <View style={{ height: PILL.height, justifyContent: 'center' }}>{options.tabBarIcon?.({ focused: on, color, size: 24 })}</View>
-              <Text numberOfLines={1} style={{ color, fontSize: 11, fontWeight: on ? '600' : '500', marginTop: 3 }}>
+              <Text numberOfLines={1} style={{ color, ...TYPE.tag, fontWeight: on ? '600' : '500', marginTop: SPACE.xs }}>
                 {options.title}
               </Text>
             </Pressable>

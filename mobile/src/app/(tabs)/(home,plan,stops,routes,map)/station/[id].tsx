@@ -27,7 +27,7 @@ import StopInfoCard from '../../../../components/StopInfoCard'
 import Timetable from '../../../../components/Timetable'
 import ViewSwitch, { TimetableSwitch } from '../../../../components/ViewSwitch'
 import { markFresh } from '../../../../platform'
-import { SPACE, useColors } from '../../../../theme'
+import { ICON, SPACE, TYPE, useColors } from '../../../../theme'
 
 type Params = { id: string; from?: string; lines?: string; view?: string; arrivals?: string; trip?: string; after?: string; at?: string; earlier?: string }
 
@@ -136,8 +136,8 @@ export default function StationPage() {
 
   const star =
     favoriteOptions.length > 0 ? (
-      <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('common.favourites')} style={({ pressed }) => ({ padding: 8, opacity: pressed ? 0.5 : 1 })}>
-        <StarIcon filled={favorite} size={24} color={favorite ? c.accent : c.label} />
+      <Pressable onPress={() => setSheet(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('common.favourites')} style={({ pressed }) => ({ padding: SPACE.s, opacity: pressed ? 0.5 : 1 })}>
+        <StarIcon filled={favorite} size={ICON.l} color={favorite ? c.accent : c.label} />
       </Pressable>
     ) : null
 
@@ -145,7 +145,7 @@ export default function StationPage() {
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header trailing={star} />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: 4, paddingBottom: insets.bottom + 32, gap: SPACE.section }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.xs, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {query.isPending && (
@@ -187,8 +187,8 @@ export default function StationPage() {
 
             {timetable ? (
               <View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 8 }}>
-                  <Text style={{ flex: 1, color: c.label, fontSize: 20, fontWeight: '700' }}>{t('departures.title')}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s }}>
+                  <Text style={{ flex: 1, color: c.label, ...TYPE.section }}>{t('departures.title')}</Text>
                   {timetableSwitch}
                 </View>
                 <Timetable lines={timetableLines} />

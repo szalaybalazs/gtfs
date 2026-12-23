@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { Pressable, View } from 'react-native'
 import { Text } from './Text'
-import { useColors } from '../theme'
+import { ICON, RADIUS, SPACE, TYPE, useCanvasEdge, useColors } from '../theme'
 import SnowIcon from './SnowIcon'
 
 type TileRoute = Pick<RouteSummary, 'routeId' | 'shortName' | 'color' | 'textColor'> & Partial<Pick<RouteSummary, 'desc' | 'longName'>>
@@ -22,13 +22,17 @@ export default function RouteTile({
   selected,
   selecting,
   onSelect,
+  onCanvas,
 }: {
   route: TileRoute
   width: number
   selected?: boolean
   selecting?: boolean
   onSelect?: () => void
+  /** It stands on the page itself, not on a card (`useCanvasEdge`) */
+  onCanvas?: boolean
 }) {
+  const edge = useCanvasEdge(route.color, onCanvas)
   const c = useColors()
   const height = width / 2
   // The badge's corners at any size: 5/24 of the height
@@ -61,14 +65,15 @@ export default function RouteTile({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          paddingHorizontal: 4,
+          paddingHorizontal: SPACE.xs,
+          ...edge,
           opacity: pressed ? 0.7 : selecting && !selected ? 0.6 : 1,
         })}
       >
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color, fontSize: 18, fontWeight: '700' }}>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color, ...TYPE.section }}>
           {snow ? withoutSnow(label) : label}
         </Text>
-        {snow && <SnowIcon size={17} color={color} />}
+        {snow && <SnowIcon size={ICON.s} color={color} />}
       </Pressable>
       {selected && (
         <View
@@ -78,7 +83,7 @@ export default function RouteTile({
             right: -9,
             width: 20,
             height: 20,
-            borderRadius: 10,
+            borderRadius: RADIUS.control,
             backgroundColor: c.accent,
             borderWidth: 2,
             borderColor: c.canvas,
@@ -86,7 +91,7 @@ export default function RouteTile({
             justifyContent: 'center',
           }}
         >
-          <Text style={{ color: '#ffffff', fontSize: 10, fontWeight: '700' }}>✓</Text>
+          <Text style={{ color: '#ffffff', ...TYPE.tag, fontWeight: '700' }}>✓</Text>
         </View>
       )}
     </View>

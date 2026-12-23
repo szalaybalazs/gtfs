@@ -6,7 +6,7 @@ import type { WidgetConfigurationScreenProps } from 'react-native-android-widget
 import { CheckIcon } from '../components/Icons'
 import { Text } from '../components/Text'
 import RouteBadge from '../components/RouteBadge'
-import { SPACE, useColors } from '../theme'
+import { RADIUS, SPACE, TYPE, useColors } from '../theme'
 import { chosenFor, renderWidget, saveChosen, WIDGET_MAX, type WidgetFavorite } from './taskHandler'
 
 /**
@@ -35,19 +35,19 @@ export function WidgetConfigScreen({ widgetInfo, renderWidget: draw, setResult }
   }
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas, paddingTop: (StatusBar.currentHeight ?? 24) + 8 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.gutter, paddingBottom: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.gutter, paddingBottom: SPACE.s }}>
         <Pressable onPress={() => setResult('cancel')} hitSlop={10}>
-          <Text style={{ color: c.accent, fontSize: 17 }}>{t('common.cancel')}</Text>
+          <Text style={{ color: c.accent, ...TYPE.row }}>{t('common.cancel')}</Text>
         </Pressable>
         <View style={{ flex: 1 }} />
         <Pressable onPress={() => void done()} hitSlop={10}>
-          <Text style={{ color: c.accent, fontSize: 17, fontWeight: '600' }}>{t('common.done')}</Text>
+          <Text style={{ color: c.accent, ...TYPE.row, fontWeight: '600' }}>{t('common.done')}</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: 48, gap: 8 }}>
-        <Text style={{ color: c.label, fontSize: 24, fontWeight: '700', paddingHorizontal: 4 }}>{t('widget.pick')}</Text>
-        <Text style={{ color: c.secondary, fontSize: 13, paddingHorizontal: 4 }}>{all.length ? t('widget.pickHint', { n: WIDGET_MAX }) : t('home.empty')}</Text>
-        <View style={{ backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: 48, gap: SPACE.s }}>
+        <Text style={{ color: c.label, ...TYPE.title, paddingHorizontal: SPACE.xs }}>{t('widget.pick')}</Text>
+        <Text style={{ color: c.secondary, ...TYPE.note, paddingHorizontal: SPACE.xs }}>{all.length ? t('widget.pickHint', { n: WIDGET_MAX }) : t('home.empty')}</Text>
+        <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, overflow: 'hidden' }}>
           {all.map((f, i) => {
             const on = chosen.includes(f.id)
             const routes = f.kind === 'lineStop' ? [f.route] : f.routes.slice(0, 3)
@@ -59,15 +59,15 @@ export function WidgetConfigScreen({ widgetInfo, renderWidget: draw, setResult }
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
                 android_ripple={{ color: c.fill }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingHorizontal: SPACE.gutter, paddingVertical: 8, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s, minHeight: 56, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.s, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}
               >
                 <View style={{ flex: 1 }}>
-                  <Text numberOfLines={1} style={{ color: c.label, fontSize: 17 }}>
+                  <Text numberOfLines={1} style={{ color: c.label, ...TYPE.row }}>
                     {f.kind === 'lineStop' ? f.stopName : f.name}
                   </Text>
-                  {tab ? <Text style={{ color: c.secondary, fontSize: 13 }}>{tab}</Text> : null}
+                  {tab ? <Text style={{ color: c.secondary, ...TYPE.note }}>{tab}</Text> : null}
                 </View>
-                <View style={{ flexDirection: 'row', gap: 3 }}>
+                <View style={{ flexDirection: 'row', gap: SPACE.xs }}>
                   {routes.map((r) => (
                     <RouteBadge key={r.routeId} route={r} fit />
                   ))}

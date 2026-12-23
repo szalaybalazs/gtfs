@@ -8,7 +8,7 @@ import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 import { Text } from './Text'
 import { useDark } from '../lib/basemap'
-import { SPACE, useColors } from '../theme'
+import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import { ToolbarChip } from './AfterFilter'
 import { openTrip } from './DeparturesCard'
 import { ClockIcon } from './Icons'
@@ -48,12 +48,12 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
         key={timetableChipKey(e)}
         onPress={() => openTrip({ tripId: e.tripId, serviceDate: e.serviceDate, stopId: e.stopId, route: e.route })}
         accessibilityLabel={`${e.route.shortName ?? ''} ${hour}:${minute}`}
-        style={({ pressed }) => ({ width: cell, padding: 2, borderRadius: 6, backgroundColor: pressed ? c.fill : 'transparent', opacity: e.departure < now ? 0.5 : 1 })}
+        style={({ pressed }) => ({ width: cell, padding: 2, borderRadius: RADIUS.small, backgroundColor: pressed ? c.fill : 'transparent', opacity: e.departure < now ? 0.5 : 1 })}
       >
         {/* On one baseline: the snowflake (a drawing, not a letter) stands on it, as tall as the letter beside other minutes */}
         <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
           <Underlined on={e.accessible && underline} color={style?.color ?? c.label}>
-            <Text numberOfLines={1} style={{ color: c.label, fontSize: 17, lineHeight: 22, fontWeight: '500', fontVariant: ['tabular-nums'], ...style }}>
+            <Text numberOfLines={1} style={{ color: c.label, ...TYPE.row, fontWeight: '500', fontVariant: ['tabular-nums'], ...style }}>
               {minute}
               {mod && !hasSnow(mod) ? <Text style={{ fontSize: MOD_SIZE, fontWeight: '600' }}>{mod}</Text> : null}
             </Text>
@@ -68,17 +68,17 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
     )
   }
 
-  const note = (text: string, bold = false) => <Text style={{ paddingHorizontal: SPACE.gutter, paddingVertical: 10, color: c.secondary, fontSize: 15, fontWeight: bold ? '600' : '400' }}>{text}</Text>
-  const centred = (children: ReactNode) => <Text style={{ padding: 24, textAlign: 'center', color: c.secondary, fontSize: 15 }}>{children}</Text>
+  const note = (text: string, bold = false) => <Text style={{ paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.s, color: c.secondary, ...TYPE.body, fontWeight: bold ? '600' : '400' }}>{text}</Text>
+  const centred = (children: ReactNode) => <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>{children}</Text>
 
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ backgroundColor: c.surface, borderRadius: 16, overflow: 'hidden' }}>
+    <View style={{ gap: SPACE.s }}>
+      <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, overflow: 'hidden' }}>
         {/* Like the departures' time controls: the day on the left, "Earlier" on the right */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: SPACE.gutter, paddingVertical: 10, borderBottomWidth: 0.5, borderBottomColor: c.separator }}>
-          <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={t('after.day')} hitSlop={6} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.5 : 1 })}>
-            <ClockIcon size={16} color={day === today ? c.label : c.accent} />
-            <Text style={{ color: day === today ? c.label : c.accent, fontSize: 13, fontWeight: '500' }}>{dayLabel(day)}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.s, borderBottomWidth: 0.5, borderBottomColor: c.separator }}>
+          <Pressable onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={t('after.day')} hitSlop={6} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, opacity: pressed ? 0.5 : 1 })}>
+            <ClockIcon size={ICON.s} color={day === today ? c.label : c.accent} />
+            <Text style={{ color: day === today ? c.label : c.accent, ...TYPE.note, fontWeight: '500' }}>{dayLabel(day)}</Text>
           </Pressable>
           <View style={{ flex: 1 }} />
           {/* A toggle (earlier hours of today stay shown), so it looks like the departures' Arrivals */}
@@ -110,10 +110,10 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
                   {s.day !== day && note(dayLabel(s.day), true)}
                   {s.hours.map(({ hour, chips }, i) => (
                     <View key={hour} style={{ flexDirection: 'row', borderTopWidth: i || s.day !== day ? 0.5 : 0, borderTopColor: c.separator }}>
-                      <View style={{ width: 40, backgroundColor: c.fill, alignItems: 'center', paddingVertical: 6 }}>
-                        <Text style={{ color: c.label, fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{hour}</Text>
+                      <View style={{ width: 40, backgroundColor: c.fill, alignItems: 'center', paddingVertical: SPACE.xs }}>
+                        <Text style={{ color: c.label, ...TYPE.row, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{hour}</Text>
                       </View>
-                      <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 6, paddingVertical: 4 }}>{chips.map((e) => chip(e, hour))}</View>
+                      <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: SPACE.xs, paddingVertical: SPACE.xs }}>{chips.map((e) => chip(e, hour))}</View>
                     </View>
                   ))}
                 </View>
@@ -122,19 +122,19 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
         )}
         {/* A picked day shows whole */}
         {canShowFullDay && (
-          <Pressable onPress={toggleFullDay} android_ripple={{ color: c.fill }} style={{ borderTopWidth: 0.5, borderTopColor: c.separator, paddingVertical: 12, alignItems: 'center' }}>
-            <Text style={{ color: c.accent, fontSize: 15, fontWeight: '500' }}>{fullDay ? t('timetable.showLess') : t('timetable.fullDay')}</Text>
+          <Pressable onPress={toggleFullDay} android_ripple={{ color: c.fill }} style={{ borderTopWidth: 0.5, borderTopColor: c.separator, paddingVertical: SPACE.m, alignItems: 'center' }}>
+            <Text style={{ color: c.accent, ...TYPE.body, fontWeight: '500' }}>{fullDay ? t('timetable.showLess') : t('timetable.fullDay')}</Text>
           </Pressable>
         )}
       </View>
-      <Text style={{ paddingHorizontal: 4, color: c.secondary, fontSize: 13 }}>{t('timetable.scheduledNote')}</Text>
+      <Text style={{ paddingHorizontal: SPACE.xs, color: c.secondary, ...TYPE.note }}>{t('timetable.scheduledNote')}</Text>
       {/* What the underline means: only needed when the accessibility mark is shown */}
       {legend && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingHorizontal: SPACE.xs }}>
           <Underlined on color={c.label}>
-            <Text style={{ color: c.label, fontSize: 15, lineHeight: 20, fontWeight: '600' }}>00</Text>
+            <Text style={{ color: c.label, ...TYPE.body, fontWeight: '600' }}>00</Text>
           </Underlined>
-          <Text style={{ color: c.secondary, fontSize: 13 }}>{t('common.wheelchair')}</Text>
+          <Text style={{ color: c.secondary, ...TYPE.note }}>{t('common.wheelchair')}</Text>
         </View>
       )}
       <PickerSheet
