@@ -1376,10 +1376,12 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Status:** todo, after T-89 (owner, 2026-12-23): with apps on both phones few will use the web on a phone, and hand-made sheets are costly to keep and
   make no sense on a desktop.
 - **Rule:** what has a page of its own is opened by navigation; only what belongs to the page you are on stays, as a dialog.
-- **Navigation:** the map's stop and vehicle (tap one: go to the stop's page with its departures, or to the trip's page; Back returns to the map
-  as it was left), the started journey (its own page, from the bar), the planner's place picker with its map.
+- **On the map:** tapping a stop doesn't leave the map (owner, 2026-12-23). A small fixed card comes up at the bottom: the stop's name, its lines and one
+  button, "Indulások megtekintése" ("See departures"), which goes to the stop's page. No dragging, no page inside it; a tap on the map or ✕ closes it.
+  A vehicle gets the same card: line, destination, next stop, "Járat megtekintése" ("See trip"); it stays while the vehicle is followed.
+  Back from the page returns to the map as it was left, the card included.
+- **Navigation:** the started journey (its own page, from the bar), the planner's place picker with its map.
 - **Dialog:** service changes (they must stay openable from any page), the departure time, what to save as a favourite, a Lines card's lines.
   One shared component on the browser's `<dialog>` (Escape, focus and the backdrop come from the browser): in the middle on a wide screen,
   at the bottom on a narrow one, no dragging.
 - **Goes:** `useDragDown`, `useSheetHistory`, the map card's drag code, the `sheet` props of the stop group and trip pages.
-- **Check first:** what the map loses without the card (following a vehicle on the map with its times open), and whether a small label is enough there.
