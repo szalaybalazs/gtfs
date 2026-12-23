@@ -1,5 +1,6 @@
 import { routeTripIds, routeTrips, runsOn, type ScheduleRoute } from '../schedule/decode'
 import { dayNumber, serviceBase, type ScheduleData } from '../schedule/engine'
+import { finish, type Steps } from '../slices'
 import type { NetExits } from './exits'
 
 /**
@@ -134,7 +135,9 @@ export function stopsNear(net: Network, lat: number, lon: number, radius: number
   return { stops, dist }
 }
 
-export function buildNetwork(data: ScheduleData, stops: PlannerStop[]): Network {
+export const buildNetwork = (data: ScheduleData, stops: PlannerStop[]): Network => finish(networkSteps(data, stops))
+
+export function* networkSteps(data: ScheduleData, stops: PlannerStop[]): Steps<Network> {
   const n = data.stops.length
   const lat = new Float64Array(n).fill(NaN), lon = new Float64Array(n).fill(NaN)
   const name: string[] = new Array(n).fill('')
@@ -150,6 +153,7 @@ export function buildNetwork(data: ScheduleData, stops: PlannerStop[]): Network 
     if (g === undefined) stationNo.set(s.station, (g = stationNo.size))
     station[i] = g
   }
+  yield
   const usable = new Uint8Array(n)
   for (const r of data.routes) for (const p of r.patterns) for (const s of p.stops) if (s < n && !Number.isNaN(lat[s])) usable[s] = 1
   const grid = new Map<number, number[]>()
@@ -164,6 +168,7 @@ export function buildNetwork(data: ScheduleData, stops: PlannerStop[]): Network 
   const net: Network = { data, n, lat, lon, name, station, usable, fpOff: new Int32Array(n + 1), fpTo: new Int32Array(0), fpDist: new Float32Array(0), fpWalk: new Float32Array(0), fpAdd: new Int32Array(0), fpMin: new Int32Array(0), fpFromExit: new Int32Array(0), fpToExit: new Int32Array(0), exits: null, grid, days: new Map(), minGraph: null, ws: null, hubs: null }
   const to: number[] = [], dist: number[] = []
   for (let s = 0; s < n; s++) {
+    if (s % 50 === 0) yield
     net.fpOff[s] = to.length
     if (!usable[s]) continue
     const near = stopsNear(net, lat[s], lon[s], FOOTPATH_MAX_M)
@@ -304,7 +309,9 @@ const NEXT_DAY_UNTIL = 8 * 3600
  * A day's timetable. With `delays`, the routes they name are built around them; with `base` too (the same day's timetable
  * without delays), every other route's lines are taken from it as they are.
  */
-export function buildTimetable(net: Network, date: string, delays?: PlanDelays | null, base?: Timetable | null): Timetable {
+export const buildTimetable = (net: Network, date: string, delays?: PlanDelays | null, base?: Timetable | null): Timetable => finish(timetableSteps(net, date, delays, base))
+
+function* timetableSteps(net: Network, date: string, delays?: PlanDelays | null, base?: Timetable | null): Steps<Timetable> {
   const { data } = net
   const day = dayNumber(date)
   const cal = data.calendar
@@ -330,6 +337,7 @@ export function buildTimetable(net: Network, date: string, delays?: PlanDelays |
       }
       continue
     }
+    yield
     const { profiles, trips } = routeTrips(route)
     const ids = live ? routeTripIds(route) : null
     for (let p = 0; p < route.patterns.length; p++) {
@@ -432,17 +440,23 @@ export function buildTimetable(net: Network, date: string, delays?: PlanDelays |
   return { date, day, starts, lines, slOff, slLine, slPos, routeOff, quicker, trips: total }
 }
 
+/** The timetable of a service day without delays, kept in `net.days` */
+export function* daySteps(net: Network, date: string): Steps<Timetable> {
+  let tt = net.days.get(date)
+  if (!tt) {
+    tt = yield* timetableSteps(net, date)
+    if (net.days.size >= 3) net.days.delete(net.days.keys().next().value!)
+    net.days.set(date, tt)
+  }
+  return tt
+}
+
 /**
  * The (cached) timetable of a service day; at most three days are kept. With `delays`: that day around them, built once
  * for all the plans that share them, and only the delayed routes anew.
  */
 export function timetableFor(net: Network, date: string, delays?: PlanDelays | null): Timetable {
-  let tt = net.days.get(date)
-  if (!tt) {
-    if (net.days.size >= 3) net.days.delete(net.days.keys().next().value!)
-    tt = buildTimetable(net, date)
-    net.days.set(date, tt)
-  }
+  const tt = finish(daySteps(net, date))
   if (!delays) return tt
   let live = delays.days.get(date)
   if (!live) delays.days.set(date, (live = buildTimetable(net, date, delays, tt)))

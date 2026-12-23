@@ -7,7 +7,8 @@ import { hungarianLine, hungarianStop, shortened, type Case } from '../hungarian
 import type { TFunction } from '../i18n'
 import { shortNames } from '../shortNames'
 import { realtimeStatus } from '../realtimeStatus'
-import { buildNetwork, stopsFromSnapshot, timetableFor, type Network, type PlanDelays } from './network'
+import { finish, inSlices, type Steps } from '../slices'
+import { daySteps, networkSteps, stopsFromSnapshot, type Network, type PlanDelays } from './network'
 import { journeyKey, leastS, liveDelays, planArriveBy, planJourneys, planLater, type Connection, type Journey, type LaterFrom, type PlanResult, type RideLeg, type WalkLeg } from './plan'
 import { listed, missesChange } from './live'
 import { decodeExits, type ExitsTable } from './exits'
@@ -37,39 +38,47 @@ const AT_LEAST = 4
 /** They are looked for once the first list has been drawn */
 const FILL_AFTER_MS = 50
 
-let cache: { data: unknown; stations: unknown; net: Network } | null = null
+/** The network, whole or (`steps`) being built by `useWarmPlanner` */
+let cache: { data: unknown; stations: unknown; net: Network | null; steps: Steps<Network> } | null = null
+function planned(engine: NonNullable<ReturnType<typeof scheduleEngine>>, stations: SnapshotStation[]) {
+  if (cache?.data !== engine.data || cache.stations !== stations) cache = { data: engine.data, stations, net: null, steps: plannerSteps(engine.data, stations) }
+  return cache
+}
 export function network(stations: SnapshotStation[]) {
   const engine = scheduleEngine()
   if (!engine || !stations.length) return null
-  if (cache?.data !== engine.data || cache.stations !== stations) {
-    const stops = stopsFromSnapshot(stations as Parameters<typeof stopsFromSnapshot>[0])
-    let net = buildNetwork(engine.data, stops)
-    // An unreadable walks file: every walk stays estimated; unreadable exits: every stop is a point, as without them
-    let walks: WalkTable | null = null, exits: ExitsTable | null = null
-    try {
-      const file = scheduleWalks()
-      if (file) walks = decodeWalks(new Uint8Array(file))
-    } catch {
-      walks = null
-    }
-    try {
-      const file = scheduleExits()
-      if (file) exits = decodeExits(new TextDecoder().decode(file))
-    } catch {
-      exits = null
-    }
-    try {
-      applyWalks(net, walks, exits)
-    } catch {
-      // (exits that don't fit the schedule: without them)
-      net = buildNetwork(engine.data, stops)
-      if (walks) applyWalks(net, walks)
-    }
-    // Today's timetable now, not on the first query
-    timetableFor(net, localDate(Date.now()))
-    cache = { data: engine.data, stations, net }
+  const c = planned(engine, stations)
+  return { net: (c.net ??= finish(c.steps)), book: engine.book }
+}
+
+function* plannerSteps(data: Network['data'], stations: SnapshotStation[]): Steps<Network> {
+  const stops = stopsFromSnapshot(stations as Parameters<typeof stopsFromSnapshot>[0])
+  yield
+  let net = yield* networkSteps(data, stops)
+  // An unreadable walks file: every walk stays estimated; unreadable exits: every stop is a point, as without them
+  let walks: WalkTable | null = null, exits: ExitsTable | null = null
+  try {
+    const file = scheduleWalks()
+    if (file) walks = decodeWalks(new Uint8Array(file))
+  } catch {
+    walks = null
   }
-  return { net: cache.net, book: engine.book }
+  try {
+    const file = scheduleExits()
+    if (file) exits = decodeExits(new TextDecoder().decode(file))
+  } catch {
+    exits = null
+  }
+  try {
+    applyWalks(net, walks, exits)
+  } catch {
+    // (exits that don't fit the schedule: without them)
+    net = yield* networkSteps(data, stops)
+    if (walks) applyWalks(net, walks)
+  }
+  // Today's timetable now, not on the first query
+  yield* daySteps(net, localDate(Date.now()))
+  return net
 }
 
 const platforms = (p: Point) => (p.stopId ? new Set([p.stopId]) : p.stationId ? new Set(snapshotStation(p.stationId)?.stops?.map((s) => s.stopId)) : undefined)
@@ -100,7 +109,8 @@ export function liveFor(stops: string[], list: PlannedJourney[], held: Live): Li
 
 /**
  * Builds the planner's network a while after the schedule and the stops are on the device, with the app at rest: the Plan
- * tab's first answer then doesn't wait for it (about 0.1 s on a Mac, several times that on a phone). Android calls it once,
+ * tab's first answer then doesn't wait for it (about 0.1 s on a Mac, 7 s on a weak phone: in slices, so taps get through;
+ * a search made meanwhile runs the rest at once). Android calls it once,
  * at its root; `network` keeps what it built.
  */
 export function useWarmPlanner(afterMs = 4_000) {
@@ -108,8 +118,17 @@ export function useWarmPlanner(afterMs = 4_000) {
   const { stations } = useStopsSnapshot()
   useEffect(() => {
     if (!schedule.ready || !stations.length) return
-    const id = setTimeout(() => network(stations), afterMs)
-    return () => clearTimeout(id)
+    let gone = false
+    const id = setTimeout(() => {
+      const engine = scheduleEngine()
+      if (!engine) return
+      const c = planned(engine, stations)
+      if (!c.net) void inSlices(c.steps, () => !gone && cache === c && !c.net).then((net) => (c.net ??= net), () => cache === c && (cache = null))
+    }, afterMs)
+    return () => {
+      gone = true
+      clearTimeout(id)
+    }
   }, [schedule.ready, schedule.version, stations, afterMs])
 }
 

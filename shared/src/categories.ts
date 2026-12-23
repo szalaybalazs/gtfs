@@ -61,9 +61,12 @@ type Lineish = Routeish & { shortName?: string | null }
 /** Sort key for a line: its category in BKK order (metro, tram, trolleybus, bus, …) */
 export const categoryRank = (r: Routeish) => CATEGORIES.indexOf(categoryOf(r))
 
+// One for every comparison: `localeCompare` makes its own each time, slow on Android
+const lineNames = new Intl.Collator('hu', { numeric: true })
+
 /** Metro first, then tram, trolleybus, bus, …; by line number within each */
 export function compareLines(a: Lineish, b: Lineish) {
-  return categoryRank(a) - categoryRank(b) || (a.shortName ?? '').localeCompare(b.shortName ?? '', 'hu', { numeric: true })
+  return categoryRank(a) - categoryRank(b) || lineNames.compare(a.shortName ?? '', b.shortName ?? '')
 }
 
 /**

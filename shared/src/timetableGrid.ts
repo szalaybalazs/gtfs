@@ -1,5 +1,5 @@
 import type { RouteRef, Timetable, TimetableEntry } from './api'
-import { localParts } from './time'
+import { byDeparture, localParts } from './time'
 import { lineBase, lineModifier } from './timetableModifier'
 
 /** Show tomorrow as well when fewer than this many departures are left today. */
@@ -15,7 +15,7 @@ export function mergeTimetables(lines: TimetableLine[], data: (Timetable | undef
   data.forEach((d, i) => {
     for (const e of d?.timetable ?? []) all.push({ ...e, route: lines[i].route, stopId: lines[i].stopId })
   })
-  return all.sort((a, b) => a.departure.localeCompare(b.departure))
+  return all.sort(byDeparture)
 }
 
 /**

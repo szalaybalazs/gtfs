@@ -4,6 +4,8 @@ import { countdown, justLeftValue } from './countdown'
 import type { TFunction } from './i18n'
 import { realtimeStatus } from './realtimeStatus'
 
+const headsigns = new Intl.Collator('hu')
+
 /** Departed times count on (-1… -10 s), then drop; same as the departures list */
 export const BOARD_LINGER_S = 10
 
@@ -33,7 +35,7 @@ export function lineBoardRows(departures: Departure[], now: Date, reference: Dat
     groups.set(key, list)
   }
   return [...groups.entries()].sort(
-    ([, a], [, b]) => compareLines(a[0].route ?? {}, b[0].route ?? {}) || (a[0].headsign ?? '').localeCompare(b[0].headsign ?? '', 'hu'),
+    ([, a], [, b]) => compareLines(a[0].route ?? {}, b[0].route ?? {}) || headsigns.compare(a[0].headsign ?? '', b[0].headsign ?? ''),
   )
 }
 

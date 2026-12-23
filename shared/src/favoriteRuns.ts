@@ -1,7 +1,7 @@
 import type { Departure, RouteRef } from './api'
 import { countdown, justLeftValue } from './countdown'
 import { departureKey } from './departureRows'
-import { formatTime } from './time'
+import { byDeparture, formatTime } from './time'
 
 /** How many upcoming departures a favourite row shows. */
 export const MAX_TIMES = 8
@@ -23,7 +23,7 @@ export function favoriteRuns(departures: Departure[], now: Date, onlyRoute?: str
       if (t >= now.getTime()) return true
       return !!shownBefore?.has(departureKey(d)) && t >= now.getTime() - LEAVE_S * 1000
     })
-    .sort((a, b) => a.departure.localeCompare(b.departure))
+    .sort(byDeparture)
     .slice(0, MAX_TIMES)
   for (const d of upcoming) {
     const last = out[out.length - 1]

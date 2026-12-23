@@ -34,6 +34,9 @@ export function localParts(date: Date) {
   return out
 }
 
+/** ISO times (all UTC, one format) in order. Not `localeCompare`: slow on Android, where Home sorts its rows at every tick. */
+export const byDeparture = (a: { departure: string }, b: { departure: string }) => (a.departure < b.departure ? -1 : a.departure > b.departure ? 1 : 0)
+
 /** Key identifying the local calendar hour a date falls into. */
 export function hourKey(date: Date) {
   const { date: day, hour } = localParts(date)

@@ -3,6 +3,7 @@ import type { RouteRef, RouteType, Station } from './api'
 import { track } from './platform'
 import { distance } from './geo'
 import { score } from './search'
+import { inSlices, type Steps } from './slices'
 import { rank } from './usage'
 
 /**
@@ -27,7 +28,11 @@ const set = (s: State) => {
   listeners.forEach((l) => l())
 }
 
-function parse(raw: Raw, version: string): Omit<State, 'pending'> {
+function* parse(text: () => string, version: string): Steps<Omit<State, 'pending'>> {
+  const t = text()
+  yield
+  const raw = JSON.parse(t) as Raw
+  yield
   if (raw.v !== 3) throw new Error('unsupported snapshot version')
   const routes: RouteRef[] = raw.routes.map(([routeId, shortName, color, textColor, type]) => ({
     routeId,
@@ -37,31 +42,39 @@ function parse(raw: Raw, version: string): Omit<State, 'pending'> {
     type: type as RouteType | null,
   })) as RouteRef[]
   const pick = (idx: number[]) => idx.map((i) => routes[i]).filter(Boolean)
-  const stations: SnapshotStation[] = raw.stations.map(([stationId, name, lat, lon, idx, stops]) => ({
-    stationId,
-    name,
-    lat,
-    lon,
-    routes: pick(idx),
-    stops: stops.map(([stopId, code, dLat, dLon, hs, rs, own]) => ({
-      stopId,
+  const stations: SnapshotStation[] = []
+  for (const [stationId, name, lat, lon, idx, stops] of raw.stations) {
+    if (stations.length % 50 === 0) yield
+    stations.push({
+      stationId,
       name,
-      ...(own ? { feedName: own } : {}),
-      code,
-      lat: lat + dLat / 1e5,
-      lon: lon + dLon / 1e5,
-      headsigns: hs.map((i) => raw.headsigns[i]),
-      routes: pick(rs),
-    })),
-  }))
+      lat,
+      lon,
+      routes: pick(idx),
+      stops: stops.map(([stopId, code, dLat, dLon, hs, rs, own]) => ({
+        stopId,
+        name,
+        ...(own ? { feedName: own } : {}),
+        code,
+        lat: lat + dLat / 1e5,
+        lon: lon + dLon / 1e5,
+        headsigns: hs.map((i) => raw.headsigns[i]),
+        routes: pick(rs),
+      })),
+    })
+  }
   // hasRoutes=false (old timetable): no lines in the snapshot, so lists keep using the API
   return { stations, ready: true, hasRoutes: stations.some((s) => s.routes.length > 0), version }
 }
 
-/** Installs a stored or downloaded snapshot (`key`: its content key; the same key is not parsed twice). Throws if unreadable. */
-export function installStopsSnapshot(text: () => string, key: string) {
+/**
+ * Installs a stored or downloaded snapshot (`key`: its content key; the same key is not parsed twice), in slices: it is the
+ * longest single piece of work at start. Throws if unreadable.
+ */
+export async function installStopsSnapshot(text: () => string, key: string) {
   if (state.ready && state.version === key) return
-  set({ ...parse(JSON.parse(text()) as Raw, key), pending: false })
+  const parsed = await inSlices(parse(text, key))
+  if (parsed) set({ ...parsed, pending: false })
 }
 
 /**

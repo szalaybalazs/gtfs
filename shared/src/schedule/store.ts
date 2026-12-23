@@ -5,6 +5,7 @@ import { viaOf } from '../via'
 import { decodePack, FORMAT, newTables, routeString, routeTripIds, routeTrips } from './decode'
 import { indexSchedule, localDate, realtimeStops, RouteBook, serviceBase, type ScheduleData } from './engine'
 import { limitRealtime } from './realtime'
+import { inSlices, type Steps } from '../slices'
 import type { RouteRef, RouteSummary } from '../api'
 
 /**
@@ -103,12 +104,19 @@ function routesList(b: ArrayBuffer): RouteSummary[] | null {
     return null
   }
 }
-function build(m: Manifest, files: Map<string, ArrayBuffer>): { data: ScheduleData; book: RouteBook; lines: ArrayBuffer | null; walks: ArrayBuffer | null; exits: ArrayBuffer | null; routesList: RouteSummary[] | null } {
+type Built = { data: ScheduleData; book: RouteBook; lines: ArrayBuffer | null; walks: ArrayBuffer | null; exits: ArrayBuffer | null; routesList: RouteSummary[] | null }
+function* build(m: Manifest, files: Map<string, ArrayBuffer>): Steps<Built> {
   // Every pack into the same tables: one schedule for the departures engine, the timetable and the planner
   const tables = newTables()
-  for (const key of packsOf(m)) decodePack(new Uint8Array(files.get(key)!), tables)
+  for (const key of packsOf(m)) {
+    decodePack(new Uint8Array(files.get(key)!), tables)
+    yield
+  }
   const data = indexSchedule(m.version, m.builtAt, tables)
-  return { data, book: new RouteBook(tables.meta, tables.routes.map((r) => r.routeId)), lines: m.lines ? files.get(m.lines.key)! : null, walks: m.walks ? files.get(m.walks.key)! : null, exits: m.exits ? files.get(m.exits.key)! : null, routesList: m.routes ? routesList(files.get(m.routes.key)!) : null }
+  yield
+  const book = new RouteBook(tables.meta, tables.routes.map((r) => r.routeId))
+  yield
+  return { data, book, lines: m.lines ? files.get(m.lines.key)! : null, walks: m.walks ? files.get(m.walks.key)! : null, exits: m.exits ? files.get(m.exits.key)! : null, routesList: m.routes ? routesList(files.get(m.routes.key)!) : null }
 }
 /** The stop groups for lists, search and nearby (same download, same lifetime as the packs). Throws if unreadable. */
 const installStops = (m: Manifest, files: Map<string, ArrayBuffer>) =>
@@ -175,10 +183,10 @@ async function check(retry = false): Promise<void> {
       downloaded += res.bytes.byteLength
       got.set(key, res.bytes)
     }
-    let built: ReturnType<typeof build>
+    let built: Built
     try {
-      built = build(m, got)
-      installStops(m, got)
+      built = (await inSlices(build(m, got)))!
+      await installStops(m, got)
     } catch (err) {
       await kvPut('rejected', { version: m.version, tries: tries + 1 })
       // The first try read the files already held: one of those may be the broken one, so everything is downloaded now
@@ -225,11 +233,11 @@ async function loadStored(): Promise<(() => Promise<void>) | undefined> {
       if (!b) return // incomplete: the check downloads it again
       got.set(key, b)
     }
-    set({ ...build(m, got), bytes: sizeOf(got), builtAt: m.builtAt })
+    set({ ...(await inSlices(build(m, got)))!, bytes: sizeOf(got), builtAt: m.builtAt })
     return async () => {
       await new Promise((r) => setTimeout(r, STOPS_AFTER_MS))
       try {
-        installStops(m, got)
+        await installStops(m, got)
       } catch {
         // A copy without readable stops is no copy: the check replaces it
         if (state.data?.version === m.version) set(NOTHING)

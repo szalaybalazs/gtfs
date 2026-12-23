@@ -4,6 +4,7 @@ import { ANGLES, NEAR, useAimRange, useAimWidth } from './aimRange'
 import { distance } from './geo'
 import { useT } from './i18n'
 import { NEARBY_HOURS } from './lookAhead'
+import { byDeparture } from './time'
 import { useDepartures } from './useDepartures'
 import { useNearbyStations } from './useNearbyStops'
 
@@ -48,7 +49,7 @@ export function useNearbyDepartures(compass: Compass) {
     const rows = (departures.data?.departures ?? []).filter((d) => wanted.has(d.stopId))
     if (!pointing || !here) return rows
     const far = new Map(spots.map((p) => [p.stopId, distance(here, p)]))
-    return [...rows].sort((a, b) => (far.get(a.stopId) ?? Infinity) - (far.get(b.stopId) ?? Infinity) || a.departure.localeCompare(b.departure))
+    return [...rows].sort((a, b) => (far.get(a.stopId) ?? Infinity) - (far.get(b.stopId) ?? Infinity) || byDeparture(a, b))
   }, [departures.data, pointing, here, spots, stopIds])
 
   return {

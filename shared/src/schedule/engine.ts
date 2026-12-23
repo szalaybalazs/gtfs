@@ -175,7 +175,9 @@ export class RouteBook {
       if (list) list.push(id)
       else this.variants.set(c, [id])
     }
-    for (const list of this.variants.values()) list.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    // One collator for all: made anew at each comparison it took a second on a weak phone
+    const { compare } = new Intl.Collator(undefined, { numeric: true })
+    for (const list of this.variants.values()) if (list.length > 1) list.sort(compare)
   }
   canonical(id: string) {
     return this.meta.get(id)?.routeId ?? id

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useActive } from './platform'
 import { gql, TIMETABLE_QUERY, type Timetable } from './api'
 
@@ -18,6 +18,30 @@ export function useTimetable(routeId: string, stopId: string) {
     refetchInterval: REFRESH_MS,
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === routeId ? prev : undefined),
   })
+}
+
+/**
+ * The time now, for a list of countdowns: looked at every second, but the component is only drawn again when what it shows
+ * (`shows`, any text that differs when the picture does) has changed.
+ */
+export function useNowShown(shows: (now: Date) => string) {
+  const [, draw] = useState(0)
+  const active = useActive()
+  const now = new Date()
+  const drawn = useRef({ shows, text: '' })
+  useEffect(() => {
+    drawn.current = { shows, text: shows(now) }
+  })
+  useEffect(() => {
+    if (!active) return
+    draw((n) => n + 1)
+    const id = setInterval(() => {
+      const { shows, text } = drawn.current
+      if (shows(new Date()) !== text) draw((n) => n + 1)
+    }, 1_000)
+    return () => clearInterval(id)
+  }, [active])
+  return now
 }
 
 export function useNow(intervalMs: number) {
