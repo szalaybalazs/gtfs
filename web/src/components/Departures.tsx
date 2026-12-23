@@ -1,4 +1,3 @@
-import { Calendar } from '@mynaui/icons-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { memo, type ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -113,7 +112,7 @@ export default function Departures({
             {upcoming.flatMap((d, i) => {
               const key = keys[i]
               // Rows that weren't there before slide in: from the top when earlier ones load, from below otherwise
-              const row = <DepartureRow key={key} departure={d} now={now} fixed={!!reference} mine={d.tripId === highlightTrip} autoHide={!includePast} linger={linger} enter={enter[i]} hours={sparse || (nextDay >= 0 && i >= nextDay)} />
+              const row = <DepartureRow key={key} departure={d} now={now} fixed={!!reference} mine={d.tripId === highlightTrip} autoHide={!includePast} linger={linger} enter={enter[i]} hours={sparse || (nextDay >= 0 && i >= nextDay) || new Date(departureTime(d)).getTime() - now.getTime() >= 86_400_000} />
               return breaks[i] ? [<DayBanner key={`day-${key}`} day={breaks[i]} />, row] : [row]
             })}
           </ul>
@@ -127,13 +126,12 @@ export default function Departures({
 
 /**
  * A row between departures where the next day starts: "Tomorrow", or the weekday and date further ahead. As wide as the
- * rows and in their type size, tinted with the accent: the day changing must not be missed, and must look part of the list.
+ * rows and tinted with the accent, so the day changing isn't missed; a small heading that starts where the badges do, never larger than the departures.
  */
 export function DayBanner({ day }: { day: DayBreak }) {
   const t = useT()
   return (
-    <li className="flex items-center gap-2 bg-accent/10 px-gutter py-[11px] text-[17px] leading-snug font-semibold text-accent">
-      <Calendar className="size-[18px] shrink-0" aria-hidden />
+    <li className="bg-accent/10 px-gutter py-1.5 text-[13px] leading-snug font-semibold text-accent">
       {dayBreakTitle(day, t, intlLocale())}
     </li>
   )
@@ -181,7 +179,7 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, mine
   const { justLeft, left, unit } = reading
   // Only when showing "Now": with a chosen time or your trip, nothing vanishes
   const collapsing = autoHide && reading.over
-  const far = hours ? hoursAndMinutes((time.getTime() - now.getTime()) / 1000, t) : null
+  const far = hours ? hoursAndMinutes((time.getTime() - now.getTime()) / 1000, t, now.getTime()) : null
   const value = far ? far.value : reading.value
   return (
     // grid-rows 1fr → 0fr animates the row's height down so the list slides up

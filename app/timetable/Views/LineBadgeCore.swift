@@ -91,10 +91,14 @@ struct LineBadge: View {
 struct LineLabel: View {
     let name: String
     let size: CGFloat
-    var body: some View {
+    /// The name without its snowflake, and whether it has one
+    static func parts(_ name: String) -> (label: String, snow: Bool) {
         let flakes = "\u{2744}\u{2745}\u{2746}"
         let snow = name.contains { flakes.contains($0) }
-        let label = snow ? name.filter { !flakes.contains($0) }.trimmingCharacters(in: .whitespaces) : name
+        return (snow ? name.filter { !flakes.contains($0) }.trimmingCharacters(in: .whitespaces) : name, snow)
+    }
+    var body: some View {
+        let (label, snow) = Self.parts(name)
         HStack(spacing: size * 0.1) {
             Text(label).font(.app(size: size, weight: .bold)).lineLimit(1)
             if snow { Image("snow").resizable().scaledToFit().frame(width: size * 0.95 * TextScale.factor, height: size * 0.95 * TextScale.factor) }

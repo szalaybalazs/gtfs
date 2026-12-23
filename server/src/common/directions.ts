@@ -66,3 +66,29 @@ export function runDirections(runs: Run[]): { reference: Run | null; directions:
   }
   return { reference: reference.run, directions: runs.map((r) => patterns.get(key(r))!.dir!) };
 }
+
+/** One way a direction's trips go (a headsign and its stops): how many do on each of the coming days and in all, the first trip's id */
+export type Way = { headsign: string | null; stops: string[]; days: number[]; trips: number; first: string };
+/** The days looked at, from the service day under way */
+export const WAY_DAYS = 7;
+const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The way a BKK or HÉV line's direction is shown: the one most trips go on this service day (the next one that has any, when it
+ * has none), so a diversion takes over on the day it does and goes with it. Or a longer one to the same place that calls at all
+ * of its stops, when it runs on two of the coming days at least: rush-hour extensions count, one night's doesn't.
+ * The same rule: shared/src/schedule/routes.ts and iOS's ScheduleRoutes.swift (`usualWay`).
+ */
+export function usualWay(ways: Way[]): Way {
+  const day = Array.from({ length: WAY_DAYS }, (_, k) => k).find((k) => ways.some((w) => w.days[k] > 0));
+  const count = (w: Way) => (day === undefined ? w.trips : w.days[day]);
+  const main = ways.reduce((a, b) => ((count(b) - count(a) || b.stops.length - a.stops.length || order(a.first, b.first)) > 0 ? b : a));
+  const covers = (w: Way) => {
+    let k = 0;
+    for (const s of w.stops) if (s === main.stops[k]) k++;
+    return k === main.stops.length;
+  };
+  return ways
+    .filter((w) => w === main || (w.headsign === main.headsign && w.stops.length > main.stops.length && (day === undefined || w.days.filter((n) => n > 0).length > 1) && covers(w)))
+    .reduce((a, b) => ((b.stops.length - a.stops.length || order(a.first, b.first)) > 0 ? b : a));
+}

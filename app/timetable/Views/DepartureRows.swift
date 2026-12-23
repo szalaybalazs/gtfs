@@ -44,11 +44,14 @@ struct DepartureRow: View {
         // Just departed: -1, -2... in plain text, faded
         let justLeft = seconds < 0 && seconds >= -60
         let left = seconds < -60
+        let days = seconds < 86400 ? 0 : ServiceTime.localDay(d.time) - ServiceTime.localDay(now)
         let count: CountdownText = fixed && seconds < 0
             ? CountdownText(value: String(Int((-seconds / 60).rounded(.up))), unit: tr("min before"))
             : left ? CountdownText(value: String(Int((-seconds / 60).rounded())), unit: tr("min ago"))
             : justLeft ? Countdown.justLeft(seconds)
-            : hours && seconds >= 3600 ? CountdownText(value: "\(Int(seconds / 3600))\(tr("h"))", unit: Int(seconds / 60) % 60 == 0 ? nil : "\(Int(seconds / 60) % 60) \(tr("min"))")
+            // From the day after tomorrow on, in days: "5 days", not "100h 8 min"
+            : seconds >= 86400 && days >= 2 ? CountdownText(value: String(days), unit: tr("days"))
+            : hours && seconds >= 3600 || seconds >= 86400 ? CountdownText(value: "\(Int(seconds / 3600))\(tr("h"))", unit: Int(seconds / 60) % 60 == 0 ? nil : "\(Int(seconds / 60) % 60) \(tr("min"))")
             : Countdown.upcoming(seconds)
         HStack(spacing: 12) {
             if let route = d.route { LineBadge(line: route) }

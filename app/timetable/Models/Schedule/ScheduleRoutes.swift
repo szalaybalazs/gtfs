@@ -48,8 +48,37 @@ extension ScheduleEngine {
         return routes.contains { data.liveRoutes.contains($0.routeId) } ? cityDirections(data, routes, now: now) : runDirections(data, routes, place: place)
     }
 
-    /// BKK and the HÉV: the variant that runs today (no service today: the one with the most trips), each direction headed by
-    /// its most common headsign, with the stops of that headsign's longest trip.
+    /// One way a direction's trips go (a headsign and its stops): how many do on each of the coming days and in all, the first trip's id
+    private struct Way { let headsign: String?; let stops: [String]; var days: [Int]; var trips: Int; var first: String }
+    /// The days looked at, from the service day under way
+    private static let wayDays = 7
+
+    private static func before(_ a: String, _ b: String) -> Bool { a.utf8.lexicographicallyPrecedes(b.utf8) }
+
+    /// The way a direction is shown: the one most trips go on this service day (the next one that has any, when it has none), so a
+    /// diversion takes over on the day it does and goes with it. Or a longer one to the same place that calls at all of its stops,
+    /// when it runs on two of the coming days at least: rush-hour extensions count, one night's doesn't. As shared's `usualWay`.
+    private static func usualWay(_ ways: [Way]) -> Way {
+        let day = (0..<wayDays).first { k in ways.contains { $0.days[k] > 0 } }
+        func count(_ w: Way) -> Int { day.map { w.days[$0] } ?? w.trips }
+        let main = ways.dropFirst().reduce(ways[0]) { a, b in
+            count(a) != count(b) ? (count(b) > count(a) ? b : a)
+                : a.stops.count != b.stops.count ? (b.stops.count > a.stops.count ? b : a) : before(b.first, a.first) ? b : a
+        }
+        func covers(_ w: Way) -> Bool {
+            var k = 0
+            for s in w.stops where k < main.stops.count && s == main.stops[k] { k += 1 }
+            return k == main.stops.count
+        }
+        return ways.filter { w in
+            w.headsign == main.headsign && w.stops.count > main.stops.count && (day == nil || w.days.filter { $0 > 0 }.count > 1) && covers(w)
+        }.reduce(main) { a, b in
+            a.stops.count != b.stops.count ? (b.stops.count > a.stops.count ? b : a) : before(b.first, a.first) ? b : a
+        }
+    }
+
+    /// BKK and the HÉV: the variant that runs today (no service today: the one with the most trips), each direction with the
+    /// headsign and the stops of its usual way (`usualWay`).
     private static func cityDirections(_ data: ScheduleData, _ routes: [ScheduleRoute], now: Date) -> [ScheduleDirection] {
         let today = ServiceTime.localDay(now)
         func most(_ count: (ScheduleRoute) -> Int) -> ScheduleRoute? {
@@ -58,45 +87,46 @@ extension ScheduleEngine {
             return best?.route
         }
         guard let route = most({ r in r.tripService.reduce(0) { $0 + (data.calendar.runs(Int($1), on: today) ? 1 : 0) } }) ?? most({ $0.tripService.count }) else { return [] }
-        struct Group { let key: String; let direction: Int; let headsign: Int; var trips = 0; var longest = -1 }
+        let ids = route.tripIds()
+        // Trips after midnight still belong to the day before
+        let from = ServiceTime.localDay(now.addingTimeInterval(-3 * 3600))
+        struct Group { let key: String; let direction: Int; let headsign: String?; var trips = 0 }
+        struct WayKey: Hashable { let headsign: String?; let stops: [String] }
         var groups: [Group] = []
+        var ways: [String: [WayKey: Way]] = [:]
         for (i, p) in route.patterns.enumerated() {
-            let trips = route.byPattern[i].count
-            guard trips > 0 else { continue }
-            let k = groups.firstIndex { $0.direction == p.direction && route.string($0.headsign) == route.string(p.headsign) } ?? {
-                // Trips without a direction are told apart by headsign
-                groups.append(Group(key: p.direction >= 0 ? "\(p.direction)" : "h:\(route.string(p.headsign) ?? "")", direction: p.direction, headsign: p.headsign))
+            let trips = route.byPattern[i]
+            guard !trips.isEmpty else { continue }
+            let headsign = route.string(p.headsign)
+            // Trips without a direction are told apart by headsign
+            let key = p.direction >= 0 ? "\(p.direction)" : "h:\(headsign ?? "")"
+            let k = groups.firstIndex { $0.key == key && $0.headsign == headsign } ?? {
+                groups.append(Group(key: key, direction: p.direction, headsign: headsign))
                 return groups.count - 1
             }()
-            groups[k].trips += trips
-            if groups[k].longest < 0 || p.stops.count > route.patterns[groups[k].longest].stops.count { groups[k].longest = i }
+            groups[k].trips += trips.count
+            let stops = p.stops.map { data.stops[Int($0)] }
+            let first = trips.lazy.map { ids[Int($0)] }.min(by: before) ?? ""
+            let id = WayKey(headsign: headsign, stops: stops)
+            var w = ways[key]?[id] ?? Way(headsign: headsign, stops: stops, days: Array(repeating: 0, count: wayDays), trips: 0, first: first)
+            if before(first, w.first) { w.first = first }
+            w.trips += trips.count
+            for t in trips { for d in 0..<wayDays where data.calendar.runs(Int(route.tripService[Int(t)]), on: from + d) { w.days[d] += 1 } }
+            ways[key, default: [:]][id] = w
         }
         // Equals in the order the server's queries give them (direction, headsign), or the page would change when its answer comes
         let order = groups.sorted { a, b in
             if a.trips != b.trips { return a.trips > b.trips }
             if a.direction != b.direction { return a.direction < b.direction }
-            return (route.string(a.headsign) ?? "").utf8.lexicographicallyPrecedes((route.string(b.headsign) ?? "").utf8)
-        }
-        let ids = route.tripIds()
-        func longest(_ g: Group) -> Int {
-            let n = route.patterns[g.longest].stops.count
-            let equal = route.patterns.indices.filter { i in
-                let p = route.patterns[i]
-                return p.stops.count == n && p.direction == g.direction && !route.byPattern[i].isEmpty && route.string(p.headsign) == route.string(g.headsign)
-            }
-            // of several, the one with the first trip id
-            return equal.count < 2 ? g.longest : equal.min { firstTrip($0).utf8.lexicographicallyPrecedes(firstTrip($1).utf8) }!
-        }
-        func firstTrip(_ pattern: Int) -> String {
-            route.byPattern[pattern].lazy.map { ids[Int($0)] }.min { $0.utf8.lexicographicallyPrecedes($1.utf8) } ?? ""
+            return before(a.headsign ?? "", b.headsign ?? "")
         }
         var seen = Set<String>()
         let picked = order.filter { seen.insert($0.key).inserted }.prefix(2)
         return picked.enumerated().map { i, g in
             var named = Set<String>()
-            let headsigns = order.filter { $0.key == g.key }.compactMap { cleanHeadsign(route.string($0.headsign)) }.filter { !$0.isEmpty && named.insert($0).inserted }
-            return ScheduleDirection(directionId: g.direction >= 0 ? g.direction : i, headsign: cleanHeadsign(route.string(g.headsign)) ?? "", headsigns: headsigns,
-                                     stops: route.patterns[longest(g)].stops.map { data.stops[Int($0)] })
+            let headsigns = order.filter { $0.key == g.key }.compactMap { cleanHeadsign($0.headsign) }.filter { !$0.isEmpty && named.insert($0).inserted }
+            let way = usualWay(Array(ways[g.key]!.values))
+            return ScheduleDirection(directionId: g.direction >= 0 ? g.direction : i, headsign: cleanHeadsign(way.headsign) ?? "", headsigns: headsigns, stops: way.stops)
         }
     }
 

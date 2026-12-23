@@ -41,6 +41,9 @@ struct ContentView: View {
         .brandTint()
         .environment(\.tabReselect, reselect)
         .environment(\.tabSwitch, TabSwitch { tab = $0 })
+        .environment(\.openLine, OpenLine { paths[2].append(RouteTarget(line: $0)) })
+        // (after Home has its departures: the Routes tab's lines, read and grouped off the main thread)
+        .task { try? await Task.sleep(for: .seconds(1)); await RoutesViewModel.shared.warm() }
         .environment(settings)
         .preferredColorScheme(settings.appearance.scheme)
         .environment(\.locale, settings.language == .auto ? Locale.current : L10n.locale)

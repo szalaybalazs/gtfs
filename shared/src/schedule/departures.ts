@@ -14,6 +14,11 @@ export type DeparturesVars = {
   perLine?: number | null
 }
 
+/** The engine's own look-ahead for `atLeast` */
+const LOOK_AHEAD_H = 36
+/** What the stop and line pages ask for at least */
+const PAGE_AT_LEAST = 10
+
 export const departuresViaApi = (v: DeparturesVars) => gql<Departures>(DEPARTURES_QUERY, v)
 
 /**
@@ -39,7 +44,12 @@ export function offlinePartNow(v: DeparturesVars, ask = true): { data: Departure
   const split = splitStops(v.stopIds, v.after)
   if (!engine || !split?.covered.length) return null
   const { rt, pending, updated } = realtimeNow(split.covered, ask, KEEP_MS)
-  const local = scheduleDepartures(engine.data, engine.book, rt, { ...v, stopIds: split.covered }, engine.stopName)
+  const look = (after = v.after) => scheduleDepartures(engine.data, engine.book, rt, { ...v, after, stopIds: split.covered }, engine.stopName)
+  let local = look()
+  // Nothing in the 36 hours the engine looks ahead (a line resting over a holiday): a page's list goes on to the first day with
+  // departures, up to a week away, rather than say there are none. Not a favourite's row, which has no room for a date
+  const start = v.after ? Date.parse(v.after) : Date.now()
+  for (let h = LOOK_AHEAD_H; !local.length && (v.atLeast ?? 0) >= PAGE_AT_LEAST && h < 7 * 24; h += LOOK_AHEAD_H) local = look(new Date(start + h * 3_600_000).toISOString())
   return { data: { departures: local, updated }, pending }
 }
 

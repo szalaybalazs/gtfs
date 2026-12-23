@@ -144,6 +144,8 @@ final class RouteDetailsViewModel {
 
     /// The API's answer is in (the schedule's version of the line has no description and no marks but the kept ones)
     private var answered = false
+    /// The stops shown are the schedule's, the same data the departures come from: the API's answer doesn't replace them
+    private var scheduled = false
 
     /// Something to show: the schedule's version of the line at once, the API's when it answers. Without the first, waits for the
     /// second, also for a load already under way (a prefetch).
@@ -176,6 +178,7 @@ final class RouteDetailsViewModel {
         let listed = known == nil ? RoutesViewModel.stored(routeId) : nil
         route = RouteDetail(line: stored.line, title: known?.title ?? listed?.desc ?? listed?.longName ?? Self.title(stored.directions),
                             flags: known?.marks.compactMap(Marker.init) ?? Self.order(listed?.marks ?? []), directions: stored.directions)
+        scheduled = true
         directionId = first.directionId
         if !state.isLoading { state = .idle }
     }
@@ -200,7 +203,7 @@ final class RouteDetailsViewModel {
             if r.flags.demandResponsive { marks.append(.demand) }
             if r.flags.circular { marks.append(.circular) }
             let line = LineRef(routeId: r.routeId, shortName: r.shortName, color: r.color, textColor: r.textColor, type: r.type?.rawValue)
-            let directions = (r.directions ?? []).map { d in
+            let directions = scheduled && route != nil ? route!.directions : (r.directions ?? []).map { d in
                 RouteDirection(directionId: d.directionId, headsign: d.headsign, headsigns: d.headsigns,
                                stops: d.stops.map { RouteDirection.StopRef(stopId: $0.stopId, name: $0.name ?? $0.stopId, lat: $0.lat, lon: $0.lon) })
             }

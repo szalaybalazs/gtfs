@@ -81,6 +81,7 @@ const en = {
   'unit.sec': 'sec',
   'unit.min': 'min',
   'unit.hour': 'h',
+  'unit.days': 'days',
   'unit.minAgo': 'min ago',
   'unit.minBefore': 'min before',
   'short.seconds': '{n}s',
@@ -256,7 +257,7 @@ const en = {
 
   // Departures list
   'departures.title': 'Departures',
-  'departures.empty': 'No more departures in the next few hours.',
+  'departures.empty': 'No departures in the coming days.',
   'departures.loadError': "Couldn't load departures.",
   'departures.yourTrip': 'Your trip',
 
@@ -325,7 +326,7 @@ const en = {
   'route.nearestStop': 'Nearest stop',
   'route.towards': 'Towards',
   'route.swap': 'Swap direction',
-  'route.empty': 'No departures in the next 90 minutes.',
+  'route.empty': 'No departures in the coming days.',
 
   // Routes list
   'routes.all': 'All',
@@ -426,8 +427,11 @@ const en = {
   'plan.label.no-changes': 'No changes',
   'plan.onMap': 'Choose on the map',
   'plan.mapPoint': 'Point on the map',
-  'plan.reachGain': 'Reach {stop} within {n} min and you arrive {gain} min earlier',
-  'plan.reach': 'Reach {stop} within {n} min to catch it',
+  'plan.reachWalk': 'Normally a {walk} min walk, but you have {n} min to reach {stop}',
+  'plan.reachWalkAt': 'Normally a {walk} min walk, but leaving at {time} you have {n} min to reach {stop}',
+  'plan.reach': 'You have {n} min to reach {stop}',
+  'plan.reachAt': 'Leaving at {time} you have {n} min to reach {stop}',
+  'plan.reachGain': 'That gets you there {gain} min earlier',
   'plan.miss': 'Miss it and you arrive at {time}',
   'plan.gone': 'You can no longer catch it at {stop}',
   'plan.instead': 'You arrive at {time} instead',
@@ -540,6 +544,7 @@ const hu: Record<MessageKey, Message> = {
   'unit.sec': 's',
   'unit.min': 'perc',
   'unit.hour': 'ó',
+  'unit.days': 'nap',
   'unit.minAgo': 'perce',
   'unit.minBefore': 'perccel előtte',
   'short.seconds': '{n}s',
@@ -705,7 +710,7 @@ const hu: Record<MessageKey, Message> = {
   'alerts.updatedOn': 'frissítve: {date} {time}',
 
   'departures.title': 'Indulások',
-  'departures.empty': 'A következő órákban nincs több indulás.',
+  'departures.empty': 'A következő napokban nincs indulás.',
   'departures.loadError': 'Nem sikerült betölteni az indulásokat.',
   'departures.yourTrip': 'Ezzel jöttél',
 
@@ -764,7 +769,7 @@ const hu: Record<MessageKey, Message> = {
   'route.nearestStop': 'Legközelebbi megálló',
   'route.towards': 'Irány',
   'route.swap': 'Irányváltás',
-  'route.empty': 'A következő 90 percben nincs indulás.',
+  'route.empty': 'A következő napokban nincs indulás.',
 
   'routes.all': 'Mind',
   'routes.loadError': 'Nem sikerült betölteni a járatokat.',
@@ -860,8 +865,11 @@ const hu: Record<MessageKey, Message> = {
   'plan.label.no-changes': 'Átszállás nélkül',
   'plan.onMap': 'Kijelölés a térképen',
   'plan.mapPoint': 'Pont a térképen',
-  'plan.reachGain': '{n} perc alatt oda kell érned {stop}, így {gain} perccel előbb érkezel',
-  'plan.reach': '{n} perc alatt oda kell érned {stop}, hogy még elérd',
+  'plan.reachWalk': 'Normál tempóban {walk} perc séta, most {n} perc alatt kell odaérned {stop}',
+  'plan.reachWalkAt': 'Normál tempóban {walk} perc séta, de {time}-kor indulva {n} perc alatt kell odaérned {stop}',
+  'plan.reach': '{n} perc alatt oda kell érned {stop}',
+  'plan.reachAt': '{time}-kor indulva {n} perc alatt kell odaérned {stop}',
+  'plan.reachGain': 'Így {gain} perccel előbb érkezel',
   'plan.miss': 'Ha lekésed, {time}-kor érsz oda',
   'plan.gone': 'Ezt már nem éred el {stop}',
   'plan.instead': 'Így {time}-kor érsz oda',

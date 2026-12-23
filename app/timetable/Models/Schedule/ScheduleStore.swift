@@ -275,7 +275,16 @@ actor ScheduleStore {
         req.stopIds = covered
         // A live-only trip's destination is named from the stops snapshot
         let names = await StopsSnapshotStore.shared.stopNames()
-        let local = ScheduleEngine.departures(data, book: book, rt: currentRealtime(covered), request: req) { names[$0] }
+        var local = ScheduleEngine.departures(data, book: book, rt: currentRealtime(covered), request: req) { names[$0] }
+        // Nothing in the 36 hours the engine looks ahead (a line resting over a holiday): a page's list goes on to the first day
+        // with departures, up to a week away, rather than say there are none. Not a favourite's row, which has no room for a date
+        let start = r.after ?? Foundation.Date()
+        var ahead = ScheduleEngine.lookAheadHours
+        while local.isEmpty, (r.atLeast ?? 0) >= 10, ahead < 7 * 24, !Task.isCancelled {
+            req.after = start.addingTimeInterval(ahead * 3600)
+            local = ScheduleEngine.departures(data, book: book, rt: currentRealtime(covered), request: req) { names[$0] }
+            ahead += ScheduleEngine.lookAheadHours
+        }
         return DeparturesViewModel.OfflinePart(departures: local, otherStopIds: r.stopIds.filter { !covered.contains($0) }, updated: updated(covered))
     }
 

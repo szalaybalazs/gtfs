@@ -219,7 +219,8 @@ struct StationDetailView: View {
                 } else {
                     // A second-resolution clock drives the countdowns; a chosen time stays fixed
                     TimelineView(.periodic(from: .wholeSecond, by: reference != nil ? 3600 : 1)) { context in
-                        departureRows(now: reference ?? context.date, clock: context.date)
+                        // (a stack of its own: the timeline's leaves gaps between them)
+                        VStack(spacing: 0) { departureRows(now: reference ?? context.date, clock: context.date) }
                     }
                 }
                 }
@@ -359,7 +360,8 @@ struct StationDetailView: View {
             .animation(.smooth(duration: 0.35), value: "\(visible.first?.id ?? "")|\(min(visible.count, shown + leaving))")
             if !fixed && earlier == nil { LastDepartureRow(stopIds: request.stopIds, routeIds: request.routeIds) }
             // Always offered (later departures), until it is looking as far ahead as the server allows and has nothing more
-            if all.count >= shown || more < 3 {
+            // (fewer than were asked for at least, `atLeast`: all there is in the next 36 hours)
+            if departuresModel.departures.count >= 10, all.count >= shown || more < 3 {
                 Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
                 Button { more += 1 } label: {
                     Text("Show more").font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.accent)

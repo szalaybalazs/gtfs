@@ -31,21 +31,17 @@ func dayBreaks(_ list: [Departure], from: Date, now: Date) -> [String: String] {
     return out
 }
 
-/// A band as wide as the rows and in their type size, tinted like the row of your own trip: the day changing must not be
-/// missed, and must look like part of the list.
+/// A band as wide as the rows, tinted like the row of your own trip so the day changing isn't missed; a small heading that starts
+/// where the badges do, never larger than the departures (owner, 2026-12-23).
 struct DayBanner: View {
     let title: String
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "calendar").font(.app(size: 16, weight: .semibold))
-            Text(title).font(.app(size: 17, weight: .semibold))
-        }
+        Text(title).font(.app(size: 13, weight: .semibold))
         .foregroundStyle(Theme.accent)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16).padding(.vertical, 11)
+        .padding(.horizontal, 16).padding(.vertical, 6)
         .background(Theme.accent.opacity(0.1))
-        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
 }

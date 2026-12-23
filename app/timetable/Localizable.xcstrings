@@ -1612,6 +1612,23 @@
         }
       }
     },
+    "days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nap"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dias"
+          }
+        }
+      }
+    },
     "Delete and re-download" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1659,6 +1676,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Consegui apanhar"
+          }
+        }
+      }
+    },
+    "Leaving at %@ you have %lld min to reach %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-kor indulva %lld perc alatt kell odaérned %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saindo às %@, tem %lld min para chegar a %@"
+          }
+        }
+      }
+    },
+    "Normally a %lld min walk, but leaving at %@ you have %lld min to reach %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normál tempóban %lld perc séta, de %@-kor indulva %lld perc alatt kell odaérned %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normalmente são %lld min a pé, mas saindo às %@ tem %lld min para chegar a %@"
+          }
+        }
+      }
+    },
+    "Normally a %lld min walk, but you have %lld min to reach %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normál tempóban %lld perc séta, most %lld perc alatt kell odaérned %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Normalmente são %lld min a pé, mas tem %lld min para chegar a %@"
           }
         }
       }
@@ -4256,40 +4324,6 @@
         }
       }
     },
-    "Reach %@ within %lld min and you arrive %lld min earlier" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%2$lld perc alatt oda kell érned %1$@, így %3$lld perccel előbb érkezel"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chegue a %@ em %lld min e chega %lld min mais cedo"
-          }
-        }
-      }
-    },
-    "Reach %@ within %lld min to catch it" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%2$lld perc alatt oda kell érned %1$@, hogy még elérd"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chegue a %@ em %lld min para o apanhar"
-          }
-        }
-      }
-    },
     "Recent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5416,6 +5450,23 @@
         }
       }
     },
+    "That gets you there %lld min earlier" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Így %lld perccel előbb érkezel"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assim chega %lld min mais cedo"
+          }
+        }
+      }
+    },
     "That time has passed: pick a later departure or fewer minutes." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6340,6 +6391,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Já não o apanha em %@"
+          }
+        }
+      }
+    },
+    "You have %lld min to reach %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld perc alatt oda kell érned %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tem %lld min para chegar a %@"
           }
         }
       }

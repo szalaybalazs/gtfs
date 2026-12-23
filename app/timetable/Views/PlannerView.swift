@@ -346,7 +346,7 @@ extension Journey.Connection {
     var isRisky: Bool { needS > 0 || fragile }
 }
 
-/// "Reach the stop within 11 min and you arrive 5 min earlier": only for what has to be done now, catching the first vehicle.
+/// "Normally a 7 min walk, but you have 5 min to reach the stop. That gets you there 5 min earlier" (`hurryText`): only for what has to be done now, catching the first vehicle.
 /// Until walking faster can't catch it any more from where you start (`hurryUntil`): then you are on your way or won't make it, and
 /// counting on to 0 helps neither. Never on the journey under way: its bar says what to do.
 struct HurryNow: View {
@@ -370,10 +370,13 @@ struct HurryNow: View {
             TimelineView(.periodic(from: .now, by: 10)) { context in
                 let left = max(1, Int(ride.departure.timeIntervalSince(max(context.date, journey.departure)) / 60))
                 let stop = stopPhrase(ride.from.name ?? "", .reach), gain = journey.gainS.map { Int((Double($0) / 60).rounded()) } ?? 0
-                let first = gain > 0 ? tr("Reach \(stop) within \(left) min and you arrive \(gain) min earlier") : tr("Reach \(stop) within \(left) min to catch it")
+                let walk = if case .walk(let w)? = journey.legs.first { max(1, Int((Double(w.seconds) / 60).rounded())) } else { 0 }
+                let later = journey.departure.timeIntervalSince(context.date) > 60, time = TimeFormat.clock(journey.departure)
+                let first = walk > left ? (later ? tr("Normally a \(walk) min walk, but leaving at \(time) you have \(left) min to reach \(stop)") : tr("Normally a \(walk) min walk, but you have \(left) min to reach \(stop)"))
+                    : (later ? tr("Leaving at \(time) you have \(left) min to reach \(stop)") : tr("You have \(left) min to reach \(stop)"))
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "figure.run").font(.app(size: 14, weight: .semibold))
-                    Text([first + ".", missed.map { tr("Miss it and you arrive at \(TimeFormat.clock($0))") + "." }].compactMap { $0 }.joined(separator: " "))
+                    Text([first + ".", gain > 0 ? tr("That gets you there \(gain) min earlier") + "." : nil, missed.map { tr("Miss it and you arrive at \(TimeFormat.clock($0))") + "." }].compactMap { $0 }.joined(separator: " "))
                         .font(.app(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(Theme.accent)

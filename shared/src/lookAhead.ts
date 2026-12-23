@@ -23,5 +23,10 @@ export const PICKER_STOPS = 12
 export const stationRows = (onePlatform: boolean, more: number) => (onePlatform ? 10 : 20) + more * 20
 /** The look-ahead after `more` taps of "Show more" (null: the default, 3 h) */
 export const stationHours = (more: number) => (more > 0 ? Math.min(6, 3 + more) : null)
-/** Offered while the list is full, and until it looks as far ahead as it can */
-export const stationHasMore = (rows: number, asked: number, more: number) => rows >= asked || more < 3
+/** What a stop's page asks for at least (`atLeast`) */
+const AT_LEAST = 10
+/**
+ * Offered while the list is full, and until it looks as far ahead as it can. Not with fewer rows than were asked for at least:
+ * those are already all there is in the next 36 hours
+ */
+export const stationHasMore = (rows: number, asked: number, more: number) => rows >= AT_LEAST && (rows >= asked || more < 3)

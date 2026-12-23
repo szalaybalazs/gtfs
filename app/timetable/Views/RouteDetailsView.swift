@@ -209,39 +209,43 @@ struct RouteDetailsView: View {
                     ErrorView(message: message) { if let r = request { await departures.load(r) } }
                 } else {
                     TimelineView(.periodic(from: .wholeSecond, by: reference != nil ? 3600 : 1)) { tick in
-                        let now = reference ?? tick.date
-                        let end = now.addingTimeInterval(Double(90 * (1 + more)) * 60)
-                        // Switching stop / direction: keep the previous rows up until the new ones answer (a moment later), so the card doesn't collapse and refill
-                        let current = departures.loadedStopIds == [stop.stopId]
-                        // Only this direction: not arrivals ending here, nor trips headed for the other direction's destinations
-                        let opposite = Set(model.otherDirection?.headsigns ?? []).subtracting(model.direction?.headsigns ?? [])
-                        let all = tracker.visible(departures.departures, now: now, reference: earlier ?? reference).filter { !$0.terminates && !opposite.contains($0.headsign ?? "") && (!current || $0.stopId == stop.stopId) }
-                        // Rows brought back by "Earlier" come on top of the count
-                        let before = earlier == nil ? 0 : all.prefix { $0.time < now }.count
-                        let list = Array(all.prefix(max(all.prefix { $0.time <= end }.count, 5 * (1 + more) + before)))
-                        let breaks = dayBreaks(list, from: earlier ?? now, now: tick.date)
-                        if list.isEmpty {
-                            Text("No departures").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
-                        } else {
-                            RowList(data: list, id: \.id) { d in
-                                if let b = breaks[d.id] { DayBanner(title: b) }
-                                NavigationLink(value: TripTarget(tripId: d.tripId, serviceDate: d.serviceDate, from: d.stopId, route: d.route, headsign: d.headsign)) {
-                                    DepartureRow(departure: d, now: now, fixed: reference != nil)
+                        // (a stack of its own: the timeline's leaves gaps between them)
+                        VStack(spacing: 0) {
+                            let now = reference ?? tick.date
+                            let end = now.addingTimeInterval(Double(90 * (1 + more)) * 60)
+                            // Switching stop / direction: keep the previous rows up until the new ones answer (a moment later), so the card doesn't collapse and refill
+                            let current = departures.loadedStopIds == [stop.stopId]
+                            // Only this direction: not arrivals ending here, nor trips headed for the other direction's destinations
+                            let opposite = Set(model.otherDirection?.headsigns ?? []).subtracting(model.direction?.headsigns ?? [])
+                            let all = tracker.visible(departures.departures, now: now, reference: earlier ?? reference).filter { !$0.terminates && !opposite.contains($0.headsign ?? "") && (!current || $0.stopId == stop.stopId) }
+                            // Rows brought back by "Earlier" come on top of the count
+                            let before = earlier == nil ? 0 : all.prefix { $0.time < now }.count
+                            let list = Array(all.prefix(max(all.prefix { $0.time <= end }.count, 5 * (1 + more) + before)))
+                            let breaks = dayBreaks(list, from: earlier ?? now, now: tick.date)
+                            if list.isEmpty {
+                                Text("No departures").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
+                            } else {
+                                RowList(data: list, id: \.id) { d in
+                                    if let b = breaks[d.id] { DayBanner(title: b) }
+                                    NavigationLink(value: TripTarget(tripId: d.tripId, serviceDate: d.serviceDate, from: d.stopId, route: d.route, headsign: d.headsign)) {
+                                        DepartureRow(departure: d, now: now, fixed: reference != nil)
+                                    }
+                                    .buttonStyle(RowButtonStyle())
                                 }
-                                .buttonStyle(RowButtonStyle())
-                            }
-                            // "Show more" and "Earlier": the new rows slide in rather than appear in one frame
-                            .animation(.smooth(duration: 0.35), value: "\(list.first?.id ?? "")|\(list.count)")
+                                // "Show more" and "Earlier": the new rows slide in rather than appear in one frame
+                                .animation(.smooth(duration: 0.35), value: "\(list.first?.id ?? "")|\(list.count)")
 
-                        }
-                        if reference == nil && earlier == nil { LastDepartureRow(stopIds: [stop.stopId], routeIds: [id]) }
-                        if 90 * (1 + more) < 360 || all.count > list.count {
-                        Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
-                        Button { more += 1 } label: {
-                            Text("Show more").font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
-                                .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        }
-                        .buttonStyle(RowButtonStyle())
+                            }
+                            if reference == nil && earlier == nil { LastDepartureRow(stopIds: [stop.stopId], routeIds: [id]) }
+                            // (fewer than were asked for at least: all there is in the next 36 hours)
+                            if all.count > list.count || (departures.departures.count >= 20 && 90 * (1 + more) < 360) {
+                            Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale)
+                            Button { more += 1 } label: {
+                                Text("Show more").font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.accent)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            }
+                            .buttonStyle(RowButtonStyle())
+                            }
                         }
                     }
                 }

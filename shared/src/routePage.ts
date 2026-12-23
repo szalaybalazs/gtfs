@@ -71,7 +71,7 @@ export function chooseStop(
  * A line's departures from the chosen stop: this line's, in this direction, within 90 minutes of `from` (now, or the chosen
  * time; 90 more for each "Show more"); a sparse line's next LINE_ROWS instead (the rest of the day, or tomorrow morning's).
  * Rows before `from` (brought back by "Earlier") come on top of the count. `hasMore`: whether "Show more" has anything to
- * add (a wider window, or rows already at hand). As iOS's RouteDetailsView.
+ * add (rows already at hand, or a wider window; fewer than AT_LEAST rows are all there is in the next 36 hours). As iOS's RouteDetailsView.
  *
  * At a stop both directions call at (a loop, a shared terminus, trains, Volán) a departure is hidden only when its headsign
  * is one of the other direction's and not one of this direction's. An unknown headsign stays.
@@ -93,5 +93,5 @@ export function lineDepartures(
   const soon = times.filter((at) => at <= windowEnd).length
   const before = times.filter((at) => at < from).length
   const departures = ofLine.slice(0, Math.max(soon, LINE_ROWS * (1 + more) + before))
-  return { departures, hasMore: minutes < LINE_WINDOW_MAX_MIN || ofLine.length > departures.length }
+  return { departures, hasMore: ofLine.length > departures.length || (all.length >= AT_LEAST && minutes < LINE_WINDOW_MAX_MIN) }
 }

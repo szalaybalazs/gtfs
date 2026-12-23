@@ -1,3 +1,4 @@
+import { dayNumber, localDate } from './schedule/engine'
 import type { TFunction } from './i18n'
 
 /**
@@ -30,9 +31,12 @@ export function isSparse(times: number[], now: number): boolean {
 }
 
 /** An hour or more away: "9h" with "12 min" under it; null when sooner */
-export function hoursAndMinutes(seconds: number, t: TFunction): { value: string; under: string } | null {
+export function hoursAndMinutes(seconds: number, t: TFunction, now = Date.now()): { value: string; under: string } | null {
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return null
+  // From the day after tomorrow on, in days: "5 days", not "100h 8 min"
+  const days = minutes < 24 * 60 ? 0 : dayNumber(localDate(now + seconds * 1000)) - dayNumber(localDate(now))
+  if (days >= 2) return { value: String(days), under: t('unit.days') }
   return { value: `${Math.floor(minutes / 60)}${t('unit.hour')}`, under: minutes % 60 ? `${minutes % 60} ${t('unit.min')}` : '' }
 }
 

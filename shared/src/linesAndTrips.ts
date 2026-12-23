@@ -91,8 +91,10 @@ export function useLine(routeId: string) {
   const answered = !!query.data?.route
   // (the stops' names come with the snapshot: without it the stops would be ids)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const local = useMemo(() => (answered || !ready ? null : storedLine(routeId)), [answered, routeId, version, ready])
-  return { query, route: query.data?.route ?? local ?? query.data?.route }
+  const local = useMemo(() => (ready ? storedLine(routeId) : null), [routeId, version, ready])
+  // The stops are the schedule's, the same data the departures come from: the API's answer doesn't replace them
+  const route = useMemo(() => (answered && local ? { ...query.data!.route!, directions: local.directions } : null), [answered, local, query.data])
+  return { query, route: route ?? query.data?.route ?? local ?? query.data?.route }
 }
 
 // ---- a trip

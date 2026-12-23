@@ -39,9 +39,35 @@ export function scheduleDirections(data: ScheduleData, book: RouteBook, routeId:
   return routes.some((r) => data.liveRoutes.has(r.routeId)) ? cityDirections(data, routes, now) : runDirections(data, routes, place)
 }
 
+/** One way a direction's trips go (a headsign and its stops): how many do on each of the coming days and in all, the first trip's id */
+type Way = { headsign: string | null; stops: string[]; days: number[]; trips: number; first: string }
+/** The days looked at, from the service day under way */
+const WAY_DAYS = 7
+
 /**
- * BKK and the HÉV: the variant that runs today (no service today: the one with the most trips), each direction headed by its
- * most common headsign, with the stops of that headsign's longest trip.
+ * The way a direction is shown: the one most trips go on this service day (the next one that has any, when it has none), so a
+ * diversion takes over on the day it does and goes with it. Or a longer one to the same place that calls at all of its stops,
+ * when it runs on two of the coming days at least: rush-hour extensions count, one night's doesn't. (The longest trip in the whole
+ * timetable was taken before: line 17 had New Year's Eve's stops from the day that timetable came out, 2026-12-23.)
+ * The same rule: iOS's ScheduleRoutes.swift, the server's common/directions.ts.
+ */
+function usualWay(ways: Way[]): Way {
+  const day = Array.from({ length: WAY_DAYS }, (_, k) => k).find((k) => ways.some((w) => w.days[k] > 0))
+  const count = (w: Way) => (day === undefined ? w.trips : w.days[day])
+  const main = ways.reduce((a, b) => (count(b) - count(a) || b.stops.length - a.stops.length || order(a.first, b.first)) > 0 ? b : a)
+  const covers = (w: Way) => {
+    let k = 0
+    for (const s of w.stops) if (s === main.stops[k]) k++
+    return k === main.stops.length
+  }
+  return ways
+    .filter((w) => w === main || (w.headsign === main.headsign && w.stops.length > main.stops.length && (day === undefined || w.days.filter((n) => n > 0).length > 1) && covers(w)))
+    .reduce((a, b) => (b.stops.length - a.stops.length || order(a.first, b.first)) > 0 ? b : a)
+}
+
+/**
+ * BKK and the HÉV: the variant that runs today (no service today: the one with the most trips), each direction with the
+ * headsign and the stops of its usual way (`usualWay`).
  */
 function cityDirections(data: ScheduleData, routes: ScheduleRoute[], now: number): ScheduleDirection[] {
   const today = dayNumber(localDate(now))
@@ -55,39 +81,47 @@ function cityDirections(data: ScheduleData, routes: ScheduleRoute[], now: number
   }
   const route = most((r) => routeTrips(r).trips.service.reduce((n, s) => n + (runsOn(data.calendar, s, today) ? 1 : 0), 0)) ?? most((r) => routeTrips(r).trips.count)
   if (!route) return []
-  const { byPattern } = routeTrips(route).trips
-  const named = (n: number) => routeString(route, n)
-  type Group = { key: string; direction: number; headsign: string | null; trips: number; longest: number }
+  const { byPattern, service } = routeTrips(route).trips
+  const ids = routeTripIds(route)
+  // Trips after midnight still belong to the day before
+  const from = dayNumber(localDate(now - 3 * 3_600_000))
+  type Group = { key: string; direction: number; headsign: string | null; trips: number }
   const groups: Group[] = []
+  const ways = new Map<string, Map<string, Way>>()
   route.patterns.forEach((p, i) => {
-    const trips = byPattern[i].length
-    if (!trips) return
-    const headsign = named(p.headsign)
-    let g = groups.find((x) => x.direction === p.direction && x.headsign === headsign)
+    const trips = byPattern[i]
+    if (!trips.length) return
+    const headsign = routeString(route, p.headsign)
     // Trips without a direction are told apart by headsign
-    if (!g) groups.push((g = { key: p.direction >= 0 ? `${p.direction}` : `h:${headsign ?? ''}`, direction: p.direction, headsign, trips: 0, longest: -1 }))
-    g.trips += trips
-    if (g.longest < 0 || p.stops.length > route.patterns[g.longest].stops.length) g.longest = i
+    const key = p.direction >= 0 ? `${p.direction}` : `h:${headsign ?? ''}`
+    let g = groups.find((x) => x.key === key && x.headsign === headsign)
+    if (!g) groups.push((g = { key, direction: p.direction, headsign, trips: 0 }))
+    g.trips += trips.length
+    const stops = Array.from(p.stops, (n) => data.stops[n])
+    const mine = ways.get(key) ?? new Map<string, Way>()
+    ways.set(key, mine)
+    const id = `${headsign ?? ''}|${stops.join()}`, first = least(ids, trips)
+    const w = mine.get(id) ?? { headsign, stops, days: Array<number>(WAY_DAYS).fill(0), trips: 0, first }
+    mine.set(id, w)
+    if (first < w.first) w.first = first
+    w.trips += trips.length
+    for (const t of trips) for (let k = 0; k < WAY_DAYS; k++) if (runsOn(data.calendar, service[t], from + k)) w.days[k]++
   })
   // Equals in the order the server's queries give them (direction, headsign), or the page would change when its answer comes
   groups.sort((a, b) => b.trips - a.trips || a.direction - b.direction || order(a.headsign ?? '', b.headsign ?? ''))
-  const ids = routeTripIds(route)
-  const longest = (g: Group) => {
-    const n = route.patterns[g.longest].stops.length
-    const equal = route.patterns.flatMap((p, i) => (p.stops.length === n && p.direction === g.direction && byPattern[i].length && named(p.headsign) === g.headsign ? [i] : []))
-    // of several, the one with the first trip id
-    return equal.length < 2 ? g.longest : equal.map((i) => ({ i, first: least(ids, byPattern[i]) })).reduce((a, b) => (b.first < a.first ? b : a)).i
-  }
   const seen = new Set<string>()
   return groups
     .filter((g) => !seen.has(g.key) && seen.add(g.key))
     .slice(0, 2)
-    .map((g, i) => ({
-      directionId: g.direction >= 0 ? g.direction : i,
-      headsign: cleanHeadsign(g.headsign) ?? '',
-      headsigns: [...new Set(groups.filter((x) => x.key === g.key).flatMap((x) => cleanHeadsign(x.headsign) || []))],
-      stops: Array.from(route.patterns[longest(g)].stops, (n) => data.stops[n]),
-    }))
+    .map((g, i) => {
+      const way = usualWay([...ways.get(g.key)!.values()])
+      return {
+        directionId: g.direction >= 0 ? g.direction : i,
+        headsign: cleanHeadsign(way.headsign) ?? '',
+        headsigns: [...new Set(groups.filter((x) => x.key === g.key).flatMap((x) => cleanHeadsign(x.headsign) || []))],
+        stops: way.stops,
+      }
+    })
 }
 
 type Run = { key: string; first: string; headsign: string | null; trips: number; stops: (StopPlace & { id: string })[] }

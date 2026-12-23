@@ -14,7 +14,7 @@ import utc from "dayjs/plugin/utc";
 import { snakeToCamel } from "./common/camel";
 import { distanceM, stationIndex, type Station } from "./stations";
 import { buildRouteLines } from "./common/routeLines";
-import { runDirections, type RunStop } from "./common/directions";
+import { runDirections, usualWay, WAY_DAYS, type RunStop, type Way } from "./common/directions";
 import { regionalVariantIndex, routeColors, routeVariantIndex, trainLabel, type VariantIndex } from "./common/routeVariants";
 import { tripHeadsign } from "./common/headsign";
 import { bkkRouteRows, lineFlags, regionalRouteRows } from "./common/routesList";
@@ -786,49 +786,60 @@ export const resolvers = {
       const keyOf = (d: any) => d.direction_id ?? `h:${d.trip_headsign}`;
       const picked = dirs.filter((d) => (seen.has(keyOf(d)) ? false : (seen.add(keyOf(d)), true))).slice(0, 2);
 
+      // Every way the line goes: its trips by headsign and stops, on each of the coming service days
+      const from = today().subtract(3, "hour");
+      const dates = Array.from({ length: WAY_DAYS }, (_, k) => from.add(k, "day").format("YYYYMMDD"));
+      const running = new Map<string, number[]>();
+      for (const c of db
+        .query(
+          `SELECT DISTINCT cd.service_id, cd.date FROM calendar_dates cd
+           WHERE cd.exception_type = 1 AND cd.date IN (${placeholders(dates)})
+             AND cd.service_id IN (SELECT DISTINCT service_id FROM trips WHERE route_id IN (${marks}))`
+        )
+        .all(...dates, ...variants) as any[])
+        running.set(c.service_id, [...(running.get(c.service_id) ?? []), dates.indexOf(String(c.date))]);
+      const ways = new Map<string | number, Map<string, Way>>();
+      for (const t of db
+        .query(
+          `SELECT trip_id, service_id, direction_id, trip_headsign, group_concat(stop_id, '|') AS stops
+           FROM (
+             SELECT t.trip_id, t.service_id, t.direction_id, t.trip_headsign, st.stop_id
+             FROM trips t JOIN stop_times st ON st.trip_id = t.trip_id
+             WHERE t.route_id IN (${marks})
+             ORDER BY t.trip_id, st.stop_sequence
+           )
+           GROUP BY trip_id`
+        )
+        .all(...variants) as any[]) {
+        const mine = ways.get(keyOf(t)) ?? new Map<string, Way>();
+        ways.set(keyOf(t), mine);
+        const id = `${t.trip_headsign ?? ""}|${t.stops}`;
+        const w = mine.get(id) ?? { headsign: t.trip_headsign, stops: t.stops.split("|"), days: Array<number>(WAY_DAYS).fill(0), trips: 0, first: t.trip_id };
+        mine.set(id, w);
+        if (t.trip_id < w.first) w.first = t.trip_id;
+        w.trips++;
+        for (const k of running.get(t.service_id) ?? []) w.days[k]++;
+      }
+
       return picked.map((r: any) => {
-        // The stops of one real trip (the one with the most stops of that headsign), in running order.
-        // Of equals the first trip id, as the iOS app's own copy of this picks (ScheduleRoutes.swift).
-        // (Merging every trip's stops and ordering by an arbitrary stop_sequence scrambled the order, so "the last stop" was wrong.)
-        const tripOf = (d: any) =>
-          db
-            .query(
-              `
-            SELECT t.trip_id
-            FROM trips t JOIN stop_times st ON st.trip_id = t.trip_id
-            WHERE t.route_id IN (${marks}) AND t.direction_id IS ? AND t.trip_headsign IS ?
-            GROUP BY t.trip_id
-            ORDER BY COUNT(*) DESC, t.trip_id
-            LIMIT 1;
-          `
-            )
-            .get(...variants, d.direction_id, d.trip_headsign) as any;
-        const trip = tripOf(r);
-        // Where the feed has no headsign (a train that goes on abroad): that trip's last stop, as its departures say
-        const shown = (d: any) =>
+        const own = [...(ways.get(keyOf(r))?.values() ?? [])];
+        const way = own.length ? usualWay(own) : null;
+        // Where the feed has no headsign (a train that goes on abroad): a trip's last stop, as its departures say
+        const shown = (headsign: string | null) =>
           cleanHeadsign(
-            tripHeadsign(d.trip_headsign, () => {
-              const t = d === r ? trip : tripOf(d);
-              return t ? lastStopName(t.trip_id) : null;
+            tripHeadsign(headsign, () => {
+              const t = own.find((w) => w.headsign === headsign);
+              return t ? lastStopName(t.first) : null;
             })
           );
+        const stops = new Map(
+          way ? (db.query(`SELECT * FROM stops WHERE stop_id IN (${placeholders(way.stops)})`).all(...way.stops) as any[]).map((s) => [s.stop_id, s]) : []
+        );
         return {
           directionId: r.direction_id ?? picked.indexOf(r),
-          headsign: shown(r) ?? "",
-          headsigns: [...new Set(dirs.filter((d) => keyOf(d) === keyOf(r)).map(shown).filter(Boolean))],
-          stops: trip
-            ? db
-                .query(
-                  `
-                  SELECT s.*
-                  FROM stop_times st JOIN stops s ON s.stop_id = st.stop_id
-                  WHERE st.trip_id = ?
-                  ORDER BY st.stop_sequence;
-                `
-                )
-                .all(trip.trip_id)
-                .map(formatStop)
-            : [],
+          headsign: shown(way ? way.headsign : r.trip_headsign) ?? "",
+          headsigns: [...new Set(dirs.filter((d) => keyOf(d) === keyOf(r)).map((d) => shown(d.trip_headsign)).filter(Boolean))],
+          stops: way ? way.stops.flatMap((id) => (stops.has(id) ? [formatStop(stops.get(id))] : [])) : [],
         };
       });
     },
