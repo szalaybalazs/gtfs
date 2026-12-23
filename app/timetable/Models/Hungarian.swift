@@ -9,13 +9,13 @@
 import Foundation
 
 struct Hungarian {
-    /// Where (Albertfalván), to (Albertfalvára), from (Albertfalváról); reach: walking to the stop itself (Albertfalvához érsz)
+    /// Where (Albertfalván), to (Albertfalvára), from (Albertfalváról); reach: walking to the stop, not the place (az Albertfalva megállóhoz)
     enum Case: Int { case at, to, from, reach }
     private enum Harmony { case back, front, round }
     private struct Lists: Decodable {
         struct Names: Decodable { let near: Set<String>, on: Set<String>, stop: Set<String>, `in`: Set<String> }
         struct Article: Decodable { let yes: Set<String>, no: Set<String>, noWords: Set<String> }
-        let near: Set<String>, names: Names, article: Article, into: Set<String>, stems: [String: String], back: Set<String>, front: Set<String>
+        let near: Set<String>, names: Names, article: Article, stems: [String: String], back: Set<String>, front: Set<String>
     }
 
     /// (without its list every name says "megállónál")
@@ -24,7 +24,7 @@ struct Hungarian {
     private let lists: Lists
     init(_ data: Data?) {
         lists = data.flatMap { try? JSONDecoder().decode(Lists.self, from: $0) }
-            ?? Lists(near: [], names: .init(near: [], on: [], stop: [], in: []), article: .init(yes: [], no: [], noWords: []), into: [], stems: [:], back: [], front: [])
+            ?? Lists(near: [], names: .init(near: [], on: [], stop: [], in: []), article: .init(yes: [], no: [], noWords: []), stems: [:], back: [], front: [])
     }
 
     private static let vowels = "aáeéiíoóöőuúüű"
@@ -81,8 +81,8 @@ struct Hungarian {
     func stop(_ name: String, _ form: Case) -> String {
         let s = spoken(name), h = harmony(s), back = h == .back, at = form == .reach ? 1 : form.rawValue, names = lists.names
         let the = hasArticle(s) ? article(s) + " " : ""
-        if form == .reach, !lists.into.contains(s), names.on.contains(s) || names.in.contains(s) {
-            return the + long(s) + (back ? "hoz" : h == .round ? "höz" : "hez")
+        if form == .reach, names.on.contains(s) || names.in.contains(s) {
+            return article(s) + " " + s + " megállóhoz"
         }
         if names.on.contains(s) {
             if form == .at {

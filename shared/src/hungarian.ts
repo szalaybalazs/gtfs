@@ -4,7 +4,7 @@ import data from './hungarian.json' with { type: 'json' }
 // rules here; which names take which set, and the irregular ones, are in hungarian.json. Mirrored in the iOS app
 // (Models/Hungarian.swift): after changing either run app/parity/hungarian/run.sh.
 
-/** Where (Albertfalván), to (Albertfalvára), from (Albertfalváról); reach: walking to the stop itself (Albertfalvához érsz) */
+/** Where (Albertfalván), to (Albertfalvára), from (Albertfalváról); reach: walking to the stop, not the place (az Albertfalva megállóhoz) */
 export type Case = 'at' | 'to' | 'from' | 'reach'
 type Harmony = 'back' | 'front' | 'round'
 
@@ -12,7 +12,6 @@ const lower = (list: string[]) => new Set(list.map((s) => s.toLowerCase()))
 const NEAR = lower(data.near), BACK = lower(data.back), FRONT = lower(data.front)
 const NAMES = { near: new Set(data.names.near), on: new Set(data.names.on), stop: new Set<string>(data.names.stop), in: new Set(data.names.in) }
 const ARTICLE = { yes: new Set<string>(data.article.yes), no: new Set<string>(data.article.no), noWords: lower(data.article.noWords) }
-const INTO = new Set<string>(data.into)
 const STEMS: Record<string, string> = data.stems
 
 /** The last word's: its last vowel decides, but i and í leave it to the one before */
@@ -55,9 +54,7 @@ const nearly = (s: string) => NAMES.near.has(s) || (!NAMES.stop.has(s) && !/[/,]
 const hasArticle = (s: string) => ARTICLE.yes.has(s) || (!ARTICLE.no.has(s) && !NAMES.on.has(s) && !NAMES.in.has(s) && !ARTICLE.noWords.has(s.toLowerCase().split(/[\s-]/).at(-1)!))
 
 /** Only for the review page (web/review.html): puts a name in another set until the page is reloaded */
-export function place(name: string, set: keyof typeof NAMES, withArticle: boolean, into: boolean) {
-  if (into) INTO.add(name)
-  else INTO.delete(name)
+export function place(name: string, set: keyof typeof NAMES, withArticle: boolean) {
   for (const s of [...Object.values(NAMES), ARTICLE.yes, ARTICLE.no]) s.delete(name)
   NAMES[set].add(name)
   ARTICLE[withArticle ? 'yes' : 'no'].add(name)
@@ -67,7 +64,7 @@ export function place(name: string, set: keyof typeof NAMES, withArticle: boolea
 export function hungarianStop(name: string, form: Case) {
   const s = spoken(name), h = harmony(s), back = h === 'back', at = { at: 0, to: 1, from: 2, reach: 1 }[form]
   const the = hasArticle(s) ? `${article(s)} ` : ''
-  if (form === 'reach' && !INTO.has(s) && (NAMES.on.has(s) || NAMES.in.has(s))) return `${the}${long(s)}${back ? 'hoz' : h === 'round' ? 'höz' : 'hez'}`
+  if (form === 'reach' && (NAMES.on.has(s) || NAMES.in.has(s))) return `${article(s)} ${s} megállóhoz`
   if (NAMES.on.has(s)) {
     if (form === 'at') return `${the}${/[aáeéiíoóöőuúüű]$/i.test(s) ? `${long(s)}n` : `${STEMS[s] ?? s}${back ? 'on' : h === 'round' ? 'ön' : 'en'}`}`
     return `${the}${long(s)}${at === 1 ? (back ? 'ra' : 're') : back ? 'ról' : 'ről'}`
