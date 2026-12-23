@@ -20,6 +20,20 @@ export function useTimetable(routeId: string, stopId: string) {
   })
 }
 
+/** One clock for every list of countdowns, so all that changes in a second is drawn once: each draw costs a weak phone 60 ms or so, however little changed */
+const looks = new Set<() => void>()
+let clock: ReturnType<typeof setInterval> | undefined
+function everySecond(look: () => void) {
+  looks.add(look)
+  clock ??= setInterval(() => looks.forEach((l) => l()), 1_000)
+  return () => {
+    looks.delete(look)
+    if (looks.size) return
+    clearInterval(clock)
+    clock = undefined
+  }
+}
+
 /**
  * The time now, for a list of countdowns: looked at every second, but the component is only drawn again when what it shows
  * (`shows`, any text that differs when the picture does) has changed.
@@ -35,11 +49,10 @@ export function useNowShown(shows: (now: Date) => string) {
   useEffect(() => {
     if (!active) return
     draw((n) => n + 1)
-    const id = setInterval(() => {
+    return everySecond(() => {
       const { shows, text } = drawn.current
       if (shows(new Date()) !== text) draw((n) => n + 1)
-    }, 1_000)
-    return () => clearInterval(id)
+    })
   }, [active])
   return now
 }

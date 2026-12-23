@@ -3,7 +3,7 @@ import { useWarmPlanner } from '@gone/shared/planner/usePlanner'
 import '../platform'
 import { initLocale } from '@gone/shared/i18n'
 import { startSchedule } from '@gone/shared/schedule/store'
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NavigationBar } from 'expo-navigation-bar'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
@@ -26,6 +26,17 @@ installDeviceGeocoder(deviceGeocoder)
 restoreFollowed()
 // Offline or not deployed yet: tried again at the next start
 sendCrashReports().catch(() => {})
+
+// Answers that come together (Home's cards share one request) are drawn together
+let waiting: (() => void)[] = []
+notifyManager.setScheduler((cb) => {
+  if (waiting.push(cb) > 1) return
+  setTimeout(() => {
+    const all = waiting
+    waiting = []
+    all.forEach((run) => run())
+  }, 16)
+})
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, retry: 1 } },

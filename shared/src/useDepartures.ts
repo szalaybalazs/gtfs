@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Departure, Departures } from './api'
 import { departuresViaApi, mergeDepartures, offlinePartNow, splitStops } from './schedule/departures'
@@ -6,6 +6,10 @@ import { useActive } from './platform'
 import { KEEP_MS } from './schedule/realtime'
 import { storedScheduleLoaded, useSchedule } from './schedule/store'
 import { REFRESH_MS } from './useTimetable'
+
+/** What the pages read of the query: a refresh going out or coming back with the same rows draws nothing */
+const SHOWN: (keyof UseQueryResult)[] = ['data', 'isPending', 'isError']
+const rowsOnly = (d: Departures): Departures => ({ departures: d.departures })
 
 /**
  * Next departures from any of the stops, across all routes.
@@ -15,10 +19,11 @@ import { REFRESH_MS } from './useTimetable'
  * keeps showing (with the last good API rows).
  * `atLeast`: with fewer departures than this in the next hours, the next ones after that (sparse trains, the next morning).
  * `hours`: how far ahead to look (1 to 6; 3 when not given).
+ * `aged` false: without `updated` (how old the live times are), so an answer with the same rows draws nothing (Home's cards).
  */
 export function useDepartures(
   stopIds: string[],
-  { limit = 20, enabled = true, after = null as Date | null, routeIds = null as string[] | null, arrivals = false, perLine = null as number | null, atLeast = 0, hours = null as number | null } = {},
+  { limit = 20, enabled = true, after = null as Date | null, routeIds = null as string[] | null, arrivals = false, perLine = null as number | null, atLeast = 0, hours = null as number | null, aged = true } = {},
 ) {
   const ids = [...stopIds].sort()
   const afterIso = after?.toISOString() ?? null
@@ -31,6 +36,8 @@ export function useDepartures(
     subscribed: active,
     staleTime: 5_000,
     queryKey,
+    notifyOnChangeProps: SHOWN,
+    select: aged ? undefined : rowsOnly,
     // From the offline schedule when it is loaded (its stops only), else the API (all stops). The schedule answers at once
     // with the deltas at hand (the last ones while a new answer is out, so a refresh never drops back to schedule only);
     // when newer deltas arrive the rows are worked out again and replace these (rows move, leave or join, animated).

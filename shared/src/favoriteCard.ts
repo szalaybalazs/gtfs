@@ -76,7 +76,7 @@ export function useFavoriteCard(fav: DepartureFavorite) {
   // A stop group's card follows the snapshot
   useStopsSnapshot()
   const { stopIds, routes, routeIds, limit, title, towards: saved, link } = favoriteRequest(fav)
-  const query = useDepartures(stopIds, { limit, routeIds, atLeast: FAVORITE_AT_LEAST, hours: FAVORITE_HOURS })
+  const query = useDepartures(stopIds, { limit, routeIds, atLeast: FAVORITE_AT_LEAST, hours: FAVORITE_HOURS, aged: false })
   const last = useLastDeparture(stopIds, routeIds)
   const departures = query.data?.departures ?? []
   // One line saved without a direction (older favourites): where its next departures go
