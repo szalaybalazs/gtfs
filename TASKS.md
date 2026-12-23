@@ -1428,7 +1428,7 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **The drawing (owner, 2026-12-24; done on the iPhone):** a low rounded box for each carriage (about 40 by 10), its doors as grey lines standing on the bottom edge, not reaching
   the top, the door to use in the brand colour, an arrow at the front the way it goes. No other icons, no numbers.
 - **Which way it faces (owner, 2026-12-24):** as you see it standing on the platform, phone pointing at the train: it goes right to left on a platform between the tracks, left
-  to right on one beside them (the metro keeps to the right); the boarding station decides. Done; platforms beside the tracks are sure at ten stations
-  (`beside` in `MetroDoors.swift`), the others are taken to be between them. To check: Göncz Árpád városközpont, Lehel tér, Semmelweis Klinikák, Nagyvárad tér,
-  Kőbánya-Kispest, Puskás Ferenc Stadion, Örs vezér tere.
+  to right on one beside them (the metro keeps to the right); the boarding station decides. Done. The platforms are from Wikipedia's station
+  pages, BKK's lifts and the distance between the two tracks; at a terminus the train may leave from either track, taken as between them. Right-hand running:
+  the owner, and 97 to 100 % of the tracks' drawn length.
 - **Done when:** right on ten real changes and exits, on all three lines.
