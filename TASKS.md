@@ -1345,3 +1345,14 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Status:** todo (owner's note from the review, 2026-12-23)
 - **What:** "Szent Gellért tér - Műegyetem" now says "a Szent Gellért tér - Műegyetemnél"; "a Szent Gellért téren" could be right too. Decide how names
   with " - " (and the slashes, which keep "megállónál") are said: the whole, or one part of it.
+
+## T-88: "Use colloquialisms" switch, with crowdsourced names
+- **Status:** todo (owner's idea, 2026-12-23)
+- **What:** a setting, off by default (nobody is forced into it): sentences then use the names people say, "a Móriczon", "a Blahán", "a Széll Kálmánon", "az Örsön",
+  "a Keletinél" for Móricz Zsigmond körtér, Blaha Lujza tér, Széll Kálmán tér, Örs vezér tere, Keleti pályaudvar. Lists, headings and the map keep the
+  full name, as on the sign. Aimed at younger users.
+- **Any language:** a list of names per language, so others can have them too; Hungarian first, and only Hungarian if the others have none worth using.
+- **Crowdsourcing:** users suggest a nickname for a stop, and also a better ending or article for any name (T-86's lists). Nothing goes live by itself:
+  suggestions wait for the owner, for example as cards on the review page (`web/review.html`).
+- **To decide:** where suggestions are sent and kept (no paid AWS tier), how abuse is kept out, how many equal suggestions make a card.
+- **Not in here:** shortening two-part names (T-87), which is for everyone.
