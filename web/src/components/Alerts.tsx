@@ -119,7 +119,7 @@ function AlertSheet({ alert: a, onClose }: { alert: Alert; onClose: () => void }
         role="dialog"
         aria-modal="true"
         aria-label={a.header}
-        className="sheet-up flex h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-canvas shadow-2xl"
+        className="sheet-up flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-canvas shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div data-handle className="relative flex touch-none items-start gap-3 border-b border-separator px-gutter pt-6 pb-3 select-none">

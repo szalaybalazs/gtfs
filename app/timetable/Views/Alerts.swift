@@ -375,34 +375,39 @@ struct AlertsListView: View {
     }
 }
 
-/// The change itself: its text, with a way out to BKK's page.
+/// The change itself: its text, with a way out to BKK's page. The sheet is as tall as the notice; one longer than half the screen
+/// opens at half and can be pulled up (owner, 2026-12-23: full height was too much for two lines).
 struct AlertSheet: View {
     let alert: ServiceAlert
+    /// The notice's own height, once measured
+    @State private var height: CGFloat = 320
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if !alert.routes.isEmpty { HFlowBadges(lines: Array(alert.routes.prefix(10)), large: true) }
-                    Text(alert.header).font(.app(size: 24, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-                    Text([alert.period, alert.updatedText()].compactMap { $0 }.joined(separator: " · ")).font(.app(size: 15)).foregroundStyle(Theme.secondary)
-                    Divider().padding(.vertical, 6)
-                    if let description = alert.description, !description.isEmpty {
-                        AlertDescription(text: description)
-                    } else {
-                        Text(tr("No details.")).font(.app(size: 17)).foregroundStyle(Theme.secondary)
-                    }
-                    if let url = alert.pageURL {
-                        Link(destination: url) { Text("Open in browser").font(.app(size: 17, weight: .semibold)) }.padding(.top, 12)
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                if !alert.routes.isEmpty { HFlowBadges(lines: Array(alert.routes.prefix(10)), large: true).padding(.bottom, 4) }
+                Text(alert.header).font(.app(size: 20, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                Text([alert.period, alert.updatedText()].compactMap { $0 }.joined(separator: " · ")).font(.app(size: 15)).foregroundStyle(Theme.secondary)
+                Divider().padding(.vertical, 6)
+                if let description = alert.description, !description.isEmpty {
+                    AlertDescription(text: description)
+                } else {
+                    Text(tr("No details.")).font(.app(size: 17)).foregroundStyle(Theme.secondary)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
+                if let url = alert.pageURL {
+                    Link(destination: url) { Text("Open in browser").font(.app(size: 17, weight: .semibold)) }.padding(.top, 10)
+                }
             }
-            .navigationBarTitleDisplayMode(.inline)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // Clear of the grabber and of the sheet's round corners (wide on iOS 26)
+            .padding(.horizontal, 24).padding(.top, 32).padding(.bottom, 16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
+        .scrollBounceBehavior(.basedOnSize)
         // (no "Close": nothing is entered here, a swipe down does it, as on the system's own reading sheets)
-        .presentationDetents([.large])
+        .presentationDetents(height < Self.half ? [.height(height)] : [.medium, .large])
         .presentationDragIndicator(.visible)
     }
+
+    private static var half: CGFloat { UIScreen.main.bounds.height * 0.55 }
 }
