@@ -68,3 +68,5 @@ schedule) stays; offline work that only the web would need comes last.
 - Data-level tests in `scripts/` (how to run each is in its first line): `check-realtime-now.ts`, `check-favorites-read.ts`,
   `check-shared-models.ts` (favourite requests and links, row keys and readings, chips, `moveTab`).
 - i18n: `shared/src/i18n.ts` (en + hu in one file) and `i18n.pt.ts`; every key needs all three.
+- The owner's iPhone has iOS 18, the simulator here only a newer one: in a box as tall as its content (a `Dialog`), don't use `flex-1` for the part that
+  scrolls; its 0 % counts as no height there (2026-12-24, the dialog closed up to its title). `flex-initial min-h-0` is right.

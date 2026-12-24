@@ -55,7 +55,9 @@ export default function Dialog({ label, title, wide, onClose, children }: {
           {t('common.done')}
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pb-4">{content}</div>
+      {/* As tall as what is in it, less only when that is too much (flex-initial, not flex-1: iOS 18 takes its 0 % as no height at all, and
+          the dialog closed up to its title; owner's iPhone, 2026-12-24) */}
+      <div className="min-h-0 flex-initial overflow-y-auto overscroll-contain px-gutter pb-4">{content}</div>
         </>
       )}
     </dialog>
