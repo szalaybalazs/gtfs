@@ -6,7 +6,7 @@ import { selectJourney, usePlanner } from '@gone/shared/planner/usePlanner'
 import { useActive } from '@gone/shared/platform'
 import { formatTime, localParts, TIME_ZONE } from '@gone/shared/time'
 import { useNow } from '@gone/shared/useTimetable'
-import { router } from 'expo-router'
+import { router, useIsFocused } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from '../../../components/Text'
@@ -47,12 +47,16 @@ export default function Plan() {
   const { status, journeys, canLater, later } = usePlanner({ vehicle, from: resolve(form.from), to: resolve(form.to), mode: form.mode, at: form.at, walkKmh, active: useActive() })
   const now = useNow(15_000).getTime()
   const [picking, setPicking] = useState<'from' | 'to' | null>(null)
-  // Opened from a trip's page without a place to go
+  // Opened from a trip's page without a place to go. Once this tab is in front: a sheet opened before that goes to the tab being left
+  const inFront = useIsFocused()
   useEffect(() => {
-    if (!form.asksTo) return
-    setPlanForm({ asksTo: false })
-    setPicking('to')
-  }, [form.asksTo])
+    if (!form.asksTo || !inFront) return
+    const timer = setTimeout(() => {
+      setPlanForm({ asksTo: false })
+      setPicking('to')
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [form.asksTo, inFront])
   // A vehicle that has reached its end is nobody's start any more
   useEffect(() => {
     const end = vehicle && storedTrip({ tripId: vehicle.tripId, date: vehicle.serviceDate, routeId: vehicle.route.routeId })?.stops.at(-1)?.arrival
