@@ -146,6 +146,9 @@ async function photonAt(lat: number, lon: number, signal?: AbortSignal): Promise
   return place ? { ...place, lat, lon } : null
 }
 
+type Found = { /** '': nothing has answered yet */ q: string; places: PlanPlace[]; failed: boolean }
+const NOTHING: Found = { q: '', places: [], failed: false }
+
 /**
  * Places for what is being typed: asked DEBOUNCE_MS after the last key, one request at a time (the next text cancels the one
  * that is out), an answer already had is reused. The last answer stays while the next is out. A request that fails is sent
@@ -156,9 +159,11 @@ export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: bo
   const q = text.trim()
   const wanted = q.length >= PLACE_MIN_CHARS
   const cached = wanted ? cache.get(cacheKey(q)) : undefined
-  const [found, setFound] = useState<{ q: string; places: PlanPlace[]; failed: boolean }>({ q: '', places: [], failed: false })
+  const [found, setFound] = useState(NOTHING)
   useEffect(() => {
-    if (!wanted || cached) return
+    // A new search starts empty; an answer had before is the last one too, so that is what stays listed while the next is out
+    if (!wanted) return setFound(NOTHING)
+    if (cached) return setFound({ q, places: cached, failed: false })
     const control = new AbortController()
     let timer: ReturnType<typeof setTimeout>
     const ask = (after: number, again: boolean) => {
@@ -182,7 +187,7 @@ export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: bo
   const known = cached ?? (found.q === q ? found.places : undefined)
   // While the next answer is out, the last one that came stays listed
   const places = !wanted ? [] : (known ?? found.places), pending = wanted && !known
-  return { places, pending, failed: wanted && !cached && found.failed, first: pending && !places.length && !found.failed, osm: !fromDevice.has(places) }
+  return { places, pending, failed: wanted && !cached && found.failed, first: pending && !found.q, osm: !fromDevice.has(places) }
 }
 
 /** Street words (Hungarian, with their usual short forms) that make a text look like an address rather than a stop's name */

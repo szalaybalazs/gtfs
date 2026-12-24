@@ -506,6 +506,8 @@ struct PlacePicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var stops: [Station] = []
+    /// What `stops` were looked up for: until the first answer the suggestions stay, and nothing is "not found" before it was looked for
+    @State private var searched: String?
     @State private var addresses = AddressSearch()
     @State private var onMap = false
     @State private var onVehicle = false
@@ -518,7 +520,7 @@ struct PlacePicker: View {
             ScrollView {
                 VStack(spacing: 20) {
                     SearchField(prompt: "Stop or address", text: $text).focused($focused)
-                    if searching { found } else { suggestions }
+                    if searching, searched != nil { found } else { suggestions }
                 }
                 .padding(16)
             }
@@ -532,10 +534,12 @@ struct PlacePicker: View {
         .onAppear { focused = true }
         .task(id: text) {
             addresses.search(text)
-            guard searching else { stops = []; return }
+            guard searching else { stops = []; searched = nil; return }
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
-            stops = Array((await StopsSnapshotStore.shared.search(text) ?? []).prefix(12))
+            let answer = Array((await StopsSnapshotStore.shared.search(text) ?? []).prefix(12))
+            guard !Task.isCancelled else { return }
+            stops = answer; searched = text
         }
     }
 
@@ -577,7 +581,7 @@ struct PlacePicker: View {
         addressList
         stopList
         if addresses.failed { Text("Addresses can’t be searched right now.").font(.app(size: 13)).foregroundStyle(Theme.secondary) }
-        else if stops.isEmpty && addresses.results.isEmpty && !addresses.waiting { ContentUnavailableView.search(text: text) }
+        else if searched == text && stops.isEmpty && addresses.results.isEmpty && !addresses.waiting { ContentUnavailableView.search(text: text) }
     }
 
     @ViewBuilder private var stopList: some View {
@@ -585,7 +589,7 @@ struct PlacePicker: View {
             VStack(spacing: 0) {
                 SectionTitle("Stops")
                 Card {
-                    RowList(data: Array(stops.prefix(layout.stops)), id: \.stationId) { st in
+                    RowList(data: Array(stops.prefix(layout.stops)), id: \.stationId, still: true) { st in
                         Button { pick(.place(PlanPlace(name: st.name, lat: st.lat, lon: st.lon, stationId: st.stationId))) } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(st.name).font(.app(size: 17, weight: .medium)).lineLimit(1)
@@ -611,15 +615,16 @@ struct PlacePicker: View {
                         }
                         .accessibilityHidden(true)
                     }
-                    RowList(data: Array(addresses.results.prefix(layout.addresses)), id: \.self) { c in
-                        row(symbol: "mappin", name: c.title, detail: c.subtitle) { Task { if let p = await addresses.place(c) { pick(.place(p)) } } }
+                    // By position: each answer is all new objects, and the rows stay where they are while their texts change
+                    RowList(data: Array(addresses.results.prefix(layout.addresses).enumerated()), id: \.offset, still: true) { _, c in
+                        row(symbol: "mappin", name: c.title, detail: c.subtitle, height: 62) { Task { if let p = await addresses.place(c) { pick(.place(p)) } } }
                     }
                 }
             }
         }
     }
 
-    private func row(symbol: String, name: String, detail: String? = nil, action: @escaping () -> Void) -> some View {
+    private func row(symbol: String, name: String, detail: String? = nil, height: CGFloat? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: symbol).foregroundStyle(Theme.accent).frame(width: 20)
@@ -630,6 +635,8 @@ struct PlacePicker: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
+            // (as tall with one line of text as with two)
+            .frame(minHeight: height)
         }
         .buttonStyle(RowButtonStyle())
     }

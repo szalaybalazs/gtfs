@@ -304,6 +304,8 @@ final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
     private(set) var failed = false
     static let rows = 5
     private let completer = MKLocalSearchCompleter()
+    /// Nothing found: the last results go only if it stays so (between two letters the list would collapse and come back)
+    private var emptying: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -316,19 +318,28 @@ final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
 
     func search(_ text: String) {
         let q = text.trimmingCharacters(in: .whitespaces)
-        if q.count < 3 { completer.cancel(); results = []; waiting = false; failed = false } else if completer.queryFragment != q {
+        if q.count < 3 { completer.cancel(); emptying?.cancel(); results = []; waiting = false; failed = false } else if completer.queryFragment != q {
             completer.queryFragment = q
             waiting = results.isEmpty && !failed
         }
     }
 
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
-        MainActor.assumeIsolated { results = Array(completer.results.prefix(8)); waiting = false; failed = false }
+        MainActor.assumeIsolated { show(Array(completer.results.prefix(8)), failed: false) }
     }
     nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
         // (nothing found is an error too, not a failure)
         let offline = (error as? MKError)?.code != .placemarkNotFound
-        MainActor.assumeIsolated { results = []; waiting = false; failed = offline }
+        MainActor.assumeIsolated { show([], failed: offline) }
+    }
+    private func show(_ found: [MKLocalSearchCompletion], failed: Bool) {
+        emptying?.cancel()
+        guard found.isEmpty, !results.isEmpty || waiting else { results = found; waiting = false; self.failed = failed; return }
+        emptying = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            results = []; waiting = false; self.failed = failed
+        }
     }
 
     func place(_ c: MKLocalSearchCompletion) async -> PlanPlace? {

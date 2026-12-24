@@ -102,9 +102,10 @@ export default function PlacePage({ onMap = false }: { onMap?: boolean }) {
               <span className="h-4 w-2/3 animate-pulse rounded-small bg-fill" />
             </li>
           ))}
-        {places.slice(0, layout.addresses).map((p) => (
-          <li key={`${p.name}|${p.detail ?? ''}`}>
-            <button type="button" className={ROW} onClick={() => pick(p)}>
+        {/* By position, all as tall as the empty ones: rows stay where they are and their texts change as you type */}
+        {places.slice(0, layout.addresses).map((p, i) => (
+          <li key={i}>
+            <button type="button" className={`${ROW} min-h-[70px]`} onClick={() => pick(p)}>
               <PinIcon className="h-5 w-5 shrink-0 text-accent" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-row">{p.name}</span>

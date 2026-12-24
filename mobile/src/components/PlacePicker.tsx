@@ -49,13 +49,13 @@ function Places({ title, here, chosen, onPick, onVehicle, saving }: Props) {
     addRecentPlace(p)
     onPick(p)
   }
-  const row = (key: string, i: number, icon: ReactNode, onPress: () => void, children: ReactNode) => (
+  const row = (key: string, i: number, icon: ReactNode, onPress: () => void, children: ReactNode, height: number = ROW.minHeight) => (
     <Pressable
       key={key}
       onPress={onPress}
       android_ripple={{ color: c.fill }}
       accessibilityRole="button"
-      style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.gutter, ...ROW, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.gutter, ...ROW, minHeight: height, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}
     >
       {icon}
       <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
@@ -110,7 +110,7 @@ function Places({ title, here, chosen, onPick, onVehicle, saving }: Props) {
               <View style={{ width: '65%', height: 16, borderRadius: RADIUS.small, backgroundColor: c.fill }} />
             </View>
           ))}
-        {places.slice(0, layout.addresses).map((p, i) => row(`${p.name}|${p.detail ?? ''}`, i, <PinIcon size={ICON.m} color={c.accent} />, () => pick(p), place(p)))}
+        {/* By position, all as tall as the empty ones: rows stay where they are and their texts change as you type */ places.slice(0, layout.addresses).map((p, i) => row(`${i}`, i, <PinIcon size={ICON.m} color={c.accent} />, () => pick(p), place(p), 62))}
       </View>
     </View>
   )

@@ -57,6 +57,8 @@ struct RowList<Data: RandomAccessCollection, ID: Hashable, Row: View>: View {
     let id: KeyPath<Data.Element, ID>
     /// For long lists (search results, a busy stop's lines board): only rows near the screen are built, without row animations.
     var lazy = false
+    /// For results that change with every letter typed: rows come and go at once, nothing slides
+    var still = false
     /// Drawn above the others (a row being dragged)
     var raised: (Data.Element) -> Bool = { _ in false }
     @ViewBuilder var row: (Data.Element) -> Row
@@ -74,6 +76,8 @@ struct RowList<Data: RandomAccessCollection, ID: Hashable, Row: View>: View {
                     }
                 }
             }
+        } else if still {
+            animated(items).transaction { $0.animation = nil }
         } else {
             animated(items)
         }
