@@ -310,6 +310,9 @@ export const pt: Record<MessageKey, Message> = {
   'card.openTrip': 'Abrir viagem',
   'card.stops': { one: '{n} paragem neste grupo', other: '{n} paragens neste grupo' },
   'card.departures': 'Partidas',
+  'card.seeDepartures': 'Ver partidas',
+  'card.seeTrip': 'Ver viagem',
+  'card.nextStop': 'Próxima paragem',
   'settings.language.pt': 'Português',
   // Journey planner
   'nav.plan': 'Planear',

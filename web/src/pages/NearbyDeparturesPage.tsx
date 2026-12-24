@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react'
 import Departures from '../components/Departures'
 import { CompassIcon, LocationIcon, RangeIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
+import NearbyList from '../components/NearbyList'
 import { RANGES, WIDTHS, type Range, type Width } from '@gone/shared/aimRange'
 import Menu from '../components/Menu'
 import { formatDistance } from '@gone/shared/geo'
@@ -25,7 +26,7 @@ export default function NearbyDeparturesPage() {
   const { range, setRange, width, setWidth, angle, location, here, spots, aiming, toggleAim, pointing, heading, frozen, toggleFreeze, departures, listed, pending, message } = useNearbyDepartures(compass)
 
   const pin = (
-    <button type="button" onClick={location.request} aria-label={t('nearby.update')} className="-m-1.5 rounded-full p-1.5 text-accent active:bg-fill">
+    <button type="button" onClick={location.request} aria-label={t('nearby.update')} className="-m-1.5 rounded-full p-1.5 text-accent hover:bg-fill/60 active:bg-fill">
       <LocationIcon filled={!!here} className={`h-5 w-5 ${location.loading ? 'animate-pulse' : ''}`} />
     </button>
   )
@@ -58,7 +59,7 @@ export default function NearbyDeparturesPage() {
               onClick={toggleAim}
               aria-pressed={aiming}
               aria-label={t(aiming ? 'nearbyDep.stopAim' : 'nearbyDep.aim')}
-              className={`rounded-md p-2 active:opacity-50 ${aiming ? 'text-accent' : ''}`}
+              className={`rounded-small p-2 active:opacity-50 ${aiming ? 'text-accent' : ''}`}
             >
               <CompassIcon className="h-6 w-6" />
             </button>
@@ -66,18 +67,19 @@ export default function NearbyDeparturesPage() {
           </span>
         }
       />
-      <main className="mx-auto max-w-2xl px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        {aiming && compass.failure && <p className="mb-3 rounded-2xl bg-surface p-gutter text-secondary">{t(compass.failure === 'denied' ? 'nearbyDep.compassDenied' : 'nearbyDep.noCompass')}</p>}
+      <main className="page two-col pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+        <div>
+        {aiming && compass.failure && <p className="mb-3 rounded-card bg-surface p-gutter text-secondary">{t(compass.failure === 'denied' ? 'nearbyDep.compassDenied' : 'nearbyDep.noCompass')}</p>}
         {pointing && here && (
           <div className="mb-4 space-y-2.5">
-            <Suspense fallback={<div className="h-60 rounded-2xl bg-surface" />}>
+            <Suspense fallback={<div className="h-60 rounded-card bg-surface" />}>
               <AimMap here={here} spots={spots} heading={heading} range={range} angle={angle} />
             </Suspense>
             <button
               type="button"
               onClick={toggleFreeze}
               aria-pressed={frozen}
-              className={`flex w-full items-center justify-center gap-2 rounded-full py-3 text-[15px] font-semibold transition-[background-color,color,opacity] duration-300 active:opacity-60 motion-reduce:transition-none ${frozen ? 'bg-accent text-white' : 'bg-fill'}`}
+              className={`flex w-full items-center justify-center gap-2 rounded-full py-3 text-body font-semibold transition-[background-color,color,opacity] duration-300 active:opacity-60 motion-reduce:transition-none ${frozen ? 'bg-accent text-white' : 'bg-fill'}`}
             >
               <Snow aria-hidden className={`h-5 w-5 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] motion-reduce:transition-none ${frozen ? 'rotate-90 scale-110' : ''}`} />
               {t(frozen ? 'nearbyDep.unfreeze' : 'nearbyDep.freeze')}
@@ -85,14 +87,19 @@ export default function NearbyDeparturesPage() {
           </div>
         )}
         <div className="flex items-center gap-2 px-1 pb-2">
-          <h2 className="text-xl font-bold">{t('nearbyDep.title')}</h2>
+          <h2 className="text-section font-bold">{t('nearbyDep.title')}</h2>
           {pin}
         </div>
         {message ? (
-          <p className="rounded-2xl bg-surface p-gutter text-secondary">{message}</p>
+          <p className="rounded-card bg-surface p-gutter text-secondary">{message}</p>
         ) : (
-          <Departures departures={listed} isPending={pending} error={departures.isError} onRetry={() => departures.refetch()} show={NEARBY_ROWS} linger={NEARBY_LINGER_S} />
+          <Departures departures={listed} isPending={pending} error={departures.isError} onRetry={() => departures.refetch()} title={null} show={NEARBY_ROWS} linger={NEARBY_LINGER_S} />
         )}
+        </div>
+        {/* What a phone has a tab for fits beside it here */}
+        <div className="max-xl:hidden">
+          <NearbyList limit={5} title={t('home.nearbyStops')} />
+        </div>
       </main>
     </div>
   )

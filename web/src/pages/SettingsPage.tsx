@@ -38,7 +38,7 @@ function Choice<T extends string>({
   onChange: (value: T) => void
 }) {
   return (
-    <div className="flex gap-1 rounded-2xl bg-surface p-1" role="radiogroup" aria-label={label}>
+    <div className="flex gap-1 rounded-card bg-surface p-1" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -47,7 +47,7 @@ function Choice<T extends string>({
           lang={o.lang}
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[15px] font-medium ${value === o.value ? 'bg-fill text-accent' : ''}`}
+          className={`flex flex-1 flex-col items-center gap-1 rounded-control py-2 text-body font-medium ${value === o.value ? 'bg-fill text-accent' : ''}`}
         >
           {o.icon}
           {o.label}
@@ -96,9 +96,9 @@ export default function SettingsPage() {
   return (
     <div className="min-h-dvh">
       <NavBar title={t('nav.settings')} menu />
-      <main className="mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+      <main className="page space-y-section pt-gutter xl:columns-2 xl:gap-5 xl:*:break-inside-avoid pb-[calc(env(safe-area-inset-bottom)+2rem)]">
         <section>
-          <h2 className="px-1 pb-heading text-xl font-bold">{t('settings.appearance')}</h2>
+          <h2 className="px-1 pb-heading text-section font-bold">{t('settings.appearance')}</h2>
           <Choice
             label={t('settings.theme')}
             value={theme}
@@ -111,62 +111,62 @@ export default function SettingsPage() {
         </section>
 
         <section>
-          <h2 className="px-1 pb-heading text-xl font-bold">{t('settings.language')}</h2>
+          <h2 className="px-1 pb-heading text-section font-bold">{t('settings.language')}</h2>
           {/* A dropdown row: current language on the right, the list opens below it */}
-          <div className="flex items-center justify-between rounded-2xl bg-surface py-1 pr-1 pl-4">
-            <span className="text-[17px]">{t('settings.language')}</span>
+          <div className="flex items-center justify-between rounded-card bg-surface py-1 pr-1 pl-4">
+            <span className="text-row">{t('settings.language')}</span>
             <Menu
               label={t('settings.language')}
               value={language}
               options={LANGUAGE_OPTIONS.map((o) => ({ value: o.value, title: t(o.label) }))}
               onChange={setLanguage}
               icon={
-                <span className="flex items-center gap-1 text-[17px] text-secondary">
+                <span className="flex items-center gap-1 text-row text-secondary">
                   {t(LANGUAGE_OPTIONS.find((o) => o.value === language)!.label)}
                   <UpDownIcon className="h-4 w-4" />
                 </span>
               }
             />
           </div>
-          <div className="mt-2 flex items-center justify-between gap-3 rounded-2xl bg-surface py-3 pr-4 pl-4">
+          <div className="mt-2 flex items-center justify-between gap-3 rounded-card bg-surface py-3 pr-4 pl-4">
             <div>
-              <div className="text-[17px]">{t('settings.shortNames')}</div>
-              <div className="text-[13px] text-secondary">{t('settings.shortNamesHint')}</div>
+              <div className="text-row">{t('settings.shortNames')}</div>
+              <div className="text-note text-secondary">{t('settings.shortNamesHint')}</div>
             </div>
             <input type="checkbox" className="h-6 w-11 shrink-0 accent-accent" checked={shortNames} onChange={(e) => setShortNames(e.target.checked)} aria-label={t('settings.shortNames')} />
           </div>
         </section>
 
         <section>
-          <h2 className="px-1 pb-heading text-xl font-bold">{t('nav.nearby')}</h2>
-          <div className="flex items-center justify-between rounded-2xl bg-surface py-3 pr-4 pl-4">
-            <span className="text-[17px]">{t('settings.animateNumbers')}</span>
+          <h2 className="px-1 pb-heading text-section font-bold">{t('nav.nearby')}</h2>
+          <div className="flex items-center justify-between rounded-card bg-surface py-3 pr-4 pl-4">
+            <span className="text-row">{t('settings.animateNumbers')}</span>
             <input type="checkbox" className="h-6 w-11 accent-accent" checked={animateNumbers} onChange={(e) => setAnimateNumbers(e.target.checked)} aria-label={t('settings.animateNumbers')} />
           </div>
-          <div className="mt-2 flex items-center justify-between rounded-2xl bg-surface py-3 pr-4 pl-4">
-            <span className="text-[17px]">{t('settings.homeNearby')}</span>
+          <div className="mt-2 flex items-center justify-between rounded-card bg-surface py-3 pr-4 pl-4">
+            <span className="text-row">{t('settings.homeNearby')}</span>
             <input type="checkbox" className="h-6 w-11 accent-accent" checked={homeNearby} onChange={(e) => setHomeNearby(e.target.checked)} aria-label={t('settings.homeNearby')} />
           </div>
           {/* Only with tabs to switch between */}
           {tabs.length > 1 && (
-            <div className="mt-2 flex items-center justify-between gap-3 rounded-2xl bg-surface py-3 pr-4 pl-4">
+            <div className="mt-2 flex items-center justify-between gap-3 rounded-card bg-surface py-3 pr-4 pl-4">
               <div>
-                <div className="text-[17px]">{t('settings.tabByPlace')}</div>
-                <div className="text-[13px] text-secondary">{t('settings.tabByPlaceHint')}</div>
+                <div className="text-row">{t('settings.tabByPlace')}</div>
+                <div className="text-note text-secondary">{t('settings.tabByPlaceHint')}</div>
               </div>
               <input type="checkbox" className="h-6 w-11 shrink-0 accent-accent" checked={tabByPlace} onChange={(e) => setTabByPlace(e.target.checked)} aria-label={t('settings.tabByPlace')} />
             </div>
           )}
           {/* How far "Nearby stops" looks; wider helps where stops are sparse */}
-          <div className="mt-2 flex items-center justify-between rounded-2xl bg-surface py-1 pr-1 pl-4">
-            <span className="text-[17px]">{t('settings.radius')}</span>
+          <div className="mt-2 flex items-center justify-between rounded-card bg-surface py-1 pr-1 pl-4">
+            <span className="text-row">{t('settings.radius')}</span>
             <Menu
               label={t('settings.radius')}
               value={String(radius)}
               options={RADII.map((r) => ({ value: String(r), title: formatDistance(r) }))}
               onChange={(v) => setRadius(Number(v) as Radius)}
               icon={
-                <span className="flex items-center gap-1 text-[17px] text-secondary">
+                <span className="flex items-center gap-1 text-row text-secondary">
                   {formatDistance(radius)}
                   <UpDownIcon className="h-4 w-4" />
                 </span>
@@ -176,10 +176,10 @@ export default function SettingsPage() {
         </section>
 
         <section>
-          <h2 className="px-1 pb-heading text-xl font-bold">{t('card.departures')}</h2>
+          <h2 className="px-1 pb-heading text-section font-bold">{t('card.departures')}</h2>
           {/* What a stop group opens with (as iOS and Android); the switch on its page changes the same setting */}
-          <div className="flex items-center justify-between rounded-2xl bg-surface py-1 pr-1 pl-4">
-            <span className="text-[17px]">{t('settings.stopGroupView')}</span>
+          <div className="flex items-center justify-between rounded-card bg-surface py-1 pr-1 pl-4">
+            <span className="text-row">{t('settings.stopGroupView')}</span>
             <Menu<DeparturesView>
               label={t('settings.stopGroupView')}
               value={view}
@@ -189,7 +189,7 @@ export default function SettingsPage() {
               ]}
               onChange={setView}
               icon={
-                <span className="flex items-center gap-1 text-[17px] text-secondary">
+                <span className="flex items-center gap-1 text-row text-secondary">
                   {t(view === 'timeline' ? 'departures.viewTime' : 'departures.viewLines')}
                   <UpDownIcon className="h-4 w-4" />
                 </span>
@@ -197,18 +197,18 @@ export default function SettingsPage() {
             />
           </div>
           {/* Every service change, not only those of the line or stop on screen */}
-          <Link to="/alerts" className="mt-2 flex items-center justify-between rounded-2xl bg-surface py-3 pr-3 pl-4 active:bg-fill">
-            <span className="text-[17px]">{t('settings.alerts')}</span>
+          <Link to="/alerts" className="mt-2 flex items-center justify-between rounded-card bg-surface py-3 pr-3 pl-4 hover:bg-fill/60 active:bg-fill">
+            <span className="text-row">{t('settings.alerts')}</span>
             <ChevronIcon className="h-4 w-4 shrink-0 text-secondary/60" />
           </Link>
         </section>
 
         <section>
-          <h2 className="px-1 pb-heading text-xl font-bold">{t('settings.favourites')}</h2>
-          <div className="flex items-center justify-between rounded-2xl bg-surface px-gutter py-row">
+          <h2 className="px-1 pb-heading text-section font-bold">{t('settings.favourites')}</h2>
+          <div className="flex items-center justify-between rounded-card bg-surface px-gutter list-row">
             <span>
               {t('settings.favouriteCount', { n: favorites.length })}
-              <span className="block text-[13px] text-secondary">{t('settings.storedLocally')}</span>
+              <span className="block text-note text-secondary">{t('settings.storedLocally')}</span>
             </span>
             <button
               type="button"
@@ -221,24 +221,24 @@ export default function SettingsPage() {
           </div>
           {/* Move favourites to another device or browser: copy as JSON there, paste here */}
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <button type="button" disabled={favorites.length === 0} onClick={copyFavorites} className="rounded-2xl bg-surface py-row font-medium text-accent active:opacity-60 disabled:opacity-40">
+            <button type="button" disabled={favorites.length === 0} onClick={copyFavorites} className="rounded-card bg-surface list-row font-medium text-accent active:opacity-60 disabled:opacity-40">
               {t('settings.favExport')}
             </button>
-            <button type="button" onClick={pasteFavorites} className="rounded-2xl bg-surface py-row font-medium text-accent active:opacity-60">
+            <button type="button" onClick={pasteFavorites} className="rounded-card bg-surface list-row font-medium text-accent active:opacity-60">
               {t('settings.favImport')}
             </button>
           </div>
-          {favNote && <p className="px-1 pt-2 text-[13px] text-secondary">{favNote}</p>}
+          {favNote && <p className="px-1 pt-2 text-note text-secondary">{favNote}</p>}
         </section>
 
         <section>
-          <h2 className="px-1 pb-heading text-xl font-bold">{t('settings.offline')}</h2>
+          <h2 className="px-1 pb-heading text-section font-bold">{t('settings.offline')}</h2>
           {/* The offline schedule on this device: its size and when the server built it (no per-operator choice: packs mix them) */}
-          <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-gutter py-row">
+          <div className="flex items-center justify-between gap-3 rounded-card bg-surface px-gutter list-row">
             <span>
               {schedule.bytes > 0 ? t('settings.offlineSize', { size: formatBytes(schedule.bytes) }) : t(schedule.busy ? 'settings.offlineLoading' : 'settings.offlineNone')}
               {schedule.builtAt && (
-                <span className="block text-[13px] text-secondary">
+                <span className="block text-note text-secondary">
                   {t('settings.offlineUpdated', {
                     date: new Date(schedule.builtAt).toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Budapest' }),
                   })}
@@ -252,12 +252,12 @@ export default function SettingsPage() {
         </section>
 
         <section>
-          <h2 className="px-1 pb-heading text-xl font-bold">{t('settings.about')}</h2>
-          <p className="rounded-2xl bg-surface p-gutter text-[15px] text-secondary">{t('settings.aboutText')}</p>
+          <h2 className="px-1 pb-heading text-section font-bold">{t('settings.about')}</h2>
+          <p className="rounded-card bg-surface p-gutter text-body text-secondary">{t('settings.aboutText')}</p>
         </section>
         <section>
-          <h2 className="px-1 pb-heading text-xl font-bold">{t('legend.title')}</h2>
-          <p className="px-1 pb-heading text-[13px] text-secondary">{t('settings.marksHint')}</p>
+          <h2 className="px-1 pb-heading text-section font-bold">{t('legend.title')}</h2>
+          <p className="px-1 pb-heading text-note text-secondary">{t('settings.marksHint')}</p>
           <Legend />
         </section>
       </main>

@@ -383,6 +383,9 @@ const en = {
   'card.openTrip': 'Open trip',
   'card.stops': { one: '{n} stop in this group', other: '{n} stops in this group' },
   'card.departures': 'Departures',
+  'card.seeDepartures': 'See departures',
+  'card.seeTrip': 'See trip',
+  'card.nextStop': 'Next stop',
   // Journey planner
   'nav.plan': 'Plan',
   'stops.nearbyRow': 'Departures around you',
@@ -823,6 +826,9 @@ const hu: Record<MessageKey, Message> = {
   'card.openTrip': 'Járat megnyitása',
   'card.stops': '{n} megállóhely tartozik ide',
   'card.departures': 'Indulások',
+  'card.seeDepartures': 'Indulások megtekintése',
+  'card.seeTrip': 'Járat megtekintése',
+  'card.nextStop': 'Következő megálló',
   // Journey planner
   'nav.plan': 'Útvonal',
   'stops.nearbyRow': 'Indulások a közelben',

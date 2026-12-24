@@ -18,10 +18,10 @@ export default function HurryNow({ planned }: { planned: Pick<PlannedJourney, 'j
   // Under way, its bar says what to do
   if (isStarted(active, planned.journey)) return null
   // The first vehicle has left, or can't be reached even hurrying: said plainly, nothing to hurry for
-  if (w?.kind === 'missed') return <p className="rounded-xl bg-late/10 px-3 py-2 text-[15px] font-medium text-late">{goneText(t, w, (s) => clock(planned.baseMs, s))}</p>
+  if (w?.kind === 'missed') return <p className="rounded-control bg-late/10 px-3 py-2 text-body font-medium text-late">{goneText(t, w, (s) => clock(planned.baseMs, s))}</p>
   if (w?.kind !== 'hurry' || now > hurryUntil(planned)) return null
   return (
-    <p className="flex items-start gap-2 rounded-xl bg-accent/10 px-3 py-2 text-[15px] font-medium text-accent">
+    <p className="flex items-start gap-2 rounded-control bg-accent/10 px-3 py-2 text-body font-medium text-accent">
       <WalkIcon className="mt-0.5 h-5 w-5 shrink-0" />
       <span>{hurryText(t, planned, w, now, (s) => clock(planned.baseMs, s))}</span>
     </p>

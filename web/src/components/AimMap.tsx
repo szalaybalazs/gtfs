@@ -47,7 +47,7 @@ export default function AimMap({ here, spots, heading, range, angle }: { here: C
     return `M${edge(from, -1)} L${edge(to, -1)} A${to} ${to} 0 0 1 ${edge(to, 1)} L${edge(from, 1)} A${from} ${from} 0 0 0 ${edge(from, -1)} Z`
   }
   return (
-    <div className="relative isolate overflow-hidden rounded-2xl bg-surface" style={{ height: HEIGHT }}>
+    <div className="relative isolate overflow-hidden rounded-card bg-surface" style={{ height: HEIGHT }}>
       <div ref={container} className="h-full w-full" />
       <svg aria-hidden className="pointer-events-none absolute left-1/2 z-10 overflow-visible text-accent" style={{ top: YOU_Y }} width="1" height="1">
         {Array.from({ length: BANDS }, (_, i) => (

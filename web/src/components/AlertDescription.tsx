@@ -7,7 +7,7 @@ import { alertBlocks } from '@gone/shared/alerts'
 export default function AlertDescription({ text }: { text: string }) {
   const blocks = alertBlocks(text)
   return (
-    <div className="space-y-3.5 text-[17px] leading-relaxed">
+    <div className="space-y-3.5 text-row leading-relaxed">
       {blocks.map((b, i) =>
         b.bullet ? (
           <div key={i} className="flex gap-2.5 pl-1">

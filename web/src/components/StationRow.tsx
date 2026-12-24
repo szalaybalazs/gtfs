@@ -21,10 +21,12 @@ const CHEVRON = 'h-4 w-4 shrink-0 text-secondary/60'
 export default function StationRow({
   station,
   distance,
+  wide,
 }: {
   station: Station
   distance?: number
-  /** Where the group row goes (default: the whole group's departures) */
+  /** It has the whole page's width: on a wide screen its platforms go in two columns */
+  wide?: boolean
 }) {
   const qc = useQueryClient()
   const t = useT()
@@ -35,9 +37,9 @@ export default function StationRow({
   const platforms = stops.length > 1
   return (
     <li className="border-b border-separator last:border-b-0">
-      <Link to={`/stations/${encodeURIComponent(station.stationId)}`} onPointerDown={prefetch} className="flex items-center gap-3 px-gutter py-row active:bg-fill">
+      <Link to={`/stations/${encodeURIComponent(station.stationId)}`} onPointerDown={prefetch} className="flex items-center gap-3 px-gutter list-row hover:bg-fill/60 active:bg-fill">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[17px] font-semibold">
+          <p className="truncate text-row font-semibold">
             {station.name}
             {distance != null && <span className="ml-2 font-normal text-secondary">{formatDistance(distance)}</span>}
           </p>
@@ -47,7 +49,7 @@ export default function StationRow({
               {CATEGORIES.filter((c) => station.routes.some((r) => r && categoryOf(r).key === c.key)).map((c) => (
                 <CategoryIcon key={c.key} category={c} className="h-5 w-5" />
               ))}
-              <span className="ml-0.5 text-[13px] text-secondary">{t('stations.summary', { dirs: stops.length, lines: station.routes.filter(Boolean).length })}</span>
+              <span className="ml-0.5 text-note text-secondary">{t('stations.summary', { dirs: stops.length, lines: station.routes.filter(Boolean).length })}</span>
             </div>
           ) : (
             <div className="mt-1.5">
@@ -61,16 +63,17 @@ export default function StationRow({
       {/* Platforms in a tinted block under the group (the background groups them, no indent or tree lines) */}
       {platforms && (
         // Grid: the block's content lines up with the group row (16 px edges); its tint bleeds 8 px past that
-        <ul className="mx-inset mb-inset divide-y divide-separator overflow-hidden rounded-xl bg-fill/60">
+        <ul className={`mx-inset mb-inset grid grid-cols-[minmax(0,1fr)] gap-px overflow-hidden rounded-control bg-separator ${wide ? 'xl:grid-cols-2' : ''}`}>
           {stops.map((stop) => (
-            <li key={stop.stopId}>
+            // (a last one alone in its row fills it)
+            <li key={stop.stopId} className={`bg-surface ${wide ? 'xl:last:odd:col-span-2' : ''}`}>
               <Link
                 to={`/stations/${encodeURIComponent(station.stationId)}?from=${encodeURIComponent(stop.stopId)}`}
                 onPointerDown={prefetch}
-                className="flex items-center gap-3 px-inset py-2.5 active:bg-fill"
+                className="flex h-full items-center gap-3 bg-fill/60 px-inset py-2 hover:bg-fill active:bg-fill"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-medium">
+                  <p className="truncate text-body font-medium">
                     {(stop.headsigns ?? []).length > 0 ? t('common.towards', { to: stop.headsigns!.join(' / ') }) : t('stop.terminus')}
                   </p>
                   <div className="mt-1">

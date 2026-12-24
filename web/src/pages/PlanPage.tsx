@@ -3,11 +3,9 @@ import { Link } from 'react-router'
 import NavBar from '../components/NavBar'
 import Menu from '../components/Menu'
 import JourneySummary from '../components/JourneySummary'
-import PlacePicker from '../components/PlacePicker'
 import Segmented from '../components/Segmented'
 import { ChevronIcon, ClockIcon, LocationIcon, PinIcon, UpDownIcon } from '../components/Icons'
 import { useGeolocation, useLatestFix } from '../lib/useGeolocation'
-import { useSheetHistory } from '../lib/useSheetHistory'
 import { intlLocale, useT, type MessageKey, type TFunction } from '@gone/shared/i18n'
 import { setPlanForm, setWalkKmh, usePlanForm, useWalkKmh, WALK_SPEEDS, type PlanEnd, type PlanMode, type WalkKmh } from '@gone/shared/planner/places'
 import { selectJourney, usePlanner, type PlannedJourney, type Point } from '@gone/shared/planner/usePlanner'
@@ -50,8 +48,6 @@ export default function PlanPage() {
   const planner = usePlanner({ from: resolve(form.from), to: resolve(form.to), mode: form.mode, at: form.at, walkKmh, active: visible })
   const now = useNow(15_000)
 
-  const [picking, setPicking] = useState<'from' | 'to' | null>(null)
-  useSheetHistory(true, picking != null, () => setPicking(null))
   const [timeOpen, setTimeOpen] = useState(false)
 
   const today = localDate(now)
@@ -74,13 +70,13 @@ export default function PlanPage() {
   const endRow = (which: 'from' | 'to') => {
     const end = form[which]
     return (
-      <button type="button" onClick={() => setPicking(which)} className="flex w-full items-center gap-3 py-row pr-2 pl-gutter text-left active:bg-fill">
+      <Link to={`/plan/${which}`} className="flex w-full items-center gap-3 list-row pr-2 pl-gutter hover:bg-fill/60 active:bg-fill">
         {end === 'here' ? <LocationIcon className="h-5 w-5 shrink-0 text-accent" /> : <PinIcon className="h-5 w-5 shrink-0 text-secondary" />}
         <span className="min-w-0 flex-1">
-          <span className="block text-[13px] leading-tight text-secondary">{t(which === 'from' ? 'plan.from' : 'plan.to')}</span>
-          <span className={`block truncate text-[17px] font-medium ${end ? '' : 'text-secondary'}`}>{end === 'here' ? t('plan.myLocation') : (end?.name ?? t('plan.choose'))}</span>
+          <span className="block text-note text-secondary">{t(which === 'from' ? 'plan.from' : 'plan.to')}</span>
+          <span className={`block truncate text-row font-medium ${end ? '' : 'text-secondary'}`}>{end === 'here' ? t('plan.myLocation') : (end?.name ?? t('plan.choose'))}</span>
         </span>
-      </button>
+      </Link>
     )
   }
 
@@ -99,8 +95,9 @@ export default function PlanPage() {
   return (
     <div className="min-h-dvh">
       <NavBar title={t('nav.plan')} menu />
-      <main className="mx-auto max-w-2xl space-y-gutter px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        <section className="flex items-center overflow-hidden rounded-2xl bg-surface">
+      <main className="page two-col gap-gutter pt-gutter xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:gap-section pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+        <div className="space-y-gutter xl:sticky xl:top-26">
+        <section className="flex items-center overflow-hidden rounded-card bg-surface">
           <div className="min-w-0 flex-1 divide-y divide-separator">
             {endRow('from')}
             {endRow('to')}
@@ -110,14 +107,14 @@ export default function PlanPage() {
           </button>
         </section>
 
-        <section className="rounded-2xl bg-surface">
-          <button type="button" onClick={() => setTimeOpen(!timeOpen)} aria-expanded={timeOpen} className="flex w-full items-center gap-3 px-gutter py-row text-left active:opacity-60">
+        <section className="rounded-card bg-surface">
+          <button type="button" onClick={() => setTimeOpen(!timeOpen)} aria-expanded={timeOpen} className="flex w-full items-center gap-3 px-gutter list-row text-left active:opacity-60">
             <ClockIcon className="h-5 w-5 shrink-0 text-secondary" />
-            <span className="min-w-0 flex-1 truncate text-[17px] font-medium">{whenLabel}</span>
+            <span className="min-w-0 flex-1 truncate text-row font-medium">{whenLabel}</span>
             <ChevronIcon className={`h-4 w-4 shrink-0 text-secondary/60 transition-transform ${timeOpen ? '-rotate-90' : 'rotate-90'}`} />
           </button>
           {timeOpen && (
-            <div className="space-y-3 border-t border-separator px-gutter py-row">
+            <div className="space-y-3 border-t border-separator px-gutter list-row">
               <Segmented<PlanMode>
                 label={t('plan.when')}
                 value={form.mode}
@@ -130,25 +127,25 @@ export default function PlanPage() {
               />
               {form.mode !== 'now' && (
                 <div className="flex gap-2">
-                  <select aria-label={t('plan.day')} value={parts.date} onChange={(e) => setAt(e.target.value, `${parts.hour}:${parts.minute}`)} className="h-10 min-w-0 flex-1 rounded-[10px] bg-fill px-3 text-[17px]">
+                  <select aria-label={t('plan.day')} value={parts.date} onChange={(e) => setAt(e.target.value, `${parts.hour}:${parts.minute}`)} className="h-10 min-w-0 flex-1 rounded-control bg-fill px-3 text-row">
                     {days.map((d) => (
                       <option key={d} value={d}>
                         {dayLabel(t, d, today)}
                       </option>
                     ))}
                   </select>
-                  <input type="time" aria-label={t('plan.time')} value={`${parts.hour}:${parts.minute}`} onChange={(e) => setAt(parts.date, e.target.value)} className="h-10 rounded-[10px] bg-fill px-3 text-[17px] tabular-nums" />
+                  <input type="time" aria-label={t('plan.time')} value={`${parts.hour}:${parts.minute}`} onChange={(e) => setAt(parts.date, e.target.value)} className="h-10 rounded-control bg-fill px-3 text-row tabular-nums" />
                 </div>
               )}
               <div className="flex items-center justify-between">
-                <span className="text-[17px]">{t('plan.walkSpeed')}</span>
+                <span className="text-row">{t('plan.walkSpeed')}</span>
                 <Menu
                   label={t('plan.walkSpeed')}
                   value={String(walkKmh)}
                   options={WALK_SPEEDS.map((v) => ({ value: String(v), title: t(`plan.speed.${v}` as MessageKey), detail: t('plan.kmh', { n: v }) }))}
                   onChange={(v) => setWalkKmh(Number(v) as WalkKmh)}
                   icon={
-                    <span className="flex items-center gap-1 text-[17px] text-secondary">
+                    <span className="flex items-center gap-1 text-row text-secondary">
                       {t(`plan.speed.${walkKmh}` as MessageKey)}
                       <UpDownIcon className="h-4 w-4" />
                     </span>
@@ -158,13 +155,15 @@ export default function PlanPage() {
             </div>
           )}
         </section>
+        </div>
 
-        {message && <p className="rounded-2xl bg-surface p-gutter text-secondary">{message}</p>}
+        <div className="space-y-gutter">
+        {message && <p className="rounded-card bg-surface p-gutter text-secondary">{message}</p>}
         {(status === 'loading' || status === 'planning') && (
           <div aria-busy="true" aria-label={status === 'loading' ? t('plan.scheduleLoading') : t('common.loading')} className="space-y-gutter">
-            {status === 'loading' && <p className="px-1 text-[15px] text-secondary">{t('plan.scheduleLoading')}</p>}
+            {status === 'loading' && <p className="px-1 text-body text-secondary">{t('plan.scheduleLoading')}</p>}
             {[0, 1, 2].map((i) => (
-              <div key={i} className="animate-pulse space-y-3 rounded-2xl bg-surface px-gutter py-row">
+              <div key={i} className="animate-pulse space-y-3 rounded-card bg-surface px-gutter list-row">
                 <div className="h-6 w-2/5 rounded bg-fill" />
                 <div className="h-6 w-3/5 rounded bg-fill" />
                 <div className="h-4 w-1/2 rounded bg-fill" />
@@ -176,33 +175,19 @@ export default function PlanPage() {
           <JourneyCard key={`${p.baseMs}|${p.key}`} planned={p} to={resolve(form.to)!} now={form.mode === 'now' ? now : null} />
         ))}
         {status === 'done' && planner.canLater && (
-          <button type="button" onClick={planner.later} className="w-full rounded-full bg-fill py-3 text-[15px] font-semibold active:opacity-60">
+          <button type="button" onClick={planner.later} className="w-full rounded-full bg-fill py-3 text-body font-semibold active:opacity-60">
             {t('plan.later')}
           </button>
         )}
+        </div>
       </main>
-      {picking && (
-        <PlacePicker
-          title={t(picking === 'from' ? 'plan.from' : 'plan.to')}
-          value={form[picking]}
-          here={here}
-          onClose={() => setPicking(null)}
-          onPick={(end) => {
-            // Picking what the other end already is swaps them
-            const other = picking === 'from' ? 'to' : 'from'
-            const same = end === 'here' ? form[other] === 'here' : end && form[other] && form[other] !== 'here' && end.name === form[other].name && end.lat === form[other].lat
-            setPlanForm(same ? { [picking]: end, [other]: form[picking] } : { [picking]: end })
-            setPicking(null)
-          }}
-        />
-      )}
     </div>
   )
 }
 
 function JourneyCard({ planned, to, now }: { planned: PlannedJourney; to: Point; now: number | null }) {
   return (
-    <Link to="/plan/journey" onClick={() => selectJourney(planned, to)} className="block rounded-2xl bg-surface px-gutter py-row active:bg-fill">
+    <Link to="/plan/journey" onClick={() => selectJourney(planned, to)} className="block rounded-card bg-surface px-gutter list-row hover:bg-fill/60 active:bg-fill">
       <JourneySummary planned={planned} now={now} />
     </Link>
   )

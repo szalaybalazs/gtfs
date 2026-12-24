@@ -20,6 +20,8 @@ import LinesPage from './pages/LinesPage'
 import RoutesPage from './pages/RoutesPage'
 import PlanPage from './pages/PlanPage'
 import JourneyPage from './pages/JourneyPage'
+import ActiveJourneyPage from './pages/ActiveJourneyPage'
+import PlacePage from './pages/PlacePage'
 import SettingsPage from './pages/SettingsPage'
 import StopPage from './pages/StopPage'
 import StopsPage from './pages/StopsPage'
@@ -51,6 +53,9 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/" element={<HomePage />} />
             <Route path="/plan" element={<PlanPage />} />
             <Route path="/plan/journey" element={<JourneyPage />} />
+            <Route path="/plan/:end" element={<PlacePage />} />
+            <Route path="/plan/:end/map" element={<PlacePage onMap />} />
+            <Route path="/journey" element={<ActiveJourneyPage />} />
             <Route path="/routes" element={<RoutesPage />} />
             <Route path="/routes/:routeId" element={<RouteDetailsPage />} />
             <Route path="/lines" element={<LinesPage />} />

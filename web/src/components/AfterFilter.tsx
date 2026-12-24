@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { afterLabel, afterValue, dayLabel as dayLabel_, earlierKey, findEarlier, nextDays, parseAfter } from '@gone/shared/afterTime'
 import { useT } from '@gone/shared/i18n'
+import Dialog from './Dialog'
 import Wheel, { WHEEL_HEIGHT } from './Wheel'
 import { localParts } from '@gone/shared/time'
 import { ClockIcon } from './Icons'
@@ -59,9 +59,9 @@ function FitLabel({ at }: { at: Date | null }) {
 }
 
 /**
- * Departures-header control: clock icon + "Now" or the chosen time. Opens a bottom sheet with iOS-style hour and
+ * Departures-header control: clock icon + "Now" or the chosen time. Opens a dialog with iOS-style hour and
  * minute wheels, then today / tomorrow / the day after (the third reads "Other day" for any later one) and a date
- * field for any day. Changes apply as they're made, so closing the sheet any way keeps them; "Now" goes back to the clock.
+ * field for any day. Changes apply as they're made, so closing it any way keeps them; "Now" goes back to the clock.
  */
 export function TimeControl() {
   const t = useT()
@@ -80,17 +80,6 @@ export function TimeControl() {
     setDay(picked ? p.date : days[0])
     setOpen(true)
   }
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    window.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
-    }
-  }, [open])
-
   // Always with the day: a bare HH:MM that's already past would roll over to tomorrow
   const apply = (d: string, hh: number, mm: number) => {
     setDay(d)
@@ -107,38 +96,29 @@ export function TimeControl() {
         type="button"
         onClick={show}
         aria-haspopup="dialog"
-        className={`-ml-1 flex min-w-0 items-center gap-1 rounded-md px-1 py-1 text-[13px] font-medium active:opacity-50 ${after ? 'text-accent' : ''}`}
+        className={`-ml-1 flex min-w-0 items-center gap-1 rounded-small px-1 py-1 text-note font-medium active:opacity-50 ${after ? 'text-accent' : ''}`}
       >
         <ClockIcon className="h-4 w-4 shrink-0" />
         <FitLabel at={at} />
       </button>
-      {open &&
-        createPortal(
-          <div className="fixed inset-0 z-[1200] flex items-end justify-center bg-black/30" onClick={() => setOpen(false)}>
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label={t('after.dialog')}
-              className="sheet-up w-full max-w-[480px] rounded-t-3xl bg-canvas px-gutter pt-2 pb-[max(16px,env(safe-area-inset-bottom))] shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="mx-auto mb-2 h-1.5 w-9 rounded-full bg-fill" />
-              <div className="flex items-center justify-between pb-2 text-[17px] text-accent">
-                <button type="button" onClick={() => { setTime(null); setOpen(false) }} className="py-1 active:opacity-50">
-                  {t('after.now')}
-                </button>
-                <button type="button" onClick={() => setOpen(false)} className="py-1 active:opacity-50">
-                  {t('common.done')}
-                </button>
-              </div>
-
+      {open && (
+        <Dialog
+          label={t('after.dialog')}
+          onClose={() => setOpen(false)}
+          // "Now" where the others have their name: it is the choice most come for
+          title={
+            <button type="button" onClick={() => { setTime(null); setOpen(false) }} className="-m-2 rounded-control p-2 text-row leading-[26px] font-normal text-accent hover:bg-fill active:opacity-60">
+              {t('after.now')}
+            </button>
+          }
+        >
               {/* The wheels: a grey band marks the selected row, like iOS. Hours and minutes turn independently. */}
               <div className="relative mx-auto flex w-56" style={{ height: WHEEL_HEIGHT }}>
-                <div className="pointer-events-none absolute inset-x-0 top-1/2 h-9 -translate-y-1/2 rounded-lg bg-fill" />
+                <div className="pointer-events-none absolute inset-x-0 top-1/2 h-9 -translate-y-1/2 rounded-control bg-fill" />
                 <div className="flex-1">
                   <Wheel count={24} value={h} onChange={(v) => apply(day, v, m)} label={t('after.hour')} align="right" />
                 </div>
-                <div className="pointer-events-none z-10 flex items-center px-1 text-[23px] font-medium">:</div>
+                <div className="pointer-events-none z-10 flex items-center px-1 text-title font-medium">:</div>
                 <div className="flex-1">
                   <Wheel count={60} value={m} onChange={(v) => apply(day, h, v)} label={t('after.minute')} align="left" />
                 </div>
@@ -154,27 +134,25 @@ export function TimeControl() {
                       key={d}
                       type="button"
                       onClick={() => apply(d, h, m)}
-                      className={`flex-1 rounded-full py-2.5 text-[15px] font-semibold ${on ? 'bg-accent text-white' : 'bg-fill'}`}
+                      className={`flex-1 rounded-full py-2.5 text-body font-semibold ${on ? 'bg-accent text-white' : 'bg-fill'}`}
                     >
                       {other ? t('after.otherDay') : dayLabel_(d, days, t)}
                     </button>
                   )
                 })}
               </div>
-              <label className="mt-4 flex items-center justify-between rounded-xl bg-surface px-4 py-2.5 text-[17px]">
+              <label className="mt-4 flex items-center justify-between rounded-control bg-surface px-4 py-2.5 text-row">
                 <span>{t('after.day')}</span>
                 <input
                   type="date"
                   value={day}
                   min={days[0]}
                   onChange={(e) => e.target.value && apply(e.target.value, h, m)}
-                  className="rounded-lg bg-fill px-2 py-1 text-accent"
+                  className="rounded-control bg-fill px-2 py-1 text-accent"
                 />
               </label>
-            </div>
-          </div>,
-          document.body,
-        )}
+        </Dialog>
+      )}
     </>
   )
 }
@@ -223,7 +201,7 @@ export default function AfterFilter({
   }
 
   return (
-    <div className="flex items-center justify-between gap-1.5 border-b border-separator px-gutter py-2.5 text-[13px]">
+    <div className="flex items-center justify-between gap-1.5 border-b border-separator px-gutter py-2.5 text-note">
       <TimeControl />
       <span className="ml-auto" />
       {extra}
@@ -233,7 +211,7 @@ export default function AfterFilter({
           type="button"
           onClick={earlier}
           disabled={busy}
-          className={`rounded-full px-2.5 py-0.5 text-[13px] font-medium transition-colors ease-out ${busy ? 'bg-accent text-white duration-0' : 'bg-transparent text-accent duration-500'} active:opacity-60`}
+          className={`rounded-full px-2.5 py-0.5 text-note font-medium transition-colors ease-out ${busy ? 'bg-accent text-white duration-0' : 'bg-transparent text-accent duration-500'} active:opacity-60`}
           aria-label={t('after.showEarlier')}
         >
           {t('after.earlier')}

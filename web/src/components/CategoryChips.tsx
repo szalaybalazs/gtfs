@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { RouteRef } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { categoryChips, onColor, type CategoryKey } from '@gone/shared/routesList'
-import CategoryIcon from './CategoryIcon'
+import CategoryIcon, { shownColor } from './CategoryIcon'
 
 type Key = CategoryKey
 
@@ -35,22 +35,23 @@ export default function CategoryChips({
       <button
         type="button"
         onClick={() => onChange(null)}
-        className={`shrink-0 rounded-full px-3 py-1 text-sm font-medium outline-none focus:outline-none ${!value ? 'bg-accent text-white' : 'bg-fill text-label'}`}
+        className={`shrink-0 rounded-full px-3 py-1 text-body font-medium outline-none focus:outline-none ${!value ? 'bg-accent text-white' : 'bg-fill text-label'}`}
       >
         {t('routes.all')}
       </button>
       {chips.map(({ category: c, color: bg, stripes }) => {
         const on = value === c.key
+        const fg = bg === '#000000' ? 'var(--color-canvas)' : onColor(bg)
         const gradient = stripes ? `linear-gradient(to right, ${stripes.join(', ')})` : null
         return (
           <button
             key={c.key}
             type="button"
             onClick={() => onChange(c.key)}
-            className={`flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-3 pl-1.5 text-sm font-medium outline-none focus:outline-none ${on ? '' : 'bg-fill text-label'}`}
-            style={on ? (gradient ? { backgroundImage: gradient, color: '#ffffff' } : { backgroundColor: bg, color: onColor(bg) }) : undefined}
+            className={`flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-3 pl-1.5 text-body font-medium outline-none focus:outline-none ${on ? '' : 'bg-fill text-label'}`}
+            style={on ? (gradient ? { backgroundImage: gradient, color: '#ffffff' } : { backgroundColor: shownColor(bg), color: fg }) : undefined}
           >
-            <CategoryIcon category={c} className="h-5 w-5" color={on ? (gradient ? '#ffffff' : onColor(bg)) : undefined} />
+            <CategoryIcon category={c} className="h-5 w-5" color={on ? (gradient ? '#ffffff' : fg) : undefined} />
             {t(`category.${c.key}`)}
           </button>
         )

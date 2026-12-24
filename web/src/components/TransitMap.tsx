@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { LngLatBounds } from 'maplibre-gl'
-import { lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LngLatBoundsLike } from 'maplibre-gl'
 import { useLocation as useRouterLocation, useNavigate, useNavigationType } from 'react-router'
 import { LayersThree } from '@mynaui/icons-react'
@@ -8,12 +8,12 @@ import { CloseIcon, LocationIcon } from './Icons'
 
 
 import { recallMap, rememberMap } from '../lib/mapMemory'
-import { useSheetHistory } from '../lib/useSheetHistory'
 import StopInfoCard from './StopInfoCard'
 import MapCard from './MapCard'
 import VehicleInfoCard, { DelayStatus } from './VehicleInfoCard'
 import { latestDelay } from '@gone/shared/delay'
-import { useRegionalLines, useScheduleLines, useScheduleVia } from '@gone/shared/schedule/store'
+import { tripProgress } from '@gone/shared/trip'
+import { useRegionalLines, useScheduleLines } from '@gone/shared/schedule/store'
 import { startCenter } from '@gone/shared/lastPosition'
 import { stationsNear, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, type NearbyStations, type TripDetails, type VehiclePosition, type Vehicles } from '@gone/shared/api'
@@ -52,8 +52,6 @@ import { track } from '../lib/analytics'
 // Loaded on demand: both pages import this map
 const loadTripPage = () => import('../pages/TripPage')
 const loadStationPage = () => import('../pages/StationPage')
-const TripSheet = lazy(loadTripPage)
-const StationSheet = lazy(loadStationPage)
 
 /** One trip drawn on top of the map: its path, its stops with times, and its vehicle. */
 export type TripOverlay = {
@@ -105,10 +103,8 @@ export default function TransitMap({
   const main = !compact && !onClose
   const route = useRouterLocation()
   const navType = useNavigationType()
-  // Back onto the Map page: the view and the sheet as they were left
+  // Back onto the Map page: the view and the card as they were left
   const [restored] = useState(() => (main && navType === 'POP' ? recallMap(route.key) : null))
-  // Only until that sheet is closed: a card opened afterwards starts small
-  const [returning, setReturning] = useState(!!restored)
   const map = useGlMap(container, bounds ? { bounds, padding: compact ? 24 : 48, interactive: !compact } : { center: restored?.center ?? startCenter(), zoom: restored?.zoom ?? 15 })
   // With a trip: just that trip until "show everything"
   const [showAll, setShowAll] = useState(!trip && !only)
@@ -134,13 +130,10 @@ export default function TransitMap({
     tapped.current = null
   }, [map, selected, selectedStop])
 
-  // The Map page's own sheet only (a full-screen map opened over a page closes with its ✕)
   const closeCard = () => {
     setSelected(null)
     setSelectedStop(null)
-    setReturning(false)
   }
-  useSheetHistory(main, !!(selected || selectedStop), closeCard)
 
   useEffect(() => {
     if (!map) return
@@ -540,7 +533,7 @@ export default function TransitMap({
           type="button"
           onClick={() => setShowAll((v) => !v)}
           aria-pressed={showAll}
-          className={`absolute top-[calc(env(safe-area-inset-top)+0.75rem)] left-3 z-20 rounded-full px-4 py-2.5 text-[15px] font-semibold shadow-lg active:opacity-70 ${
+          className={`absolute top-[calc(env(safe-area-inset-top)+0.75rem)] left-3 z-20 rounded-full px-4 py-2.5 text-body font-semibold shadow-lg active:opacity-70 ${
             showAll ? 'bg-accent text-white' : 'bg-surface'
           }`}
         >
@@ -551,7 +544,6 @@ export default function TransitMap({
         <SelectionCard
           vehicle={selectedVehicle}
           stop={stopCard}
-          restored={returning}
           onClose={closeCard}
         />
       )}
@@ -579,7 +571,7 @@ function ZoomDebug({ map }: { map: GlMap }) {
     return () => void map.off('zoom', on)
   }, [map])
   return (
-    <div className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom)+6rem)] left-3 z-10 rounded-md bg-black/70 px-2 py-1 font-mono text-xs text-white">
+    <div className="pointer-events-none absolute bottom-[calc(env(safe-area-inset-bottom)+6rem)] left-3 z-10 rounded-small bg-black/70 px-2 py-1 font-mono text-tag text-white">
       zoom {z.toFixed(2)}
     </div>
   )
@@ -591,7 +583,7 @@ export type StopSelection = Omit<SharedStopSelection, 'link'> & { to: string }
  * The tapped vehicle or stop: the top of its page, as a card over the map. One component for both, so a new selection
  * updates the open card instead of replacing it.
  */
-export function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle?: VehiclePosition | null; stop?: StopSelection | null; restored: boolean; onClose: () => void }) {
+export function SelectionCard({ vehicle: v, stop, onClose }: { vehicle?: VehiclePosition | null; stop?: StopSelection | null; onClose: () => void }) {
   const t = useT()
   // Re-render every second so the age counts up continuously between refreshes
   const [, tick] = useState(0)
@@ -613,7 +605,7 @@ export function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle
   })
   const delay = trip.data?.trip ? latestDelay(trip.data.trip.stops, Date.now()) : null
   const linked = v?.trip ? tripUrl(v) : null
-  // Fetch what's below the header as soon as something is selected, so pulling the sheet up shows it ready.
+  // Fetch what's below the header as soon as something is selected, so its page opens ready.
   // (The card's own query covers the trip; departures come from the offline schedule at once.)
   const qc = useQueryClient()
   const stationId = !v && stop ? decodeURIComponent(stop.to.split('?')[0].split('/')[2]) : null
@@ -629,8 +621,9 @@ export function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle
       void prefetchTripPath(qc, tripId, serviceDate)
     }
   }, [qc, tripId, serviceDate])
-  // The stored schedule knows the via at once; the trip query then corrects where the vehicle is
-  const via = useScheduleVia(tripId, serviceDate, trip.data?.trip?.stops, v?.trip?.route?.routeId ?? trip.data?.trip?.route?.routeId)
+  // Where it goes next (its first stop, before it sets off)
+  const stops = trip.data?.trip?.stops ?? []
+  const next = stops[tripProgress(stops, Date.now()).nextIndex]
   // The trip page reads the same query, so both show the same age; the map's own report covers the wait for it
   const reported = trip.data?.trip?.vehicle?.timestamp ?? v?.timestamp
   const age = reported ? Math.max(0, (Date.now() - new Date(reported).getTime()) / 1000) : null
@@ -638,11 +631,7 @@ export function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle
     const s = stop!
     return (
       // The top of the stop's page, as a card over the map
-      <MapCard restored={restored} onClose={onClose} action={{
-        to: s.to,
-        label: t('card.departures'),
-        page: <StationSheet key={s.to} sheet={{ stationId: decodeURIComponent(s.to.split('?')[0].split('/')[2]), query: s.to.split('?')[1] }} />,
-      }}>
+      <MapCard onClose={onClose} action={{ to: s.to, label: t('card.seeDepartures') }}>
         <StopInfoCard
           bare
           name={s.name}
@@ -652,7 +641,7 @@ export function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle
           compact={s.platforms != null}
         >
           {s.time && (
-            <p className="mt-1.5 flex items-center gap-1 text-[15px] font-semibold tabular-nums" style={{ color: statusCss[s.time.status] === 'inherit' ? undefined : statusCss[s.time.status] }}>
+            <p className="mt-1.5 flex items-center gap-1 text-body font-semibold tabular-nums" style={{ color: statusCss[s.time.status] === 'inherit' ? undefined : statusCss[s.time.status] }}>
               {formatTime(s.time.time)}
               {s.time.status !== 'scheduled' && <span dangerouslySetInnerHTML={{ __html: LIVE_ICON_HTML }} />}
             </p>
@@ -662,19 +651,25 @@ export function SelectionCard({ vehicle: v, stop, restored, onClose }: { vehicle
     )
   }
   return (
-    <MapCard restored={restored} onClose={onClose} action={linked && tripId ? { to: linked, label: t('card.openTrip'), page: <TripSheet key={tripId} sheet={{ tripId, date: serviceDate, routeId: v.trip?.route?.routeId }} /> } : null}>
+    <MapCard onClose={onClose} action={linked ? { to: linked, label: t('card.seeTrip') } : null}>
       <VehicleInfoCard
         bare
         route={v.trip?.route}
         headsign={v.trip?.headsign}
-        model={v.vehicleModel}
-        plate={v.vehicleLicensePlate}
-        wheelchair={trip.data?.trip?.vehicle?.vehicleWheelchairAccessible}
-        via={tripId ? via : null}
+        // (its type is the title when it has no destination)
+        model={v.trip?.headsign ? null : v.vehicleModel}
+        via={null}
         status={trip.data?.trip ? <DelayStatus delay={delay} /> : null}
         age={age}
       >
-        {age == null && <p className="mt-1.5 text-[15px] text-secondary">{t('trip.positionUnknown')}</p>}
+        {next && (
+          <p className="mt-1.5 flex items-baseline gap-1.5 text-body text-secondary">
+            {t('card.nextStop')}
+            <span className="min-w-0 truncate font-medium text-label">{next.stop.name ?? next.stop.stopId}</span>
+            <span className="shrink-0 tabular-nums">{formatTime(new Date(next.arrival))}</span>
+          </p>
+        )}
+        {age == null && <p className="mt-1.5 text-body text-secondary">{t('trip.positionUnknown')}</p>}
       </VehicleInfoCard>
     </MapCard>
   )

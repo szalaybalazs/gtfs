@@ -1,5 +1,5 @@
 import { fillMs, OPENING, openingAt, pulledLine, stopInWait } from '@gone/shared/trip'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { track } from '../lib/analytics'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { ChevronIcon, ChevronUpIcon, LiveIcon } from '../components/Icons'
@@ -25,16 +25,12 @@ import { useNow } from '@gone/shared/useTimetable'
 import { useScheduleVia } from '@gone/shared/schedule/store'
 
 /** One vehicle's run: where it is, when it reaches each stop. */
-export default function TripPage({ sheet }: {
-  /** Inside the map's sheet: the body only (the sheet holds the header card) */
-  sheet?: { tripId: string; date?: string; routeId?: string }
-} = {}) {
+export default function TripPage() {
   const t = useT()
-  const route_ = useParams()
-  const tripId = sheet?.tripId ?? route_.tripId ?? ''
+  const { tripId = '' } = useParams()
   const [params] = useSearchParams()
-  const date = sheet ? sheet.date : params.get('date') || undefined
-  const from = sheet ? null : params.get('from')
+  const date = params.get('date') || undefined
+  const from = params.get('from')
   const now = useNow(1_000)
   useEffect(() => track('view_trip', { id: tripId }), [tripId])
   // Stops 0…foldEnd are folded away. Decided once, when the trip first loads (the vehicle moving on doesn't fold more); a tap opens them for good (EarlierStops)
@@ -47,7 +43,7 @@ export default function TripPage({ sheet }: {
   // What the tapped departure already knew: line and destination show instantly
   const preview = (useLocation().state as TripPreview | null) ?? null
   // From the stored schedule at once (also offline), then the API's answer; `from` and the line find it there quickly
-  const { query, trip } = useTrip({ tripId, date, routeId: sheet ? sheet.routeId : preview?.route?.routeId, stopId: from })
+  const { query, trip } = useTrip({ tripId, date, routeId: preview?.route?.routeId, stopId: from })
   const { path } = useTripPath(trip, tripId, date)
   const route = trip?.route
   const color = hex(route?.color, '#6b7280')
@@ -138,26 +134,25 @@ export default function TripPage({ sheet }: {
   )
 
   return (
-    <div className={sheet ? '' : 'min-h-dvh'}>
-      {!sheet && <NavBar back={{ label: t('common.back') }} />}
+    <div className="min-h-dvh">
+      <NavBar back={{ label: t('common.back') }} />
 
-      <main className={sheet ? 'space-y-section pt-section' : 'mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]'}>
-        {trip === undefined && query.isPending && !sheet && <TripSkeleton preview={preview} />}
+      <main className="page space-y-section pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+        {trip === undefined && query.isPending && <TripSkeleton preview={preview} />}
         {trip === undefined && query.isError && (
-          <p className="p-6 text-center text-secondary">
+          <p className="p-5 text-center text-secondary">
             {t('trip.loadError')}{' '}
             <button type="button" className="font-medium text-accent" onClick={() => query.refetch()}>
               {t('common.retry')}
             </button>
           </p>
         )}
-        {trip === null && <p className="p-6 text-center text-secondary">{t('trip.gone')}</p>}
+        {trip === null && <p className="p-5 text-center text-secondary">{t('trip.gone')}</p>}
 
         {trip && (
-          <>
-            {route && <Alerts routeIds={[route.routeId]} />}
-
-            {!sheet && <VehicleInfoCard
+          <div className="two-col">
+            <div className="space-y-section">
+            <VehicleInfoCard
               route={route}
               headsign={trip.headsign ?? stops.at(-1)?.stop.name}
               model={vehicle?.vehicleModel}
@@ -177,11 +172,12 @@ export default function TripPage({ sheet }: {
                 )
               }
               age={started && !finished && vehicleAge != null ? vehicleAge * 60 : null}
-            />}
+            />
+            {route && <Alerts routeIds={[route.routeId]} />}
 
             <section>
-              <h2 className="px-1 pb-heading text-xl font-bold">{t('common.stops')}</h2>
-              <ol className="overflow-hidden rounded-2xl bg-surface py-2">
+              <h2 className="px-1 pb-heading text-section font-bold">{t('common.stops')}</h2>
+              <ol className="overflow-hidden rounded-card bg-surface py-2">
                 {stops.map((s, i) => {
                   if (!isFolded(i)) return row(s, i)
                   if (isFolded(i - 1)) return null
@@ -195,23 +191,26 @@ export default function TripPage({ sheet }: {
               </ol>
             </section>
 
+            </div>
+            <div className="space-y-section xl:sticky xl:top-14">
             {stats && (
               <section>
-                <h2 className="px-1 pb-heading text-xl font-bold">{t('trip.details')}</h2>
-                <p className="rounded-2xl bg-surface p-gutter text-[15px] font-medium tabular-nums">{stats}</p>
+                <h2 className="px-1 pb-heading text-section font-bold">{t('trip.details')}</h2>
+                <p className="rounded-card bg-surface p-gutter text-body font-medium tabular-nums">{stats}</p>
               </section>
             )}
 
             <section>
-              <h2 className="px-1 pb-heading text-xl font-bold">{t('common.map')}</h2>
+              <h2 className="px-1 pb-heading text-section font-bold">{t('common.map')}</h2>
               {/* A small, non-interactive TransitMap with this trip on it; tapping opens the same map full screen */}
               <MiniMap
                 preview={<TransitMap compact bounds={tripBounds(stops)} trip={overlay ?? undefined} />}
-                height={260}
+                height="h-60 xl:h-96"
                 expand={(close) => <TransitMap onClose={close} bounds={tripBounds(stops)} trip={overlay ?? undefined} />}
               />
             </section>
-          </>
+            </div>
+          </div>
         )}
       </main>
     </div>
@@ -259,7 +258,7 @@ function EarlierStops({ count, color, indented, atTop, children }: {
   }, [growing, count, atTop])
   const label = (
     <>
-      {indented && <span className="w-[3.5ch] shrink-0 font-mono text-[13px]" aria-hidden />}
+      {indented && <span className="w-[3.5ch] shrink-0 font-mono text-note" aria-hidden />}
       <span className="mr-1.5 flex h-11 w-7 shrink-0 justify-center">
         {!opened && (
           <svg width={8} height={CLOSED} className="overflow-visible opacity-45" aria-hidden>
@@ -267,7 +266,7 @@ function EarlierStops({ count, color, indented, atTop, children }: {
           </svg>
         )}
       </span>
-      <span className="flex items-center gap-1 text-[15px] font-medium text-accent">
+      <span className="flex items-center gap-1 text-body font-medium text-accent">
         <ChevronUpIcon className="h-4 w-4" />
         {t('trip.earlierStops', { n: count })}
       </span>
@@ -284,7 +283,7 @@ function EarlierStops({ count, color, indented, atTop, children }: {
             setOpened(true)
             setGrowing(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
           }}
-          className={`${box} active:bg-fill`}
+          className={`${box} hover:bg-fill/60 active:bg-fill`}
         >
           {label}
         </button>
@@ -294,7 +293,7 @@ function EarlierStops({ count, color, indented, atTop, children }: {
     <li className="relative">
       {growing && (
         <div aria-hidden className={`pointer-events-none absolute inset-x-0 top-0 ${box}`}>
-          {indented && <span className="w-[3.5ch] shrink-0 font-mono text-[13px]" />}
+          {indented && <span className="w-[3.5ch] shrink-0 font-mono text-note" />}
           <span className="flex h-11 w-7 justify-center">
             <svg width={8} height={CLOSED} className="overflow-visible opacity-45">
               <path ref={line} fill={color} />
@@ -310,7 +309,8 @@ function EarlierStops({ count, color, indented, atTop, children }: {
   )
 }
 
-function TripStopRow({
+// (the page draws every second, a row only when something in it changed)
+const TripStopRow = memo(function TripStopRow({
   stop: s,
   first,
   last,
@@ -364,10 +364,10 @@ function TripStopRow({
         // (the list itself already starts a minute before, so this trip is in it)
         // The stop group's id (not the stop's), so the page reuses what lists already cached under ['station', groupId]
         to={`/stations/${encodeURIComponent(tripStopLink(s, tripId).stationId)}${stationQuery(tripStopLink(s, tripId))}`}
-        className={`flex items-center pr-3 active:bg-fill ${referenceTime != null ? 'pl-2' : 'pl-3'}`}
+        className={`flex items-center pr-3 hover:bg-fill/60 active:bg-fill ${referenceTime != null ? 'pl-2' : 'pl-3'}`}
       >
         {referenceTime != null && (
-          <span className={`w-[3.5ch] shrink-0 text-right font-mono text-[13px] whitespace-pre text-secondary ${comes} ${passed ? 'opacity-45' : ''}`} aria-label={relative != null ? t('trip.minutes', { n: relative }) : undefined}>
+          <span className={`w-[3.5ch] shrink-0 text-right font-mono text-note whitespace-pre text-secondary ${comes} ${passed ? 'opacity-45' : ''}`} aria-label={relative != null ? t('trip.minutes', { n: relative }) : undefined}>
             {relative == null ? '' : `${String(relative).padStart(2, ' ')}'`}
           </span>
         )}
@@ -392,14 +392,14 @@ function TripStopRow({
           />
         </span>
         <span className={`mr-2 flex min-w-0 flex-1 items-center gap-1.5 ${comes} ${passed ? 'opacity-45' : ''}`}>
-          <span className={`truncate text-[17px] ${highlighted ? 'font-bold' : ''}`}>{s.stop.name ?? s.stop.stopId}</span>
+          <span className={`truncate text-row ${highlighted ? 'font-bold' : ''}`}>{s.stop.name ?? s.stop.stopId}</span>
         </span>
         <span className={`flex items-baseline gap-1 text-right tabular-nums ${statusColor[status]} ${comes} ${passed ? 'opacity-45' : ''}`} title={t(statusLabel[status])}>
-          {waits && <span className="text-[12px] opacity-75">{formatTime(arrival)}</span>}
-          {scheduled ? <span className="text-[12px] text-secondary line-through">{formatTime(scheduled)}</span> : null}
-          <span className={`text-[16px] ${status !== 'scheduled' ? 'font-semibold' : ''}`}>
+          {waits && <span className="text-note opacity-75">{formatTime(arrival)}</span>}
+          {scheduled ? <span className="text-note text-secondary line-through">{formatTime(scheduled)}</span> : null}
+          <span className={`text-row ${status !== 'scheduled' ? 'font-semibold' : ''}`}>
             {mainParts.hm}
-            {showSeconds && <span className="text-[11px] opacity-70">:{mainParts.s}</span>}
+            {showSeconds && <span className="text-tag opacity-70">:{mainParts.s}</span>}
           </span>
           {status !== 'scheduled' && <LiveIcon className="h-3.5 w-3.5 self-center" aria-label={t('trip.realtime')} />}
         </span>
@@ -407,7 +407,7 @@ function TripStopRow({
       </Link>
     </li>
   )
-}
+})
 
 
 /** Loading state shaped like the real page; with the tapped row's line and destination already filled in. */
@@ -415,21 +415,21 @@ function TripSkeleton({ preview }: { preview: TripPreview | null }) {
   const t = useT()
   return (
     <>
-      <section className="rounded-2xl bg-surface p-gutter">
+      <section className="rounded-card bg-surface p-gutter">
         <div className="flex h-7 items-center gap-2">
-          {preview?.route ? <RouteBadge route={preview.route} /> : <span className="h-6 w-12 animate-pulse rounded-md bg-fill" />}
+          {preview?.route ? <RouteBadge route={preview.route} /> : <span className="h-6 w-12 animate-pulse rounded-small bg-fill" />}
         </div>
         {preview?.headsign ? (
-          <h1 className="mt-1 text-2xl leading-tight font-bold">{t('trip.headsign', { to: preview.headsign })}</h1>
+          <h1 className="mt-1 text-title font-bold">{t('trip.headsign', { to: preview.headsign })}</h1>
         ) : (
-          <div className="mt-2 h-7 w-2/3 animate-pulse rounded-md bg-fill" />
+          <div className="mt-2 h-7 w-2/3 animate-pulse rounded-small bg-fill" />
         )}
         <div className="mt-3 h-4 w-1/2 animate-pulse rounded bg-fill" />
         <div className="mt-2 h-4 w-1/3 animate-pulse rounded bg-fill" />
       </section>
       <section>
         <div className="mx-1 mb-2 h-6 w-24 animate-pulse rounded bg-fill" />
-        <ol className="overflow-hidden rounded-2xl bg-surface py-2">
+        <ol className="overflow-hidden rounded-card bg-surface py-2">
           {Array.from({ length: 8 }, (_, i) => (
             <li key={i} className="flex h-12 items-center gap-3 px-gutter">
               <span className="h-2.5 w-2.5 rounded-full bg-fill" />

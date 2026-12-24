@@ -17,7 +17,7 @@ const LINKS: { to: string; label: MessageKey; icon: ReactNode; also?: string[] }
   { to: '/departures', label: 'tab.nearby', icon: <RangeIcon className="h-5 w-5" /> },
   { to: '/routes', label: 'nav.routes', icon: <BusIcon className="h-5 w-5" />, also: ['/lines'] },
   { to: '/map', label: 'nav.map', icon: <MapIcon className="h-5 w-5" /> },
-  { to: '/plan', label: 'nav.plan', icon: <PlanIcon className="h-5 w-5" /> },
+  { to: '/plan', label: 'nav.plan', icon: <PlanIcon className="h-5 w-5" />, also: ['/journey'] },
   { to: '/settings', label: 'nav.settings', icon: <GearIcon className="h-5 w-5" /> },
 ]
 
@@ -28,15 +28,16 @@ const TABS: { to: string; label: MessageKey; icon: ReactNode; also?: string[] }[
   { to: '/stops', label: 'tab.stops', icon: <PinIcon className="h-6 w-6" />, also: ['/stations', '/departures'] },
   { to: '/routes', label: 'nav.routes', icon: <BusIcon className="h-6 w-6" />, also: ['/lines'] },
   { to: '/map', label: 'nav.map', icon: <MapIcon className="h-6 w-6" /> },
-  { to: '/plan', label: 'nav.plan', icon: <PlanIcon className="h-6 w-6" /> },
+  { to: '/plan', label: 'nav.plan', icon: <PlanIcon className="h-6 w-6" />, also: ['/journey'] },
 ]
 
 /** App shell: the page, with tabs along the bottom on phones and a side menu that is always there from 768 px. */
 export default function Layout() {
   const t = useT()
   const tabLink = useTabLink()
-  const journey = !!useActiveJourney()
   const location = useLocation()
+  // The started journey's bar, on every page but its own
+  const journey = !!useActiveJourney() && location.pathname !== '/journey'
   const activeType = location.pathname === '/routes' ? new URLSearchParams(location.search).get('type') : null
   // Pages slide in from the right when opened and from the left when going
   // back; switching tabs (tab bar, side menu) doesn't slide either way. Replace-navigations (search typing, filters, time picker) keep the
@@ -65,20 +66,13 @@ export default function Layout() {
     }
   }, [location.key])
 
-  // Opening a map sheet, pulling it to full screen and back push history on the same page: not a new page, so nothing remounts
-  const state = location.state as { sheet?: boolean; card?: boolean; journey?: boolean } | null
-  const sheet = !!(state?.sheet || state?.card || state?.journey)
-  const here = { seen: location.key, path: location.pathname, sheet, tab: !!(location.state as { tab?: boolean } | null)?.tab, idx: historyIdx() }
+  const here = { seen: location.key, tab: !!(location.state as { tab?: boolean } | null)?.tab, idx: historyIdx() }
   const [page, setPage] = useState({ ...here, key: location.key, dir: 'none' as 'none' | 'forward' | 'back', top: false })
   if ((navType !== 'REPLACE' || here.tab) && page.seen !== location.key) {
     const back = navType === 'POP' && here.idx < page.idx
     // Was the step being taken, or undone, a tab switch?
     const switched = back ? page.tab : here.tab
-    setPage(
-      page.path === location.pathname && (sheet || page.sheet)
-        ? { ...page, ...here }
-        : { ...here, key: location.key, dir: switched ? 'none' : back ? 'back' : 'forward', top: navType !== 'POP' },
-    )
+    setPage({ ...here, key: location.key, dir: switched ? 'none' : back ? 'back' : 'forward', top: navType !== 'POP' })
   }
   useLayoutEffect(() => {
     if (page.top) window.scrollTo(0, 0)
@@ -148,7 +142,7 @@ export default function Layout() {
                 onPointerEnter={tab.to === '/map' ? preloadMap : undefined}
                 className={({ isActive }) => {
                   const on = isActive || (tab.also ?? []).some((p) => location.pathname.startsWith(p))
-                  return `flex h-[3.25rem] flex-col items-center justify-center gap-0.5 text-[10px] font-medium active:opacity-60 ${on ? 'text-accent' : 'text-secondary'}`
+                  return `flex h-[3.25rem] flex-col items-center justify-center gap-0.5 text-tag font-medium active:opacity-60 ${on ? 'text-accent' : 'text-secondary'}`
                 }}
               >
                 {tab.icon}
@@ -165,10 +159,10 @@ export default function Layout() {
         className="fixed inset-y-0 left-0 z-20 hidden w-[var(--sidebar)] flex-col overflow-y-auto overscroll-contain border-r border-separator bg-surface pt-[env(safe-area-inset-top)] pb-6 md:flex"
       >
         <div className="flex items-center gap-3 px-5 pt-5 pb-4">
-          <img src="/icon-192.png" alt="" className="h-10 w-10 rounded-xl" />
+          <img src="/icon-192.png" alt="" className="h-10 w-10 rounded-control" />
           <div className="min-w-0">
-            <div className="truncate text-[17px] leading-tight font-bold">{t('app.name')}</div>
-            <div className="text-[13px] text-secondary">{t('app.city')}</div>
+            <div className="truncate text-row font-bold">{t('app.name')}</div>
+            <div className="text-note text-secondary">{t('app.city')}</div>
           </div>
         </div>
         <ul className="space-y-0.5 px-3">
@@ -182,7 +176,7 @@ export default function Layout() {
                 onPointerDown={link.to === '/map' ? preloadMap : undefined}
                 onPointerEnter={link.to === '/map' ? preloadMap : undefined}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-xl px-3 py-2 text-[15px] hover:bg-fill active:bg-fill ${
+                  `flex items-center gap-3 rounded-control px-3 py-2 text-body hover:bg-fill active:bg-fill ${
                     isActive || (link.also ?? []).some((p) => location.pathname.startsWith(p)) ? 'bg-fill font-semibold text-accent' : ''
                   }`
                 }
@@ -199,7 +193,7 @@ export default function Layout() {
                         to={`/routes?type=${c.key}`}
                         state={TAB_SWITCH}
                         onClick={(e) => tabLink(e, `/routes?type=${c.key}`)}
-                        className={`flex items-center gap-2.5 rounded-xl px-2 py-1 text-[14px] hover:bg-fill active:bg-fill ${
+                        className={`flex items-center gap-2.5 rounded-control px-2 py-1 text-body hover:bg-fill active:bg-fill ${
                           activeType === c.key ? 'bg-fill font-semibold' : ''
                         }`}
                       >

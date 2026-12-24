@@ -90,7 +90,7 @@ function LineGroup({ route, times, now, appear }: { route: RouteRef; times: Depa
       <span className="flex items-center gap-2">
         <RouteBadge route={route} fit />
         {/* Countdowns as on the Lines board, all at the small size so a row of several lines stays even */}
-        <span className="flex items-baseline gap-2 text-[17px] font-semibold whitespace-nowrap tabular-nums">
+        <span className="flex items-baseline gap-2 text-row font-semibold whitespace-nowrap tabular-nums">
           {/* Closed, a time also takes back the gap after it, so nothing jumps when it is removed or added */}
           {timesNow.map(({ item: d, leaving: gone, k }) => (
             <Pop key={k} leaving={gone} appear={appear} gap="-mr-2">
@@ -176,7 +176,7 @@ function LineTimesRow({ departures, pending, onlyRoute, fallback }: { departures
         ? fallback.map((r) => (
             <span key={r.routeId} className="flex shrink-0 items-center gap-2">
               <RouteBadge route={r} fit />
-              <span className="text-[15px] text-secondary">{pending ? '…' : '–'}</span>
+              <span className="text-body text-secondary">{pending ? '…' : '–'}</span>
             </span>
           ))
         : groups.map(({ route, times }, i) => <LineGroup key={keys[i]} route={route} times={times} now={now} appear={appear} />)}
@@ -190,7 +190,7 @@ function DisruptionTag({ routeIds, stopIds }: { routeIds: string[]; stopIds: str
   const alerts = useAlerts(routeIds, stopIds)
   if (!anyInEffect(alerts.data?.alerts ?? [])) return null
   return (
-    <span className="alert-card inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] leading-[20px] font-semibold text-alert-text">
+    <span className="alert-card inline-flex shrink-0 items-center gap-1 rounded-small px-1.5 text-tag leading-[20px] font-semibold text-alert-text">
       <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M12 3 2.5 20h19L12 3Z" />
         <path d="M12 10v4M12 17.2v.1" />
@@ -221,23 +221,23 @@ function Card({
 }) {
   const t = useT()
   const body = (
-    <div className="px-gutter py-row">
+    <div className="px-gutter list-row">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 text-[17px] font-semibold">
+          <p className="flex items-center gap-2 text-row font-semibold">
             <span className="truncate">{title}</span>
             {alertsFor && <DisruptionTag {...alertsFor} />}
           </p>
-          {subtitle && <p className="truncate text-[13px] text-secondary">{subtitle}</p>}
+          {subtitle && <p className="truncate text-note text-secondary">{subtitle}</p>}
         </div>
         {link && <ChevronIcon className="h-4 w-4 shrink-0 text-secondary/60" />}
       </div>
       <div className="mt-2">{children}</div>
-      {last && <p className="mt-1.5 text-[13px] text-secondary tabular-nums">{t('dep.last', { time: formatTime(last) })}</p>}
+      {last && <p className="mt-1.5 text-note text-secondary tabular-nums">{t('dep.last', { time: formatTime(last) })}</p>}
     </div>
   )
   return link ? (
-    <Link to={to} className="block active:bg-fill">
+    <Link to={to} className="block hover:bg-fill/60 active:bg-fill">
       {body}
     </Link>
   ) : (
@@ -297,7 +297,7 @@ export function FavoriteCard({ fav, link = true }: { fav: Favorite; link?: boole
 export function FavoritePreview({ fav }: { fav: FavoriteDraft }) {
   if (fav.kind === 'line')
     return (
-      <div className="px-gutter py-row">
+      <div className="px-gutter list-row">
         <RouteBadge route={fav.route} />
       </div>
     )

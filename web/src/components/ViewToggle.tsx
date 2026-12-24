@@ -31,7 +31,7 @@ export default function ViewToggle() {
       type="button"
       onClick={() => setView(next)}
       aria-label={next === 'timetable' ? t('view.showTimetable') : t('view.showDepartures')}
-      className="rounded-md p-2 active:opacity-50"
+      className="rounded-small p-2 active:opacity-50"
     >
       {next === 'timetable' ? <TimetableViewIcon className="h-6 w-6" /> : <TimeOrderIcon className="h-6 w-6" />}
     </button>

@@ -84,18 +84,18 @@ export default function Departures({
 
   return (
     <section>
-      {title === undefined && <h2 className="flex items-center gap-2 px-1 pb-heading text-xl font-bold">{t('departures.title')}</h2>}
-      {title && <h2 className="flex items-center gap-2 px-1 pb-heading text-xl font-bold">{title}</h2>}
-      <div className="overflow-hidden rounded-2xl bg-surface">
+      {title === undefined && <h2 className="flex items-center gap-2 px-1 pb-heading text-section font-bold">{t('departures.title')}</h2>}
+      {title && <h2 className="flex items-center gap-2 px-1 pb-heading text-section font-bold">{title}</h2>}
+      <div className="overflow-hidden rounded-card bg-surface">
         {toolbar}
         {isPending ? (
           <div className="space-y-3 p-gutter">
             {Array.from({ length: 3 }, (_, i) => (
-              <div key={i} className="h-12 animate-pulse rounded-lg bg-fill" />
+              <div key={i} className="h-12 animate-pulse rounded-control bg-fill" />
             ))}
           </div>
         ) : error && upcoming.length === 0 ? (
-          <p className="p-6 text-center text-secondary">
+          <p className="p-5 text-center text-secondary">
             {t('departures.loadError')}{' '}
             {onRetry && (
               <button type="button" className="font-medium text-accent" onClick={onRetry}>
@@ -106,7 +106,7 @@ export default function Departures({
         ) : board ? (
           board
         ) : upcoming.length === 0 ? (
-          <p className="p-6 text-center text-secondary">{empty ?? t('departures.empty')}</p>
+          <p className="p-5 text-center text-secondary">{empty ?? t('departures.empty')}</p>
         ) : (
           <ul className="divide-y divide-separator">
             {upcoming.flatMap((d, i) => {
@@ -118,7 +118,7 @@ export default function Departures({
           </ul>
         )}
         {!isPending && upcoming.length > 0 && footer}
-        {!isPending && last && <p className="border-t border-separator px-gutter py-2 text-[13px] text-secondary tabular-nums">{t('dep.last', { time: formatTime(last) })}</p>}
+        {!isPending && last && <p className="border-t border-separator px-gutter py-2 text-note text-secondary tabular-nums">{t('dep.last', { time: formatTime(last) })}</p>}
       </div>
     </section>
   )
@@ -131,7 +131,7 @@ export default function Departures({
 export function DayBanner({ day }: { day: DayBreak }) {
   const t = useT()
   return (
-    <li className="bg-accent/10 px-gutter py-1.5 text-[13px] leading-snug font-semibold text-accent">
+    <li className="bg-accent/10 px-gutter py-1.5 text-note font-semibold text-accent">
       {dayBreakTitle(day, t, intlLocale())}
     </li>
   )
@@ -195,16 +195,16 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, mine
         state={{ route: d.route, headsign: d.headsign } satisfies TripPreview}
         // Start loading the trip as the finger goes down; the click lands ~150 ms later
         onPointerDown={() => void prefetchTrip(qc, d.tripId, d.serviceDate)}
-        className={`flex items-center gap-3 px-gutter py-row active:bg-fill ${left || justLeft ? 'opacity-45' : ''} ${mine ? 'bg-accent/10' : ''}`}
+        className={`flex items-center gap-3 px-gutter list-row hover:bg-fill/60 active:bg-fill ${left || justLeft ? 'opacity-45' : ''} ${mine ? 'bg-accent/10' : ''}`}
       >
         {d.route && <RouteBadge route={d.route} />}
         <div className="min-w-0 flex-1">
           {/* Accessibility/bike icons trail the destination inline, so row heights stay even */}
-          {mine && <p className="text-[12px] font-semibold text-accent uppercase">{t('departures.yourTrip')}</p>}
-          <p className="line-clamp-2 text-[17px] leading-snug font-medium">{d.headsign ?? '—'}</p>
+          {mine && <p className="text-note font-semibold text-accent uppercase">{t('departures.yourTrip')}</p>}
+          <p className="line-clamp-2 text-row font-medium">{d.headsign ?? '—'}</p>
           {/* Second line: the trip's marks, then the time: scheduled struck through when it differs, the real one coloured + live */}
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[15px] tabular-nums">
-            {d.terminates && <span className="rounded-md bg-fill px-1.5 text-[12px] leading-[18px] font-semibold text-secondary uppercase">{t('departures.arrives')}</span>}
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-body tabular-nums">
+            {d.terminates && <span className="rounded-small bg-fill px-1.5 text-tag leading-[18px] font-semibold text-secondary uppercase">{t('departures.arrives')}</span>}
             {d.frontDoor && shows('frontDoor') && <MarkIcon mark="frontDoor" className="h-4 w-4 text-secondary" />}
             {d.onRequest && shows('demand') && <MarkIcon mark="demand" className="h-4 w-4 text-secondary" />}
             {d.wheelchairAccessible === 'AVAILABLE' && shows('lowFloor') && <MarkIcon mark="lowFloor" label={t('common.wheelchair')} className="h-3.5 w-3.5 text-secondary" />}
@@ -221,8 +221,8 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, mine
         {/* Countdown stays plain (black, grey once gone); colour lives on the time line. Live mark in its own gutter. */}
         <div className={`relative min-w-14 pr-3.5 text-right ${left ? 'text-secondary' : 'text-label'}`}>
           {status !== 'scheduled' && <LiveIcon className="absolute top-0 right-0 h-3 w-3 text-secondary" aria-hidden />}
-          <p className="text-2xl leading-none font-bold tabular-nums"><RollingNumber value={value} still={collapsing} /></p>
-          <p className="text-[11px] font-medium text-secondary">{far ? far.under || '\u00a0' : t(unit)}</p>
+          <p className="text-title leading-none font-bold tabular-nums"><RollingNumber value={value} still={collapsing} /></p>
+          <p className="text-tag font-medium text-secondary">{far ? far.under || '\u00a0' : t(unit)}</p>
         </div>
         <ChevronIcon className="h-4 w-4 shrink-0 text-secondary/60" />
       </Link>
@@ -235,7 +235,7 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, mine
 export function MoreButton({ onClick }: { onClick: () => void }) {
   const t = useT()
   return (
-    <button type="button" onClick={onClick} className="w-full border-t border-separator py-3 text-[15px] font-medium text-accent active:bg-fill">
+    <button type="button" onClick={onClick} className="w-full border-t border-separator py-3 text-body font-medium text-accent hover:bg-fill/60 active:bg-fill">
       {t('departures.more')}
     </button>
   )

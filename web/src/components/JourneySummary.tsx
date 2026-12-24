@@ -28,10 +28,10 @@ export default function JourneySummary({ planned, now, bare, onward, struck }: {
   return (
     <>
       <div className={`flex items-baseline justify-between gap-3 ${bare ? 'pr-10' : ''}`}>
-        <p className={`text-[22px] leading-tight font-bold tabular-nums ${struck ? 'text-secondary line-through' : ''}`}>
+        <p className={`text-title font-bold tabular-nums ${struck ? 'text-secondary line-through' : ''}`}>
           {clock(baseMs, j.departure)} – {clock(baseMs, j.arrival)}
         </p>
-        <p className="shrink-0 text-[17px] text-secondary">{durationText(t, j.arrival - j.departure)}</p>
+        <p className="shrink-0 text-row text-secondary">{durationText(t, j.arrival - j.departure)}</p>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1.5">
         {shown.map((l, i) => (
@@ -40,7 +40,7 @@ export default function JourneySummary({ planned, now, bare, onward, struck }: {
             {l.kind === 'ride' ? (
               <RouteBadge route={rideRoute(l)} />
             ) : (
-              <span className="flex items-center text-[15px] text-secondary tabular-nums">
+              <span className="flex items-center text-body text-secondary tabular-nums">
                 <WalkIcon className="h-5 w-5" />
                 {Math.max(1, minutes(l.durationS))}
               </span>
@@ -49,20 +49,20 @@ export default function JourneySummary({ planned, now, bare, onward, struck }: {
         ))}
       </div>
       {first && (
-        <p className="mt-2 flex items-baseline gap-2 text-[15px]">
+        <p className="mt-2 flex items-baseline gap-2 text-body">
           <span className={`flex items-center gap-1 font-semibold tabular-nums ${statusColor[rideStatus(first)]}`}>
             {clock(baseMs, first.dep)}
             {first.live && <LiveIcon className="h-3 w-3" aria-label={t('plan.liveTimes')} />}
           </span>
-          {before != null && <s className="text-[13px] text-secondary tabular-nums">{clock(baseMs, before)}</s>}
+          {before != null && <s className="text-note text-secondary tabular-nums">{clock(baseMs, before)}</s>}
           <span className="min-w-0 truncate text-secondary">{first.from.name}</span>
         </p>
       )}
       {(third.length > 0 || tags.length > 0) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <span className="mr-auto text-[15px] text-secondary">{third.join(' · ')}</span>
+          <span className="mr-auto text-body text-secondary">{third.join(' · ')}</span>
           {tags.map((tag) => (
-            <span key={tag} className="rounded-full bg-accent/10 px-2.5 py-0.5 text-[13px] font-medium text-accent">
+            <span key={tag} className="rounded-full bg-accent/10 px-2.5 py-0.5 text-note font-medium text-accent">
               {t(tag)}
             </span>
           ))}
@@ -73,7 +73,7 @@ export default function JourneySummary({ planned, now, bare, onward, struck }: {
           <HurryNow planned={planned} />
         </div>
       )}
-      {warning?.kind === 'risky' && <p className="mt-2 text-[15px] font-medium text-[#c2410c] dark:text-[#fb923c]">{t('plan.riskyAt', { stop: stopPhrase(t.locale, warning.stop, 'at') })}</p>}
+      {warning?.kind === 'risky' && <p className="mt-2 text-body font-medium text-[#c2410c] dark:text-[#fb923c]">{t('plan.riskyAt', { stop: stopPhrase(t.locale, warning.stop, 'at') })}</p>}
     </>
   )
 }

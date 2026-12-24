@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import FavoriteSheet from '../components/FavoriteSheet'
+import FavoriteDialog from '../components/FavoriteDialog'
 import { BoardIcon, StarIcon, TimeOrderIcon } from '../components/Icons'
 import { favoriteId, useFavorites } from '@gone/shared/favorites'
 import { shownStationDepartures, stationModel } from '@gone/shared/stationPage'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import AfterFilter, { useAfter } from '../components/AfterFilter'
 import Alerts from '../components/Alerts'
 import Departures, { MoreButton } from '../components/Departures'
@@ -29,20 +29,10 @@ import { useT } from '@gone/shared/i18n'
  * from the platform you arrived at (or all of them), then each platform,
  * then a small map. `:stationId` may also be any platform's stop id.
  */
-export default function StationPage({ sheet: embed }: {
-  /** Inside the map's sheet: the body only (the sheet holds the header card), with its own view of the query string */
-  sheet?: { stationId: string; query?: string }
-} = {}) {
+export default function StationPage() {
   const t = useT()
-  const routeParams = useParams()
-  const stationId = embed?.stationId ?? routeParams.stationId ?? ''
-  const [urlParams, setUrlParams] = useSearchParams()
-  const [own, setOwn] = useState(() => new URLSearchParams(embed?.query))
-  const params = embed ? own : urlParams
-  const setParams: typeof setUrlParams = embed
-    ? (next) => setOwn((p) => new URLSearchParams(typeof next === 'function' ? (next(new URLSearchParams(p)) as URLSearchParams) : (next as URLSearchParams)))
-    : setUrlParams
-  const navigate = useNavigate()
+  const { stationId = '' } = useParams()
+  const [params, setParams] = useSearchParams()
   const from = params.get('from')
   // Several lines picked together (Routes → long-press → Shared stops)
   const lineIds = (params.get('lines') ?? '').split(',').filter(Boolean)
@@ -75,7 +65,7 @@ export default function StationPage({ sheet: embed }: {
   )
 
   const { has } = useFavorites()
-  const [sheet, setSheet] = useState(false)
+  const [saving, setSaving] = useState(false)
   // Filled only when the page itself is saved (the first option), not when one line from here is
   const favorite = favoriteOptions.length > 0 && has(favoriteId(favoriteOptions[0]))
 
@@ -110,53 +100,46 @@ export default function StationPage({ sheet: embed }: {
   useEffect(() => setFetched(departures.data?.departures), [departures.data])
 
   return (
-    <div className={embed ? '' : 'min-h-dvh'}>
-      {!embed && <NavBar
+    <div className="min-h-dvh">
+      <NavBar
         back={{ label: t('common.back') }}
         trailing={
           <>
             {favoriteOptions.length > 0 && (
               <button
               type="button"
-              onClick={() => setSheet(true)}
+              onClick={() => setSaving(true)}
               aria-label={t('common.favourites')}
-              className={`rounded-md p-2 active:opacity-50 ${favorite ? 'text-accent' : 'text-label'}`}
+              className={`rounded-small p-2 active:opacity-50 ${favorite ? 'text-accent' : 'text-label'}`}
             >
               <StarIcon filled={favorite} className="h-6 w-6" />
             </button>
             )}
           </>
         }
-      />}
-      <main className={embed ? 'space-y-section pt-section' : 'mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]'}>
-        {/* The top bar's star, which a sheet has no bar for */}
-        {embed && favoriteOptions.length > 0 && (
-          <button type="button" onClick={() => setSheet(true)} className="flex items-center gap-2 px-1 text-[15px] font-medium text-accent">
-            <StarIcon filled={favorite} className="h-5 w-5" />
-            {t('common.favourites')}
-          </button>
-        )}
-        {query.isPending && !embed && (
+      />
+      <main className="page space-y-section pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+        {query.isPending && (
           // Shaped like the page: info card, then the departures card
           <>
-            <div className="rounded-2xl bg-surface p-gutter">
-              <div className="h-7 w-2/3 animate-pulse rounded-md bg-fill" />
+            <div className="rounded-card bg-surface p-gutter">
+              <div className="h-7 w-2/3 animate-pulse rounded-small bg-fill" />
               <div className="mt-2 h-4 w-1/2 animate-pulse rounded bg-fill" />
               <div className="mt-3 flex gap-1.5">
                 {[0, 1, 2, 3].map((i) => (
-                  <span key={i} className="h-6 w-10 animate-pulse rounded-md bg-fill" />
+                  <span key={i} className="h-6 w-10 animate-pulse rounded-small bg-fill" />
                 ))}
               </div>
             </div>
-            <div className="space-y-2 rounded-2xl bg-surface p-gutter">
+            <div className="space-y-2 rounded-card bg-surface p-gutter">
               {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-12 animate-pulse rounded-lg bg-fill" />
+                <div key={i} className="h-12 animate-pulse rounded-control bg-fill" />
               ))}
             </div>
           </>
         )}
         {query.isError && (
-          <p className="p-6 text-center text-secondary">
+          <p className="p-5 text-center text-secondary">
             {t('station.loadError')}{' '}
             <button type="button" className="font-medium text-accent" onClick={() => query.refetch()}>
               {t('common.retry')}
@@ -165,8 +148,9 @@ export default function StationPage({ sheet: embed }: {
         )}
 
         {station && (
-          <>
-            {embed ? null : multi && !fromPlatform ? (
+          <div className="two-col">
+            <div className="space-y-section">
+            {multi && !fromPlatform ? (
               <StopInfoCard
                 updated={updated}
                 name={station.name}
@@ -203,7 +187,7 @@ export default function StationPage({ sheet: embed }: {
             <section className="space-y-2">
               {timetable ? (
                 <>
-                  <h2 className="flex items-center gap-2 px-1 pb-heading text-xl font-bold">
+                  <h2 className="flex items-center gap-2 px-1 pb-heading text-section font-bold">
                     {t('departures.title')}
                     {viewSwitch}
                   </h2>
@@ -235,7 +219,7 @@ export default function StationPage({ sheet: embed }: {
                               { replace: true },
                             )
                           }
-                          className={`rounded-full px-2.5 py-0.5 text-[13px] font-medium ${arrivals ? 'bg-accent text-white' : 'bg-fill'}`}
+                          className={`rounded-full px-2.5 py-0.5 text-note font-medium ${arrivals ? 'bg-accent text-white' : 'bg-fill'}`}
                         >
                           {t('departures.showArrivals')}
                         </button>
@@ -272,7 +256,7 @@ export default function StationPage({ sheet: embed }: {
                                 // Drop a ?view= from a link, so the remembered choice applies from now on
                                 if (urlView) setParams((p) => (p.delete('view'), p), { replace: true })
                               }}
-                              className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors active:bg-fill ${on ? 'text-accent' : 'text-secondary/70'}`}
+                              className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-fill/60 active:bg-fill ${on ? 'text-accent' : 'text-secondary/70'}`}
                             >
                               <Icon className="h-5 w-5" />
                             </button>
@@ -299,15 +283,15 @@ export default function StationPage({ sheet: embed }: {
               />
               )}
             </section>
+            </div>
 
+            <div className="space-y-section">
             <StationStops
               id={station.stationId}
               current={from}
               showTerminus={!!arrivedOn}
               lines={multi ? lineIds : undefined}
               onSelect={(stopId) => {
-                // The sheet's header belongs to what was tapped on the map: another platform opens as its page
-                if (embed) return navigate(`/stations/${encodeURIComponent(station.stationId)}?from=${encodeURIComponent(stopId ?? '')}`)
                 // Opens that stop as a new view (slides in, Back returns). The chosen
                 // time (?after / ?at) is kept so checking a connection still works.
                 setParams((p) => {
@@ -319,10 +303,11 @@ export default function StationPage({ sheet: embed }: {
                 })
               }}
             />
-          </>
+            </div>
+          </div>
         )}
       </main>
-      {sheet && <FavoriteSheet options={favoriteOptions} onClose={() => setSheet(false)} />}
+      {saving && <FavoriteDialog options={favoriteOptions} onClose={() => setSaving(false)} />}
     </div>
   )
 }

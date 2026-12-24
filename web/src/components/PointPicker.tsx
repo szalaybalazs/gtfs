@@ -27,8 +27,10 @@ export default function PointPicker({ title, start, onPick, onBack }: { title: s
     if (!map) return
     const onStart = () => setMoving(true)
     const read = () => {
+      // (a last event as the page goes)
+      if (!container.current || !tip.current) return
       // Exactly what is under the pin's tip
-      const box = container.current!.getBoundingClientRect(), at = tip.current!.getBoundingClientRect()
+      const box = container.current.getBoundingClientRect(), at = tip.current.getBoundingClientRect()
       const c = map.unproject([at.left - box.left, at.top - box.top])
       setPoint({ lat: c.lat, lon: c.lng })
       setMoving(false)
@@ -76,10 +78,10 @@ export default function PointPicker({ title, start, onPick, onBack }: { title: s
         </button>
         {/* What is under the pin, between the buttons */}
         <div className="min-w-0 px-16 text-center" role="status">
-          <h2 className="truncate text-[17px] leading-tight font-semibold">{place.name}</h2>
-          <p className="min-h-[1lh] truncate text-[12px] leading-tight text-secondary tabular-nums">{place.detail}</p>
+          <h2 className="truncate text-row font-semibold">{place.name}</h2>
+          <p className="min-h-[1lh] truncate text-note text-secondary tabular-nums">{place.detail}</p>
         </div>
-        <button type="button" disabled={moving} onClick={() => onPick(place)} className="absolute right-2 p-2 text-[17px] font-semibold text-accent active:opacity-50 disabled:opacity-40">
+        <button type="button" disabled={moving} onClick={() => onPick(place)} className="absolute right-2 p-2 text-row font-semibold text-accent active:opacity-50 disabled:opacity-40">
           OK
         </button>
       </div>

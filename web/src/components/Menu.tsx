@@ -49,14 +49,14 @@ export default function Menu<T extends string>({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="rounded-md p-2 active:opacity-50"
+        className="rounded-small p-2 active:opacity-50"
       >
         {icon}
       </button>
       {open && (
-        <div role="menu" className={`absolute top-full z-[1200] mt-1 max-h-[70dvh] w-64 overflow-y-auto rounded-2xl bg-surface shadow-xl ring-1 ring-separator ${align === 'left' ? 'left-0' : 'right-0'}`}>
-          <p className="px-gutter pt-3 text-[12px] font-semibold text-secondary uppercase">{label}</p>
-          {hint && <p className="px-gutter pb-1 text-[13px] text-secondary">{hint}</p>}
+        <div role="menu" className={`absolute top-full z-[1200] mt-1 max-h-[70dvh] w-64 overflow-y-auto rounded-card bg-surface shadow-xl ring-1 ring-separator ${align === 'left' ? 'left-0' : 'right-0'}`}>
+          <p className="px-gutter pt-3 text-note font-semibold text-secondary uppercase">{label}</p>
+          {hint && <p className="px-gutter pb-1 text-note text-secondary">{hint}</p>}
           {options.map((o) => (
             <button
               key={o.value}
@@ -67,21 +67,21 @@ export default function Menu<T extends string>({
                 onChange(o.value)
                 setOpen(false)
               }}
-              className="flex w-full items-center gap-3 px-gutter py-2.5 text-left active:bg-fill"
+              className="flex w-full items-center gap-3 px-gutter py-2.5 text-left hover:bg-fill/60 active:bg-fill"
             >
               <span className="min-w-0 flex-1">
-                <span className="block text-[17px] font-medium">{o.title}</span>
-                {o.detail && <span className="block text-[13px] text-secondary">{o.detail}</span>}
+                <span className="block text-row font-medium">{o.title}</span>
+                {o.detail && <span className="block text-note text-secondary">{o.detail}</span>}
               </span>
               {o.example != null && (
-                <span className="rounded-lg bg-fill px-2 py-0.5 text-[15px] font-semibold tabular-nums">{o.example}</span>
+                <span className="rounded-control bg-fill px-2 py-0.5 text-body font-semibold tabular-nums">{o.example}</span>
               )}
               <CheckIcon className={`h-5 w-5 shrink-0 text-accent ${o.value === value ? '' : 'invisible'}`} />
             </button>
           ))}
           {more && (
             <div role="group" aria-label={more.label} className="border-t border-separator">
-              <p className="px-gutter pt-3 text-[12px] font-semibold text-secondary uppercase">{more.label}</p>
+              <p className="px-gutter pt-3 text-note font-semibold text-secondary uppercase">{more.label}</p>
               {more.options.map((o) => (
                 <button
                   key={o.value}
@@ -92,9 +92,9 @@ export default function Menu<T extends string>({
                     more.onChange(o.value)
                     setOpen(false)
                   }}
-                  className="flex w-full items-center gap-3 px-gutter py-2.5 text-left active:bg-fill"
+                  className="flex w-full items-center gap-3 px-gutter py-2.5 text-left hover:bg-fill/60 active:bg-fill"
                 >
-                  <span className="min-w-0 flex-1 text-[17px] font-medium">{o.title}</span>
+                  <span className="min-w-0 flex-1 text-row font-medium">{o.title}</span>
                   <CheckIcon className={`h-5 w-5 shrink-0 text-accent ${o.value === more.value ? '' : 'invisible'}`} />
                 </button>
               ))}

@@ -20,6 +20,15 @@ schedule) stays; offline work that only the web would need comes last.
 ## Layout
 - `components/Layout.tsx`: tabs along the bottom below 768 px, a side menu that is always open from there. Its width is the CSS variable
   `--sidebar` (0 on phones, `index.css`): whatever is `fixed` and fills the page starts at `left-[var(--sidebar)]`.
+- **Sizes** (`index.css`, the same scale as Android's `theme.ts`): `text-page|title|section|row|body|note|tag` (line heights included),
+  `rounded-small|control|card|sheet`, `p-gutter`, `space-y-section`, `list-row` (a tappable row). No one-off `text-[15px]`.
+- **Wide screens:** a page's column is `page`, and from 1280 px `two-col` puts beside it what a phone has further down (map, stops, nearby).
+  What can be clicked shows it to a mouse (`hover:`).
+- **No bottom sheets (T-90):** what has a page is opened by navigation (the started journey `/journey`, the planner's places `/plan/from|to[/map]`); what
+  belongs to the page you are on is a `components/Dialog.tsx` (the browser's `<dialog>`). The map's card (`MapCard`) only links to the page; Back finds the
+  map and the card as they were (`lib/mapMemory.ts`).
+- **Service changes:** one row (`Alerts`) right under the card of what the page is about, as on Android.
+- **Dark theme:** the page is pure black. Black badges get an edge only straight on it (`onCanvas`, `lib/canvasEdge.ts`).
 
 ## Departures data flow
 - `shared/src/schedule/store.ts`: the offline schedule, stored through the platform (web: IndexedDB `offline-schedule` in `src/platform.ts`, with

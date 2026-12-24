@@ -23,18 +23,18 @@ export default function StopRow({
   return (
     <li className="border-b border-separator last:border-b-0">
       {onSelect ? (
-        <button type="button" onClick={onSelect} aria-pressed={highlighted} className="flex w-full items-center gap-3 px-gutter py-row text-left active:bg-fill">
+        <button type="button" onClick={onSelect} aria-pressed={highlighted} className="flex w-full items-center gap-3 px-gutter list-row text-left hover:bg-fill/60 active:bg-fill">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[17px] font-semibold">
+          <p className="truncate text-row font-semibold">
             {stop.name ?? stop.stopId}
-            {stop.code && stop.code !== stop.stopId && <span className="ml-2 text-[13px] font-normal text-secondary">#{stop.code}</span>}
+            {stop.code && stop.code !== stop.stopId && <span className="ml-2 text-note font-normal text-secondary">#{stop.code}</span>}
             {distance != null && <span className="ml-2 font-normal text-secondary">{formatDistance(distance)}</span>}
           </p>
           {stop.headsigns && stop.headsigns.length > 0 ? (
-            <p className="truncate text-[15px] text-secondary">{t('common.towards', { to: stop.headsigns.join(' / ') })}</p>
+            <p className="truncate text-body text-secondary">{t('common.towards', { to: stop.headsigns.join(' / ') })}</p>
           ) : (
             // Lines stop here but nothing leaves: a terminus platform (arrivals only)
-            routes.length > 0 && <p className="truncate text-[15px] text-secondary">{t('stop.terminus')}</p>
+            routes.length > 0 && <p className="truncate text-body text-secondary">{t('stop.terminus')}</p>
           )}
           {routes.length > 0 && (
             <div className="mt-1.5">
@@ -45,18 +45,18 @@ export default function StopRow({
         <ChevronIcon className="h-4 w-4 shrink-0 text-secondary/60" />
       </button>
       ) : (
-        <Link to={`/stops/${encodeURIComponent(stop.stopId)}`} className="flex w-full items-center gap-3 px-gutter py-row text-left active:bg-fill">
+        <Link to={`/stops/${encodeURIComponent(stop.stopId)}`} className="flex w-full items-center gap-3 px-gutter list-row text-left hover:bg-fill/60 active:bg-fill">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[17px] font-semibold">
+          <p className="truncate text-row font-semibold">
             {stop.name ?? stop.stopId}
-            {stop.code && stop.code !== stop.stopId && <span className="ml-2 text-[13px] font-normal text-secondary">#{stop.code}</span>}
+            {stop.code && stop.code !== stop.stopId && <span className="ml-2 text-note font-normal text-secondary">#{stop.code}</span>}
             {distance != null && <span className="ml-2 font-normal text-secondary">{formatDistance(distance)}</span>}
           </p>
           {stop.headsigns && stop.headsigns.length > 0 ? (
-            <p className="truncate text-[15px] text-secondary">{t('common.towards', { to: stop.headsigns.join(' / ') })}</p>
+            <p className="truncate text-body text-secondary">{t('common.towards', { to: stop.headsigns.join(' / ') })}</p>
           ) : (
             // Lines stop here but nothing leaves: a terminus platform (arrivals only)
-            routes.length > 0 && <p className="truncate text-[15px] text-secondary">{t('stop.terminus')}</p>
+            routes.length > 0 && <p className="truncate text-body text-secondary">{t('stop.terminus')}</p>
           )}
           {routes.length > 0 && (
             <div className="mt-1.5">

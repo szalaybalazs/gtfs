@@ -20,7 +20,7 @@ export default function NavBar({
   const { pathname } = useLocation()
   return (
     <header className="sticky top-0 z-10 border-b border-separator bg-canvas/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
-      <div className="mx-auto max-w-2xl px-gutter">
+      <div className="page">
         <div className="flex h-11 items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center">
             {/* Every page but Home has Back */}
@@ -32,7 +32,7 @@ export default function NavBar({
           </div>
         </div>
         {/* Breathing room between the top bar and the big title */}
-        {title && <h1 className="line-clamp-2 pt-2 pb-3 text-[30px] leading-tight font-bold tracking-tight">{title}</h1>}
+        {title && <h1 className="line-clamp-2 pt-1 pb-2 text-page font-bold tracking-tight">{title}</h1>}
         {children}
       </div>
     </header>

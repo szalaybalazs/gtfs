@@ -5,8 +5,8 @@ export default function StopDetails({ stop }: { stop: { stopId: string; code?: s
   const t = useT()
   return (
     <section>
-      <h2 className="px-1 pb-heading text-xl font-bold">{t('stop.details')}</h2>
-      <p className="rounded-2xl bg-surface p-gutter font-mono text-[15px] font-medium">#{stop.code || stop.stopId}</p>
+      <h2 className="px-1 pb-heading text-section font-bold">{t('stop.details')}</h2>
+      <p className="rounded-card bg-surface p-gutter font-mono text-body font-medium">#{stop.code || stop.stopId}</p>
     </section>
   )
 }

@@ -22,7 +22,6 @@ const KEY = 'active-journey-v1'
 export const OVER_MS = 10 * 60_000
 let active: ActiveJourney | null | undefined
 let latest: Journey | null = null
-let sheet = false
 const listeners = new Set<() => void>()
 const subscribe = (l: () => void) => {
   listeners.add(l)
@@ -60,7 +59,6 @@ export const useActiveJourney = () => useSyncExternalStore(subscribe, activeJour
 export const isStarted = (a: ActiveJourney | null, j: Journey) => !!a && journeyKey(a.planned.journey) === journeyKey(j)
 export const startJourney = (planned: PlannedJourney, to: Point) => put({ planned, to, startedAt: Date.now() })
 export function endJourney() {
-  sheet = false
   put(null)
 }
 /** Another way on from a change; the destination stays */
@@ -92,13 +90,6 @@ export async function lookAtActive(walkKmh: number): Promise<{ baseMs: number; j
   if (active !== a) return null
   keepProgress(a.planned, updatedJourney(now(), a.planned.baseMs, walkKmh, realtimeNow(stops, false, KEEP_MS).rt))
   return { baseMs: a.planned.baseMs, journey: now() }
-}
-
-/** Whether the whole journey is open over the page (the bar slid up) */
-export const useJourneySheet = () => useSyncExternalStore(subscribe, () => sheet, () => sheet)
-export function openJourneySheet(open: boolean) {
-  sheet = open && !!activeJourney()
-  listeners.forEach((l) => l())
 }
 
 const compact = (date: string) => date.replace(/-/g, '')

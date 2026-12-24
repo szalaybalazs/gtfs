@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import ActionMenu, { type Action } from '../components/ActionMenu'
+import Dialog from '../components/Dialog'
 import { FavoriteCard } from '../components/FavoriteCards'
 import { CloseIcon, GearIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
@@ -67,7 +68,7 @@ export default function HomePage() {
     ...(tabs.length > 1 ? [{ heading: t('home.tab.moveTo') }, ...tabs.filter((x) => x.id !== tab).map((x) => ({ title: tabName(x), onSelect: () => fav.moveToTab(f.id, x.id) }))] : []),
   ]
 
-  const chip = 'shrink-0 rounded-full px-3.5 py-1.5 text-[15px] font-semibold whitespace-nowrap'
+  const chip = 'shrink-0 rounded-full px-3.5 py-1.5 text-body font-semibold whitespace-nowrap'
   return (
     <div className="min-h-dvh">
       <NavBar
@@ -75,17 +76,18 @@ export default function HomePage() {
         menu
         trailing={
           <>
-            <button type="button" onClick={() => setEditing((e) => !e)} aria-pressed={editing} className="rounded-md px-2 py-1.5 text-[17px] font-medium text-accent active:opacity-50">
+            <button type="button" onClick={() => setEditing((e) => !e)} aria-pressed={editing} className="rounded-small px-2 py-1.5 text-row font-medium text-accent active:opacity-50">
               {editing ? t('common.done') : t('fav.edit')}
             </button>
             {/* Phones have no side menu and Settings isn't a tab: a gear here */}
-            <Link to="/settings" aria-label={t('nav.settings')} className="rounded-md p-2 active:opacity-50 md:hidden">
+            <Link to="/settings" aria-label={t('nav.settings')} className="rounded-small p-2 active:opacity-50 md:hidden">
               <GearIcon className="h-6 w-6" />
             </Link>
           </>
         }
       />
-      <main className="mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+      <main className={`page ${nearby ? 'two-col' : ''} pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]`}>
+        <div className="space-y-gutter">
         {editing ? (
           // Not a scroller while editing: the chip's menu must be able to hang out of the row, and the chips can be dragged
           // into a new order (the menu's "Move left / right" does the same from the keyboard)
@@ -132,26 +134,26 @@ export default function HomePage() {
         )}
 
         {favorites.length === 0 ? (
-          <p className="rounded-2xl bg-surface p-gutter text-secondary">
+          <p className="rounded-card bg-surface p-gutter text-secondary">
             {t('home.empty')}{' '}
             <Link to="/routes" className="font-medium text-accent">
               {t('home.browseLines')}
             </Link>
           </p>
         ) : shown.length === 0 ? (
-          <p className="rounded-2xl bg-surface p-gutter text-secondary">{t('home.tab.empty')}</p>
+          <p className="rounded-card bg-surface p-gutter text-secondary">{t('home.tab.empty')}</p>
         ) : editing ? (
           <ReorderList ids={shown.map((f) => f.id)} onMove={fav.move} className="space-y-2">
             {(id, handle) => {
               const f = shown.find((x) => x.id === id)!
               return (
-                <div className="flex items-center rounded-2xl bg-surface pl-1">
+                <div className="flex items-center rounded-card bg-surface pl-1">
                   {handle}
                   {/* The card brings its own side padding: the handle and the menu stand in for most of it */}
                   <div className="-mx-2 min-w-0 flex-1">
                     <FavoriteCard fav={f} link={false} />
                   </div>
-                  <ActionMenu label={t('fav.edit')} actions={cardActions(f)} className="mr-1 flex h-11 w-10 items-center justify-center rounded-md text-secondary active:opacity-50">
+                  <ActionMenu label={t('fav.edit')} actions={cardActions(f)} className="mr-1 flex h-11 w-10 items-center justify-center rounded-small text-secondary active:opacity-50">
                     <MoreIcon />
                   </ActionMenu>
                 </div>
@@ -159,14 +161,15 @@ export default function HomePage() {
             }}
           </ReorderList>
         ) : (
-          <ul className="space-y-2">
+          <ul className={nearby ? 'space-y-2' : 'grid gap-2 xl:grid-cols-2'}>
             {shown.map((f) => (
-              <li key={f.id} className="overflow-hidden rounded-2xl bg-surface">
+              <li key={f.id} className="overflow-hidden rounded-card bg-surface">
                 <FavoriteCard fav={f} />
               </li>
             ))}
           </ul>
         )}
+        </div>
 
         {nearby && (
           <section>
@@ -174,7 +177,7 @@ export default function HomePage() {
               limit={5}
               title={t('home.nearbyStops')}
               trailing={
-                <Link to="/stops" state={TAB_SWITCH} onClick={(e) => tabLink(e, '/stops')} className="text-[15px] font-medium text-accent">
+                <Link to="/stops" state={TAB_SWITCH} onClick={(e) => tabLink(e, '/stops')} className="text-body font-medium text-accent">
                   {t('home.seeAll')}
                 </Link>
               }
@@ -182,20 +185,15 @@ export default function HomePage() {
           </section>
         )}
       </main>
-      {linesCard && <LinesSheet card={linesCard} onClose={() => setLinesOf(null)} />}
+      {linesCard && <LinesDialog card={linesCard} onClose={() => setLinesOf(null)} />}
     </div>
   )
 }
 
 /** "Edit lines": the Lines card's lines as a plain list, to reorder by their handles or take out. Without lines the card goes. */
-function LinesSheet({ card, onClose }: { card: Extract<Favorite, { kind: 'badges' }>; onClose: () => void }) {
+function LinesDialog({ card, onClose }: { card: Extract<Favorite, { kind: 'badges' }>; onClose: () => void }) {
   const t = useT()
   const { setLines } = useFavorites()
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
   const { routes } = card
   const move = (id: string, before: string | null) => {
     const moved = routes.find((r) => r.routeId === id)
@@ -206,21 +204,8 @@ function LinesSheet({ card, onClose }: { card: Extract<Favorite, { kind: 'badges
     setLines(card.id, rest)
   }
   return (
-    <div className="fixed inset-0 z-[1100] flex items-end justify-center bg-black/30 sm:items-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('home.editLines')}
-        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-canvas p-gutter pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xl font-bold">{t('home.editLines')}</h2>
-          <button type="button" onClick={onClose} className="text-[17px] font-medium text-accent">
-            {t('common.done')}
-          </button>
-        </div>
-        <ReorderList ids={routes.map((r) => r.routeId)} onMove={move} className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
+    <Dialog label={t('home.editLines')} title={<h2>{t('home.editLines')}</h2>} onClose={onClose}>
+        <ReorderList ids={routes.map((r) => r.routeId)} onMove={move} className="divide-y divide-separator overflow-hidden rounded-card bg-surface">
           {(id, handle) => {
             const r = routes.find((x) => x.routeId === id)!
             return (
@@ -233,7 +218,7 @@ function LinesSheet({ card, onClose }: { card: Extract<Favorite, { kind: 'badges
                   type="button"
                   aria-label={`${t('fav.remove')}: ${r.shortName ?? ''}`}
                   onClick={() => setLines(card.id, routes.filter((x) => x.routeId !== id))}
-                  className="flex h-11 w-10 items-center justify-center rounded-md text-late active:opacity-50"
+                  className="flex h-11 w-10 items-center justify-center rounded-small text-late active:opacity-50"
                 >
                   <CloseIcon className="h-5 w-5" />
                 </button>
@@ -241,7 +226,6 @@ function LinesSheet({ card, onClose }: { card: Extract<Favorite, { kind: 'badges
             )
           }}
         </ReorderList>
-      </div>
-    </div>
+    </Dialog>
   )
 }

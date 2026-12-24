@@ -51,18 +51,18 @@ export default function LinesPage() {
   return (
     <div className="min-h-dvh">
       <NavBar title={t('lines.title')} back={{ label: t('nav.routes') }} />
-      <main className="mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        <div className="flex flex-wrap gap-1.5 rounded-2xl bg-surface p-gutter">
+      <main className="page space-y-section pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+        <div className="flex max-w-2xl flex-wrap gap-1.5 rounded-card bg-surface p-gutter">
           {routes.map((r) => (
             <RouteBadge key={r.routeId} route={r} fit />
           ))}
           {routes.length === 0 && <span className="text-secondary">…</span>}
         </div>
 
-        {ids.length < 2 && <p className="p-6 text-center text-secondary">{t('lines.pickTwo')}</p>}
-        {query.isPending && ids.length >= 2 && <div className="h-40 animate-pulse rounded-2xl bg-surface" />}
+        {ids.length < 2 && <p className="p-5 text-center text-secondary">{t('lines.pickTwo')}</p>}
+        {query.isPending && ids.length >= 2 && <div className="h-40 animate-pulse rounded-card bg-surface" />}
         {query.isError && (
-          <p className="p-6 text-center text-secondary">
+          <p className="p-5 text-center text-secondary">
             {t('lines.loadError')}{' '}
             <button type="button" className="font-medium text-accent" onClick={() => query.refetch()}>
               {t('common.retry')}
@@ -71,7 +71,7 @@ export default function LinesPage() {
         )}
 
         {query.isSuccess && shared.length === 0 && (
-          <p className="p-6 text-center text-secondary">{t('lines.never')}</p>
+          <p className="p-5 text-center text-secondary">{t('lines.never')}</p>
         )}
 
         {all.length > 0 && (
@@ -86,18 +86,18 @@ export default function LinesPage() {
 function Section({ title, items, showLines }: { title: string; items: SharedStation[]; showLines?: boolean }) {
   const t = useT()
   return (
-    <section>
-      <h2 className="px-1 pb-heading text-xl font-bold">{title}</h2>
-      <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface">
+    <section className="max-w-2xl">
+      <h2 className="px-1 pb-heading text-section font-bold">{title}</h2>
+      <ul className="divide-y divide-separator overflow-hidden rounded-card bg-surface">
         {items.map(({ station, routes, distance }) => (
           <li key={station.stationId}>
-            <Link to={stationLinesUrl('/stations', station.stationId, routes.map((r) => r.routeId))} className="flex items-center gap-3 px-gutter py-row active:bg-fill">
+            <Link to={stationLinesUrl('/stations', station.stationId, routes.map((r) => r.routeId))} className="flex items-center gap-3 px-gutter list-row hover:bg-fill/60 active:bg-fill">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[17px] font-semibold">
+                <p className="truncate text-row font-semibold">
                   {station.name}
                   {distance != null && <span className="ml-2 font-normal text-secondary">{formatDistance(distance)}</span>}
                 </p>
-                <p className="truncate text-[13px] text-secondary">{platformNote(station.stops ?? [], routes, t)}</p>
+                <p className="truncate text-note text-secondary">{platformNote(station.stops ?? [], routes, t)}</p>
                 {showLines && (
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {routes.map((r) => (

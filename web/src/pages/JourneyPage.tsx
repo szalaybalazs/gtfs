@@ -30,15 +30,16 @@ export default function JourneyPage() {
         title={
           <span className="tabular-nums">
             {clock(baseMs, j.departure)} – {clock(baseMs, j.arrival)}{' '}
-            <span className="ml-1 text-[17px] font-normal tracking-normal text-secondary">{durationText(t, j.arrival - j.departure)}</span>
+            <span className="ml-1 text-row font-normal tracking-normal text-secondary">{durationText(t, j.arrival - j.departure)}</span>
           </span>
         }
       />
-      <main className="mx-auto max-w-2xl space-y-gutter px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+      <main className="page two-col gap-gutter pt-gutter xl:grid-cols-2 xl:gap-section pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+        <div className="space-y-gutter xl:sticky xl:top-26 xl:order-2">
         {/* isolate: the map's own layers stay under the sticky header */}
         <div className="relative isolate">
-          <Suspense fallback={<div className="h-[220px] rounded-2xl bg-surface" />}>
-            <MiniMap height={220} preview={<JourneyMap live={live} />} expand={(close) => <JourneyMap live={live} onClose={close} />} />
+          <Suspense fallback={<div className="h-52 rounded-card bg-surface" />}>
+            <MiniMap height="h-52 xl:h-[min(36rem,calc(100dvh-9rem))]" preview={<JourneyMap live={live} />} expand={(close) => <JourneyMap live={live} onClose={close} />} />
           </Suspense>
         </div>
         {!started && baseMs + j.arrival * 1000 > Date.now() && (
@@ -51,11 +52,12 @@ export default function JourneyPage() {
               // Back to the list: the journey is in the bar at the bottom now, and this page would only repeat it
               navigate(-1)
             }}
-            className="w-full rounded-[14px] bg-accent py-[14px] text-[17px] font-semibold text-white active:opacity-60"
+            className="w-full rounded-control bg-accent py-[14px] text-row font-semibold text-white active:opacity-60"
           >
             {t('journey.start')}
           </button>
         )}
+        </div>
         <JourneyTimeline live={live} />
       </main>
     </div>

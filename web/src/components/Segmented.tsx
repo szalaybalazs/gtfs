@@ -22,7 +22,7 @@ export default function Segmented<T extends string>({
           aria-checked={value === o.value}
           aria-label={o.ariaLabel}
           onClick={() => onChange(o.value)}
-          className={`flex min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-2 py-2.5 text-[15px] font-semibold transition-colors ${
+          className={`flex min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-2 py-2.5 text-body font-semibold transition-colors ${
             value === o.value ? 'bg-accent text-white' : 'bg-fill'
           }`}
         >

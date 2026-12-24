@@ -11,7 +11,7 @@ import StationStops from '../components/StationStops'
 import StopPicker from '../components/StopPicker'
 import Timetable from '../components/Timetable'
 import { useView, ViewSwitch } from '../components/ViewToggle'
-import FavoriteSheet from '../components/FavoriteSheet'
+import FavoriteDialog from '../components/FavoriteDialog'
 import { favoriteId, useFavorites, type FavoriteDraft } from '@gone/shared/favorites'
 import { formatDistance, hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
@@ -32,7 +32,7 @@ export default function RouteDetailsPage() {
   const location = useGeolocation(true)
   const { has } = useFavorites()
   useEffect(() => recordVisit(`route:${routeId}`), [routeId])
-  const [sheet, setSheet] = useState(false)
+  const [saving, setSaving] = useState(false)
 
   // From the stored schedule at once (also offline), then the API's answer
   const { query: routeQuery, route } = useLine(routeId)
@@ -101,15 +101,15 @@ export default function RouteDetailsPage() {
     <div className="min-h-dvh">
       <NavBar
         back={{ to: '/routes', label: t('nav.routes') }}
-        leading={route && <RouteBadge route={route} size="lg" />}
+        leading={route && <RouteBadge route={route} size="lg" onCanvas />}
         trailing={
           route && (
             <>
               <button
               type="button"
-              onClick={() => setSheet(true)}
+              onClick={() => setSaving(true)}
               aria-label={t('common.favourites')}
-              className={`rounded-md p-2 active:opacity-50 ${favorite ? 'text-accent' : 'text-label'}`}
+              className={`rounded-small p-2 active:opacity-50 ${favorite ? 'text-accent' : 'text-label'}`}
             >
               <StarIcon filled={favorite} className="h-6 w-6" />
               </button>
@@ -118,26 +118,26 @@ export default function RouteDetailsPage() {
         }
       />
 
-      <main className="mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+      <main className="page space-y-section pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
         {!route && routeQuery.isError && (
-          <p className="p-6 text-center text-secondary">
+          <p className="p-5 text-center text-secondary">
             {t('route.loadError')}{' '}
             <button type="button" className="font-medium text-accent" onClick={() => routeQuery.refetch()}>
               {t('common.retry')}
             </button>
           </p>
         )}
-        {!route && routeQuery.isPending && <div className="h-32 animate-pulse rounded-2xl bg-surface" />}
+        {!route && routeQuery.isPending && <div className="h-32 animate-pulse rounded-card bg-surface" />}
 
-        {route && <Alerts routeIds={[routeId]} />}
-
+        <div className="two-col">
+        <div className="space-y-section">
         {route && direction && stop && (
           <section className="space-y-2">
-            <div className="rounded-2xl bg-surface p-gutter">
-              <h1 className="text-2xl leading-tight font-bold">{route.desc ?? route.longName}</h1>
+            <div className="rounded-card bg-surface p-gutter">
+              <h1 className="text-title font-bold">{route.desc ?? route.longName}</h1>
               {/* BKK legend marks for the line: low-floor, circular, on request, front door, replacement */}
-              <LineMarks flags={route.flags} className="mt-1.5 text-[18px] text-secondary" />
-              {hint && <p className="mt-1 text-[15px] text-secondary">{hint}</p>}
+              <LineMarks flags={route.flags} className="mt-1.5 text-section text-secondary" />
+              {hint && <p className="mt-1 text-body text-secondary">{hint}</p>}
             </div>
             <div className="flex gap-2">
               <StopPicker
@@ -154,7 +154,7 @@ export default function RouteDetailsPage() {
                     location.request()
                   }}
                   aria-label={t('route.nearestStop')}
-                  className="flex w-12 shrink-0 items-center justify-center rounded-2xl bg-surface text-accent active:opacity-50"
+                  className="flex w-12 shrink-0 items-center justify-center rounded-card bg-surface text-accent active:opacity-50"
                 >
                   <LocationIcon className="h-5 w-5" />
                 </button>
@@ -164,7 +164,7 @@ export default function RouteDetailsPage() {
               type="button"
               disabled={!otherDirection}
               onClick={() => otherDirection && changeDirection(otherDirection.directionId)}
-              className="flex w-full items-center gap-3 rounded-2xl bg-surface px-gutter py-row text-left active:bg-fill disabled:active:bg-surface"
+              className="flex w-full items-center gap-3 rounded-card bg-surface px-gutter list-row text-left hover:bg-fill/60 active:bg-fill disabled:hover:bg-surface disabled:active:bg-surface"
             >
               <span className="w-[4.5rem] shrink-0 text-secondary">{t('route.towards')}</span>
               <span className="min-w-0 flex-1 truncate font-medium">{direction.headsign}</span>
@@ -173,11 +173,15 @@ export default function RouteDetailsPage() {
           </section>
         )}
 
+        {route && <Alerts routeIds={[routeId]} />}
+
         {route && stop && (
           <>
-            <div className="flex justify-end">
+            <section className="space-y-heading">
+            <h2 className="flex items-center justify-between px-1 text-section font-bold">
+              {t('departures.title')}
               <ViewSwitch value={view} onChange={setView} />
-            </div>
+            </h2>
                 {view === 'departures' ? (
               <Departures
                 reference={picked}
@@ -196,12 +200,15 @@ export default function RouteDetailsPage() {
             ) : (
               <Timetable lines={[{ route, stopId: stop.stopId }]} />
             )}
+            </section>
           </>
         )}
 
-        {stop && <StationStops id={stop.stopId} current={stop.stopId} />}
+        </div>
+        <div className="space-y-section">{stop && <StationStops id={stop.stopId} current={stop.stopId} />}</div>
+        </div>
       </main>
-      {sheet && <FavoriteSheet options={favoriteOptions} onClose={() => setSheet(false)} />}
+      {saving && <FavoriteDialog options={favoriteOptions} onClose={() => setSaving(false)} />}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import FavoriteSheet from '../components/FavoriteSheet'
+import FavoriteDialog from '../components/FavoriteDialog'
 import { StarIcon } from '../components/Icons'
 import { favoriteId, useFavorites } from '@gone/shared/favorites'
 import { stopFavoriteOptions } from '@gone/shared/stationPage'
@@ -40,7 +40,7 @@ export default function StopPage() {
   const { after, picked } = useAfter()
   const arrivedOn = useSearchParams()[0].get('trip')
   const { has } = useFavorites()
-  const [sheet, setSheet] = useState(false)
+  const [saving, setSaving] = useState(false)
   const favoriteOptions = stop ? stopFavoriteOptions(stop, stopId) : []
   // Filled only when the page itself is saved (the first option), not when one line from here is
   const favorite = favoriteOptions.length > 0 && has(favoriteId(favoriteOptions[0]))
@@ -63,9 +63,9 @@ export default function StopPage() {
             <>
               <button
               type="button"
-              onClick={() => setSheet(true)}
+              onClick={() => setSaving(true)}
               aria-label={t('common.favourites')}
-              className={`rounded-md p-2 active:opacity-50 ${favorite ? 'text-accent' : 'text-label'}`}
+              className={`rounded-small p-2 active:opacity-50 ${favorite ? 'text-accent' : 'text-label'}`}
             >
               <StarIcon filled={favorite} className="h-6 w-6" />
               </button>
@@ -73,10 +73,10 @@ export default function StopPage() {
           )
         }
       />
-      <main className="mx-auto max-w-2xl space-y-section px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        {query.isPending && <div className="h-24 animate-pulse rounded-2xl bg-surface" />}
+      <main className="page space-y-section pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+        {query.isPending && <div className="h-24 animate-pulse rounded-card bg-surface" />}
         {query.isError && (
-          <p className="p-6 text-center text-secondary">
+          <p className="p-5 text-center text-secondary">
             {t('station.loadError')}{' '}
             <button type="button" className="font-medium text-accent" onClick={() => query.refetch()}>
               {t('common.retry')}
@@ -85,7 +85,8 @@ export default function StopPage() {
         )}
 
         {stop && (
-          <>
+          <div className="two-col">
+            <div className="space-y-section">
             <div className="space-y-3">
               <StopInfoCard
                 name={stop.name ?? stopId}
@@ -96,7 +97,7 @@ export default function StopPage() {
               />
               <Link
                 to={`/stations/${encodeURIComponent(stopId)}?from=${encodeURIComponent(stopId)}`}
-                className="flex items-center justify-between rounded-2xl bg-surface px-gutter py-row active:bg-fill"
+                className="flex items-center justify-between rounded-card bg-surface px-gutter list-row hover:bg-fill/60 active:bg-fill"
               >
                 <span className="text-secondary">
                   {t.rich('stop.everythingAt', { name: <span className="font-medium text-label">{stop.name}</span> })}
@@ -108,12 +109,14 @@ export default function StopPage() {
             <Alerts routeIds={routes.map((r) => r.routeId)} stopIds={[stopId]} />
 
             {routes.length === 0 ? (
-              <p className="p-6 text-center text-secondary">{t('stop.noLines')}</p>
+              <p className="p-5 text-center text-secondary">{t('stop.noLines')}</p>
             ) : (
               <>
-                <div className="flex justify-end">
+                <section className="space-y-heading">
+                <h2 className="flex items-center justify-between px-1 text-section font-bold">
+                  {t('departures.title')}
                   <ViewSwitch value={view} onChange={setView} />
-                </div>
+                </h2>
                 {view === 'departures' ? (
                   <Departures
                     hours
@@ -133,13 +136,15 @@ export default function StopPage() {
                 ) : (
                   <Timetable lines={routes.map((route) => ({ route, stopId }))} />
                 )}
+                </section>
               </>
             )}
+            </div>
             <StopDetailsCard stop={stop} />
-          </>
+          </div>
         )}
       </main>
-      {sheet && <FavoriteSheet options={favoriteOptions} onClose={() => setSheet(false)} />}
+      {saving && <FavoriteDialog options={favoriteOptions} onClose={() => setSaving(false)} />}
     </div>
   )
 }

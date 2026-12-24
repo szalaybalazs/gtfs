@@ -17,9 +17,9 @@ export default function NearbyList({ limit, title, trailing }: { limit?: number;
       <>
         {location.error}.
         {location.denied ? (
-          <span className="mt-1 block text-[13px]">{t('nearby.iphoneHint')}</span>
+          <span className="mt-1 block text-note">{t('nearby.iphoneHint')}</span>
         ) : (
-          <span className="mt-1 block text-[13px]">{t('nearby.tryAgain')}</span>
+          <span className="mt-1 block text-note">{t('nearby.tryAgain')}</span>
         )}
       </>
     )
@@ -44,7 +44,7 @@ export default function NearbyList({ limit, title, trailing }: { limit?: number;
       onClick={location.request}
       aria-label={location.coords ? t('nearby.update') : t('nearby.useMyLocation')}
       title={location.coords ? t('nearby.update') : t('nearby.useMyLocation')}
-      className="-m-1.5 rounded-full p-1.5 text-accent active:bg-fill"
+      className="-m-1.5 rounded-full p-1.5 text-accent hover:bg-fill/60 active:bg-fill"
     >
       <LocationIcon filled={!!location.coords} className={`h-5 w-5 ${location.loading ? 'animate-pulse' : ''}`} />
     </button>
@@ -52,23 +52,23 @@ export default function NearbyList({ limit, title, trailing }: { limit?: number;
   return (
     <>
     <div className="flex items-center gap-2 px-1 pb-2">
-      {title && <h2 className="text-xl font-bold">{title}</h2>}
+      {title && <h2 className="text-section font-bold">{title}</h2>}
       {pin}
       <span className="ml-auto">{trailing}</span>
     </div>
-    <div className="overflow-hidden rounded-2xl bg-surface">
+    <div className="overflow-hidden rounded-card bg-surface">
       {!location.coords && !location.loading && (
         <button
           type="button"
           onClick={location.request}
-          className="flex w-full items-center gap-2 border-b border-separator px-gutter py-row text-left text-[17px] active:bg-fill"
+          className="flex w-full items-center gap-2 border-b border-separator px-gutter list-row text-left text-row hover:bg-fill/60 active:bg-fill"
         >
           <span className="flex-1 text-secondary">{t('nearby.off')}</span>
           <span className="font-medium text-accent">{t('nearby.useMyLocation')}</span>
         </button>
       )}
       {message ? (
-        <p className="p-6 text-center text-secondary">{message}</p>
+        <p className="p-5 text-center text-secondary">{message}</p>
       ) : (
         <ul>
           {/* Same rows as All stops: the group (opens its lines: pick a line, then a direction) with its platforms under it */}

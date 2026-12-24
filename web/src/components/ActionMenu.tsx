@@ -26,10 +26,10 @@ export default function ActionMenu({ label, actions, children, align = 'right', 
         {children}
       </button>
       {open && (
-        <div role="menu" className={`absolute top-full z-[1200] mt-1 w-60 overflow-hidden rounded-2xl bg-surface py-1 shadow-xl ring-1 ring-separator ${align === 'right' ? 'right-0' : 'left-0'}`}>
+        <div role="menu" className={`absolute top-full z-[1200] mt-1 w-60 overflow-hidden rounded-card bg-surface py-1 shadow-xl ring-1 ring-separator ${align === 'right' ? 'right-0' : 'left-0'}`}>
           {actions.map((a, i) =>
             'heading' in a ? (
-              <p key={i} className="mt-1 border-t border-separator px-gutter pt-2.5 pb-1 text-[12px] font-semibold text-secondary uppercase">
+              <p key={i} className="mt-1 border-t border-separator px-gutter pt-2.5 pb-1 text-note font-semibold text-secondary uppercase">
                 {a.heading}
               </p>
             ) : (
@@ -42,7 +42,7 @@ export default function ActionMenu({ label, actions, children, align = 'right', 
                   setOpen(false)
                   a.onSelect()
                 }}
-                className={`block w-full truncate px-gutter py-2.5 text-left text-[17px] font-medium active:bg-fill disabled:opacity-40 ${a.destructive ? 'text-late' : ''}`}
+                className={`block w-full truncate px-gutter py-2.5 text-left text-row font-medium hover:bg-fill/60 active:bg-fill disabled:opacity-40 ${a.destructive ? 'text-late' : ''}`}
               >
                 {a.title}
               </button>

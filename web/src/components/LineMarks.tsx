@@ -83,13 +83,13 @@ export function Legend() {
     { key: 'bikes', icon: <MarkIcon mark="bikes" />, label: t('common.bikes') },
   ]
   return (
-    <ul className="divide-y divide-separator overflow-hidden rounded-2xl bg-surface text-[17px]">
+    <ul className="divide-y divide-separator overflow-hidden rounded-card bg-surface text-row">
       {rows.map(({ key, icon, label }) => {
         const on = shows(key)
         return (
           <li key={key}>
-            <label className="flex cursor-pointer items-center gap-3 px-gutter py-row">
-              <span className={`flex w-6 justify-center text-[20px] ${on ? 'text-secondary' : 'text-secondary/40'}`}>{icon}</span>
+            <label className="flex cursor-pointer items-center gap-3 px-gutter list-row">
+              <span className={`flex w-6 justify-center text-section ${on ? 'text-secondary' : 'text-secondary/40'}`}>{icon}</span>
               <span className={`flex-1 ${on ? '' : 'text-secondary'}`}>{label}</span>
               <input type="checkbox" role="switch" checked={on} onChange={() => toggle(key)} className="peer sr-only" />
               {/* iOS-style switch; the knob moves with a transform */}

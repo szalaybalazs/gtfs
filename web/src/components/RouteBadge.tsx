@@ -1,3 +1,4 @@
+import { canvasEdge } from '../lib/canvasEdge'
 import type { CSSProperties } from 'react'
 import type { RouteSummary } from '@gone/shared/api'
 import { hex } from '@gone/shared/geo'
@@ -37,7 +38,10 @@ export default function RouteBadge({
   size = 'sm',
   fit = false,
   paint,
+  onCanvas,
 }: {
+  /** It stands on the page itself, not on a card (`canvasEdge`) */
+  onCanvas?: boolean
   /** Raw CSS colours instead of the route's own (the timetable's theme-following variants) */
   paint?: { background: string; color: string }
   /** Hug the label instead of the fixed 2:1 width (for dense rows) */
@@ -58,6 +62,7 @@ export default function RouteBadge({
   const style: CSSProperties = {
     backgroundColor: paint?.background ?? hex(route.color, '#000000'),
     color: paint?.color ?? hex(route.textColor, '#ffffff'),
+    boxShadow: canvasEdge(route.color, onCanvas),
     height: s,
     lineHeight: `${s}px`,
     width: wide ? undefined : s * 2,

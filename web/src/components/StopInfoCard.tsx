@@ -44,17 +44,17 @@ export default function StopInfoCard({
   const variant = useTimetableColours(routes)
   const paint = (r: RouteRef) => ((v) => v && variantPaint(v))(variant(r))
   return (
-    <section className={bare ? '' : 'rounded-2xl bg-surface p-gutter'}>
+    <section className={bare ? '' : 'rounded-card bg-surface p-gutter'}>
       <div className={bare ? 'pr-10' : ''}>
-      <h1 className="text-2xl leading-tight font-bold">{name}</h1>
+      <h1 className="text-title font-bold">{name}</h1>
       {headsigns && headsigns.length > 0 && (
-        <p className="mt-1 text-[15px] text-secondary">
+        <p className="mt-1 text-body text-secondary">
           {t.rich('common.towards', { to: <span className="font-medium text-label">{headsigns.join(' / ')}</span> })}
         </p>
       )}
       {/* A platform (headsigns given) where lines only arrive: say it's a terminus */}
-      {headsigns && headsigns.length === 0 && routes.length > 0 && <p className="mt-1 text-[15px] text-secondary">{t('stop.terminus')}</p>}
-      {note && <p className="mt-1 text-[13px] text-secondary">{note}</p>}
+      {headsigns && headsigns.length === 0 && routes.length > 0 && <p className="mt-1 text-body text-secondary">{t('stop.terminus')}</p>}
+      {note && <p className="mt-1 text-note text-secondary">{note}</p>}
       </div>
       {routes.length > 0 && (
         <div className="relative mt-3">
@@ -63,13 +63,13 @@ export default function StopInfoCard({
               {CATEGORIES.filter((c) => routes.some((r) => categoryOf(r).key === c.key)).map((c) => (
                 <CategoryIcon key={c.key} category={c} className="h-6 w-6" />
               ))}
-              <span className="ml-1 text-[15px] text-secondary">{t('stop.lineCount', { n: routes.length })}</span>
+              <span className="ml-1 text-body text-secondary">{t('stop.lineCount', { n: routes.length })}</span>
             </div>
           ) : (
             <LineBadges key={routes.map((r) => r.routeId).join()} routes={routes} paint={paint} expands corner={CORNER} />
           )}
           {updated != null && (
-            <span className="absolute right-0 bottom-0 flex h-6 items-center text-[15px]">
+            <span className="absolute right-0 bottom-0 flex h-6 items-center text-body">
               <AgeSince at={updated} />
             </span>
           )}

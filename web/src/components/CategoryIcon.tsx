@@ -21,6 +21,9 @@ export const CATEGORY_ICONS: Record<Category['key'], string> = {
   regional: busIcon,
 }
 
+/** The black ones (metro, night, HÉV) in the text's colour, so they show in the dark theme too */
+export const shownColor = (color: string) => (color === '#000000' ? 'var(--color-label)' : color)
+
 /** A BKK pictogram tinted with its category colour (the SVG is used as a mask). */
 export default function CategoryIcon({ category, className = 'h-6 w-6', color }: { category: Category; className?: string; color?: string }) {
   const icon = CATEGORY_ICONS[category.key]
@@ -29,7 +32,7 @@ export default function CategoryIcon({ category, className = 'h-6 w-6', color }:
       aria-hidden
       className={`inline-block shrink-0 ${className}`}
       style={{
-        backgroundColor: color ?? category.color,
+        backgroundColor: color ?? shownColor(category.color),
         maskImage: `url("${icon}")`,
         WebkitMaskImage: `url("${icon}")`,
         maskSize: 'contain',

@@ -48,17 +48,18 @@ export default function StationStops({
     ? [[Math.min(...lons) - 0.001, Math.min(...lats) - 0.001], [Math.max(...lons) + 0.001, Math.max(...lats) + 0.001]]
     : null
   return (
-    <>
+    // Beside the departures (a wide screen) the map comes first: the list can be long
+    <div className="flex flex-col gap-section">
       <section>
         <div className="flex items-baseline justify-between px-1 pb-2">
-          <h2 className="text-xl font-bold">{t('stations.stopsHere')}</h2>
+          <h2 className="text-section font-bold">{t('stations.stopsHere')}</h2>
           {onSelect && current && (
-            <button type="button" onClick={() => onSelect(null)} className="text-[15px] font-medium text-accent">
+            <button type="button" onClick={() => onSelect(null)} className="text-body font-medium text-accent">
               {t('stations.showAll')}
             </button>
           )}
         </div>
-        <ul className="overflow-hidden rounded-2xl bg-surface">
+        <ul className="overflow-hidden rounded-card bg-surface">
           {stops.map((stop) => (
             <StopRow
               key={stop.stopId}
@@ -70,18 +71,18 @@ export default function StationStops({
         </ul>
       </section>
       {selected && <StopDetails stop={selected} />}
-      <section>
-        <h2 className="px-1 pb-heading text-xl font-bold">{t('common.map')}</h2>
+      <section className="xl:order-first">
+        <h2 className="px-1 pb-heading text-section font-bold">{t('common.map')}</h2>
         {/* The transit map itself, with only these stops: tapping opens it in full */}
         {bounds && (
           <MiniMap
             key={`${current}|${placed.map((s) => s.stopId).join()}`}
-            height={220}
+            height="h-52 xl:h-96"
             preview={<TransitMap compact bounds={bounds} only={{ stops: placed, current }} />}
             expand={(close) => <TransitMap onClose={close} bounds={bounds} />}
           />
         )}
       </section>
-    </>
+    </div>
   )
 }

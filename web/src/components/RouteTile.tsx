@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { Link } from 'react-router'
 import type { RouteSummary } from '@gone/shared/api'
 import { hex } from '@gone/shared/geo'
+import { canvasEdge } from '../lib/canvasEdge'
 import { hasSnow, SNOW_PATH, withoutSnow } from '@gone/shared/snow'
 
 type TileRoute = Pick<RouteSummary, 'routeId' | 'shortName' | 'color' | 'textColor'> &
@@ -19,10 +20,13 @@ export default function RouteTile({
   selecting,
   onSelect,
   to,
+  onCanvas,
 }: {
   route: TileRoute
   /** Where the tile goes (default: the line's page) */
   to?: string
+  /** It stands on the page itself, not on a card */
+  onCanvas?: boolean
   selected?: boolean
   selecting?: boolean
   onSelect?: () => void
@@ -70,8 +74,8 @@ export default function RouteTile({
         }
       }}
       // Same proportions as the badge (2:1, corners 5/24 of the height at any size: 10.42% of the width / 20.83% of the height), just larger
-      className={`relative flex aspect-[2/1] w-full items-center justify-center rounded-[10.4167%/20.8333%] px-1 text-lg font-bold select-none [-webkit-touch-callout:none] active:opacity-70 ${selected ? 'ring-[3px] ring-accent ring-offset-2 ring-offset-canvas' : ''} ${selecting && !selected ? 'opacity-60' : ''}`}
-      style={{ backgroundColor: hex(route.color, '#000000'), color: hex(route.textColor, '#ffffff') }}
+      className={`relative flex aspect-[2/1] w-full items-center justify-center rounded-[10.4167%/20.8333%] px-1 text-section font-bold select-none [-webkit-touch-callout:none] active:opacity-70 ${selected ? 'ring-[3px] ring-accent ring-offset-2 ring-offset-canvas' : ''} ${selecting && !selected ? 'opacity-60' : ''}`}
+      style={{ backgroundColor: hex(route.color, '#000000'), color: hex(route.textColor, '#ffffff'), boxShadow: canvasEdge(route.color, onCanvas && !selected) }}
     >
       <span className="inline-flex items-center truncate">
         {withoutSnow(route.shortName ?? route.routeId)}
@@ -82,7 +86,7 @@ export default function RouteTile({
         )}
       </span>
       {selected && (
-        <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[11px] text-white ring-2 ring-canvas">
+        <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-tag text-white ring-2 ring-canvas">
           ✓
         </span>
       )}

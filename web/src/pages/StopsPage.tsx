@@ -33,7 +33,7 @@ export default function StopsPage() {
         menu
         trailing={
           // The side menu has it on larger screens
-          <Link to="/departures" aria-label={t('stops.nearbyRow')} className="rounded-md p-2 active:opacity-50 md:hidden">
+          <Link to="/departures" aria-label={t('stops.nearbyRow')} className="rounded-small p-2 active:opacity-50 md:hidden">
             <RangeIcon className="h-6 w-6" />
           </Link>
         }
@@ -56,9 +56,9 @@ export default function StopsPage() {
           />
         </div>
       </NavBar>
-      <main className="mx-auto max-w-2xl px-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+      <main className="page pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
         {isError && (
-          <p className="p-6 text-center text-secondary">
+          <p className="p-5 text-center text-secondary">
             {t('nearby.loadError')}{' '}
             <button type="button" className="font-medium text-accent" onClick={refetch}>
               {t('common.retry')}
@@ -66,17 +66,17 @@ export default function StopsPage() {
           </p>
         )}
         {stations.length > 0 && (
-          <ul className="overflow-hidden rounded-2xl bg-surface">
+          <ul className="overflow-hidden rounded-card bg-surface">
             {stations.map(({ station, distance }) => (
-              <StationRow key={station.stationId} station={station} distance={distance} />
+              <StationRow key={station.stationId} station={station} distance={distance} wide />
             ))}
           </ul>
         )}
         {!locating && (local || (!isPending && !isError)) && stations.length === 0 && !hasNextPage && (
-          <p className="p-6 text-center text-secondary">{t('search.noStopMatch', { q: debounced })}</p>
+          <p className="p-5 text-center text-secondary">{t('search.noStopMatch', { q: debounced })}</p>
         )}
-        {(isPending || isFetchingNextPage) && <p className="p-6 text-center text-sm text-secondary">{t('common.loading')}</p>}
-        {locating && <p className="p-6 text-center text-sm text-secondary">{t('nearby.finding')}</p>}
+        {(isPending || isFetchingNextPage) && <p className="p-5 text-center text-body text-secondary">{t('common.loading')}</p>}
+        {locating && <p className="p-5 text-center text-body text-secondary">{t('nearby.finding')}</p>}
         <div ref={sentinel} />
       </main>
     </div>

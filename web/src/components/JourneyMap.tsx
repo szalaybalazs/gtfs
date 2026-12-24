@@ -176,7 +176,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
       )}
       {onClose &&
         (vehicle || stop ? (
-          <SelectionCard vehicle={vehicle} stop={stop} restored={false} onClose={() => setSelected(null)} />
+          <SelectionCard vehicle={vehicle} stop={stop} onClose={() => setSelected(null)} />
         ) : null)}
     </div>
   )

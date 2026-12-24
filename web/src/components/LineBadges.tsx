@@ -31,7 +31,7 @@ export default function LineBadges({ routes, paint, expands = false, corner = 0 
     return () => observer.disconnect()
   }, [])
   const { rows, hidden, folds } = badgeRows(routes.map(badgeWidth), { width, gap: GAP, more: expands ? 50 : 32, last: corner, all })
-  const toggle = 'flex h-6 items-center gap-0.5 px-1 text-[14px] font-semibold text-accent tabular-nums active:opacity-60'
+  const toggle = 'flex h-6 items-center gap-0.5 px-1 text-body font-semibold text-accent tabular-nums active:opacity-60'
   return (
     <div ref={ref} className="space-y-1">
       {rows.map(([from, to], i) => (
@@ -46,7 +46,7 @@ export default function LineBadges({ routes, paint, expands = false, corner = 0 
                 <ChevronDownIcon className="h-4 w-4" />
               </button>
             ) : (
-              <span className="flex h-6 items-center px-1 text-[14px] font-semibold text-secondary tabular-nums">+{hidden}</span>
+              <span className="flex h-6 items-center px-1 text-body font-semibold text-secondary tabular-nums">+{hidden}</span>
             ))}
         </div>
       ))}

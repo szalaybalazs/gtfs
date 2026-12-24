@@ -48,7 +48,7 @@ export default function SearchInput({
   }, [text, delay])
 
   return (
-    <div className="flex h-9 items-center gap-1.5 rounded-[10px] bg-fill px-2 text-secondary">
+    <div className="flex h-9 items-center gap-1.5 rounded-control bg-fill px-2 text-secondary">
       <SearchIcon className="h-4 w-4 shrink-0" />
       <input
         type="search"
@@ -61,7 +61,7 @@ export default function SearchInput({
         }}
         placeholder={placeholder ?? t('search.placeholder')}
         autoComplete="off"
-        className="w-full bg-transparent text-[17px] text-label outline-none placeholder:text-secondary"
+        className="w-full bg-transparent text-row text-label outline-none placeholder:text-secondary"
       />
     </div>
   )

@@ -118,7 +118,7 @@ export default function Wheel({
             role="option"
             aria-selected={v === value}
             onClick={() => scrollToIndex(i, true)}
-            className={`flex snap-center items-center px-3 text-[23px] tabular-nums select-none ${
+            className={`flex snap-center items-center px-3 text-title tabular-nums select-none ${
               align === 'left' ? 'justify-start' : align === 'right' ? 'justify-end' : 'justify-center'
             }`}
             style={{ height: ITEM, transformOrigin: 'center' }}

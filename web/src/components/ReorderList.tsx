@@ -146,7 +146,7 @@ export default function ReorderList({
               aria-label={t('fav.reorder')}
               title={t('fav.reorder')}
               // touch-none: a finger on the handle drags the item, anywhere else it scrolls the page
-              className={`flex h-11 w-9 shrink-0 touch-none items-center justify-center rounded-md text-secondary select-none ${dragging === id ? 'cursor-grabbing' : 'cursor-grab'}`}
+              className={`flex h-11 w-9 shrink-0 touch-none items-center justify-center rounded-small text-secondary select-none ${dragging === id ? 'cursor-grabbing' : 'cursor-grab'}`}
               onPointerDown={(e) => {
                 const el = items.current.get(id)
                 const ul = list.current

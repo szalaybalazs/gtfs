@@ -128,29 +128,6 @@ export function splitAlerts(alerts: Alert[]) {
   return { ongoing, planned }
 }
 
-/**
- * Which alerts show on a page, the rest behind "more" (same rule as iOS `ServiceAlert.shown`): ongoing ones come
- * first: two show if they are all there is, otherwise only the first. Only planned ones: up to two show.
- */
-export function shownAlerts(ongoing: Alert[], planned: Alert[]): Alert[] {
-  if (ongoing.length === 0) return planned.length <= 2 ? planned : []
-  return ongoing.length === 2 && planned.length === 0 ? ongoing : ongoing.slice(0, 1)
-}
-
-/** What a page shows of these alerts, and how many more are ongoing / planned behind the "more" banner */
-export function alertsSummary(alerts: Alert[]) {
-  const { ongoing, planned } = splitAlerts(alerts)
-  const shown = shownAlerts(ongoing, planned)
-  const shownIds = new Set(shown.map((a) => a.id))
-  return {
-    ongoing,
-    planned,
-    shown,
-    moreOngoing: ongoing.filter((a) => !shownIds.has(a.id)).length,
-    morePlanned: planned.filter((a) => !shownIds.has(a.id)).length,
-  }
-}
-
 export type AlertBlock = { bullet: boolean; text: string }
 
 /**

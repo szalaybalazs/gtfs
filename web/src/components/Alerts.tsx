@@ -1,33 +1,26 @@
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
 import AlertDescription from './AlertDescription'
-import { useDragDown } from '../lib/useDragDown'
+import Dialog from './Dialog'
 import type { Alert } from '@gone/shared/api'
-import { alertCardMeta, alertsSummary, alertSheetMeta, useAlerts } from '@gone/shared/alerts'
+import { alertCardMeta, alertSheetMeta, splitAlerts, useAlerts } from '@gone/shared/alerts'
 import { useT } from '@gone/shared/i18n'
-import { ChevronIcon, CloseIcon } from './Icons'
+import { ChevronIcon } from './Icons'
 import RouteBadge from './RouteBadge'
 import { alertPageUrl } from '@gone/shared/alertUrl'
 
-/** URL of the page listing every alert for these lines/stops. */
-export const alertsUrl = (routeIds: string[], stopIds: string[] = []) => {
-  const p = new URLSearchParams()
-  if (routeIds.length) p.set('routes', routeIds.join(','))
-  if (stopIds.length) p.set('stops', stopIds.join(','))
-  return `/alerts?${p}`
-}
+const Sign = () => (
+  <span className="w-5 shrink-0 text-center text-section leading-none" aria-hidden>
+    ⚠︎
+  </span>
+)
 
-/** One alert as a yellow banner; tap opens it. */
+/** One alert as a yellow card; tap opens it. */
 export function AlertCard({ alert: a, onOpen }: { alert: Alert; onOpen: () => void }) {
   const t = useT()
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="alert-card flex w-full items-start gap-3 rounded-2xl px-gutter py-row text-left active:opacity-80"
-    >
-      <span className="mt-0.5 text-lg leading-none" aria-hidden>
-        ⚠︎
+    <button type="button" onClick={onOpen} className="alert-card flex w-full items-start gap-2 rounded-card px-gutter list-row text-left hover:opacity-90 active:opacity-80">
+      <span className="mt-1">
+        <Sign />
       </span>
       <span className="min-w-0 flex-1">
         {a.routes.length > 0 && (
@@ -37,118 +30,86 @@ export function AlertCard({ alert: a, onOpen }: { alert: Alert; onOpen: () => vo
             ))}
           </span>
         )}
-        <span className="line-clamp-2 block text-[15px] leading-snug font-semibold">{a.header}</span>
-        <span className="mt-0.5 block text-[13px] opacity-70">
-          {alertCardMeta(a, t)}
-        </span>
+        <span className="line-clamp-2 block text-body font-semibold">{a.header}</span>
+        <span className="block text-note opacity-70">{alertCardMeta(a, t)}</span>
       </span>
       <ChevronIcon className="mt-1 h-4 w-4 shrink-0 opacity-50" />
     </button>
   )
 }
 
-/** Opens an alert in the bottom sheet. */
-export function useAlertSheet() {
+/** Opens an alert over the page: `open(alert)`, and render `dialog` somewhere on it */
+export function useAlertDialog() {
   const [open, setOpen] = useState<Alert | null>(null)
-  const sheet = open ? createPortal(<AlertSheet alert={open} onClose={() => setOpen(null)} />, document.body) : null
-  return { open: setOpen, sheet }
+  return { open: setOpen, dialog: open && <AlertDialog alert={open} onClose={() => setOpen(null)} /> }
 }
 
 /**
- * Alerts on a page: the ones `shownAlerts` picks, and a banner with how many more are ongoing / planned
- * that opens all of them in place.
+ * The service changes of these lines / stops as one row, right under the card of what the page is about (nothing when there
+ * are none), so the stops and times under it stay where they are. A single one is named and opens at once; more are counted
+ * and open in place. As on Android.
  */
 export default function Alerts({ routeIds, stopIds = [] }: { routeIds: string[]; stopIds?: string[] }) {
   const t = useT()
   const [expanded, setExpanded] = useState(false)
   const query = useAlerts(routeIds, stopIds)
-  const { open, sheet } = useAlertSheet()
+  const { open, dialog } = useAlertDialog()
   const alerts = query.data?.alerts ?? []
   if (alerts.length === 0) return null
-  const { ongoing, planned, shown, moreOngoing, morePlanned } = alertsSummary(alerts)
+  const { ongoing, planned } = splitAlerts(alerts)
+  const only = alerts.length === 1 ? alerts[0] : null
+  // Counted only when both kinds are there, or all are still to come
+  const later = planned.length > 0 && (only ? t('alerts.planned') : t('alerts.morePlanned', { n: planned.length }))
   return (
     <section className="space-y-2">
-      {(expanded ? [...ongoing, ...planned] : shown).map((a) => (
-        <AlertCard key={a.id} alert={a} onOpen={() => open(a)} />
-      ))}
-      {moreOngoing + morePlanned > 0 && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((e) => !e)}
-          className="alert-card flex w-full items-center gap-3 rounded-2xl px-gutter py-row text-left active:opacity-80"
-        >
-          <span className="min-w-0 flex-1 text-[15px] font-semibold">
-            {expanded
-              ? t('alerts.showLess')
-              : [moreOngoing > 0 && t('alerts.moreOngoing', { n: moreOngoing }), morePlanned > 0 && t('alerts.morePlanned', { n: morePlanned })]
-                  .filter(Boolean)
-                  .join(' · ')}
-          </span>
-          <ChevronIcon className={`h-4 w-4 shrink-0 opacity-50 transition-transform ${expanded ? '-rotate-90' : 'rotate-90'}`} />
-        </button>
-      )}
-      {sheet}
+      <button
+        type="button"
+        aria-expanded={only ? undefined : expanded}
+        onClick={() => (only ? open(only) : setExpanded((e) => !e))}
+        className="alert-card flex min-h-11 w-full items-center gap-2 rounded-card px-gutter list-row text-left hover:opacity-90 active:opacity-80"
+      >
+        <Sign />
+        <span className="min-w-0 flex-1 truncate text-body font-semibold">{only ? only.header : `${t('alerts.title')} · ${alerts.length}`}</span>
+        {later && <span className="shrink-0 text-note opacity-70">{later}</span>}
+        <ChevronIcon className={`h-4 w-4 shrink-0 opacity-50 transition-transform ${only ? '' : expanded ? '-rotate-90' : 'rotate-90'}`} />
+      </button>
+      {expanded && [...ongoing, ...planned].map((a) => <AlertCard key={a.id} alert={a} onOpen={() => open(a)} />)}
+      {dialog}
     </section>
   )
 }
 
-/**
- * The change itself, in a sheet from the bottom: its lines, title, period and
- * full text, with a link out to BKK's official page for it.
- */
-function AlertSheet({ alert: a, onClose }: { alert: Alert; onClose: () => void }) {
+/** The change itself: its lines, title, period and full text, with a link out to BKK's official page for it. */
+function AlertDialog({ alert: a, onClose }: { alert: Alert; onClose: () => void }) {
   const t = useT()
-  const { locale } = useT()
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    document.body.style.overflow = 'hidden'
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = ''
-    }
-  }, [onClose])
-  const url = alertPageUrl(a.url, locale)
-  const { ref, style } = useDragDown(onClose)
+  const url = alertPageUrl(a.url, t.locale)
   return (
-    <div className="fixed inset-0 z-[1150] flex items-end justify-center bg-black/30" onClick={onClose}>
-      <div
-        ref={ref}
-        style={style}
-        role="dialog"
-        aria-modal="true"
-        aria-label={a.header}
-        className="sheet-up flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-canvas shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div data-handle className="relative flex touch-none items-start gap-3 border-b border-separator px-gutter pt-6 pb-3 select-none">
-          <div className="absolute top-2 left-1/2 h-1.5 w-10 -translate-x-1/2 rounded-full bg-separator" aria-hidden />
-          <div className="min-w-0 flex-1">
-            {a.routes.length > 0 && (
-              <div className="mb-1 flex flex-wrap gap-1">
-                {a.routes.slice(0, 10).map((r) => (
-                  <RouteBadge key={r.routeId} route={r} size="lg" fit />
-                ))}
-              </div>
-            )}
-            <h2 className="mt-2 text-2xl leading-tight font-bold">{a.header}</h2>
-            <p className="mt-1 text-[15px] text-secondary">{alertSheetMeta(a, t)}</p>
-          </div>
-          <button type="button" onClick={onClose} aria-label={t('common.close')} className="rounded-full bg-fill p-2 active:opacity-60">
-            <CloseIcon className="h-5 w-5" />
-          </button>
-        </div>
-        {/* A plain page like the app's: the notice's own text, and a link to BKK's official page */}
-        <div data-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter py-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-          <AlertDescription text={a.description || t('alerts.noDetails')} />
-          {url && (
-            <a href={url} target="_blank" rel="noreferrer" className="mt-5 inline-block text-[17px] font-semibold text-accent">
-              {t('alerts.openInBrowser')} ↗
-            </a>
+    <Dialog
+      label={a.header}
+      wide
+      onClose={onClose}
+      title={
+        <>
+          {a.routes.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1">
+              {a.routes.slice(0, 10).map((r) => (
+                <RouteBadge key={r.routeId} route={r} fit onCanvas />
+              ))}
+            </div>
           )}
-        </div>
+          <h2>{a.header}</h2>
+          <p className="mt-1 text-note font-normal text-secondary">{alertSheetMeta(a, t)}</p>
+        </>
+      }
+    >
+      <div className="px-2 pt-1">
+        <AlertDescription text={a.description || t('alerts.noDetails')} />
+        {url && (
+          <a href={url} target="_blank" rel="noreferrer" className="mt-4 inline-block text-row font-semibold text-accent hover:underline">
+            {t('alerts.openInBrowser')} ↗
+          </a>
+        )}
       </div>
-    </div>
+    </Dialog>
   )
 }

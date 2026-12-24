@@ -1385,7 +1385,7 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Not better:** Home at rest still uses about a core: the countdowns' rolling digits draw some 20 frames each second.
 
 ## T-90: Web: no bottom sheets of our own
-- **Status:** todo, after T-89 (owner, 2026-12-23): with apps on both phones few will use the web on a phone, and hand-made sheets are costly to keep and
+- **Status:** done (2026-12-24), not deployed. Asked for by the owner (2026-12-23): with apps on both phones few will use the web on a phone, and hand-made sheets are costly to keep and
   make no sense on a desktop.
 - **Rule:** what has a page of its own is opened by navigation; only what belongs to the page you are on stays, as a dialog.
 - **On the map:** tapping a stop doesn't leave the map (owner, 2026-12-23). A small fixed card comes up at the bottom: the stop's name, its lines and one
@@ -1401,7 +1401,9 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   texts: take out of it only what Android doesn't use either, and type-check `mobile/` afterwards.
 
 ## T-91: Web: the Android layout pass, on desktop and phone widths
-- **Status:** todo, after T-89, by the same agent and together with T-90 (owner, 2026-12-23): the same principles likely apply to the web.
+- **Status:** done (2026-12-24), not deployed; left: the owner's look.
+- **Done:** Android's scale as Tailwind tokens, notices as one row, two columns from 1280 px (the map, stops or nearby stops beside the lists), hover and
+  pointer for a mouse, the dark theme's black icons and badges readable, a trip's rows drawn again only when they change.
 - **Check at** about 375, 768 and 1280 px: compact spacing and type from one design scale, notices after the thing itself, nothing stretched or
   empty on a wide screen, speed.
 - **Done when:** each page has been seen at the three widths before and after, and the shared parts still suit Android.

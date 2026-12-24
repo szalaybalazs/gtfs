@@ -28,23 +28,23 @@ export default function JourneyTimeline({ live, swaps, onSwap }: { live: LiveJou
       {/* Only while choosing: once started, hurrying and risky changes are the journey bar's and the warnings' to say */}
       {!swaps && <HurryNow planned={live} />}
       <div className="flex items-center justify-between px-1">
-        <h2 className="text-xl font-bold">{t('plan.details')}</h2>
+        <h2 className="text-section font-bold">{t('plan.details')}</h2>
         {hasLive && updated != null && (
-          <span className="flex text-[15px]" role="status" aria-label={t('plan.liveTimes')}>
+          <span className="flex text-body" role="status" aria-label={t('plan.liveTimes')}>
             <AgeSince at={updated} />
           </span>
         )}
       </div>
-      <ol className="overflow-hidden rounded-2xl bg-surface py-2">
+      <ol className="overflow-hidden rounded-card bg-surface py-2">
         {!there(first) && (
           <Row time={clock(baseMs, j.departure)} mark={<End />}>
-            <p className="py-2 text-[17px] font-semibold">{first.from.name ?? t('plan.myLocation')}</p>
+            <p className="py-2 text-row font-semibold">{first.from.name ?? t('plan.myLocation')}</p>
           </Row>
         )}
         {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} started={!!swaps} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} swap={swaps?.(i)} onSwap={() => onSwap?.(i)} />))}
         {!there(last) && (
           <Row time={clock(baseMs, j.arrival)} mark={<End />}>
-            <p className="py-2 text-[17px] font-semibold">{last.to.name ?? t('plan.destination')}</p>
+            <p className="py-2 text-row font-semibold">{last.to.name ?? t('plan.destination')}</p>
           </Row>
         )}
       </ol>
@@ -106,8 +106,8 @@ function Row({ time, tone = '', planned, mark, wait, children }: { /** ms before
   return (
     <li className="flex items-stretch pr-gutter" style={wait == null ? undefined : ({ '--wait': `${wait}ms` } as CSSProperties)}>
       <span className="flex w-16 shrink-0 flex-col items-end justify-center tabular-nums">
-        {time && <span className={`text-[15px] leading-tight font-semibold ${tone}`}>{time}</span>}
-        {planned && <s className="text-[13px] leading-tight text-secondary">{planned}</s>}
+        {time && <span className={`text-body font-semibold ${tone}`}>{time}</span>}
+        {planned && <s className="text-note text-secondary">{planned}</s>}
       </span>
       <span className="relative flex w-8 shrink-0 items-center justify-center">{mark}</span>
       <div className="min-w-0 flex-1">{children}</div>
@@ -121,8 +121,8 @@ function Walk({ leg, baseMs, started }: { leg: WalkLeg; baseMs: number; started:
   const c = leg.connection
   // A solid chip says what it is, the sentence beside it is ordinary text: coloured text was hard to read (owner, style C)
   const flagged = (kind: 'missed' | 'risky', text: string) => (
-    <p className="mt-1 flex items-start gap-1.5 text-[15px]">
-      <span className={`inline-block shrink-0 rounded-full px-2 py-px text-[12px] font-semibold ${kind === 'risky' ? 'bg-[#f59e0b] text-black' : 'bg-[#dc2626] text-white'}`}>{t(`journey.word.${kind}`)}</span>
+    <p className="mt-1 flex items-start gap-1.5 text-body">
+      <span className={`inline-block shrink-0 rounded-full px-2 py-px text-note font-semibold ${kind === 'risky' ? 'bg-[#f59e0b] text-black' : 'bg-[#dc2626] text-white'}`}>{t(`journey.word.${kind}`)}</span>
       {text}
     </p>
   )
@@ -142,7 +142,7 @@ function Walk({ leg, baseMs, started }: { leg: WalkLeg; baseMs: number; started:
       }
     >
       <div className="py-2">
-        <p className="flex items-center gap-1.5 text-[15px] text-secondary">
+        <p className="flex items-center gap-1.5 text-body text-secondary">
           {!still && <WalkIcon className="h-5 w-5 shrink-0" />}
           {still ? t('plan.change') : `${t('plan.walkMin', { n: Math.max(1, minutes(leg.durationS)) })} · ${formatDistance(leg.distanceM)}${exit ? ` · ${exit}` : ''}`}
         </p>
@@ -152,7 +152,7 @@ function Walk({ leg, baseMs, started }: { leg: WalkLeg; baseMs: number; started:
           ) : isRisky(c) && !started ? (
             flagged('risky', c.ifMissedArrival != null ? t('plan.miss', { time: clock(baseMs, c.ifMissedArrival) }) : t('plan.risky'))
           ) : (
-            <p className="text-[13px] text-secondary">{t('plan.spare', { n: Math.max(0, Math.floor(c.marginS / 60)) })}</p>
+            <p className="text-note text-secondary">{t('plan.spare', { n: Math.max(0, Math.floor(c.marginS / 60)) })}</p>
           )
         )}
       </div>
@@ -177,7 +177,7 @@ function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; o
   }
   const ring = <span className="relative h-3.5 w-3.5 rounded-full border-[3px] bg-surface" style={{ borderColor: color }} />
   const stop = (s: { stopId: string; name: string }, bold = true) => (
-    <Link to={`/stops/${encodeURIComponent(s.stopId)}`} className={`block truncate active:opacity-60 ${bold ? 'py-2 text-[17px] font-semibold' : 'py-1 text-[15px] text-secondary'}`}>
+    <Link to={`/stops/${encodeURIComponent(s.stopId)}`} className={`block truncate active:opacity-60 ${bold ? 'py-2 text-row font-semibold' : 'py-1 text-body text-secondary'}`}>
       {s.name}
     </Link>
   )
@@ -190,12 +190,12 @@ function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; o
         <Link {...tripLink(leg)} className="flex items-center gap-2 py-1.5 active:opacity-60">
           <RouteBadge route={rideRoute(leg)} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-medium">{leg.headsign ?? '—'}</span>
+            <span className="block truncate text-body font-medium">{leg.headsign ?? '—'}</span>
             {leg.cancelled ? (
-              <span className="text-[13px] font-semibold text-late">{t('plan.cancelled')}</span>
+              <span className="text-note font-semibold text-late">{t('plan.cancelled')}</span>
             ) : (
               leg.live && (
-                <span className={`flex items-center gap-1 text-[13px] font-medium ${statusColor[status]}`}>
+                <span className={`flex items-center gap-1 text-note font-medium ${statusColor[status]}`}>
                   <LiveIcon className="h-3 w-3" aria-hidden />
                   {status === 'onTime' ? t('trip.onTime') : formatDelay(leg.delayS)}
                 </span>
@@ -208,14 +208,14 @@ function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; o
       {swap && (
         <Row mark={<Bar color={color} />}>
           <div className="flex flex-wrap gap-2 py-1.5">
-            <button type="button" onClick={onSwap} className="rounded-full bg-accent/10 px-3 py-1.5 text-[13px] font-semibold text-accent active:opacity-60">
+            <button type="button" onClick={onSwap} className="rounded-full bg-accent/10 px-3 py-1.5 text-note font-semibold text-accent active:opacity-60">
               {t('journey.others')}
             </button>
           </div>
         </Row>
       )}
       <Row mark={<Bar color={color} />}>
-        <button type="button" disabled={!leg.via.length} onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-1 py-1.5 text-[13px] text-secondary active:opacity-60">
+        <button type="button" disabled={!leg.via.length} onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-1 py-1.5 text-note text-secondary active:opacity-60">
           {t('trip.statsStops', { n: leg.via.length + 1 })} · {durationText(t, leg.arr - leg.dep)}
           {leg.via.length > 0 && <ChevronIcon className={`h-3 w-3 transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />}
         </button>
@@ -234,15 +234,15 @@ function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; o
           {/* You may be at the stop sooner than planned, or miss this one */}
           <div className="py-1.5">
             {folded ? (
-              <button type="button" onClick={() => setOthersOpen(!othersOpen)} aria-expanded={othersOpen} className="flex items-center gap-1 text-[13px] text-secondary active:opacity-60">
+              <button type="button" onClick={() => setOthersOpen(!othersOpen)} aria-expanded={othersOpen} className="flex items-center gap-1 text-note text-secondary active:opacity-60">
                 {t('plan.others')} · {others.length}
                 <ChevronIcon className={`h-3 w-3 ${othersOpen ? '-rotate-90' : 'rotate-90'}`} />
               </button>
             ) : (
-              <p className="text-[13px] text-secondary">{t('plan.others')}</p>
+              <p className="text-note text-secondary">{t('plan.others')}</p>
             )}
             {(!folded || othersOpen) && others.map((o) => (
-              <Link key={`${o.tripId}|${o.serviceDate}`} {...tripLink(o)} className="mt-1.5 flex items-center gap-2 text-[15px] font-medium tabular-nums active:opacity-60">
+              <Link key={`${o.tripId}|${o.serviceDate}`} {...tripLink(o)} className="mt-1.5 flex items-center gap-2 text-body font-medium tabular-nums active:opacity-60">
                 <RouteBadge route={rideRoute(o)} />
                 <span className={`flex items-center gap-1 ${statusColor[rideStatus(o)]}`}>
                   {clock(baseMs, o.dep)}

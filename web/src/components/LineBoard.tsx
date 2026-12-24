@@ -80,13 +80,13 @@ function BoardRow({ list, now, stationPath, fixed }: { list: Departure[]; now: D
   const to = `${stationPath}?from=${encodeURIComponent(d.stopId)}${d.route ? `&lines=${encodeURIComponent(d.route.routeId)}` : ''}${carry}`
   return (
     <li>
-      <Link to={to} className="flex items-center gap-2.5 px-gutter py-row active:bg-fill">
+      <Link to={to} className="flex items-center gap-2.5 px-gutter list-row hover:bg-fill/60 active:bg-fill">
         {d.route && <RouteBadge route={d.route} />}
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-[17px] leading-snug font-medium">{d.headsign ?? '—'}</p>
+          <p lang="hu" className="line-clamp-2 text-row font-medium hyphens-auto">{d.headsign ?? '—'}</p>
           {/* No exact time or marks here: tapping the row shows them */}
           {d.terminates && (
-            <span className="mt-0.5 inline-block rounded-md bg-fill px-1.5 text-[12px] leading-[18px] font-semibold text-secondary uppercase">{t('departures.arrives')}</span>
+            <span className="mt-0.5 inline-block rounded-small bg-fill px-1.5 text-tag leading-[18px] font-semibold text-secondary uppercase">{t('departures.arrives')}</span>
           )}
         </div>
         {/* The next departure big, then the following ones smaller to its right. How many depends only on
@@ -129,7 +129,7 @@ function Countdown({
 }) {
   const t = useT()
   const { value, under, left, live, long } = boardCountdown(d, now, fixed, t)
-  const size = small ? (long ? 'text-[13px]' : 'text-[16px]') : long ? 'text-lg' : 'text-2xl'
+  const size = small ? (long ? 'text-note' : 'text-row') : long ? 'text-section' : 'text-title'
   return (
     <div className={`text-right whitespace-nowrap ${small ? 'w-9 text-secondary' : 'w-11 text-label'} ${left ? 'opacity-45' : ''}`}>
       {/* Fixed line height, so the unit lines stay level */}
@@ -138,7 +138,7 @@ function Countdown({
         {/* Live mark right after the number, hanging into the gap between columns so it never shifts the digits */}
         {live && <LiveIcon className={`absolute top-0 -right-2.5 text-secondary ${small ? 'h-2 w-2' : 'h-2.5 w-2.5'}`} aria-hidden />}
       </p>
-      <p className={`flex items-center justify-end gap-0.5 font-medium text-secondary ${small ? 'text-[10px]' : 'text-[11px]'}`}>
+      <p className={`flex items-center justify-end gap-0.5 font-medium text-secondary ${small ? 'text-tag' : 'text-tag'}`}>
         {under || '\u00a0'}
       </p>
     </div>

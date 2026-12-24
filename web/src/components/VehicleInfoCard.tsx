@@ -49,25 +49,25 @@ export default function VehicleInfoCard({
   const type = headsign ? name : null
   const number = formatPlate(plate ?? null)
   return (
-    <section className={bare ? '' : 'rounded-2xl bg-surface p-gutter'}>
+    <section className={bare ? '' : 'rounded-card bg-surface p-gutter'}>
       <div className={`flex items-center gap-2 ${bare ? 'pr-10' : ''}`}>
         {route && <RouteBadge route={route} />}
-        <h1 className="min-w-0 flex-1 text-xl leading-tight font-bold">{title}</h1>
+        <h1 className="min-w-0 flex-1 text-title font-bold">{title}</h1>
       </div>
       {via !== null && (
-        <p className="mt-1 min-h-[1lh] text-[15px] text-secondary">
+        <p className="mt-1 min-h-[1lh] text-body text-secondary">
           {via && t.rich('trip.via', { stops: <span className="text-label">{via}</span> })}
         </p>
       )}
       {/* A long type gives way, the plate never does */}
       {(type || number) && (
-        <p className="mt-1 flex text-[15px] text-secondary">
+        <p className="mt-1 flex text-body text-secondary">
           {type && <span className="truncate">{type}</span>}
           {number && <span className="shrink-0 whitespace-pre">{type ? ` · ${number}` : number}</span>}
         </p>
       )}
       {(status || accessible || age != null) && (
-        <div className="mt-1.5 flex min-h-[20px] items-center gap-2 text-[15px]">
+        <div className="mt-1.5 flex min-h-[20px] items-center gap-2 text-body">
           {status}
           {accessible && (
             <span className="flex text-secondary">
@@ -85,7 +85,7 @@ export default function VehicleInfoCard({
 /** Coloured delay: "3 min late" red, "2 min early" purple, ✓ on time; "scheduled" without realtime. */
 export function DelayStatus({ delay }: { delay: number | null }) {
   const t = useT()
-  if (delay == null) return <span className="rounded-full bg-fill px-2.5 py-0.5 text-[13px] font-medium text-secondary">{t('trip.scheduled')}</span>
+  if (delay == null) return <span className="rounded-full bg-fill px-2.5 py-0.5 text-note font-medium text-secondary">{t('trip.scheduled')}</span>
   const minutes = Math.round(Math.abs(delay) / 60)
   if (realtimeStatus(true, delay) === 'onTime')
     return <span className="font-semibold text-live">{t('trip.onTime')}</span>
