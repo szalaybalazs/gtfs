@@ -8,8 +8,11 @@ import journeyDark from './landing/journey-dark.jpg'
 import line from './landing/line.jpg'
 import lock from './landing/lock.jpg'
 import map from './landing/map.jpg'
+import metro from './landing/metro.jpg'
+import metroTrain from './landing/metro-train.jpg'
 import plan from './landing/plan.jpg'
 import planDark from './landing/plan-dark.jpg'
+import planHu from './landing/plan-hu.jpg'
 import routes from './landing/routes.jpg'
 import station from './landing/station.jpg'
 import stops from './landing/stops.jpg'
@@ -19,6 +22,8 @@ import trip from './landing/trip.jpg'
  * A draft of the app's landing page, kept as a story until it has a home of its own (owner, 2026-12-18).
  * Its phone screens are screenshots of the iOS app from the simulator (owner: the web pages in frames did not look as good).
  * It claims only what the apps do: no push alerts, no store names, no prices; the one call to action is the web app.
+ * Brought up to date 2026-12-24 (metro doors and exits, planning from on board, the Hungarian). The doors have not been checked on rides yet
+ * (TASKS.md T-93): do that before this page goes public. The Hungarian examples are what `shared/src/hungarian.ts` gives.
  */
 const meta: Meta = { title: 'Landing', parameters: { layout: 'fullscreen' }, globals: { viewport: { value: undefined } } }
 export default meta
@@ -117,6 +122,13 @@ const CSS = `
 .lp .end .cta{background:#fff;color:var(--mg);box-shadow:none}
 .lp footer{text-align:center;color:#7a7f8a;font-size:14px;padding:40px 28px 48px}
 
+.lp .cut{display:block;width:100%;max-width:460px;margin:22px 0;border-radius:18px;box-shadow:0 10px 30px -14px rgba(20,10,30,.35)}
+.lp .say{list-style:none;padding:0;margin:20px 0 0;display:grid;grid-template-columns:auto 1fr;gap:10px 16px;align-items:baseline;max-width:30em}
+.lp .say li{display:contents}
+.lp .say i{font-style:normal;font-size:15px;color:var(--mut)}
+.lp .say b{font-size:18px;font-weight:700;color:var(--ink)}
+.lp .say em{font-style:normal;color:var(--mg)}
+
 @media (max-width:1000px){
 .lp .fan{width:430px;height:520px}
 .lp .fan .phone{font-size:2.3px}
@@ -142,6 +154,7 @@ const CSS = `
 .lp .pair .phone + .phone{margin-left:-8px;margin-top:40px}
 .lp .pair.apart .phone + .phone{margin-left:10px}
 .lp .pair.up .phone:first-child{margin-top:40px}
+.lp .pair.one .phone{font-size:2.5px}
 .lp .row{grid-template-columns:repeat(2,1fr);gap:36px 14px;padding:0 22px}
 .lp .row .phone{font-size:1.6px}
 .lp .plat{padding:64px 0}
@@ -304,7 +317,7 @@ function Landing() {
             <div className="kick">Planning</div>
             <h2>Door to door, and honest about the change</h2>
             <p>Pick a stop, an address or a point on the map. Each plan says when to leave, how far the walk is and how many minutes you have to spare at every change.</p>
-            <p>A change that is too tight is called risky, and lines that take you the same way are listed next to the one you were told to board.</p>
+            <p>A change that is too tight is called risky, with the time you’d arrive if you miss it. Lines that take you the same way are listed next to the one you were told to board.</p>
             <ul className="ticks">
               <li>Live times in every plan</li>
               <li>Leave now, leave at, or arrive by</li>
@@ -318,13 +331,37 @@ function Landing() {
         </div>
       </div>
 
-      <div className="sec tint flip">
+      <div className="sec flip">
+        <div className="wrap">
+          <div className="txt">
+            <div className="kick">Metro</div>
+            <h2>Stand at the right door</h2>
+            <p>On the M2, M3 and M4 the plan draws the train as you see it from the platform and marks the door that stops nearest your exit, or your change.</p>
+            <img className="cut" src={metroTrain} alt="The M3 as it stands at the platform: carriage 3, door 4 and carriage 6, door 2 are marked" loading="lazy" />
+            <p>It also names the way in and out: Entrance D at Lehel tér, Exit A at Batthyány tér. The walk inside the station counts in the time you need.</p>
+            <ul className="ticks">
+              <li>The carriage and the door, counted from the front</li>
+              <li>Exits by their letter, in the steps and on the map</li>
+              <li>Works underground, like the rest</li>
+            </ul>
+          </div>
+          <div className="pair one">
+            <Phone shot={metro} size="l" alt="A metro journey: the door to use on the M3 and the M2, Entrance D and Exit A" />
+          </div>
+        </div>
+      </div>
+
+      <div className="sec tint">
         <div className="wrap">
           <div className="txt">
             <div className="kick">Journeys</div>
             <h2>Start the journey, pocket the phone</h2>
             <p>The lock screen says one thing at a time: where to walk, what to board and when it leaves, where to get off.</p>
             <p>On iPhone it sits in the Dynamic Island while you do something else. If a change turns risky, the journey offers other ways on from where you are.</p>
+            <ul className="ticks">
+              <li>Already on board? Plan on from the vehicle you’re sitting in</li>
+              <li>Caught the one it thought you’d missed? Say so, and the plan carries on</li>
+            </ul>
           </div>
           <div className="pair up apart">
             <Phone shot={lock} alt="A started journey on the lock screen" />
@@ -337,7 +374,7 @@ function Landing() {
         <div className="head">
           <div className="kick">Everything else</div>
           <h2>The whole network in your hand</h2>
-          <p>Every stop, every line, every vehicle on the road right now.</p>
+          <p>Every stop, every line, and the vehicles on the road right now.</p>
         </div>
         <div className="row">
           <Shot shot={station} alt="Departures at Deák Ferenc tér, with a service alert" title="Stations and alerts">
@@ -355,6 +392,39 @@ function Landing() {
         </div>
       </div>
 
+      <div className="sec white flip">
+        <div className="wrap">
+          <div className="txt">
+            <div className="kick">Magyarul</div>
+            <h2>Hungarian the way you’d say it</h2>
+            <p>Stop names and line numbers take their proper article and ending inside a sentence, so a warning reads like a person wrote it.</p>
+            <ul className="say">
+              <li>
+                <i>at a stop</i>
+                <b>
+                  Szoros átszállás <em>a Deák Ferenc téren</em>
+                </b>
+              </li>
+              <li>
+                <i>from it</i>
+                <b>
+                  <em>az Oktogontól, Hűvösvölgyből</em>
+                </b>
+              </li>
+              <li>
+                <i>a line you catch</i>
+                <b>
+                  <em>a 6-ost, az M2-est, a 100E-t</em>
+                </b>
+              </li>
+            </ul>
+          </div>
+          <div className="pair one">
+            <Phone shot={planHu} size="l" alt="Tervek magyarul: Szoros átszállás a Deák Ferenc téren" />
+          </div>
+        </div>
+      </div>
+
       <div className="plat">
         <div className="head">
           <div className="kick" style={{ color: '#f0a6e4' }}>
@@ -369,6 +439,7 @@ function Landing() {
             <ul>
               <li>Home-screen widgets for your favourites</li>
               <li>Journeys on the lock screen and in the Dynamic Island</li>
+              <li>Finds the vehicle you’re on by your position</li>
               <li>Whole timetable stored offline</li>
             </ul>
           </div>
@@ -377,6 +448,7 @@ function Landing() {
             <ul>
               <li>A favourites widget, sized to fit</li>
               <li>Your journey in a live notification</li>
+              <li>Finds the vehicle you’re on by your position</li>
               <li>Whole timetable stored offline</li>
             </ul>
           </div>
@@ -428,7 +500,7 @@ function Landing() {
               3
             </div>
             <h3>Three languages</h3>
-            <p>English, Magyar and Português, in the apps and on the web.</p>
+            <p>English, Magyar and Português, in the apps and on the web. The Hungarian gets its endings right.</p>
           </div>
           <div className="card">
             <div className="dot" style={{ background: '#ffd800', color: '#111' }}>
