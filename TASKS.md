@@ -1460,7 +1460,7 @@ deploy and a new APK.
   brings the pills back.
 
 ## T-95: iPhone: Stops opened slowly, then a crash on the way to Home
-- **Status:** todo (owner, 2026-12-24, about 15:00, on the iPhone 16 Pro, iOS 18, Low Power Mode on, as usual)
+- **Status:** waiting for it to happen again (owner, 2026-12-24: no recording now); then copy `Application Support/hangs` and the crash reports off the phone. Seen (2026-12-24, about 15:00, on the iPhone 16 Pro, iOS 18, Low Power Mode on, as usual)
 - **What happened:** on the Routes page, a tap on Stops did nothing for 2 to 3 s. By the time the Stops page came, Home had been tapped too; after a few
   more seconds the app closed instead of showing Home.
 - **Build:** 1.2 (6), installed from the Mac that day (commit adca56a, the map labels at 4 pt).
