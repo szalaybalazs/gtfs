@@ -31,7 +31,7 @@ export type LabelView = { zoom: number; bearing: number; center: LngLat; width: 
 type Side = 'right' | 'left' | 'below' | 'above'
 /** Where the labels were last put, kept by the map between calls: how far along its line (0…1), or on which side of its point */
 export type LabelPlaces = Map<string, { share?: number; side?: Side }>
-const LABEL_H = 18
+const LABEL_H = 20
 const LONG = 130
 /** Metro exits (the ring and its name) from this close: further out they only crowd the stops (owner, 2026-12-24). iOS: `MapLabel.near` */
 export const EXIT_ZOOM = 14.5
@@ -99,7 +99,7 @@ export function journeyLabels({ journey, baseMs }: Pick<LiveJourney, 'journey' |
   places.clear()
   for (const { path, sides, needs, ...l } of [...ends, ...exits, ...rides, ...times, ...walks]) {
     // Close to what the 11 px text comes to
-    const w = 10 + l.text.length * 6.6 + (l.live ? 13 : 0) + (l.kind === 'walk' ? 16 : 0) + (l.ride ? 14 + l.ride.line.length * 7 : 0)
+    const w = 8 + l.text.length * 6.6 + (l.live ? 13 : 0) + (l.kind === 'walk' ? 11 : 0) + (l.ride ? 14 + l.ride.line.length * 7 : 0)
     const put = (p: { x: number; y: number }, at: LngLat, dx: number, dy: number, own: boolean) => {
       if (!free(p.x + dx, p.y + dy, w, own ? p : null)) return false
       taken.push({ x: p.x + dx, y: p.y + dy, w, h: LABEL_H })

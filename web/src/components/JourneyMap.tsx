@@ -51,7 +51,8 @@ function walkDots(features: ReturnType<typeof journeyShape>['data']['features'],
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
-const WALK_ICON_HTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><circle cx="13" cy="4.5" r="1.75"/><path d="m7 21 3-5.5M17 21l-1.5-5-3.5-3 1-4.5M12 8.5 8.5 10 7.5 13.5M13 8.5l2 3 3 1"/></svg>'
+// (its margins take off the empty edges of its drawing, so its gaps are the text's)
+const WALK_ICON_HTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;margin:0 -2.7px 0 -3.2px"><circle cx="13" cy="4.5" r="1.75"/><path d="m7 21 3-5.5M17 21l-1.5-5-3.5-3 1-4.5M12 8.5 8.5 10 7.5 13.5M13 8.5l2 3 3 1"/></svg>'
 const vehicleOf = (id: string | null) => (id?.startsWith('veh:') ? id.slice(4) : null)
 
 /**
@@ -138,7 +139,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
       out.push({
         key: `label:${l.key}`,
         at: l.at,
-        html: `<div style="position:absolute;left:${l.dx}px;top:${l.dy}px;transform:translate(-50%,-50%);width:max-content;display:flex;align-items:center;gap:4px;font:600 11px/18px system-ui;padding:0 5px;border-radius:6px;${l.kind === 'exit' ? 'background:#1c1c1e;color:#fff' : 'background:#fff;color:#111'};pointer-events:none">${l.kind === 'walk' ? WALK_ICON_HTML : ''}${l.ride ? `<span style="padding:0 5px;border-radius:4px;line-height:14px;background:${hex(l.ride.color, '#666666')};color:${hex(rideRoute(l.ride).textColor, '#ffffff')}">${escapeHtml(l.ride.line)}</span>` : ''}${l.text}${l.live ? LIVE_ICON_HTML : ''}</div>`,
+        html: `<div style="position:absolute;left:${l.dx}px;top:${l.dy}px;transform:translate(-50%,-50%);width:max-content;display:flex;align-items:center;gap:4px;font:600 11px/14px system-ui;padding:3px 4px 3px ${l.ride ? 3 : 4}px;border-radius:6px;${l.kind === 'exit' ? 'background:#1c1c1e;color:#fff' : 'background:#fff;color:#111'};pointer-events:none">${l.kind === 'walk' ? WALK_ICON_HTML : ''}${l.ride ? `<span style="padding:0 4px;border-radius:3px;font:700 10px/14px system-ui;min-width:14px;box-sizing:border-box;text-align:center;background:${hex(l.ride.color, '#666666')};color:${hex(rideRoute(l.ride).textColor, '#ffffff')}">${escapeHtml(l.ride.line)}</span>` : ''}${l.text}${l.live ? LIVE_ICON_HTML : ''}</div>`,
         z: 1000,
         animate: true,
         glideMs: 180,

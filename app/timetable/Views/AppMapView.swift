@@ -810,10 +810,14 @@ struct MapLabelContent: View {
         }
         .font(.app(size: 11, weight: .semibold)).monospacedDigit()
         .fixedSize()
-        .padding(.horizontal, 5).padding(.vertical, 2)
+        // As far round a badge as makes the label's corner run along with its (3 + 2.9, about 6); text stands a little further in
+        // (owner, 2026-12-24; the story "Journey label" shows it)
+        .frame(minHeight: 14)
+        .padding(.leading, isRide ? 3 : 4).padding(.trailing, 4).padding(.vertical, 3)
         .background(isExit ? Color.primary : Theme.surface, in: RoundedRectangle(cornerRadius: 6))
     }
 
+    private var isRide: Bool { if case .ride = content { true } else { false } }
     /// The other way round from the rest: what you look for as you come up
     private var isExit: Bool { if case .exit = content { true } else { false } }
 }

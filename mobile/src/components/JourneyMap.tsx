@@ -186,11 +186,12 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           </GeoJSONSource>
           {labels.map((l) => (
             <Marker key={l.key} id={l.key} lngLat={l.at} offset={[l.dx, l.dy]}>
-              <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, height: 18, paddingHorizontal: SPACE.xs, borderRadius: RADIUS.small, backgroundColor: l.kind === 'exit' ? '#1c1c1e' : '#ffffff' }}>
-                {l.kind === 'walk' && <WalkIcon size={ICON.xs} color="#111111" />}
+              <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, height: 20, paddingLeft: l.ride ? 3 : 4, paddingRight: 4, borderRadius: RADIUS.small, backgroundColor: l.kind === 'exit' ? '#1c1c1e' : '#ffffff' }}>
+                {/* (its margins take off the empty edges of its drawing, so its gaps are the text's) */}
+                {l.kind === 'walk' && <WalkIcon size={ICON.xs} color="#111111" style={{ marginLeft: -0.26 * ICON.xs, marginRight: -0.21 * ICON.xs }} />}
                 {l.ride && (
-                  <View style={{ borderRadius: 4, paddingHorizontal: SPACE.xs, backgroundColor: hex(l.ride.color, '#666666') }}>
-                    <Text allowFontScaling={false} style={{ ...TYPE.tag, fontWeight: '600', color: hex(rideRoute(l.ride).textColor, '#ffffff') }}>{l.ride.line}</Text>
+                  <View style={{ borderRadius: 3, minWidth: 14, alignItems: 'center', paddingHorizontal: SPACE.xs, backgroundColor: hex(l.ride.color, '#666666') }}>
+                    <Text allowFontScaling={false} style={{ fontSize: 10, lineHeight: 14, fontWeight: '700', color: hex(rideRoute(l.ride).textColor, '#ffffff') }}>{l.ride.line}</Text>
                   </View>
                 )}
                 <Text allowFontScaling={false} style={{ ...TYPE.tag, fontWeight: '600', color: l.kind === 'exit' ? '#ffffff' : '#111111' }}>{l.text}</Text>
