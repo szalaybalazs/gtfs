@@ -213,12 +213,12 @@ export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: bo
 export function useHeldRows(text: string, rows: number, pending: boolean): number {
   const wanted = text.trim().length >= PLACE_MIN_CHARS
   const [held, setHeld] = useState(0)
-  const now = wanted ? Math.max(held, rows) : 0
+  // Nothing found has waited already (see usePlaceSearch): its room goes at once, or an empty card would show
+  const now = wanted && (rows || pending) ? Math.max(held, rows) : 0
   if (now !== held) setHeld(now)
   useEffect(() => {
     if (pending) return
-    // (nothing found has waited already, see usePlaceSearch)
-    const timer = setTimeout(() => setHeld(rows), rows ? SETTLE_MS : 0)
+    const timer = setTimeout(() => setHeld(rows), SETTLE_MS)
     return () => clearTimeout(timer)
   }, [text, rows, pending])
   return now
