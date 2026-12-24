@@ -1452,13 +1452,12 @@ deploy and a new APK.
 - **Done when:** right on ten real changes and exits, on all three lines.
 
 ## T-94: Saved places in the planner: Home, and others you name
-- **Status:** doing (owner, 2026-12-24): stories for the web first (`Planner / Saved places`), to choose between pills on the Plan page and rows in the place list.
+- **Status:** done, to be tried by the owner on the iPhone (owner, 2026-12-24): stories for the web first (`Planner / Saved places`), to choose between pills on the Plan page and rows in the place list.
   Owner: the pills go under the form, where there is room until a trip is planned
 - **What:** Home is there from the start, empty until it is given an address; a tap plans the way there from where you are. A plus adds others by
   name and address. No icon to choose. Kept on the device (`plan-saved`).
-- **Done:** web (live 2026-12-24) and Android (tried on the Xiaomi): the plus asks for the address first, then the name; an ✕ on "To" empties it, which
+- **Done:** web (live 2026-12-24), Android (tried on the Xiaomi) and the iPhone (tried in the simulator, `Views/SavedPlaces.swift`): the plus asks for the address first, then the name; an ✕ on "To" empties it, which
   brings the pills back.
-- **Then:** the iPhone, once the owner is happy with how it works on the web.
 
 ## T-95: iPhone: Stops opened slowly, then a crash on the way to Home
 - **Status:** todo (owner, 2026-12-24, about 15:00, on the iPhone 16 Pro, iOS 18, Low Power Mode on, as usual)
@@ -1467,6 +1466,7 @@ deploy and a new APK.
 - **Build:** 1.2 (6), installed from the Mac that day (commit adca56a, the map labels at 4 pt).
 - **To check first:** the phone's crash and hang reports, once it is at home with the Mac: its `BudapestGONE` reports, and the app's own
   `Application Support/hangs` (`HangReports`, MetricKit). A report ending in `0x8badf00d` would mean iOS closed it for not answering.
+- **Symbols:** of the last build before saved places (14:07, UUID 10B8F677-…): `~/Library/Developer/Xcode/Archives/2026-12-24/BudapestGONE-1.2-6-symbols`.
 - **A guess, not looked at yet:** the Stops list is built on the main thread. Android had the same kind of thing: all 24 000 stops sorted by distance
   for the first 30 (`nearestStations`, shared/src/stopsSnapshot.ts, fixed 2026-12-24).
 - **Done when:** the cause is known from a report, Stops answers a tap at once in Low Power Mode, and tapping through the five tabs quickly right after a

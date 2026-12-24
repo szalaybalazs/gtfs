@@ -905,6 +905,23 @@
         }
       }
     },
+    "Add a place" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hely hozzáadása"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar lugar"
+          }
+        }
+      }
+    },
     "Add to favourites" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1349,6 +1366,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Carruagem %lld, porta %lld a contar da frente"
+          }
+        }
+      }
+    },
+    "Change address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cím módosítása"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mudar a morada"
           }
         }
       }
@@ -1850,6 +1884,23 @@
         }
       }
     },
+    "Name of the place" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A hely neve"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nome do lugar"
+          }
+        }
+      }
+    },
     "No journey found from this vehicle." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1948,6 +1999,63 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No metro"
+          }
+        }
+      }
+    },
+    "place.home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otthon"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Casa"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eltávolítás"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover"
+          }
+        }
+      }
+    },
+    "Set home address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otthon megadása"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Definir casa"
           }
         }
       }

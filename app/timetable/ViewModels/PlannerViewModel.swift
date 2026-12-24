@@ -35,6 +35,19 @@ enum PlanEnd: Hashable, Sendable {
     var vehicle: PlanVehicle? { if case .vehicle(let v) = self { v } else { nil } }
 }
 
+/// A place kept for the planner (`plan-saved`, T-94): Home, there from the start and empty until it is given an address, and any others you name
+struct SavedPlace: Codable, Hashable, Identifiable, Sendable {
+    static let home = "home"
+    var id: String
+    /// "" for Home, which is called so in each language
+    var name: String
+    var place: PlanPlace
+    var isHome: Bool { id == Self.home }
+    var title: String { isHome ? tr("place.home") : name }
+    /// As an end of a journey: under its own name, the address beside it
+    var end: PlanPlace { PlanPlace(name: title, detail: place.name, lat: place.lat, lon: place.lon, stationId: place.stationId) }
+}
+
 enum PlanTime: Hashable, Sendable { case now, leave(Date), arrive(Date) }
 
 @MainActor
@@ -51,6 +64,8 @@ final class PlannerViewModel {
     private(set) var state = State.idle
     private(set) var journeys: [Journey] = []
     private(set) var recent: [PlanPlace]
+    /// Home first, the others as they were added
+    private(set) var saved: [SavedPlace] { didSet { UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey) } }
     /// The first list: what the search itself found (`journeys` is these, then `later`)
     private var first: [Journey] = []
     /// When the first list leaves from
@@ -62,9 +77,27 @@ final class PlannerViewModel {
     private var planned: Key?
     private static let atLeast = 4
     private static let recentKey = "plan-recent"
+    private static let savedKey = "plan-saved"
 
     init() {
         recent = UserDefaults.standard.data(forKey: Self.recentKey).flatMap { try? JSONDecoder().decode([PlanPlace].self, from: $0) } ?? []
+        saved = UserDefaults.standard.data(forKey: Self.savedKey).flatMap { try? JSONDecoder().decode([SavedPlace].self, from: $0) } ?? []
+    }
+
+    /// `id` nil: a new one. Of one already there the address changes
+    @discardableResult func save(_ id: String?, name: String = "", place: PlanPlace) -> SavedPlace {
+        if let i = saved.firstIndex(where: { $0.id == id }) { saved[i].place = place; return saved[i] }
+        let new = SavedPlace(id: id ?? UUID().uuidString, name: name, place: place)
+        saved.insert(new, at: new.isHome ? 0 : saved.count)
+        return new
+    }
+    func rename(_ id: String, _ name: String) { if let i = saved.firstIndex(where: { $0.id == id }) { saved[i].name = name } }
+    func remove(_ id: String) { saved.removeAll { $0.id == id } }
+    /// The way there at once: now, from where you are (or the vehicle you are on)
+    func plan(to s: SavedPlace) {
+        if from?.vehicle == nil { from = .here }
+        to = .place(s.end)
+        time = .now
     }
 
     func remember(_ p: PlanPlace) {

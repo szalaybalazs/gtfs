@@ -14,6 +14,9 @@ struct PlannerView: View {
     @State private var model = PlannerViewModel.shared
     @State private var picking: End?
     @State private var choosingTime = false
+    /// The saved place whose address is being picked
+    @State private var saving: SavingPlace?
+    @State private var naming: NamingPlace?
 
     private enum End: Int, Identifiable { case from, to; var id: Int { rawValue } }
 
@@ -22,14 +25,17 @@ struct PlannerView: View {
             VStack(spacing: 16) {
                 ends
                 timeRow
+                // In the room a planned trip takes later; the place list has them too
+                if model.to == nil { SavedPlaces(model: model, saving: $saving, naming: $naming) }
                 results
             }
         }
+        .savesPlaces(model, saving: $saving, naming: $naming)
         .transitDestinations()
         .navigationDestination(for: Journey.self) { JourneyView(journey: $0) }
         .sheet(item: $picking) { end in
-            PlacePicker(title: end == .from ? "From" : "To", recent: model.recent, start: end == .from) { picked in
-                if case .place(let p) = picked { model.remember(p) }
+            PlacePicker(title: end == .from ? "From" : "To", recent: model.recent, saved: model.saved, start: end == .from) { picked in
+                if case .place(let p) = picked, !model.saved.contains(where: { $0.end == p }) { model.remember(p) }
                 if let v = picked.vehicle { model.start(on: v); model.asksTo = false } else if end == .from { model.from = picked } else { model.to = picked }
                 picking = nil
                 // The other end is still open: straight on to it
@@ -70,6 +76,7 @@ struct PlannerView: View {
     }
 
     private func endRow(_ title: LocalizedStringKey, _ value: PlanEnd?, symbol: String, end: End) -> some View {
+        HStack(spacing: 0) {
         Button { picking = end } label: {
             HStack(spacing: 12) {
                 Image(systemName: value == .here ? "location.fill" : value?.vehicle != nil ? "tram.fill" : symbol).font(.app(size: 15, weight: .medium))
@@ -85,6 +92,16 @@ struct PlannerView: View {
             .frame(height: 56)
         }
         .buttonStyle(RowButtonStyle())
+        // Emptied, the saved places are back under the form
+        if end == .to, value != nil {
+            Button { model.to = nil } label: {
+                Image(systemName: "xmark").font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
+                    .frame(width: 40, height: 56).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Clear")
+        }
+        }
     }
 
     private var timeRow: some View {
@@ -476,10 +493,13 @@ private struct PlanTimeSheet: View {
     }
 }
 
-/// Choosing an end: my location, recent places, stops, addresses.
-private struct PlacePicker: View {
+/// Choosing an end: my location, saved and recent places, stops, addresses.
+struct PlacePicker: View {
     let title: LocalizedStringKey
     let recent: [PlanPlace]
+    var saved: [SavedPlace] = []
+    /// The address of a saved place is asked for: not where you are now
+    var saving = false
     /// The start: the vehicle you are on can be one
     var start = false
     let pick: (PlanEnd) -> Void
@@ -523,12 +543,18 @@ private struct PlacePicker: View {
         VStack(spacing: 20) {
             Card {
                 VStack(spacing: 0) {
-                    row(symbol: "location.fill", name: tr("My location")) { pick(.here) }
+                    if !saving {
+                        row(symbol: "location.fill", name: tr("My location")) { pick(.here) }
+                        ForEach(saved) { s in
+                            Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale).padding(.leading, 48)
+                            row(symbol: s.isHome ? "house" : "mappin", name: s.title, detail: s.place.name) { pick(.place(s.end)) }
+                        }
+                    }
                     if start {
                         Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale).padding(.leading, 48)
                         row(symbol: "tram.fill", name: tr("The vehicle I’m on"), detail: tr("Found by your position")) { focused = false; onVehicle = true }
                     }
-                    Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale).padding(.leading, 48)
+                    if !saving { Rectangle().fill(Theme.separator).frame(height: 1 / UIScreen.main.scale).padding(.leading, 48) }
                     row(symbol: "map", name: tr("Choose on the map")) { focused = false; onMap = true }
                 }
             }
