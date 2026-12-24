@@ -33,6 +33,7 @@ schedule) stays; offline work that only the web would need comes last.
 - Two columns (from 1280 px): the page scrolls the main one, `components/SideColumn.tsx` scrolls by itself under the header (`--header`, set by `NavBar`).
 - A page's small map opens the big one in `Dialog` without a title (`MiniMap`), not full screen: that looked like the Map page.
 - `/map`: stop groups are HTML markers from zoom 14, dots of the `far-stops` layer from 12.5 to 14 (hundreds are in view there).
+  Vehicles are HTML markers from 14 too, and before that the `vehicle-dots` layer (`lib/vehicleDots.ts`): 430 markers made iPhones lag.
 
 ## Departures data flow
 - `shared/src/schedule/store.ts`: the offline schedule, stored through the platform (web: IndexedDB `offline-schedule` in `src/platform.ts`, with

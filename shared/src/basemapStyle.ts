@@ -1,9 +1,11 @@
 /**
  * Basemap: OpenFreeMap's "Liberty" vector style (free, no key, OpenStreetMap
- * data), recoloured to read like Apple Maps: warm grey land, soft green parks,
- * light blue water, white streets, yellow motorways, no POI clutter. One base
- * style, two palettes, so light and dark match exactly. Each app fetches the
- * style JSON itself and hands it to `recolourStyle`.
+ * data), drawn to read like Apple Maps (its colours in light are picked from a
+ * screenshot of it): cream land, pale greens, streets one solid grey a shade
+ * darker than the land with no borders, upright grey names, no road numbers,
+ * garden pools or points of interest. One base style, two palettes, so light
+ * and dark match exactly. Each app fetches the style JSON itself and hands it
+ * to `recolourStyle`.
  */
 export const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'
 
@@ -18,66 +20,64 @@ export type Palette = {
   waterLabel: string
   building: string
   street: string
-  streetCasing: string
   major: string
-  majorCasing: string
   motorway: string
-  motorwayCasing: string
   path: string
   rail: string
+  boundary: string
   label: string
   minorLabel: string
-  halo: string
+  /** districts, in capitals */
+  area: string
   special: string
 }
 
 export const LIGHT_PALETTE: Palette = {
-  land: '#f4f2ed',
-  park: '#d3ebc4',
-  wood: '#c9e5b6',
-  water: '#a7d3f3',
-  waterLabel: '#4a7fae',
-  building: '#e7e4de',
-  street: '#ffffff',
-  streetCasing: '#dddad3',
-  major: '#ffffff',
-  majorCasing: '#d2cec5',
-  motorway: '#f8d878',
-  motorwayCasing: '#e2b84f',
-  path: '#ffffff',
-  rail: '#c8c8cc',
-  label: '#3a3a3c',
-  minorLabel: '#6e6e73',
-  halo: '#ffffff',
-  special: '#ebe8e1',
+  land: '#f7f7ef',
+  park: '#ddecd3',
+  wood: '#e7f0dd',
+  water: '#b9e3f5',
+  waterLabel: '#6fa9c6',
+  building: '#f0efe6',
+  street: '#e9e8e0',
+  major: '#e2e0d6',
+  motorway: '#f6dfa4',
+  path: '#eeede5',
+  rail: '#d6d5cf',
+  boundary: '#cfc6cc',
+  label: '#4a4a4c',
+  minorLabel: '#85858a',
+  area: '#9b9b97',
+  special: '#f1f0e8',
 }
 
 export const DARK_PALETTE: Palette = {
-  land: '#232326',
-  park: '#1e3124',
-  wood: '#1c2e21',
-  water: '#1a3850',
-  waterLabel: '#7fb2dc',
-  building: '#2e2e32',
-  street: '#3d3d42',
-  streetCasing: '#2a2a2e',
-  major: '#4a4a50',
-  majorCasing: '#2f2f33',
-  motorway: '#6e5d2c',
-  motorwayCasing: '#4d4120',
-  path: '#38383c',
-  rail: '#4b4b50',
-  label: '#e5e5ea',
-  minorLabel: '#a1a1a6',
-  halo: '#1c1c1e',
-  special: '#29292d',
+  land: '#242528',
+  park: '#25362b',
+  wood: '#223027',
+  water: '#1d3b50',
+  waterLabel: '#6f9fbe',
+  building: '#2b2c30',
+  street: '#3a3b40',
+  major: '#45464c',
+  motorway: '#6b5b30',
+  path: '#313237',
+  rail: '#424349',
+  boundary: '#55505a',
+  label: '#d8d8dc',
+  minorLabel: '#98989e',
+  area: '#85858b',
+  special: '#2a2b2f',
 }
 
 /** The little of a MapLibre style this needs (both apps' StyleSpecification fit it) */
 type StyleLike = { layers: readonly { id: string; type: string }[] }
 
-/** Layers left out: our stops and vehicles are the points of interest; 3D buildings fight the markers */
-export const isDroppedLayer = (id: string) => /^poi|^airport$|^building-3d$|one_way_arrow|hatching$|^natural_earth$/.test(id)
+/**
+ * Layers left out: our stops and vehicles are the points of interest; streets have no borders (`casing`); road numbers are
+ * black and white pictures, too loud and not made for the dark
+ */
+export const isDroppedLayer = (id: string) => /^poi|^airport$|^building-3d$|one_way_arrow|hatching$|^natural_earth$|casing$|shield|^park_outline$|^road_area_pattern$/.test(id)
 
 /** Liberty, recoloured with the light or dark palette. Unknown layers keep their own colours. */
 export function recolourStyle<S extends StyleLike>(style: S, dark: boolean): S {
@@ -85,39 +85,61 @@ export function recolourStyle<S extends StyleLike>(style: S, dark: boolean): S {
   const layers = style.layers
     .filter((l) => !isDroppedLayer(l.id))
     .map((l) => {
-      const paint = { ...((l as { paint?: Record<string, unknown> }).paint ?? {}) }
+      const from = l as { paint?: Record<string, unknown>; layout?: Record<string, unknown>; filter?: unknown }
+      const paint = { ...(from.paint ?? {}) }, layout = { ...(from.layout ?? {}) }
+      const more: Record<string, unknown> = {}
       const id = l.id
       const set = (key: string, value: unknown) => (paint[key] = value)
       if (l.type === 'background') set('background-color', p.land)
       else if (l.type === 'fill') {
-        if (id === 'water') set('fill-color', p.water)
-        else if (id === 'park' || id === 'landcover_grass' || id === 'landuse_pitch' || id === 'landuse_cemetery') {
-          set('fill-color', p.park)
+        const fill = (color: string) => {
+          set('fill-color', color)
+          set('fill-opacity', 1)
           delete paint['fill-outline-color']
-        } else if (id === 'landcover_wood') set('fill-color', p.wood)
+        }
+        if (id === 'water') {
+          fill(p.water)
+          // (every garden's pool is in the data)
+          more.filter = ['all', from.filter ?? true, ['!=', ['get', 'class'], 'swimming_pool']]
+        } else if (id === 'park' || id === 'landuse_pitch' || id === 'landuse_cemetery' || id === 'landcover_grass') fill(p.park)
+        else if (id === 'landcover_wood') fill(p.wood)
         else if (id === 'building') {
-          set('fill-color', p.building)
-          set('fill-outline-color', p.building)
-        } else if (/^landuse_|^aeroway|landcover_(sand|ice|wetland)/.test(id)) set('fill-color', p.special)
+          // Only from close up
+          fill(p.building)
+          more.minzoom = 15.5
+          more.maxzoom = 24
+        } else if (id === 'landuse_residential') fill(p.land)
+        else if (/^landuse_|^aeroway|landcover_(sand|ice|wetland)/.test(id)) fill(p.special)
       } else if (l.type === 'line') {
         if (/waterway/.test(id)) set('line-color', p.water)
-        else if (id === 'park_outline') set('line-color', p.park)
         else if (/rail/.test(id)) set('line-color', p.rail)
-        else if (/motorway/.test(id)) set('line-color', /casing/.test(id) ? p.motorwayCasing : p.motorway)
-        else if (/path_pedestrian/.test(id)) set('line-color', /casing/.test(id) ? p.streetCasing : p.path)
-        else if (/secondary|trunk|primary|link/.test(id)) set('line-color', /casing/.test(id) ? p.majorCasing : p.major)
-        else if (/minor|street|service|track/.test(id)) set('line-color', /casing/.test(id) ? p.streetCasing : p.street)
-        else if (/^aeroway/.test(id)) set('line-color', p.special)
-        else if (/^boundary/.test(id)) set('line-color', p.minorLabel)
+        else if (/motorway/.test(id)) set('line-color', p.motorway)
+        else if (/path_pedestrian/.test(id)) {
+          // Thin and unbroken
+          set('line-color', p.path)
+          set('line-width', ['interpolate', ['exponential', 1.2], ['zoom'], 14, 0.6, 20, 7])
+          delete paint['line-dasharray']
+        } else if (/secondary|trunk|primary|link/.test(id)) set('line-color', p.major)
+        else if (/minor|street|service|track/.test(id)) set('line-color', p.street)
+        else if (/^aeroway/.test(id)) set('line-color', p.street)
+        else if (/^boundary/.test(id)) set('line-color', p.boundary)
         if (/^tunnel/.test(id)) set('line-opacity', 0.5)
       } else if (l.type === 'symbol') {
         if (/water/.test(id)) set('text-color', p.waterLabel)
         else if (/highway-name|road/.test(id)) set('text-color', p.minorLabel)
-        else set('text-color', p.label)
-        set('text-halo-color', p.halo)
+        else if (id === 'label_other') {
+          set('text-color', p.area)
+          layout['text-font'] = [BASEMAP_FONT_BOLD]
+          layout['text-letter-spacing'] = 0.05
+        } else {
+          set('text-color', p.label)
+          // (a town's dot is a black picture)
+          delete layout['icon-image']
+        }
+        // The names stand on the land's own colour
+        set('text-halo-color', p.land)
       }
-      return { ...l, paint }
+      return { ...l, ...more, paint, layout }
     })
   return { ...style, layers }
 }
-

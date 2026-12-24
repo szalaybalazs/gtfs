@@ -97,7 +97,7 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
 
 - Labels on a journey's map (`AppMapView.placeLabels`) run on every frame the map moves: a line's label keeps its place on the line and moves only when it
   has to. The web and Android have the same rule (`journeyLabels`, `places`). Exits show from `nearMetres` (`EXIT_ZOOM`).
-- Metro exits on a journey's map (`JourneyMap.exits`, `inside`) and where to stand on the train (`MetroDoors`, M2 to M4; `MetroDoors.gaps` must be empty): T-92, T-93.
+- Metro exits on a journey's map (`JourneyMap.exits`, `inside`) and where to stand on the train (`MetroDoors`, M2 to M4, from the exits file): T-92, T-93.
 
 ## Traps
 - Routes page (`RoutesView`): no lazy stacks. On iOS 18 (the owner's phone) they make the page scroll down by itself; iOS 26

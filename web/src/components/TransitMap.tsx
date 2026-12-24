@@ -19,6 +19,7 @@ import { stationsNear, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, type NearbyStations, type TripDetails, type VehiclePosition, type Vehicles } from '@gone/shared/api'
 import { prefetchStation, prefetchTripPath, tripKey } from '@gone/shared/prefetch'
 import { BADGES_ZOOM, groupIcon, GROUPS_ZOOM, vehicleIcon } from '../lib/mapIcons'
+import { useVehicleDots, VEHICLE_DOTS } from '../lib/vehicleDots'
 import {
   chosenKinds,
   chosenLines,
@@ -368,7 +369,7 @@ export default function TransitMap({
             {
               key: 'me',
               at: [here.lon, here.lat],
-              html: '<div style="width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:#2563eb;border:3px solid #fff"></div>',
+              html: '<div style="width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:var(--color-accent);border:3px solid #fff"></div>',
               size: [18, 18],
               z: 1500,
             },
@@ -410,19 +411,26 @@ export default function TransitMap({
 
   useGeoJson(map, 'far-stops', farStops, FAR_STOPS)
   // A tap on (or within a finger of) one of those
-  const farTap = useRef<(id: string, lon: number, lat: number) => void>(() => {})
-  farTap.current = (id, lon, lat) => (trackStop('station', id, lat, lon), (tapped.current = [lon, lat]), setSelectedStop(groupKey(id)), setSelected(null))
+  const farTap = useRef<(id: string, lon: number, lat: number, vehicle: boolean) => void>(() => {})
+  farTap.current = (id, lon, lat, vehicle) => {
+    if (vehicle) {
+      const v = vehicles.find((x) => x.id === id)
+      if (v) tapVehicle(v)
+    } else (trackStop('station', id, lat, lon), (tapped.current = [lon, lat]), setSelectedStop(groupKey(id)), setSelected(null))
+  }
   useEffect(() => {
     if (!map || compact) return
-    const near = (p: { x: number; y: number }, r: number) => {
-      if (!map.getLayer('far-stops')) return null
-      const all = map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ['far-stops'] })
+    // A vehicle before a stop, as it is drawn over it
+    const near = (p: { x: number; y: number }, r: number) => nearIn(VEHICLE_DOTS, p, r) ?? nearIn('far-stops', p, r)
+    const nearIn = (layer: string, p: { x: number; y: number }, r: number) => {
+      if (!map.getLayer(layer)) return null
+      const all = map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: [layer] })
       const d = (f: (typeof all)[number]) => { const q = map.project((f.geometry as GeoJSON.Point).coordinates as LngLat); return Math.hypot(q.x - p.x, q.y - p.y) }
       return all.sort((a, b) => d(a) - d(b))[0] ?? null
     }
     const onClick = (e: { point: { x: number; y: number } }) => {
       const f = tappedMarker() ? null : near(e.point, 12)
-      if (f) farTap.current(String(f.properties.id), ...((f.geometry as GeoJSON.Point).coordinates as [number, number]))
+      if (f) farTap.current(String(f.properties.id), ...((f.geometry as GeoJSON.Point).coordinates as [number, number]), f.layer.id === VEHICLE_DOTS)
     }
     const onMove = (e: { point: { x: number; y: number } }) => {
       map.getCanvas().style.cursor = map.getZoom() < VEHICLES_FULL_ZOOM && near(e.point, 6) ? 'pointer' : ''
@@ -454,21 +462,28 @@ export default function TransitMap({
     setSelected(v.id)
     setSelectedStop(null)
   }
+  // Zoomed out the map draws them, and only the selected one and the trip's own are markers
+  const own = (v: (typeof shownVehicles)[number]) => v.id === selected || (!!trip && v.trip?.tripId === trip.tripId)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const dots = useMemo(() => (vehHtml ? shownVehicles.filter((v) => !own(v)) : []), [shownVehicles, vehHtml, selected, trip])
+  useVehicleDots(map, dots, far)
   const vehicleMarkers = useMemo<HtmlMarker[]>(
     () =>
-      shownVehicles.filter((v) => vehHtml || v.id === selected || (!!trip && v.trip?.tripId === trip.tripId)).map((v) => ({
+      shownVehicles.filter((v) => (vehHtml && !far) || own(v)).map((v) => ({
         key: `veh:${v.id}`,
         at: [v.longitude, v.latitude],
         // The trip's own vehicle at full size at any zoom, so it stands out from the trip's stop dots
         ...vehicleIcon(v.trip?.route ?? null, v.bearing, !!trip && v.trip?.tripId === trip.tripId),
         selected: selected === v.id,
+        // (it takes over from its dot, or becomes one)
+        instant: far,
         // Above every stop and label (a selected stop and a trip's stops included), so a vehicle fully covers what it's over
         z: selected === v.id ? 5000 : 4000,
         // First tap: details card. Tap the same vehicle again: open its trip.
         onClick: compact ? undefined : () => tapVehicle(v),
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shownVehicles, band, vehHtml, selected, compact, trip],
+    [shownVehicles, band, vehHtml, far, selected, compact, trip],
   )
 
   // The trip: its path as a line in the line's colour, its stops as dots with the time it gets there

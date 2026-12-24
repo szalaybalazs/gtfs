@@ -65,7 +65,7 @@ export default function PointPicker({ title, start, onPick, onBack }: { title: s
   }, [map, location.coords])
   const here = useLatestFix()
   const markers = useMemo<HtmlMarker[]>(
-    () => (here ? [{ key: 'me', at: [here.lon, here.lat], html: '<div style="width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:#2563eb;border:3px solid #fff"></div>', size: [18, 18] }] : []),
+    () => (here ? [{ key: 'me', at: [here.lon, here.lat], html: '<div style="width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:var(--color-accent);border:3px solid #fff"></div>', size: [18, 18] }] : []),
     [here],
   )
   useMarkers(map, markers)

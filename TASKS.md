@@ -1431,7 +1431,7 @@ deploy and a new APK.
 
 ## T-93: Which carriage and door to board on the metro
 - **Status:** doing (owner, 2026-12-24): the data is in (`MetroDoors.swift`, from the article below), the drawing is on the iPhone's journey page
-  (`MetroTrain.swift`). Left: web and Android, and checking the data on rides. M2, M3 and M4; not M1, which is too short to matter.
+  (`MetroTrain.swift`). Since 2026-12-24 the list is published in the exits file (`server/src/common/metroDoors.ts`) and web and Android draw it too. Left: checking the data on rides. M2, M3 and M4; not M1, which is too short to matter.
 - **What:** in a journey, the train drawn simply, carriage by carriage, with the door nearest the way out or the way to the next line marked.
 - **Needs, per platform and direction:** where the escalators and stairs meet the platform (metres from the front of the train), which exit or line each leads to, the
   train's length, carriages and doors.

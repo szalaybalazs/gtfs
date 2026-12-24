@@ -171,4 +171,16 @@ func compare(_ c: [String: Any], _ got: [String]) {
 }
 if timing { print(String(format: "%d plans, %.1f ms each", plans, planSeconds * 1000 / Double(max(plans, 1)))) }
 print("\(same)/\(same + different) cases identical (\(journeys) journeys)\(different > 0 ? ", \(different) different" : "")")
-exit(different == 0 ? 0 : 1)
+// Where to stand on the metro
+var doorsWrong = 0
+if let text = try? String(contentsOfFile: CommandLine.arguments[1] + "/doors.txt", encoding: .utf8), let file = FileManager.default.contents(atPath: CommandLine.arguments[1] + "/exits.json"), let metro = MetroDoors(file) {
+    let lines = text.split(separator: "\n").map(String.init)
+    for line in lines {
+        let q = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        let p = metro.plan(from: q[0], to: q[1], next: q[2] == "-" ? nil : q[2])
+        let got = p.map { p in "\(p.cars) \(p.doors) \(p.frontRight ? 1 : 0) " + p.spots.map { "\($0.car).\($0.door).\($0.place ?? "")" }.joined(separator: ",") } ?? "none"
+        if got != q[3] { doorsWrong += 1; if doorsWrong < 4 { print("doors \(line): Swift has \(got)") } }
+    }
+    print("metro doors: \(lines.count - doorsWrong)/\(lines.count) the same")
+}
+exit(different == 0 && doorsWrong == 0 ? 0 : 1)

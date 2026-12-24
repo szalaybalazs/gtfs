@@ -29,7 +29,7 @@ export default function NavBar({
     return () => sized.disconnect()
   }, [])
   return (
-    <header ref={bar} className="sticky top-0 z-10 border-b border-separator bg-canvas/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+    <header ref={bar} className="sticky top-0 z-10 bg-canvas/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
       <div className="page">
         <div className="flex h-11 items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center">

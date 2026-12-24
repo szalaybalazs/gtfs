@@ -349,6 +349,8 @@ export const pt: Record<MessageKey, Message> = {
   'plan.entrance': 'Entrada {letter}',
   'plan.exitAt': 'Saída: {place}',
   'plan.entranceAt': 'Entrada: {place}',
+  'plan.doorAny': 'Qualquer das portas marcadas serve',
+  'plan.door': 'Carruagem {car}, porta {door} a contar da frente',
   'plan.exitPlain': 'Saída',
   'plan.entrancePlain': 'Entrada',
   'plan.exitLift': 'Saída de elevador',

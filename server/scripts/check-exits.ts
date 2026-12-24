@@ -6,6 +6,7 @@
 // without OpenStreetMap's entrances (a graph stored before they were kept and no OSM_ENTRANCES) only BKK's.
 import zlib from "node:zlib";
 import { exitLabel } from "../src/common/exits.ts";
+import { metroDoors } from "../src/common/metroDoors.ts";
 import { decodeWalkGraph, encodeWalkGraph, metres, WALK_PAIR_M } from "../src/common/walks.ts";
 import { publishSchedule } from "../src/jobs/publishSchedule.ts";
 import { openLocalDb } from "./local-db.ts";
@@ -126,6 +127,13 @@ for (const [name, stopId, letters, seconds] of [["Astoria", "F01018", "ABCDEFGHI
 {
   const p = platforms.get("F00960")!, own = p.links.map((l) => stations[p.station].exits[l.exit]);
   check([..."ABCDE"].every((l) => own.some((e) => e.label === l)) && own.some((e) => !e.label && e.name === "Sütő utca"), `Deák Ferenc tér, M2: exits ${own.map((e) => e.label || e.name || (e.flags & LIFT ? "lift" : "?")).join(", ")}`);
+}
+
+// The doors (common/metroDoors.ts): every platform of M2, M3 and M4, nothing missing from the list
+{
+  const { doc, gaps } = metroDoors(db.all), [perCar, rows] = file.doors ?? [0, []];
+  check(!gaps.length && JSON.stringify(doc) === JSON.stringify(file.doors), `the doors are published, no station missing${gaps.length ? `: ${gaps.join("; ")}` : ""}`);
+  check(rows.length === 81 && rows.every(([id, cars, , spots]: any) => platforms.has(id) && spots.length && spots.every(([c, d]: number[]) => c >= 1 && c <= cars && d >= 1 && d <= perCar)), `${rows.length} platforms have a carriage and door`);
 }
 
 // Corvin-negyed: BKK's letters stay, the difference is logged

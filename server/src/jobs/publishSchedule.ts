@@ -9,6 +9,7 @@ import { buildRouteLines } from "../common/routeLines.ts";
 import { lineIndex } from "../common/routeVariants.ts";
 import { encodeWalks, stopWalks, type OsmEntrance, type StopWalks, type WalkGraph, type WalkStop } from "../common/walks.ts";
 import { encodeExits, exitAccess, mergeOsmEntrances, readExits } from "../common/exits.ts";
+import { metroDoors } from "../common/metroDoors.ts";
 
 // Builds the offline schedule and publishes it to S3 under schedule/ (served by CloudFront at /schedule/…):
 //   schedule/p/<hash>.br        one pack each: bkk (BKK + HÉV), rail (trains), volan (around Budapest); immutable, content-addressed
@@ -147,6 +148,7 @@ export const publishSchedule = async (opts: {
   // Metro exits: BKK's entrances and pathways, with OpenStreetMap's entrances when the walking graph has them. A feed that
   // breaks them costs the exits file, never the schedule.
   let metro: ReturnType<typeof readExits> = null;
+  let doors: ReturnType<typeof metroDoors> | null = null;
   let osmStats: Record<string, number> | null = null;
   try {
     metro = readExits(db.all, (stopId) => linesOf.get(stopId) ?? []);
@@ -155,6 +157,13 @@ export const publishSchedule = async (opts: {
   } catch (err) {
     metro = null;
     logEvent("ExitsFailed", { error: String(err) });
+  }
+
+  try {
+    doors = metroDoors(db.all);
+    if (doors.gaps.length) logEvent("MetroDoorsGaps", { gaps: doors.gaps });
+  } catch (err) {
+    logEvent("MetroDoorsFailed", { error: String(err) });
   }
 
   // Walks between those stops; a metro platform's from the exit that makes the way shortest
@@ -175,14 +184,14 @@ export const publishSchedule = async (opts: {
   let exits: Manifest["exits"];
   let exitsStats: Record<string, unknown> | null = null;
   if (metro) {
-    const { doc, counts } = encodeExits(metro, { keep: (stopId) => inPacks.has(stopId), stationOf: (stopId) => stationOf.get(stopId), stops, walks: walkPairs });
+    const { doc, counts } = encodeExits(metro, { keep: (stopId) => inPacks.has(stopId), stationOf: (stopId) => stationOf.get(stopId), stops, walks: walkPairs, doors: doors?.doc });
     if (counts.platforms) {
       const raw = Buffer.from(JSON.stringify(doc));
       const body = brotli(raw);
       const key = `schedule/exits/${hashOf(body)}.br`;
       files.push({ key, body, type: "application/json", cache: IMMUTABLE });
       exits = { key, bytes: body.length, exits: counts.exits, platforms: counts.platforms };
-      exitsStats = { ...counts, rawBytes: raw.length, osm: osmStats };
+      exitsStats = { ...counts, rawBytes: raw.length, osm: osmStats, doorPlatforms: doors?.doc[1].length ?? 0 };
     }
   }
 

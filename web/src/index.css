@@ -331,3 +331,13 @@ html:has(dialog[open]) { overflow: hidden; }
     animation: none;
   }
 }
+
+/* The map's credits button: small and quiet (the credits themselves have to be there), and readable in the dark */
+.maplibregl-ctrl-attrib.maplibregl-compact { margin: 6px; min-height: 20px; background: transparent !important; color: var(--color-secondary); }
+.maplibregl-ctrl-attrib.maplibregl-compact-show { background: var(--color-surface) !important; }
+.maplibregl-ctrl-attrib a { color: inherit; }
+.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button { width: 20px; height: 20px; background: transparent !important; opacity: 0.45; }
+.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button::before {
+  content: 'i'; display: block; box-sizing: border-box; width: 16px; height: 16px; margin: 2px; border: 1.25px solid var(--color-label); border-radius: 50%;
+  color: var(--color-label); font: 600 10px/13px system-ui; text-align: center;
+}

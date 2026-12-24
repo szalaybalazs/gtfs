@@ -10,6 +10,6 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 (cd "$here/../../../server" && npx tsx scripts/dump-planner-cases.ts "$out" ${CASES:+--cases=$CASES})
 swiftc -O -swift-version 5 -o "$out/parity" "$here/main.swift" "$here/Stubs.swift" \
-  "$app/Planner/JourneyPlanner.swift" "$app/Planner/PlannerNetwork.swift" "$app/Planner/PlannerSearch.swift" "$app/Planner/JourneyLive.swift" "$app/Planner/PlannerExits.swift" "$app/Planner/JourneyMode.swift" "$app/Planner/JourneyEarlier.swift" \
+  "$app/Planner/JourneyPlanner.swift" "$app/Planner/PlannerNetwork.swift" "$app/Planner/PlannerSearch.swift" "$app/Planner/JourneyLive.swift" "$app/Planner/PlannerExits.swift" "$app/Planner/MetroDoors.swift" "$app/Planner/JourneyMode.swift" "$app/Planner/JourneyEarlier.swift" \
   "$app/Schedule/ScheduleDecode.swift" "$app/Schedule/ScheduleEngine.swift"
 "$out/parity" "$out" "$@"

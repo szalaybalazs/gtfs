@@ -198,7 +198,7 @@ kept, or none) publishes BKK's alone; one without a walking graph has no `walks`
 JSON, small enough as it is (Nov 2026: 35.4 KB, 5.5 KB brotli; 273 exits, 581 platform–exit links, 20 changes, 2 117 walk ends):
 
 ```
-{v: 1, stations: [[stationId, lat, lon, [exit…], [platform…], [change…]]…]}
+{v: 1, stations: [[stationId, lat, lon, [exit…], [platform…], [change…]]…], doors: [perCar, [trainStop…]]}
 exit:     [dLat, dLon, label, flags, name?]
 platform: [stopId, [[exit, out, in?]…], [[exit, [stopId…]]…]]
 change:   [platform, platform, seconds, secondsBack?]
@@ -225,6 +225,13 @@ change:   [platform, platform, seconds, secondsBack?]
   second; `secondsBack` is given when the way back differs (−1: none). Only platforms with no line in common are listed
   (Deák Ferenc tér M1 ↔ M2 135 s, M1 ↔ M3 135 s, M2 ↔ M3 105 s; Kálvin tér 90 s; Keleti pályaudvar 135–165 s). The two
   directions of one line come out joined through the concourse in BKK's data (120–180 s at an island platform): left out.
+
+- **Doors** (`doors`; T-93): where to stand on the train on M2, M3 and M4 (list: `common/metroDoors.ts`). `perCar` doors on a carriage's side;
+  `trainStop`: `[stopId, cars, right, [[car, door, line, place?]…]]` for each platform (each serves one direction; at a terminus the doors are for the trains that end there). `cars`: the train's carriages.
+  `right`: 1 when a train leaving there goes to your right as you face it. The spots are the doors to get off by *at this platform*, counted
+  from the front of the train: `line` `""` is out, else the line it leads to (`"4-6"`: the trams at Nyugati pályaudvar); `place` names the way out where a station has several.
+  A client takes `right` from the platform boarded at and the spots from the one got off at: those of the line changed to; none when that is a metro
+  line without one; else those out (and `"4-6"`). No `doors`: nothing is shown.
 
 What a client does with it (all seconds are BKK's figures for the way inside the station: a floor that does not shrink
 with a faster walking speed):

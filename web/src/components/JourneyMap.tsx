@@ -147,7 +147,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
       const key = `veh:${v.id}`
       out.push({ key, at: [v.longitude, v.latitude], ...vehicleIcon(v.trip?.route ?? null, v.bearing), animate: true, selected: selected === key, z: selected === key ? 5000 : 4000, onClick: big ? () => setSelected(key) : undefined })
     }
-    if (fix) out.push({ key: 'me', at: [fix.lon, fix.lat], html: '<div style="width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:#2563eb;border:3px solid #fff"></div>', size: [18, 18], z: 1500 })
+    if (fix) out.push({ key: 'me', at: [fix.lon, fix.lat], html: '<div style="width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:var(--color-accent);border:3px solid #fff"></div>', size: [18, 18], z: 1500 })
     return out
   }, [stops, labels, vehicles, selected, fix, onClose])
   useMarkers(map, markers)

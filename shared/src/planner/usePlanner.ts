@@ -432,3 +432,8 @@ export function plannedTime(r: RideLeg, end: 'dep' | 'arr') {
 }
 /** Where a planned ride's own page is: the trip, from the stop you board at */
 export const rideTrip = (r: RideLeg) => ({ tripId: r.tripId, date: r.serviceDate, from: r.from.stopId, to: r.to.stopId })
+/** The line a journey changes to after its leg `i` (null: none, you go out) */
+export const nextLine = (j: Journey, i: number): string | null => {
+  const next = j.legs.slice(i + 1).find((l): l is RideLeg => l.kind === 'ride')
+  return next ? (rideRoute(next).shortName ?? '') : null
+}

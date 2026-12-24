@@ -87,9 +87,9 @@ export default memo(function VehicleLayers({
   const icon = ['match', ['get', 'part'], 'rim', ['/', ['case', ['get', 'long'], outer(17), outer(14)], 14], 'disc', ['/', ['-', ['case', ['get', 'long'], outer(17), outer(14)], 2], 14], ['*', ['case', ['get', 'long'], 48 / 42, 1], ['+', 0.5, ['*', 0.5, p]]]]
   return (
     <>
-      {/* The selected vehicle's halo, from its own small source so selecting redraws nothing else */}
+      {/* The selected vehicle's halo, from its own small source so selecting redraws nothing else; it shrinks with the disc */}
       <GeoJSONSource id="vehicle-halo" data={halos}>
-        <Layer key="vehicle-halo" id="vehicle-halo" type="circle" paint={{ 'circle-radius': ['*', ['case', ['get', 'long'], 24, 21], 0.6 + 0.4 * halo], 'circle-color': ['get', 'bg'], 'circle-opacity': 0.3 * halo }} />
+        <Layer key="vehicle-halo" id="vehicle-halo" type="circle" paint={{ 'circle-radius': ['*', ['+', 10.5, ['*', p, ['case', ['get', 'long'], 13.5, 10.5]]], 0.6 + 0.4 * halo] as unknown as number, 'circle-color': ['get', 'bg'], 'circle-opacity': 0.3 * halo }} />
       </GeoJSONSource>
       <GeoJSONSource id="vehicles" data={data} onPress={onPress}>
         <Layer

@@ -47,7 +47,7 @@ struct MetroTrain: View {
             .overlay { shape.strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1) }
             .overlay {
                 GeometryReader { g in
-                    let doors = plan.frontRight ? (1...MetroDoors.doors).reversed() : Array(1...MetroDoors.doors)
+                    let doors = plan.frontRight ? (1...plan.doors).reversed() : Array(1...plan.doors)
                     HStack(alignment: .bottom, spacing: 0) {
                         ForEach(doors, id: \.self) { door in
                             let it = plan.spots.contains { $0.car == car && $0.door == door }

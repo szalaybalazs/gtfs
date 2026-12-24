@@ -335,13 +335,13 @@ const WHEELCHAIR = 1, LIFT = 2, OSM_ONLY = 4, WHEELCHAIR_UNKNOWN = 8;
 
 /**
  * The file clients download (schedule/exits/<hash>.br, JSON; server/docs/schedule-format.md, "Exits"):
- * `{v: 1, stations: [[stationId, lat, lon, [exit…], [platform…], [change…]]…]}` with
+ * `{v: 1, stations: [[stationId, lat, lon, [exit…], [platform…], [change…]]…], doors: [perCar, [platform's doors…]]}` (`doors`: ./metroDoors.ts) with
  * exit `[dLat, dLon, label, flags, name?]`, platform `[stopId, [[exit, out, in?]…], [[exit, [stopId…]]…]]`,
  * change `[platform, platform, seconds, secondsBack?]`.
  * `keep`: the platforms to write (the stops clients have); `stationOf`: a stop's station in the stops snapshot;
  * `walks`: the walks measured from an exit, as `stopWalks` gave them for `stops` with `exitAccess`.
  */
-export function encodeExits(x: Exits, opts: { keep: (stopId: string) => boolean; stationOf: (stopId: string) => string | undefined; stops?: WalkStop[]; walks?: StopWalks }) {
+export function encodeExits(x: Exits, opts: { keep: (stopId: string) => boolean; stationOf: (stopId: string) => string | undefined; stops?: WalkStop[]; walks?: StopWalks; /** `metroDoors`' */ doors?: unknown }) {
   // stop id -> exit number -> the stops walked to from it
   const from = new Map<string, Map<number, string[]>>();
   let walkEnds = 0, walkPairs = 0;
@@ -401,5 +401,5 @@ export function encodeExits(x: Exits, opts: { keep: (stopId: string) => boolean;
       changes,
     ]);
   });
-  return { doc: { v: 1, stations }, counts };
+  return { doc: { v: 1, stations, ...(opts.doors ? { doors: opts.doors } : {}) }, counts };
 }

@@ -35,6 +35,7 @@ actor ScheduleStore {
     private var data: ScheduleData?
     private var book: RouteBook?
     private var loaded = false
+    private var doorsHeld: (version: String, doors: MetroDoors?)?
     private var lastCheck: Foundation.Date?
     private var checking = false
     private(set) var bytes = 0
@@ -388,6 +389,16 @@ actor ScheduleStore {
         let delays = PlannerDelays(currentRealtime(stops.sorted(), maxAge: Self.staleSeconds), routes: routes)
         planned = (rtStamp, Foundation.Date(), net, stops, routes, delays)
         return delays
+    }
+
+    /// Where to stand on the metro, from the exits file of the schedule held (read once for each version)
+    func metroDoors() -> MetroDoors? {
+        loadFromDisk()
+        guard let data else { return nil }
+        if let held = doorsHeld, held.version == data.version { return held.doors }
+        let doors = (ScheduleFiles.manifest()?.exits?.key).flatMap(ScheduleFiles.data).flatMap { MetroDoors($0) }
+        doorsHeld = (data.version, doors)
+        return doors
     }
 
     /// The exits of the metro platforms these journeys start or end at on foot, by platform

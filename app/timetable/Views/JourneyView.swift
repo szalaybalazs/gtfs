@@ -197,6 +197,8 @@ struct JourneySwaps {
 struct JourneyTimeline: View {
     let model: JourneyViewModel
     var swaps: JourneySwaps?
+    /// Where to stand on the metro, once the schedule is read
+    @State private var metro: MetroDoors?
 
     var body: some View {
         let journey = model.journey
@@ -216,13 +218,14 @@ struct JourneyTimeline: View {
                         switch leg {
                         case .walk(let w): WalkRow(started: swaps != nil, walk: w, first: i == 0, last: i == journey.legs.count - 1, arrival: journey.arrival)
                         case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey), at: i, swaps: swaps,
-                                                    mark: journey.lost(at: i) ? TroubleChip.red : nil, next: journey.nextLine(after: i))
+                                                    mark: journey.lost(at: i) ? TroubleChip.red : nil, next: journey.nextLine(after: i), metro: metro)
                         }
                     }
                 }
                 .padding(.vertical, 12)
             }
         }
+        .task { metro = await ScheduleStore.shared.metroDoors() }
     }
 }
 
@@ -564,6 +567,7 @@ private struct RideRows: View {
     let mark: Color?
     /// The line changed to where this ride ends; nil: on foot from there
     let next: LineRef?
+    let metro: MetroDoors?
     @State private var open = false
     @State private var othersOpen = false
 
@@ -594,7 +598,7 @@ private struct RideRows: View {
             .buttonStyle(.plain)
         }
         // On the metro: where to stand on the train for the way out or the change
-        if let line = ride.line.shortName, let doors = MetroDoors.plan(line: line, from: ride.from.name ?? "", to: ride.to.name ?? "", next: next?.shortName) {
+        if let from = ride.from.stopId, let to = ride.to.stopId, let doors = metro?.plan(from: from, to: to, next: next.map { $0.shortName ?? "" }) {
             JourneyRow { bar } content: {
                 MetroTrain(plan: doors).padding(.vertical, 8)
             }

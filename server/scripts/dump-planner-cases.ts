@@ -11,6 +11,7 @@ import { PACKS, buildSchedule } from "../src/common/schedule.ts";
 import { openLocalDb } from "./local-db.ts";
 import { buildStopsSnapshot } from "../src/common/stopsSnapshot.ts";
 import { buildWalkGraph, decodeWalkGraph, encodeWalks, stopWalks } from "../src/common/walks.ts";
+import { metroDoors } from "../src/common/metroDoors.ts";
 import { encodeExits, exitAccess, mergeOsmEntrances, readExits } from "../src/common/exits.ts";
 // shared/ lives outside this project (loaded at run time, as check-schedule-parity.ts does)
 const shared = new URL("../../shared/src/", import.meta.url).href;
@@ -44,6 +45,8 @@ for (const [stationId, , , , , list] of snapshot.stations as any[])
     linesOf.set(stopId, (routeNumbers ?? []).map((n: number) => String(snapshot.routes[n]?.[0])));
   }
 const metro = process.env.NO_EXITS ? null : readExits(db.all, (stopId) => linesOf.get(stopId) ?? []);
+const doors = metroDoors(db.all);
+if (doors.gaps.length) throw new Error(`metro doors: ${doors.gaps.join("; ")}`);
 sqlite.close();
 const packBytes = built.packs.map((p) => new Uint8Array(p.raw));
 packBytes.forEach((b, i) => writeFileSync(join(out, `pack-${i}.bin`), b));
@@ -66,8 +69,18 @@ if (process.env.WALK_GRAPH) {
 }
 let exitsText: string | null = null;
 if (metro) {
-  const { doc, counts } = encodeExits(metro, { keep: (stopId) => inPacks.has(stopId), stationOf: (stopId) => stationOf.get(stopId), stops: walkStops, walks: walkPairs });
+  const { doc, counts } = encodeExits(metro, { keep: (stopId) => inPacks.has(stopId), stationOf: (stopId) => stationOf.get(stopId), stops: walkStops, walks: walkPairs, doors: doors.doc });
   if (counts.platforms) writeFileSync(join(out, "exits.json"), (exitsText = JSON.stringify(doc)));
+}
+// Where to stand on the metro: every two platforms of a line, every next line
+if (exitsText) {
+  const { decodeDoors, trainPlan }: Record<string, any> = await import(shared + "planner/metroDoors.ts");
+  const table = decodeDoors(exitsText), lines: string[] = [];
+  for (const from of table.platforms.keys()) for (const to of table.platforms.keys()) for (const next of [null, "M1", "M2", "M3", "M4", "4", "6", "9", ""]) {
+    const p = trainPlan(table, from, to, next);
+    lines.push(`${from}|${to}|${next ?? "-"}|${p ? `${p.cars} ${p.doors} ${p.frontRight ? 1 : 0} ${p.spots.map((s: any) => `${s.car}.${s.door}.${s.place ?? ""}`).join(",")}` : "none"}`);
+  }
+  writeFileSync(join(out, "doors.txt"), lines.join("\n"));
 }
 const exitsTable = exitsText ? decodeExits(exitsText) : null;
 // The published seconds of a change inside a station, by "from to"

@@ -4,15 +4,17 @@ import { Link } from 'react-router'
 import { formatDistance } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { missesChange } from '@gone/shared/planner/live'
+import { useTrainPlan } from '@gone/shared/planner/metroDoors'
 import type { RideLeg, WalkLeg } from '@gone/shared/planner/plan'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
-import { exitText, isRisky, minutes, optionArrival, othersFolded, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
+import { exitText, isRisky, minutes, nextLine, optionArrival, othersFolded, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
 import { statusColor } from '@gone/shared/realtimeStatus'
 import { formatDelay } from '@gone/shared/time'
 import { clock, durationText } from '@gone/shared/planner/text'
 import HurryNow from './HurryNow'
 import { ArrowRightIcon, ChevronIcon, LiveIcon, WalkIcon } from './Icons'
 import { AgeSince } from './RefreshedAge'
+import MetroTrain from './MetroTrain'
 import RouteBadge from './RouteBadge'
 
 /** What to do now, how fresh the times are, then every leg in order. */
@@ -41,7 +43,7 @@ export default function JourneyTimeline({ live, swaps, onSwap }: { live: LiveJou
             <p className="py-2 text-row font-semibold">{first.from.name ?? t('plan.myLocation')}</p>
           </Row>
         )}
-        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} started={!!swaps} /> : <Ride key={`${i}|${l.tripId}`} leg={l} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} swap={swaps?.(i)} onSwap={() => onSwap?.(i)} />))}
+        {j.legs.map((l, i) => (l.kind === 'walk' ? <Walk key={i} leg={l} baseMs={baseMs} started={!!swaps} /> : <Ride key={`${i}|${l.tripId}`} leg={l} next={nextLine(j, i)} baseMs={baseMs} others={options.get(i) ?? []} folded={othersFolded(j, i, baseMs)} swap={swaps?.(i)} onSwap={() => onSwap?.(i)} />))}
         {!there(last) && (
           <Row time={clock(baseMs, j.arrival)} mark={<End />}>
             <p className="py-2 text-row font-semibold">{last.to.name ?? t('plan.destination')}</p>
@@ -170,10 +172,12 @@ const tripLink = (r: RideLeg) => {
   return { to: `/trips/${encodeURIComponent(tripId)}?date=${date}&from=${encodeURIComponent(from)}`, state: { route: rideRoute(r), headsign: r.headsign } }
 }
 
-function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; onSwap: () => void; leg: RideLeg; baseMs: number; others: RideLeg[]; /** The other vehicles in one line */ folded: boolean }) {
+function Ride({ leg, next, baseMs, others, folded, swap, onSwap }: { swap?: boolean; onSwap: () => void; leg: RideLeg; /** The line changed to after it */ next: string | null; baseMs: number; others: RideLeg[]; /** The other vehicles in one line */ folded: boolean }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const [othersOpen, setOthersOpen] = useState(false)
+  // On the metro: where to stand on the train for the way out or the change
+  const train = useTrainPlan(leg.from.stopId, leg.to.stopId, next)
   const color = `#${(rideRoute(leg).color || '6b7280').replace('#', '')}`
   const status = rideStatus(leg)
   const planned = (end: 'dep' | 'arr') => {
@@ -210,6 +214,11 @@ function Ride({ leg, baseMs, others, folded, swap, onSwap }: { swap?: boolean; o
           <ChevronIcon className="h-4 w-4 shrink-0 text-secondary/60" />
         </Link>
       </Row>
+      {train && (
+        <Row mark={<Bar color={color} />}>
+          <MetroTrain plan={train} />
+        </Row>
+      )}
       {swap && (
         <Row mark={<Bar color={color} />}>
           <div className="flex flex-wrap gap-2 py-1.5">
