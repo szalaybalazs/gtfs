@@ -1385,7 +1385,7 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Not better:** Home at rest still uses about a core: the countdowns' rolling digits draw some 20 frames each second.
 
 ## T-90: Web: no bottom sheets of our own
-- **Status:** done (2026-12-24), not deployed. Asked for by the owner (2026-12-23): with apps on both phones few will use the web on a phone, and hand-made sheets are costly to keep and
+- **Status:** done and live (2026-12-24). Asked for by the owner (2026-12-23): with apps on both phones few will use the web on a phone, and hand-made sheets are costly to keep and
   make no sense on a desktop.
 - **Rule:** what has a page of its own is opened by navigation; only what belongs to the page you are on stays, as a dialog.
 - **On the map:** tapping a stop doesn't leave the map (owner, 2026-12-23). A small fixed card comes up at the bottom: the stop's name, its lines and one
@@ -1401,7 +1401,7 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   texts: take out of it only what Android doesn't use either, and type-check `mobile/` afterwards.
 
 ## T-91: Web: the Android layout pass, on desktop and phone widths
-- **Status:** done (2026-12-24), not deployed; left: the owner's look.
+- **Status:** done and live (2026-12-24), looked at live in Chromium at 1280 px; not tried in Safari, Firefox or on a phone.
 - **Done:** Android's scale as Tailwind tokens, notices as one row, two columns from 1280 px (the map, stops or nearby stops beside the lists), hover and
   pointer for a mouse, the dark theme's black icons and badges readable, a trip's rows drawn again only when they change.
 - **Check at** about 375, 768 and 1280 px: compact spacing and type from one design scale, notices after the thing itself, nothing stretched or
@@ -1409,8 +1409,8 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Done when:** each page has been seen at the three widths before and after, and the shared parts still suit Android.
 
 ## T-92: Metro exits on the map, and the right one chosen
-- **Status:** doing: all three steps done in code (2026-12-24), markers on the iPhone and the web. Left: Android's marker (one argument to
-  `journeyLabels`), the server's deploy and an import, after which Astoria's hall is gone from the apps too
+- **Status:** doing: all three steps done in code (2026-12-24), markers on the iPhone and the web. Live since 2026-12-24: the halls are gone
+  from the published exits, and the web names and marks Exit B at Astoria. Left: the exit's name seen on Android's map
 - **Found (2026-12-23):** every exit has a position (48 stations, 273 exits) and the walk already starts from the chosen one; the maps just don't mark
   it. The dots also run straight from the platform to it.
 - **Wrong data:** where all exits hang off one underground hall (`LM2AS1` at Astoria: 60 s from the platforms, 30 s more to each of A to J), the hall is
