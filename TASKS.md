@@ -1467,7 +1467,11 @@ deploy and a new APK.
 - **To check first:** the phone's crash and hang reports, once it is at home with the Mac: its `BudapestGONE` reports, and the app's own
   `Application Support/hangs` (`HangReports`, MetricKit). A report ending in `0x8badf00d` would mean iOS closed it for not answering.
 - **Symbols:** of the last build before saved places (14:07, UUID 10B8F677-…): `~/Library/Developer/Xcode/Archives/2026-12-24/BudapestGONE-1.2-6-symbols`.
-- **A guess, not looked at yet:** the Stops list is built on the main thread. Android had the same kind of thing: all 24 000 stops sorted by distance
-  for the first 30 (`nearestStations`, shared/src/stopsSnapshot.ts, fixed 2026-12-24).
+- **Looked at (2026-12-24, 17:00):** the phone has no report of it: none of the app's since 2026-12-21, no memory report since 2026-12-03, and MetricKit gave
+  no past diagnostics. The reports of 2026-12-16, 18 and 21 are all the tapped reminder's (fixed, 47bf709); the one of 2026-12-11 is Metal's debug layer.
+- **Ruled out in the simulator:** building all nearby stops at once. At Deák tér the main thread was busy 0.95 s of 10 s with it and 1.12 s with a lazy list
+  (Home's own ticking included), so the lazy list was not kept.
+- **New:** `HangReports` keeps crashes and processor overuse too, not only hangs (before, a crash's diagnostics were thrown away).
+- **Next:** a Time Profiler recording on the phone itself, in Low Power Mode, while Routes, Stops and Home are tapped.
 - **Done when:** the cause is known from a report, Stops answers a tap at once in Low Power Mode, and tapping through the five tabs quickly right after a
   start doesn't close the app.
