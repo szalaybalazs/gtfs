@@ -22,6 +22,8 @@ export type Exit = {
   lon: number;
   /** "A"…"Z", or "" */
   label: string;
+  /** What BKK calls one without a letter ("Sütő utca"), or "" */
+  name: string;
   lift: boolean;
   /** GTFS wheelchair_boarding: 0 nobody says, 1 step-free, 2 not */
   wheelchair: number;
@@ -54,14 +56,16 @@ export type Exits = {
 /**
  * The letter of an entrance and whether it is a lift, from its name. Free text, so strict: only a name ending in one
  * bracket holding one letter A–Z gives a letter ("Kálvin tér [A]"), a bracket starting with "lift" a lift
- * ("Ecseri út [lift » M3 Újpest-Központ]"). Anything else has no letter.
+ * ("Ecseri út [lift » M3 Újpest-Központ]"). Anything else has no letter; then what stands in round brackets at the end names it
+ * ("Deák Ferenc tér (Sütő utca)"; owner, 2026-12-24), but not a line's direction ("» Mexikói út", "Köki felé, dél") or track numbers.
  */
-export function exitLabel(name: unknown): { label: string; lift: boolean } {
+export function exitLabel(name: unknown): { label: string; name: string; lift: boolean } {
   const text = typeof name === "string" ? name : "";
   const brackets = [...text.matchAll(/\[([^\[\]]*)\]/g)].map((m) => m[1].trim());
   const lift = brackets.some((b) => /^lift(\s|$)/i.test(b));
   const letter = brackets.length === 1 && /\]\s*$/.test(text) && /^[A-Z]$/.test(brackets[0]) ? brackets[0] : "";
-  return { label: letter, lift };
+  const place = !letter && !lift ? (/\(([^()]*)\)\s*$/.exec(text)?.[1] ?? "").replace(/\s+felé$/, "").trim() : "";
+  return { label: letter, name: /\p{L}{3}/u.test(place) && !/[»,]/.test(place) ? place : "", lift };
 }
 
 /** OpenStreetMap's `ref` as a letter: one of A–Z, else "" */
@@ -273,7 +277,7 @@ export function mergeOsmEntrances(x: Exits, osm: OsmEntrance[]) {
     }
     const s = x.stations[station];
     const number = x.exits.length;
-    x.exits.push({ id: `osm:${e.refBkk.trim() || `${e.lat7},${e.lon7}`}`, station, ...at(e), label: osmLetter(e.ref), lift: e.lift, wheelchair: wheelchairOf(e), osmOnly: true, node: e.node });
+    x.exits.push({ id: `osm:${e.refBkk.trim() || `${e.lat7},${e.lon7}`}`, station, ...at(e), label: osmLetter(e.ref), name: "", lift: e.lift, wheelchair: wheelchairOf(e), osmOnly: true, node: e.node });
     stats.added++;
     if (e.node >= 0) stats.addedAnchored++;
     // The platforms of the station's nearest BKK exit that leads to any
@@ -332,7 +336,7 @@ const WHEELCHAIR = 1, LIFT = 2, OSM_ONLY = 4, WHEELCHAIR_UNKNOWN = 8;
 /**
  * The file clients download (schedule/exits/<hash>.br, JSON; server/docs/schedule-format.md, "Exits"):
  * `{v: 1, stations: [[stationId, lat, lon, [exit…], [platform…], [change…]]…]}` with
- * exit `[dLat, dLon, label, flags]`, platform `[stopId, [[exit, out, in?]…], [[exit, [stopId…]]…]]`,
+ * exit `[dLat, dLon, label, flags, name?]`, platform `[stopId, [[exit, out, in?]…], [[exit, [stopId…]]…]]`,
  * change `[platform, platform, seconds, secondsBack?]`.
  * `keep`: the platforms to write (the stops clients have); `stationOf`: a stop's station in the stops snapshot;
  * `walks`: the walks measured from an exit, as `stopWalks` gave them for `stops` with `exitAccess`.
@@ -370,7 +374,7 @@ export function encodeExits(x: Exits, opts: { keep: (stopId: string) => boolean;
       if (e.station !== k) return;
       local.set(number, exits.length);
       const flags = (e.wheelchair === 1 ? WHEELCHAIR : 0) | (e.lift ? LIFT : 0) | (e.osmOnly ? OSM_ONLY : 0) | (e.wheelchair === 0 ? WHEELCHAIR_UNKNOWN : 0);
-      exits.push([Math.round((e.lat - lat) * 1e6), Math.round((e.lon - lon) * 1e6), e.label, flags]);
+      exits.push([Math.round((e.lat - lat) * 1e6), Math.round((e.lon - lon) * 1e6), e.label, flags, ...(e.name ? [e.name] : [])]);
       counts.exits++;
       if (e.osmOnly) counts.osmOnly++;
       if (e.label) counts.letters++;

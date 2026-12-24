@@ -15,6 +15,8 @@ struct JourneyExit: Codable, Hashable, Sendable {
     let index: Int
     /// One letter A–Z, or empty; a station can use a letter twice
     let label: String
+    /// Without a letter: the place BKK names it by ("Sütő utca"); nil: none
+    var name: String? = nil
     let lift: Bool
     let lat: Double
     let lon: Double
@@ -48,7 +50,7 @@ struct PlannerExits {
             var exits: [JourneyExit] = []
             for (i, e) in exitRows.enumerated() {
                 guard e.count >= 4, let dLat = (e[0] as? NSNumber)?.doubleValue, let dLon = (e[1] as? NSNumber)?.doubleValue, let flags = (e[3] as? NSNumber)?.intValue else { return nil }
-                exits.append(JourneyExit(station: n, index: i, label: e[2] as? String ?? "", lift: flags & 2 != 0, lat: lat + dLat / 1e6, lon: lon + dLon / 1e6))
+                exits.append(JourneyExit(station: n, index: i, label: e[2] as? String ?? "", name: e.count > 4 ? e[4] as? String : nil, lift: flags & 2 != 0, lat: lat + dLat / 1e6, lon: lon + dLon / 1e6))
             }
             var platforms: [Platform] = []
             for p in platformRows {

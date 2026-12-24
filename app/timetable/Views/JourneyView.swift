@@ -105,6 +105,14 @@ final class JourneyViewModel {
 }
 
 extension JourneyExit {
+    var isNamed: Bool { lift || !label.isEmpty || name != nil }
+    /// "Exit C", "Exit: Sütő utca", "Exit by lift", or just "Exit" (usePlanner.ts `exitName`)
+    func title(entering: Bool) -> String {
+        if lift { return entering ? tr("Entrance by lift") : tr("Exit by lift") }
+        if !label.isEmpty { return entering ? tr("Entrance \(label)") : tr("Exit \(label)") }
+        if let name { return entering ? tr("Entrance: \(name)") : tr("Exit: \(name)") }
+        return entering ? tr("Entrance") : tr("Exit")
+    }
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
 }
 
@@ -285,9 +293,7 @@ struct JourneyMap: View {
         walks.flatMap { i, w in
             [("out", w.fromExit, false), ("in", w.toExit, true)].compactMap { (end, exit, entering) -> MapLabel? in
                 exit.map { e in
-                    let name = e.lift ? (entering ? tr("Entrance by lift") : tr("Exit by lift"))
-                        : e.label.isEmpty ? (entering ? tr("Entrance") : tr("Exit")) : entering ? tr("Entrance \(e.label)") : tr("Exit \(e.label)")
-                    return MapLabel(id: "\(i)-\(end)", content: .exit(name), path: [e.coordinate], sides: entering ? [.right, .left, .below, .above] : [.left, .right, .below, .above], near: true)
+                    return MapLabel(id: "\(i)-\(end)", content: .exit(e.title(entering: entering)), path: [e.coordinate], sides: entering ? [.right, .left, .below, .above] : [.left, .right, .below, .above], near: true)
                 }
             }
         }
@@ -434,8 +440,7 @@ private struct WalkRow: View {
     /// The metro exits the walk uses: "Exit C" where it leaves a platform, "Entrance A" where it goes down to one (the same
     /// letters name both), "by lift" for a lift; nothing for an exit without a letter
     private var exits: [String] {
-        [walk.fromExit.flatMap { $0.lift ? tr("Exit by lift") : $0.label.isEmpty ? nil : tr("Exit \($0.label)") },
-         walk.toExit.flatMap { $0.lift ? tr("Entrance by lift") : $0.label.isEmpty ? nil : tr("Entrance \($0.label)") }].compactMap { $0 }
+        [walk.fromExit.flatMap { $0.isNamed ? $0.title(entering: false) : nil }, walk.toExit.flatMap { $0.isNamed ? $0.title(entering: true) : nil }].compactMap { $0 }
     }
 
     /// A solid chip says what it is, the sentence beside it is ordinary text: coloured text was hard to read (owner, style C)

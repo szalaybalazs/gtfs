@@ -199,7 +199,7 @@ JSON, small enough as it is (Nov 2026: 35.4 KB, 5.5 KB brotli; 273 exits, 581 pl
 
 ```
 {v: 1, stations: [[stationId, lat, lon, [exit…], [platform…], [change…]]…]}
-exit:     [dLat, dLon, label, flags]
+exit:     [dLat, dLon, label, flags, name?]
 platform: [stopId, [[exit, out, in?]…], [[exit, [stopId…]]…]]
 change:   [platform, platform, seconds, secondsBack?]
 ```
@@ -208,7 +208,8 @@ change:   [platform, platform, seconds, secondsBack?]
   platform, `""` if none; two entries may name the same one. `lat`, `lon` (degrees, 5 decimals) are only the origin of the
   exits' offsets.
 - **An exit**: its position is `lat + dLat / 1e6`, `lon + dLon / 1e6`. `label` is one letter `A`–`Z` or `""` (several exits
-  of a station can share a letter: Kőbánya-Kispest). `flags`: 1 step-free, 2 a lift, 4 only OpenStreetMap has it (its seconds
+  of a station can share a letter: Kőbánya-Kispest). `name` is there only without a letter, when BKK names the place
+  ("Deák Ferenc tér (Sütő utca)" → "Sütő utca"). `flags`: 1 step-free, 2 a lift, 4 only OpenStreetMap has it (its seconds
   are the station's usual ones, not its own), 8 nobody says whether it is step-free (when neither 1 nor 8 is set, it is not).
   An exit's number is its place in its station's list, from 0. An exit can be on no platform's list (BKK gives no way to
   it: Örs vezér tere A–E): it is only a place on the map.

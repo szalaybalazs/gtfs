@@ -3,7 +3,7 @@ import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { stationQuery } from '@gone/shared/mapData'
 import { boxWith, EXIT_ZOOM, journeyLabels, journeyShape, journeyStops, journeyStopSelection, usesRegional, type LabelPlaces, type LabelView } from '@gone/shared/planner/journeyMap'
-import { rideRoute } from '@gone/shared/planner/usePlanner'
+import { exitName, rideRoute } from '@gone/shared/planner/usePlanner'
 import { useWalkPaths } from '@gone/shared/planner/osmFootRouter'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { pathLines } from '@gone/shared/planner/ridePath'
@@ -118,7 +118,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; /** F
 
   const stops = useMemo(() => journeyStops({ journey, baseMs }), [journey, baseMs])
   const places = useRef<LabelPlaces>(new Map())
-  const labels = useMemo(() => (onClose && view ? journeyLabels({ journey, baseMs }, data.features, view, (n) => `${n} ${t('unit.min')}`, (e, entering) => (e.lift ? t(entering ? 'plan.entranceLift' : 'plan.exitLift') : e.label ? t(entering ? 'plan.entrance' : 'plan.exit', { letter: e.label }) : t(entering ? 'plan.entrancePlain' : 'plan.exitPlain')), places.current) : []), [!!onClose, journey, baseMs, data, view, t]) // eslint-disable-line react-hooks/exhaustive-deps
+  const labels = useMemo(() => (onClose && view ? journeyLabels({ journey, baseMs }, data.features, view, (n) => `${n} ${t('unit.min')}`, (e, entering) => exitName(t, e, entering), places.current) : []), [!!onClose, journey, baseMs, data, view, t]) // eslint-disable-line react-hooks/exhaustive-deps
   const fix = useLatestFix()
   const markers = useMemo<HtmlMarker[]>(() => {
     const big = !!onClose

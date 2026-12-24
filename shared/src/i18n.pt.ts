@@ -347,6 +347,8 @@ export const pt: Record<MessageKey, Message> = {
   'plan.walkMin': '{n} min a pé',
   'plan.exit': 'Saída {letter}',
   'plan.entrance': 'Entrada {letter}',
+  'plan.exitAt': 'Saída: {place}',
+  'plan.entranceAt': 'Entrada: {place}',
   'plan.exitPlain': 'Saída',
   'plan.entrancePlain': 'Entrada',
   'plan.exitLift': 'Saída de elevador',

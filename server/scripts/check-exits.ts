@@ -25,6 +25,9 @@ const names: [unknown, string, boolean][] = [
 ];
 check(names.every(([name, label, lift]) => exitLabel(name).label === label && exitLabel(name).lift === lift), `${names.length} entrance names give the letter and lift flag expected`);
 
+const places: [string, string][] = [["Deák Ferenc tér (Sütő utca)", "Sütő utca"], ["Újpest-Városkapu (Temesvári utca felé)", "Temesvári utca"], ["Népliget (Volánbusz)", "Volánbusz"], ["Oktogon (» Mexikói út)", ""], ["Forgách utca (Köki felé, dél)", ""], ["Kőbánya-Kispest (1-2)", ""], ["Kálvin tér [A]", ""], ["Rákóczi tér", ""]];
+check(places.every(([name, place]) => exitLabel(name).name === place), `${places.length} entrance names give the place expected`);
+
 // ---- A graph stored before the entrances were kept still decodes, without them
 {
   const tiny = { lat7: Int32Array.of(475000000, 475001000), lon7: Int32Array.of(190500000, 190501000), wayOff: Int32Array.of(0, 2), nodes: Int32Array.of(0, 1), entrances: [] };
@@ -58,13 +61,13 @@ check(manifest.exits.bytes < 15_000, `the exits file is under 15 KB (${manifest.
 check(file.v === 1, "version 1");
 
 // Decoded as the spec says
-type ExitRow = { lat: number; lon: number; label: string; flags: number };
+type ExitRow = { lat: number; lon: number; label: string; flags: number; name: string };
 type Link = { exit: number; out: number; in: number };
 type PlatformRow = { stopId: string; station: number; links: Link[]; walkExit: Map<string, number> };
 const stations: { id: string; exits: ExitRow[]; platforms: PlatformRow[]; changes: { a: string; b: string; ab: number; ba: number }[] }[] = [];
 const platforms = new Map<string, PlatformRow>();
 for (const [id, lat, lon, exits, plats, changes] of file.stations) {
-  const st = { id, exits: exits.map(([dLat, dLon, label, flags]: any[]) => ({ lat: lat + dLat / 1e6, lon: lon + dLon / 1e6, label, flags })), platforms: [] as PlatformRow[], changes: [] as any[] };
+  const st = { id, exits: exits.map(([dLat, dLon, label, flags, name]: any[]) => ({ lat: lat + dLat / 1e6, lon: lon + dLon / 1e6, label, flags, name: name ?? "" })), platforms: [] as PlatformRow[], changes: [] as any[] };
   for (const [stopId, links, walks] of plats) {
     const p: PlatformRow = { stopId, station: stations.length, links: links.map(([exit, out, back]: number[]) => ({ exit, out, in: back ?? out })), walkExit: new Map() };
     for (const [exit, ids] of walks) for (const other of ids) p.walkExit.set(other, exit);
@@ -117,6 +120,12 @@ for (const [name, stopId, letters, seconds] of [["Astoria", "F01018", "ABCDEFGHI
   const bare = p.links.filter((l) => !own[l.exit].label && !(own[l.exit].flags & LIFT));
   const has = [...new Set(p.links.map((l) => own[l.exit].label).filter(Boolean))].sort().join("");
   check(!bare.length && has === letters && (!seconds || p.links.every((l) => l.out >= seconds)), `${name}: exits ${has} and ${p.links.filter((l) => own[l.exit].flags & LIFT).length} lifts, no hall among them (${[...new Set(p.links.map((l) => l.out))].sort((a, b) => a - b).join(", ")} s)`);
+}
+
+// Deák Ferenc tér: five letters, and the exit without one by its street
+{
+  const p = platforms.get("F00960")!, own = p.links.map((l) => stations[p.station].exits[l.exit]);
+  check([..."ABCDE"].every((l) => own.some((e) => e.label === l)) && own.some((e) => !e.label && e.name === "Sütő utca"), `Deák Ferenc tér, M2: exits ${own.map((e) => e.label || e.name || (e.flags & LIFT ? "lift" : "?")).join(", ")}`);
 }
 
 // Corvin-negyed: BKK's letters stay, the difference is logged

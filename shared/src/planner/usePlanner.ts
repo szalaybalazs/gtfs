@@ -12,6 +12,7 @@ import { daySteps, networkSteps, stopsFromSnapshot, type Network, type PlanDelay
 import { journeyKey, leastS, liveDelays, planArriveBy, planJourneys, planLater, type Connection, type Journey, type LaterFrom, type PlanResult, type RideLeg, type WalkLeg } from './plan'
 import { listed, missesChange } from './live'
 import { decodeExits, type ExitsTable } from './exits'
+import type { ExitRef } from './exits'
 import { applyWalks, decodeWalks, fetchWalks, knownWalks, missingWalks, type WalkTable } from './walks'
 import type { PlanMode } from './places'
 
@@ -406,10 +407,15 @@ export const othersFrom = (t: TFunction, stop: string | undefined) =>
  * (the same letters name both), "by lift" for a lift; nothing for an exit without a letter. null: nothing to say.
  */
 export function exitText(t: TFunction, l: WalkLeg): string | null {
-  const out = !l.fromExit ? null : l.fromExit.lift ? t('plan.exitLift') : l.fromExit.label ? t('plan.exit', { letter: l.fromExit.label }) : null
-  const into = !l.toExit ? null : l.toExit.lift ? t('plan.entranceLift') : l.toExit.label ? t('plan.entrance', { letter: l.toExit.label }) : null
-  return [out, into].filter(Boolean).join(' · ') || null
+  const say = (e: ExitRef | null, entering: boolean) => (e && (e.lift || e.label || e.name) ? exitName(t, e, entering) : null)
+  return [say(l.fromExit, false), say(l.toExit, true)].filter(Boolean).join(' · ') || null
 }
+/** One exit, as the map names it: "Exit C", "Exit: Sütő utca", "Exit by lift", or just "Exit" */
+export const exitName = (t: TFunction, e: ExitRef, entering: boolean) =>
+  e.lift ? t(entering ? 'plan.entranceLift' : 'plan.exitLift')
+    : e.label ? t(entering ? 'plan.entrance' : 'plan.exit', { letter: e.label })
+    : e.name ? t(entering ? 'plan.entranceAt' : 'plan.exitAt', { place: e.name })
+    : t(entering ? 'plan.entrancePlain' : 'plan.exitPlain')
 
 export const isRisky = (c: Connection | null) => !!c && (!!c.hurry || c.fragile)
 /** A ride's line as badges want it (the text colour comes from the route table) */

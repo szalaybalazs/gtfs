@@ -107,7 +107,7 @@ function lines(baseMs: number, j: any): string[] {
       continue;
     }
     const c = l.connection;
-    const exit = (e: any) => (e ? `${e.station}.${e.index}.${e.label}${e.lift ? "*" : ""}` : "-");
+    const exit = (e: any) => (e ? `${e.station}.${e.index}.${e.label}${e.name}${e.lift ? "*" : ""}` : "-");
     out.push(["W", l.role, id(l.from), id(l.to), l.distanceM, l.durationS, unix(baseMs, l.start), ...(c ? [c.availableS, c.marginS, c.hurry?.needS ?? 0, c.hurry ? c.hurry.kmh.toFixed(1) : "-", +c.fragile, +c.missed, unix(baseMs, c.ifMissedArrival)] : ["-"]), l.stationS, l.minS, exit(l.fromExit), exit(l.toExit)].join("|"));
   }
   return out;

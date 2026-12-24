@@ -9,7 +9,7 @@ import { FOOTPATH_MAX_M, metres, type Network } from './network'
  */
 
 /** An exit of a metro station. `station`: the station's place in the file, `index`: the exit's place in its station's list */
-export type ExitRef = { station: number; index: number; label: string; lift: boolean; lat: number; lon: number; /** for `KnownWalks` */ key: string }
+export type ExitRef = { station: number; index: number; label: string; /** without a letter: the place BKK names it by ("Sütő utca"), or '' */ name: string; lift: boolean; lat: number; lon: number; /** for `KnownWalks` */ key: string }
 type Link = { exit: number; out: number; in: number }
 export type ExitsTable = {
   stations: {
@@ -28,14 +28,14 @@ export const exitKey = (lat: number, lon: number) => `exit:${Math.round(lat * 1e
 
 /** Throws when the file is not one this code reads */
 export function decodeExits(text: string): ExitsTable {
-  const doc = JSON.parse(text) as { v: number; stations: [string, number, number, [number, number, string, number][], [string, number[][], [number, string[]][]][], number[][]][] }
+  const doc = JSON.parse(text) as { v: number; stations: [string, number, number, [number, number, string, number, string?][], [string, number[][], [number, string[]][]][], number[][]][] }
   if (doc.v !== 1) throw new Error('exits: unknown version')
   return {
     stations: doc.stations.map(([id, lat, lon, exits, platforms, changes], station) => ({
       id,
-      exits: exits.map(([dLat, dLon, label, flags], index) => {
+      exits: exits.map(([dLat, dLon, label, flags, name], index) => {
         const la = lat + dLat / 1e6, lo = lon + dLon / 1e6
-        return { station, index, label: label ?? '', lift: (flags & LIFT) !== 0, lat: la, lon: lo, key: exitKey(la, lo) }
+        return { station, index, label: label ?? '', name: name ?? '', lift: (flags & LIFT) !== 0, lat: la, lon: lo, key: exitKey(la, lo) }
       }),
       platforms: platforms.map(([stopId, links, walks]) => ({
         stopId,

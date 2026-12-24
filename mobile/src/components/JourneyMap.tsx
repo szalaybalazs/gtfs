@@ -3,7 +3,7 @@ import { useT } from '@gone/shared/i18n'
 import { serviceDateOf, VEHICLES_FULL_ZOOM } from '@gone/shared/mapData'
 import type { ExitRef } from '@gone/shared/planner/exits'
 import { boxWith, EXIT_ZOOM, journeyLabels, journeyShape, journeyStops, journeyStopSelection, usesRegional, type LabelPlaces, type LabelView } from '@gone/shared/planner/journeyMap'
-import { rideRoute } from '@gone/shared/planner/usePlanner'
+import { exitName, rideRoute } from '@gone/shared/planner/usePlanner'
 import { useWalkPaths } from '@gone/shared/planner/osmFootRouter'
 import { pathLines } from '@gone/shared/planner/ridePath'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
@@ -90,8 +90,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
   }
 
   const stops = useMemo(() => journeyStops({ journey, baseMs }), [journey, baseMs])
-  const exitText = (e: ExitRef, entering: boolean) =>
-    e.lift ? t(entering ? 'plan.entranceLift' : 'plan.exitLift') : e.label ? t(entering ? 'plan.entrance' : 'plan.exit', { letter: e.label }) : t(entering ? 'plan.entrancePlain' : 'plan.exitPlain')
+  const exitText = (e: ExitRef, entering: boolean) => exitName(t, e, entering)
   const places = useRef<LabelPlaces>(new globalThis.Map())
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const labels = useMemo(() => (big && view ? journeyLabels({ journey, baseMs }, data.features, view, (n) => `${n} ${t('unit.min')}`, exitText, places.current) : []), [big, journey, baseMs, data, view, t])

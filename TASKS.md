@@ -939,6 +939,10 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   plan before and after. Parity 368/368 (four new cases: this morning on the 64).
 - **Left:** the change at Hűvösvölgy itself stays "risky" (about 2:30 to spare, under the 3 min).
 
+**2026-12-24, open:** with the walking graph (`WALK_GRAPH`), `dump-planner-cases.ts` stops at its own check of this: a journey
+still leaves the 64 at Bátori László utca (Községház utca → Nagyajtai utca, 09:31). Without the graph it passes. Not from the
+exit names: df501c3 fails the same way. With that check skipped, iOS and shared agree (436/436).
+
 ## T-71: Journey mode: start a journey and be guided through it
 
 - **Status:** web, Android and iOS built 2026-12-16 (not ridden yet); iOS warnings while the app sleeps built 2026-12-18, not seen on a phone
@@ -1419,6 +1423,11 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
   `check-exits.ts`; planner parity. (2) A marker with its letter on the maps: `JourneyView.swift`, `AppMapView.swift`, shared `journeyMap.ts`, both
   `JourneyMap.tsx`; platform to exit drawn fainter. (3) The street walk measured for the best 3 or 4 exits before one is chosen.
 - **Limits:** BKK's times to the exits are rough steps (90 s to every exit at Astoria); only timing on site makes them better.
+
+**2026-12-24 (owner: Deák needs it badly):** an exit without a letter is called by the place BKK names it by: "Exit: Sütő utca"
+at Deák Ferenc tér (A–E have letters). Eight exits at seven stations have such a name. The M1 platforms' own exits and the
+stations with one exit stay "Exit": BKK and OpenStreetMap have no name for them. Needs a server deploy and an import, a web
+deploy and a new APK.
 
 ## T-93: Which carriage and door to board on the metro
 - **Status:** doing (owner, 2026-12-24): the data is in (`MetroDoors.swift`, from the article below), the drawing is on the iPhone's journey page

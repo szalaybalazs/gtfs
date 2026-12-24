@@ -2274,6 +2274,23 @@
         }
       }
     },
+    "Entrance: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bejárat: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrada: %@"
+          }
+        }
+      }
+    },
     "Entrance by lift" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2338,6 +2355,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saída %@"
+          }
+        }
+      }
+    },
+    "Exit: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kijárat: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saída: %@"
           }
         }
       }

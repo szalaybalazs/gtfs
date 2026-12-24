@@ -52,7 +52,7 @@ func lines(_ j: Journey) -> [String] {
             if let c = w.connection {
                 f += [String(c.availableS), String(c.marginS), String(c.needS), c.needS > 0 ? String(format: "%.1f", c.hurryKmh) : "-", c.fragile ? "1" : "0", c.missed ? "1" : "0", unix(c.ifMissed)]
             } else { f.append("-") }
-            func exit(_ e: JourneyExit?) -> String { e.map { "\($0.station).\($0.index).\($0.label)\($0.lift ? "*" : "")" } ?? "-" }
+            func exit(_ e: JourneyExit?) -> String { e.map { "\($0.station).\($0.index).\($0.label)\($0.name ?? "")\($0.lift ? "*" : "")" } ?? "-" }
             f += [String(w.stationS), String(w.minS), exit(w.fromExit), exit(w.toExit)]
             out.append(f.joined(separator: "|"))
         }
