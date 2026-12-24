@@ -1,16 +1,17 @@
 import { parseAfter } from '@gone/shared/afterTime'
 import { intlLocale, useT, type MessageKey, type TFunction } from '@gone/shared/i18n'
-import { setPlanForm, setWalkKmh, usePlanForm, useWalkKmh, WALK_SPEEDS, type PlanEnd, type PlanMode, type PlanPlace, type WalkKmh } from '@gone/shared/planner/places'
+import { planFrom, setPlanForm, setWalkKmh, usePlanForm, useWalkKmh, WALK_SPEEDS, type PlanEnd, type PlanMode, type PlanPlace, type WalkKmh } from '@gone/shared/planner/places'
+import { storedTrip } from '@gone/shared/linesAndTrips'
 import { selectJourney, usePlanner } from '@gone/shared/planner/usePlanner'
 import { useActive } from '@gone/shared/platform'
 import { formatTime, localParts, TIME_ZONE } from '@gone/shared/time'
 import { useNow } from '@gone/shared/useTimetable'
 import { router } from 'expo-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from '../../../components/Text'
 import { TimeSheet } from '../../../components/AfterFilter'
-import { ChevronIcon, ClockIcon, LocationIcon, PinIcon, UpDownIcon } from '../../../components/Icons'
+import { BusIcon, ChevronIcon, ClockIcon, LocationIcon, PinIcon, UpDownIcon } from '../../../components/Icons'
 import JourneySummary from '../../../components/JourneySummary'
 import PickerSheet from '../../../components/PickerSheet'
 import PlacePicker from '../../../components/PlacePicker'
@@ -38,13 +39,25 @@ export default function Plan() {
   const c = useColors()
   const form = usePlanForm()
   const walkKmh = useWalkKmh()
-  const needsHere = form.from === 'here' || form.to === 'here'
+  const { vehicle } = form
+  const needsHere = (form.from === 'here' && !vehicle) || form.to === 'here'
   const geo = useGeolocation(needsHere)
   const here = geo.coords
   const resolve = (e: PlanEnd) => (e === 'here' ? (here ? { lat: here.lat, lon: here.lon, name: t('plan.myLocation') } : null) : e)
-  const { status, journeys, canLater, later } = usePlanner({ from: resolve(form.from), to: resolve(form.to), mode: form.mode, at: form.at, walkKmh, active: useActive() })
+  const { status, journeys, canLater, later } = usePlanner({ vehicle, from: resolve(form.from), to: resolve(form.to), mode: form.mode, at: form.at, walkKmh, active: useActive() })
   const now = useNow(15_000).getTime()
   const [picking, setPicking] = useState<'from' | 'to' | null>(null)
+  // Opened from a trip's page without a place to go
+  useEffect(() => {
+    if (!form.asksTo) return
+    setPlanForm({ asksTo: false })
+    setPicking('to')
+  }, [form.asksTo])
+  // A vehicle that has reached its end is nobody's start any more
+  useEffect(() => {
+    const end = vehicle && storedTrip({ tripId: vehicle.tripId, date: vehicle.serviceDate, routeId: vehicle.route.routeId })?.stops.at(-1)?.arrival
+    if (end && Date.parse(end) < now) setPlanForm({ vehicle: null, from: 'here' })
+  }, [vehicle, now])
   const [timeOpen, setTimeOpen] = useState(false)
   /** The time sheet's value so far; undefined: untouched, null: "Now" */
   const chosen = useRef<string | null | undefined>(undefined)
@@ -61,6 +74,7 @@ export default function Plan() {
 
   const endRow = (which: 'from' | 'to') => {
     const end = form[which]
+    const on = which === 'from' ? vehicle : null
     return (
       <Pressable
         onPress={() => setPicking(which)}
@@ -68,11 +82,11 @@ export default function Plan() {
         accessibilityRole="button"
         style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, ...ROW, paddingLeft: SPACE.gutter, paddingRight: SPACE.s, borderTopWidth: which === 'to' ? 0.5 : 0, borderTopColor: c.separator }}
       >
-        {end === 'here' ? <LocationIcon size={ICON.m} color={c.accent} /> : <PinIcon size={ICON.m} color={c.secondary} />}
+        {on ? <BusIcon size={ICON.m} color={c.accent} /> : end === 'here' ? <LocationIcon size={ICON.m} color={c.accent} /> : <PinIcon size={ICON.m} color={c.secondary} />}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ color: c.secondary, ...TYPE.note }}>{t(which === 'from' ? 'plan.from' : 'plan.to')}</Text>
-          <Text numberOfLines={1} style={{ color: end ? c.label : c.secondary, ...TYPE.row, fontWeight: '500' }}>
-            {end === 'here' ? t('plan.myLocation') : (end?.name ?? t('plan.choose'))}
+          <Text style={{ color: c.secondary, ...TYPE.note }}>{t(on ? 'aboard.vehicle' : which === 'from' ? 'plan.from' : 'plan.to')}</Text>
+          <Text numberOfLines={1} style={{ color: end || on ? c.label : c.secondary, ...TYPE.row, fontWeight: '500' }}>
+            {on ? [on.route.shortName, on.headsign].filter(Boolean).join(' · ') : end === 'here' ? t('plan.myLocation') : (end?.name ?? t('plan.choose'))}
           </Text>
         </View>
       </Pressable>
@@ -97,7 +111,7 @@ export default function Plan() {
           ? (geo.error ?? t('nearby.finding'))
           : t('plan.pickEnds')
         : status === 'done' && journeys.length === 0
-          ? t('plan.none')
+          ? t(vehicle ? 'aboard.noJourney' : 'plan.none')
           : null
 
   return (
@@ -109,12 +123,13 @@ export default function Plan() {
               {endRow('from')}
               {endRow('to')}
             </View>
-            <Pressable onPress={() => setPlanForm({ from: form.to, to: form.from })} accessibilityRole="button" accessibilityLabel={t('plan.swap')} hitSlop={6} style={({ pressed }) => ({ marginRight: SPACE.m, borderRadius: RADIUS.pill, padding: SPACE.s, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}>
+            <Pressable disabled={!!vehicle} onPress={() => setPlanForm({ from: form.to, to: form.from })} accessibilityRole="button" accessibilityLabel={t('plan.swap')} hitSlop={6} style={({ pressed }) => ({ marginRight: SPACE.m, borderRadius: RADIUS.pill, padding: SPACE.s, backgroundColor: c.fill, opacity: vehicle ? 0.3 : pressed ? 0.6 : 1 })}>
               <UpDownIcon size={ICON.m} color={c.label} />
             </Pressable>
           </View>
 
-          <View style={card}>
+          {/* (on a vehicle it is always now) */}
+          {!vehicle && <View style={card}>
             <Pressable onPress={() => setTimeOpen(!timeOpen)} android_ripple={{ color: c.fill }} accessibilityRole="button" accessibilityState={{ expanded: timeOpen }} style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.gutter, ...ROW }}>
               <ClockIcon size={ICON.m} color={c.secondary} />
               <Text numberOfLines={1} style={{ flex: 1, color: c.label, ...TYPE.row, fontWeight: '500' }}>
@@ -140,7 +155,7 @@ export default function Plan() {
                 {choice(t('plan.walkSpeed'), t(`plan.speed.${walkKmh}` as MessageKey), () => setSheet('speed'))}
               </View>
             )}
-          </View>
+          </View>}
 
           {message && <Text style={{ ...card, padding: SPACE.gutter, color: c.secondary, ...TYPE.body }}>{message}</Text>}
           {(status === 'loading' || status === 'planning') && (
@@ -183,7 +198,10 @@ export default function Plan() {
           here={here}
           chosen={form[picking] === 'here' ? null : (form[picking] as PlanPlace | null)}
           onClose={() => setPicking(null)}
+          onVehicle={picking === 'from' ? (v) => (planFrom(v), setPicking(null)) : undefined}
           onPick={(end) => {
+            if (picking === 'from') setPlanForm({ vehicle: null })
+            if (vehicle) return setPlanForm({ [picking]: end }), setPicking(null)
             // Picking what the other end already is swaps them
             const other = picking === 'from' ? 'to' : 'from'
             const o = form[other]

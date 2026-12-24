@@ -3,7 +3,7 @@ import { useT } from '@gone/shared/i18n'
 
 /**
  * What belongs to the page you are on, over it: the browser's own `<dialog>`, which brings Escape (Android's Back too), the focus and
- * the backdrop. In the middle on a wide screen, along the bottom on a phone; nothing to drag. Mount it to open; `onClose`
+ * the backdrop. In the middle, on a phone too (owner, 2026-12-24); nothing to drag. Mount it to open; `onClose`
  * is called once it has closed, however it was.
  */
 export default function Dialog({ label, title, wide, onClose, children }: {
@@ -43,7 +43,7 @@ export default function Dialog({ label, title, wide, onClose, children }: {
       onPointerDown={(e) => (outside.current = e.target === e.currentTarget)}
       onClick={(e) => e.target === e.currentTarget && outside.current && close()}
       // (flex, not open:flex: laid out from the start, so what is in it can scroll to its place as it mounts)
-      className={`dialog m-auto flex w-full flex-col overflow-hidden rounded-sheet border border-edge bg-canvas text-label shadow-2xl max-md:mb-0 max-md:max-w-none max-md:rounded-b-none ${title == null ? 'h-[min(56rem,calc(100dvh-4rem))] max-h-none max-w-[min(80rem,calc(100vw-4rem))]' : `max-h-[85dvh] ${wide ? 'max-w-xl' : 'max-w-md'}`}`}
+      className={`dialog m-auto flex w-full flex-col overflow-hidden rounded-sheet border border-edge bg-canvas text-label shadow-2xl ${title == null ? 'h-[min(56rem,calc(100dvh-4rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] max-h-none max-w-[min(80rem,calc(100vw-1.5rem))] md:max-w-[min(80rem,calc(100vw-4rem))]' : `max-h-[min(85dvh,calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] ${wide ? 'max-w-[min(36rem,calc(100vw-1.5rem))]' : 'max-w-[min(28rem,calc(100vw-1.5rem))]'}`}`}
     >
       {title == null ? (
         content
@@ -55,7 +55,7 @@ export default function Dialog({ label, title, wide, onClose, children }: {
           {t('common.done')}
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pb-[calc(env(safe-area-inset-bottom)+1rem)]">{content}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pb-4">{content}</div>
         </>
       )}
     </dialog>

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { LngLatBounds } from 'maplibre-gl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LngLatBoundsLike } from 'maplibre-gl'
-import { useLocation as useRouterLocation, useNavigate, useNavigationType } from 'react-router'
+import { useLocation as useRouterLocation, useNavigationType } from 'react-router'
 import { LayersThree } from '@mynaui/icons-react'
 import { CloseIcon, LocationIcon } from './Icons'
 
@@ -12,14 +12,14 @@ import StopInfoCard from './StopInfoCard'
 import MapCard from './MapCard'
 import VehicleInfoCard, { DelayStatus } from './VehicleInfoCard'
 import { latestDelay } from '@gone/shared/delay'
-import { tripProgress } from '@gone/shared/trip'
-import { useRegionalLines, useScheduleLines } from '@gone/shared/schedule/store'
+import { departingNote, tripProgress } from '@gone/shared/trip'
+import { useRegionalLines, useScheduleLines, useScheduleVia } from '@gone/shared/schedule/store'
 import { startCenter } from '@gone/shared/lastPosition'
 import { stationsNear, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, type NearbyStations, type TripDetails, type VehiclePosition, type Vehicles } from '@gone/shared/api'
 import { prefetchStation, prefetchTripPath, tripKey } from '@gone/shared/prefetch'
-import { BADGES_ZOOM, groupIcon, GROUPS_ZOOM, vehicleIcon } from '../lib/mapIcons'
-import { useVehicleDots, VEHICLE_DOTS } from '../lib/vehicleDots'
+import { groupIcon, vehicleIcon } from '../lib/mapIcons'
+import { STOP_BADGES, STOP_DOTS, STOP_LAYERS, stopFeature, useSprites, useVehicleLayer, VEHICLE_DOTS, VEHICLES } from '../lib/mapSprites'
 import {
   chosenKinds,
   chosenLines,
@@ -35,7 +35,6 @@ import {
   groupKey,
   stationQuery,
   stationsArea,
-  stopColor,
   zoomBand,
   stopSelection,
   vehiclesBox,
@@ -78,19 +77,6 @@ const viewOf = (map: GlMap): View => {
 }
 
 /** Stops further out than their markers: the same dots, smaller the more of the city is in view */
-const FAR_STOPS = [
-  {
-    id: 'far-stops',
-    type: 'circle' as const,
-    minzoom: GROUPS_ZOOM,
-    paint: {
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], GROUPS_ZOOM, 3, VEHICLES_FULL_ZOOM, 5.5],
-      'circle-color': ['get', 'color'],
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], GROUPS_ZOOM, 1, VEHICLES_FULL_ZOOM, 2],
-    },
-  },
-] as never[]
 
 /**
  * The transit map: stop groups / stops, live vehicles, your location. Used
@@ -130,14 +116,11 @@ export default function TransitMap({
   // The kinds of line ticked in the layers menu narrow the stops and vehicles too (none or all ticked: every kind)
   const kinds = useMemo(() => chosenKinds(layers.lines), [layers.lines])
   const [layersOpen, setLayersOpen] = useState(false)
-  const navigate = useNavigate()
   const [view, setView] = useState<View | null>(null)
   // Which zoom band the map is in (0 groups off, 1 groups, 2 single stops). Follows the zoom live, and only changes when a threshold is crossed.
   const [band, setBand] = useState(0)
   // Vehicles are dots: the stops are drawn on the map itself then (hundreds fit), only the selected one is a marker
   const [far, setFar] = useState(false)
-  // Badges follow the live zoom too (crossing BADGES_ZOOM mid-gesture starts the fade at once)
-  const [badgesLive, setBadgesLive] = useState(false)
   // Vehicles are drawn from VEHICLES_MIN_ZOOM (as small dots first, then full markers)
   const [vehHtml, setVehHtml] = useState(false)
   const [selectedStop, setSelectedStop] = useState<string | null>(restored?.selectedStop ?? null)
@@ -160,7 +143,6 @@ export default function TransitMap({
     setView(viewOf(map))
     setBand(zoomBand(map.getZoom()))
     setFar(map.getZoom() < VEHICLES_FULL_ZOOM)
-    setBadgesLive(map.getZoom() >= BADGES_ZOOM)
     setVehHtml(map.getZoom() >= VEHICLES_MIN_ZOOM)
     // Live zoom: the stop groups and single stops switch the moment the threshold is crossed, not when the gesture ends
     // Vehicles' size and number switch at VEHICLES_FULL_ZOOM through CSS variables on the map (no per-marker work)
@@ -179,7 +161,6 @@ export default function TransitMap({
       setVz()
       setBand(zoomBand(map.getZoom()))
       setFar(map.getZoom() < VEHICLES_FULL_ZOOM)
-      setBadgesLive(map.getZoom() >= BADGES_ZOOM)
       setVehHtml(map.getZoom() >= VEHICLES_MIN_ZOOM)
       if (performance.now() - viewAt > 200) {
         viewAt = performance.now()
@@ -304,7 +285,6 @@ export default function TransitMap({
 
   // Only the zoom thresholds matter for the icons, not the raw zoom (that would rebuild every icon on each zoom gesture)
   const stopsZoom = band >= 2
-  const badgesZoom = badgesLive
   // Markers only near the visible area (the query radius reaches well beyond the screen)
   const cull = useMemo(() => (view ? cullBounds(view.bounds) : null), [view])
 
@@ -318,48 +298,29 @@ export default function TransitMap({
       markers.push({ key: `stop:${s.stopId}`, at: [s.lon, s.lat], ...groupIcon({ name: s.name ?? s.stopId, routes }, true, sel), selected: sel, z: sel ? 1000 : 0 })
     }
     if (!enabled) return markers
+    // The selected one grows in place, over the one drawn on the map
     for (const station of shownGroups) {
-      const stops = placedStops(station)
-      if (stopsZoom && stops.length > 0) {
-        for (const s of stops) {
-          const sel = selectedStop === s.stopId
-          if (!sel && cull && !inBounds(cull, s.lat!, s.lon!)) continue
-          const routes = (s.routes ?? []).filter((r) => r != null)
-          markers.push({
-            key: `stop:${s.stopId}`,
-            at: [s.lon!, s.lat!],
-            ...groupIcon({ name: s.name ?? station.name, routes }, true, sel),
-            selected: sel,
-            z: sel ? 1000 : 0,
-            // The card only selects; the popup at the bottom is what opens the stop
-            onClick: () => (trackStop('stop', s.stopId, s.lat!, s.lon!), (tapped.current = [s.lon!, s.lat!]), setSelectedStop(s.stopId), setSelected(null)),
-          })
-        }
-      } else {
-        const sel = selectedStop === groupKey(station.stationId)
-        if (far && !sel) continue
-        if (!sel && cull && !inBounds(cull, station.lat, station.lon)) continue
-        markers.push({
-          key: `group:${station.stationId}`,
-          at: [station.lon, station.lat],
-          // First tap shows the card (or highlights it); tapping it again opens the stop
-          ...groupIcon(station, badgesZoom || sel, sel),
-          selected: sel,
-          z: sel ? 1000 : 0,
-          onClick: () => (trackStop('station', station.stationId, station.lat, station.lon), (tapped.current = [station.lon, station.lat]), setSelectedStop(groupKey(station.stationId)), setSelected(null)),
-        })
-      }
+      const stops = stopsZoom ? placedStops(station) : []
+      const own = stops.find((s) => s.stopId === selectedStop)
+      if (own) {
+        const routes = (own.routes ?? []).filter((r) => r != null)
+        markers.push({ key: `stop:${own.stopId}`, at: [own.lon!, own.lat!], ...groupIcon({ name: own.name ?? station.name, routes }, true, true), selected: true, instant: true, z: 1000 })
+      } else if (!stops.length && selectedStop === groupKey(station.stationId)) markers.push({ key: `group:${station.stationId}`, at: [station.lon, station.lat], ...groupIcon(station, true, true), selected: true, instant: true, z: 1000 })
     }
     return markers
-  }, [enabled, shownGroups, stopsZoom, badgesZoom, cull, selectedStop, navigate, only, far])
-  // (kept a little past where the markers take over, so nothing is missing while they fade in)
-  const farStops = useMemo<GeoJSON.FeatureCollection | null>(
-    () =>
-      enabled && far
-        ? { type: 'FeatureCollection', features: shownGroups.map((s) => ({ type: 'Feature', properties: { id: s.stationId, color: stopColor(s.routes) }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } })) }
-        : null,
-    [enabled, far, shownGroups],
-  )
+  }, [enabled, shownGroups, stopsZoom, selectedStop, only])
+  // Groups, or single stops with their own lines when zoomed in. Zoomed out all of them, just dots; closer those near the view
+  const drawnStops = useMemo<GeoJSON.FeatureCollection | null>(() => {
+    if (!enabled) return null
+    const features: GeoJSON.Feature[] = []
+    for (const g of shownGroups) {
+      const stops = stopsZoom ? placedStops(g) : []
+      if (!stops.length) {
+        if (far || !cull || inBounds(cull, g.lat, g.lon)) features.push(stopFeature({ id: g.stationId, kind: 'group', lat: g.lat, lon: g.lon, routes: g.routes }, !far))
+      } else for (const s of stops) if (!cull || inBounds(cull, s.lat!, s.lon!)) features.push(stopFeature({ id: s.stopId, kind: 'stop', lat: s.lat!, lon: s.lon!, routes: (s.routes ?? []).filter((r) => r != null) }, true))
+    }
+    return { type: 'FeatureCollection', features }
+  }, [enabled, shownGroups, stopsZoom, far, far ? null : cull])
 
 
   const me = useMemo<HtmlMarker[]>(
@@ -409,31 +370,38 @@ export default function TransitMap({
     },
   ])
 
-  useGeoJson(map, 'far-stops', farStops, FAR_STOPS)
-  // A tap on (or within a finger of) one of those
-  const farTap = useRef<(id: string, lon: number, lat: number, vehicle: boolean) => void>(() => {})
-  farTap.current = (id, lon, lat, vehicle) => {
-    if (vehicle) {
+  useSprites(map)
+  useGeoJson(map, 'map-stops', drawnStops, STOP_LAYERS)
+  // A tap on (or within a finger of) what the map draws
+  const tapDrawn = useRef<(id: string, lon: number, lat: number, kind: 'vehicle' | 'group' | 'stop') => void>(() => {})
+  tapDrawn.current = (id, lon, lat, kind) => {
+    if (kind === 'vehicle') {
       const v = vehicles.find((x) => x.id === id)
       if (v) tapVehicle(v)
-    } else (trackStop('station', id, lat, lon), (tapped.current = [lon, lat]), setSelectedStop(groupKey(id)), setSelected(null))
+      return
+    }
+    trackStop(kind === 'group' ? 'station' : 'stop', id, lat, lon)
+    tapped.current = [lon, lat]
+    setSelectedStop(kind === 'group' ? groupKey(id) : id)
+    setSelected(null)
   }
   useEffect(() => {
     if (!map || compact) return
-    // A vehicle before a stop, as it is drawn over it
-    const near = (p: { x: number; y: number }, r: number) => nearIn(VEHICLE_DOTS, p, r) ?? nearIn('far-stops', p, r)
-    const nearIn = (layer: string, p: { x: number; y: number }, r: number) => {
-      if (!map.getLayer(layer)) return null
-      const all = map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: [layer] })
+    // A vehicle before a stop, as it is drawn over it; a stop before the badges of another
+    const near = (p: { x: number; y: number }, r: number) => nearIn([VEHICLES, VEHICLE_DOTS], p, r) ?? nearIn([STOP_DOTS], p, r) ?? nearIn([STOP_BADGES], p, 2)
+    const nearIn = (layers: string[], p: { x: number; y: number }, r: number) => {
+      const there = layers.filter((l) => map.getLayer(l))
+      if (!there.length) return null
+      const all = map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: there })
       const d = (f: (typeof all)[number]) => { const q = map.project((f.geometry as GeoJSON.Point).coordinates as LngLat); return Math.hypot(q.x - p.x, q.y - p.y) }
       return all.sort((a, b) => d(a) - d(b))[0] ?? null
     }
     const onClick = (e: { point: { x: number; y: number } }) => {
       const f = tappedMarker() ? null : near(e.point, 12)
-      if (f) farTap.current(String(f.properties.id), ...((f.geometry as GeoJSON.Point).coordinates as [number, number]), f.layer.id === VEHICLE_DOTS)
+      if (f) tapDrawn.current(String(f.properties.id), ...((f.geometry as GeoJSON.Point).coordinates as [number, number]), (f.properties.kind as 'group' | 'stop' | undefined) ?? 'vehicle')
     }
     const onMove = (e: { point: { x: number; y: number } }) => {
-      map.getCanvas().style.cursor = map.getZoom() < VEHICLES_FULL_ZOOM && near(e.point, 6) ? 'pointer' : ''
+      if (!map.isMoving()) map.getCanvas().style.cursor = near(e.point, 6) ? 'pointer' : ''
     }
     map.on('click', onClick)
     map.on('mousemove', onMove)
@@ -462,28 +430,28 @@ export default function TransitMap({
     setSelected(v.id)
     setSelectedStop(null)
   }
-  // Zoomed out the map draws them, and only the selected one and the trip's own are markers
+  // The map draws them; only the selected one and the trip's own are markers
   const own = (v: (typeof shownVehicles)[number]) => v.id === selected || (!!trip && v.trip?.tripId === trip.tripId)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const dots = useMemo(() => (vehHtml ? shownVehicles.filter((v) => !own(v)) : []), [shownVehicles, vehHtml, selected, trip])
-  useVehicleDots(map, dots, far)
+  useVehicleLayer(map, dots)
   const vehicleMarkers = useMemo<HtmlMarker[]>(
     () =>
-      shownVehicles.filter((v) => (vehHtml && !far) || own(v)).map((v) => ({
+      shownVehicles.filter(own).map((v) => ({
         key: `veh:${v.id}`,
         at: [v.longitude, v.latitude],
         // The trip's own vehicle at full size at any zoom, so it stands out from the trip's stop dots
         ...vehicleIcon(v.trip?.route ?? null, v.bearing, !!trip && v.trip?.tripId === trip.tripId),
         selected: selected === v.id,
-        // (it takes over from its dot, or becomes one)
-        instant: far,
+        // (it takes over from the one the map drew)
+        instant: true,
         // Above every stop and label (a selected stop and a trip's stops included), so a vehicle fully covers what it's over
         z: selected === v.id ? 5000 : 4000,
         // First tap: details card. Tap the same vehicle again: open its trip.
         onClick: compact ? undefined : () => tapVehicle(v),
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shownVehicles, band, vehHtml, far, selected, compact, trip],
+    [shownVehicles, selected, compact, trip],
   )
 
   // The trip: its path as a line in the line's colour, its stops as dots with the time it gets there
@@ -692,9 +660,9 @@ export function SelectionCard({ vehicle: v, stop, onClose }: { vehicle?: Vehicle
       void prefetchTripPath(qc, tripId, serviceDate)
     }
   }, [qc, tripId, serviceDate])
-  // Where it goes next (its first stop, before it sets off)
   const stops = trip.data?.trip?.stops ?? []
-  const next = stops[tripProgress(stops, Date.now()).nextIndex]
+  const { started, finished } = tripProgress(stops, Date.now())
+  const via = useScheduleVia(tripId, serviceDate, trip.data?.trip?.stops, v?.trip?.route?.routeId)
   // The trip page reads the same query, so both show the same age; the map's own report covers the wait for it
   const reported = trip.data?.trip?.vehicle?.timestamp ?? v?.timestamp
   const age = reported ? Math.max(0, (Date.now() - new Date(reported).getTime()) / 1000) : null
@@ -727,19 +695,14 @@ export function SelectionCard({ vehicle: v, stop, onClose }: { vehicle?: Vehicle
         bare
         route={v.trip?.route}
         headsign={v.trip?.headsign}
-        // (its type is the title when it has no destination)
-        model={v.trip?.headsign ? null : v.vehicleModel}
-        via={null}
-        status={trip.data?.trip ? <DelayStatus delay={delay} /> : null}
+        // The same as at the top of the trip's page
+        model={trip.data?.trip?.vehicle?.vehicleModel ?? v.vehicleModel}
+        plate={trip.data?.trip?.vehicle?.vehicleLicensePlate ?? v.vehicleLicensePlate}
+        wheelchair={trip.data?.trip?.vehicle?.vehicleWheelchairAccessible}
+        via={via ?? null}
+        status={!stops.length ? null : finished ? <span className="text-secondary">{t('trip.past')}</span> : !started ? <span className="text-secondary">{departingNote(stops, Date.now(), t, formatTime)}</span> : <DelayStatus delay={delay} />}
         age={age}
       >
-        {next && (
-          <p className="mt-1.5 flex items-baseline gap-1.5 text-body text-secondary">
-            {t('card.nextStop')}
-            <span className="min-w-0 truncate font-medium text-label">{next.stop.name ?? next.stop.stopId}</span>
-            <span className="shrink-0 tabular-nums">{formatTime(new Date(next.arrival))}</span>
-          </p>
-        )}
         {age == null && <p className="mt-1.5 text-body text-secondary">{t('trip.positionUnknown')}</p>}
       </VehicleInfoCard>
     </MapCard>

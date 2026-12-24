@@ -7,7 +7,7 @@ import { CloseIcon } from './Icons'
 export default function MapCard({ onClose, action, children }: { onClose: () => void; action: { to: string; label: string } | null; children: ReactNode }) {
   const t = useT()
   return (
-    <section data-map-card className="map-card absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-20 rounded-card bg-surface p-gutter shadow-xl md:right-auto md:bottom-6 md:left-6 md:w-96">
+    <section data-map-card className="map-card absolute inset-x-3 bottom-3 z-20 rounded-card bg-surface p-gutter shadow-xl md:right-auto md:bottom-6 md:left-6 md:w-96">
       <button type="button" onClick={onClose} aria-label={t('card.close')} className="absolute top-2 right-2 rounded-full bg-fill p-2 hover:opacity-80 active:opacity-60">
         <CloseIcon className="h-4 w-4" />
       </button>

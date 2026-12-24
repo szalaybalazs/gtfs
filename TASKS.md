@@ -1228,7 +1228,7 @@ exit names: df501c3 fails the same way. With that check skipped, iOS and shared 
 ## T-81: Plan on from the vehicle you are on
 
 - **Status:** doing: steps 1 to 3 done (iPhone, 2026-12-24: the planner's start, and an icon in the trip page's top bar beside Follow, which goes with T-74). Left:
-  (4) "Other ways on" while riding, (5) web and Android
+  (4) "Other ways on" while riding. (5) Android has both since 2026-12-24 (`useVehicleFinder`, `OnBoardButton`, shared `vehicleMatch.ts`); not on the web (owner)
 - **Added:** 2026-12-23 (owner)
 - **Area:** `shared/src/planner/` (`raptor.ts`, `plan.ts`, `activeJourney.ts`) and its Swift copy `app/timetable/Models/Planner/`; the trip pages
   (`TripView.swift`, `web/src/pages/TripPage.tsx`, Android's `trip/[id].tsx`)

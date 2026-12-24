@@ -88,7 +88,8 @@ export function cullBounds(b: Bounds): Bounds {
   return { south: b.south - padLat, north: b.north + padLat, west: b.west - padLon, east: b.east + padLon }
 }
 
-const fixTime = (x: VehiclePosition) => Number(x.timestamp) || Date.parse(x.timestamp ?? '') || 0
+/** When a vehicle's position is from (ms; 0: not said) */
+export const fixTime = (x: VehiclePosition) => Number(x.timestamp) || Date.parse(x.timestamp ?? '') || 0
 
 /**
  * A vehicle never goes back in time: the query is cached per visible area, so panning or zooming back to an earlier area can

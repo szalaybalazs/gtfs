@@ -128,7 +128,8 @@ export default function Layout() {
       <JourneyBar />
       <nav
         aria-label={t('nav.mainMenu')}
-        className="border-t border-separator bg-canvas/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+        // (iOS works a blur out again with every frame of the moving map)
+        className={`border-t border-separator pb-[env(safe-area-inset-bottom)] md:hidden ${location.pathname === '/map' ? 'bg-canvas' : 'bg-canvas/85 backdrop-blur-xl'}`}
       >
         <ul className="mx-auto flex max-w-2xl">
           {TABS.map((tab) => (

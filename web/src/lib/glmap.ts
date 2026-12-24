@@ -1,7 +1,7 @@
 import maplibregl, { type GeoJSONSourceSpecification, type LayerSpecification, type LngLatBoundsLike, type Map as GlMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { BASEMAP_ATTRIBUTION, useBasemapStyle } from './basemap'
+import { useBasemapStyle } from './basemap'
 
 /**
  * Native MapLibre maps. Everything we draw (lines, outlines, stops, vehicles)
@@ -17,6 +17,30 @@ type Options = {
   bounds?: LngLatBoundsLike
   padding?: number | { top: number; right: number; bottom: number; left: number }
   interactive?: boolean
+}
+
+/**
+ * Who made the map stands open on the first map of a visit, and goes behind the small ⓘ after five seconds or once the map is moved, as
+ * OpenStreetMap's guidelines allow ("must still be able to find" it there); on later maps it starts there.
+ */
+let credited = false
+const CREDITS_MS = 5_000
+function credits(m: GlMap, interactive: boolean) {
+  const el = m.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-attrib')
+  if (!el) return
+  const fold = () => {
+    el.classList.remove('maplibregl-compact-show')
+    el.removeAttribute('open')
+  }
+  // MapLibre opens them when it first makes them compact: done here, so that it leaves them as they are
+  el.classList.add('maplibregl-compact')
+  if (credited || !interactive) return fold()
+  credited = true
+  el.classList.add('maplibregl-compact-show')
+  el.setAttribute('open', '')
+  const timer = setTimeout(fold, CREDITS_MS)
+  m.once('dragstart', () => (clearTimeout(timer), fold()))
+  m.once('remove', () => clearTimeout(timer))
 }
 
 /** Creates the map once the style has loaded; follows light/dark by swapping the style. */
@@ -51,12 +75,8 @@ export function useGlMap(container: RefObject<HTMLDivElement | null>, { center, 
       pixelRatio: Math.min(window.devicePixelRatio, 2),
     })
     m.touchZoomRotate.disableRotation()
-    m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: BASEMAP_ATTRIBUTION }), 'bottom-left')
-    // Credits start behind the small ⓘ button: MapLibre opens them only when it first makes them compact, so do that here, closed
-    const credits = m.getContainer().querySelector('.maplibregl-ctrl-attrib')
-    credits?.classList.add('maplibregl-compact')
-    credits?.classList.remove('maplibregl-compact-show')
-    credits?.removeAttribute('open')
+    m.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left')
+    credits(m, interactive)
     ref.current = m
     if (import.meta.env.DEV) (window as unknown as { __map?: GlMap }).__map = m
     m.on('load', () => {

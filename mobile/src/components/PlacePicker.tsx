@@ -1,7 +1,7 @@
 import { useT } from '@gone/shared/i18n'
 import { PICKER_STOPS } from '@gone/shared/lookAhead'
 import { PLACE_ROWS, pickerLayout, usePlaceSearch } from '@gone/shared/planner/placeSearch'
-import { addRecentPlace, useRecentPlaces, type PlanEnd, type PlanPlace } from '@gone/shared/planner/places'
+import { addRecentPlace, useRecentPlaces, type PlanEnd, type PlanPlace, type PlanVehicle } from '@gone/shared/planner/places'
 import type { Coords } from '@gone/shared/platform'
 import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react'
@@ -9,11 +9,12 @@ import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, View } from 'rea
 import { Text, TextInput } from './Text'
 import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
-import { ClockIcon, LocationIcon, MapIcon, PinIcon, SearchIcon } from './Icons'
+import { BusIcon, ClockIcon, LocationIcon, MapIcon, PinIcon, SearchIcon } from './Icons'
 import LineBadges from './LineBadges'
 import PointPicker from './PointPicker'
+import VehicleFinder from './VehicleFinder'
 
-type Props = { title: string; here: Coords | null; /** The place this end has now: the map opens there */ chosen: PlanPlace | null; onPick: (end: PlanEnd) => void; onClose: () => void }
+type Props = { title: string; here: Coords | null; /** The place this end has now: the map opens there */ chosen: PlanPlace | null; onPick: (end: PlanEnd) => void; /** The start: the vehicle you are on can be one (T-81) */ onVehicle?: (v: PlanVehicle) => void; onClose: () => void }
 
 /**
  * The choice of one end of a journey, in a sheet of the whole height: the device's position, places picked lately, addresses and places
@@ -27,7 +28,8 @@ export default function PlacePicker(props: Props) {
   )
 }
 
-function Places({ title, here, chosen, onPick }: Props) {
+function Places({ title, here, chosen, onPick, onVehicle }: Props) {
+  const [finding, setFinding] = useState(false)
   const t = useT()
   const c = useColors()
   const [text, setText] = useState('')
@@ -111,6 +113,7 @@ function Places({ title, here, chosen, onPick }: Props) {
       </View>
     </View>
   )
+  if (finding && onVehicle) return <VehicleFinder onPick={onVehicle} />
   return (
     <>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
@@ -143,6 +146,20 @@ function Places({ title, here, chosen, onPick }: Props) {
                 },
                 name(t('plan.onMap'), true),
               )}
+              {onVehicle &&
+                row(
+                  'vehicle',
+                  2,
+                  <BusIcon size={ICON.m} color={c.accent} />,
+                  () => {
+                    Keyboard.dismiss()
+                    setFinding(true)
+                  },
+                  <>
+                    {name(t('aboard.vehicle'), true)}
+                    <Text style={{ color: c.secondary, ...TYPE.note }}>{t('aboard.byPosition')}</Text>
+                  </>,
+                )}
               {recent.map((p, i) => row(`${p.stationId ?? ''}|${p.name}|${p.lat}|${p.lon}`, i + 2, <ClockIcon size={ICON.m} color={c.secondary} label={t('plan.recent')} />, () => pick(p), place(p)))}
             </View>
           )}

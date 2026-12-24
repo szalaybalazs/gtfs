@@ -54,6 +54,7 @@ import { BackHandler, Pressable, View, type NativeSyntheticEvent } from 'react-n
 import { Text } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
+import Credits from './map/Credits'
 import { tripStopFeatures } from '../lib/mapFeatures'
 import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
@@ -515,6 +516,7 @@ function TransitMap({
         </Map>
       )}
 
+      {!compact && <Credits bottom={8} />}
       {/* Top: ✕ for a map opened over a page, and a trip's "show everything" (none in the compact preview) */}
       {!compact && onClose && (
         <RoundButton onPress={onClose} label={t('map.close')} style={{ position: 'absolute', top: insets.top + 12, right: 12 }} c={c}>

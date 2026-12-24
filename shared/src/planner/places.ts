@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { RouteRef } from '../api'
 import { storage } from '../platform'
 
 /**
@@ -11,7 +12,9 @@ export type PlanPlace = { name: string; detail?: string; lat: number; lon: numbe
 /** 'here' = the device's position, resolved by the app when planning */
 export type PlanEnd = PlanPlace | 'here' | null
 export type PlanMode = 'now' | 'depart' | 'arrive'
-export type PlanForm = { from: PlanEnd; to: PlanEnd; mode: PlanMode; /** ms, for 'depart' and 'arrive' */ at: number | null }
+/** The vehicle you are on, as a journey's start (T-81) */
+export type PlanVehicle = { tripId: string; /** YYYY-MM-DD */ serviceDate: string; route: RouteRef; headsign: string | null }
+export type PlanForm = { /** in place of `from`, and always now (Android; iOS has its own) */ vehicle: PlanVehicle | null; /** the place to go is still to be asked for: the page opens its picker */ asksTo: boolean;  from: PlanEnd; to: PlanEnd; mode: PlanMode; /** ms, for 'depart' and 'arrive' */ at: number | null }
 
 const makeStore = <T,>(initial: () => T) => {
   let value: T | undefined
@@ -37,9 +40,14 @@ const makeStore = <T,>(initial: () => T) => {
 
 // ---- The form: kept for the visit, so coming back from a journey finds it as it was
 
-const form = makeStore<PlanForm>(() => ({ from: 'here', to: null, mode: 'now', at: null }))
+const form = makeStore<PlanForm>(() => ({ vehicle: null, asksTo: false, from: 'here', to: null, mode: 'now', at: null }))
 export const setPlanForm = (patch: Partial<PlanForm>) => form.set({ ...form.get(), ...patch })
 export const usePlanForm = () => form.use()
+/** From the vehicle you are on: now, to where the form already says, if that is a place */
+export function planFrom(vehicle: PlanVehicle) {
+  const to = form.get().to === 'here' ? null : form.get().to
+  setPlanForm({ vehicle, mode: 'now', at: null, to, asksTo: !to })
+}
 
 // ---- Walking speed (setting `walk-kmh`)
 

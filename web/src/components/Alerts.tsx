@@ -58,6 +58,8 @@ export default function Alerts({ routeIds, stopIds = [] }: { routeIds: string[];
   if (alerts.length === 0) return null
   const { ongoing, planned } = splitAlerts(alerts)
   const only = alerts.length === 1 ? alerts[0] : null
+  // Which lines it is about
+  const lines = [...new Map(alerts.flatMap((a) => a.routes).map((r) => [r.routeId, r])).values()]
   // Counted only when both kinds are there, or all are still to come
   const later = planned.length > 0 && (only ? t('alerts.planned') : t('alerts.morePlanned', { n: planned.length }))
   return (
@@ -69,6 +71,14 @@ export default function Alerts({ routeIds, stopIds = [] }: { routeIds: string[];
         className="alert-card flex min-h-11 w-full items-center gap-2 rounded-card px-gutter list-row text-left hover:opacity-90 active:opacity-80"
       >
         <Sign />
+        {/* (at a big stop they would push the title out) */}
+        {lines.length > 0 && lines.length <= 3 && (
+          <span className="flex shrink-0 items-center gap-1">
+            {lines.map((r) => (
+              <RouteBadge key={r.routeId} route={r} fit />
+            ))}
+          </span>
+        )}
         <span className="min-w-0 flex-1 truncate text-body font-semibold">{only ? only.header : `${t('alerts.title')} · ${alerts.length}`}</span>
         {later && <span className="shrink-0 text-note opacity-70">{later}</span>}
         <ChevronIcon className={`h-4 w-4 shrink-0 opacity-50 transition-transform ${only ? '' : expanded ? '-rotate-90' : 'rotate-90'}`} />

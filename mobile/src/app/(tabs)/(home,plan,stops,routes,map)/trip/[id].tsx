@@ -40,6 +40,7 @@ import EarlierStops, { Arriving, TripLine } from '../../../../components/Earlier
 import CategoryIcon from '../../../../components/CategoryIcon'
 import FollowButton from '../../../../components/FollowButton'
 import Header from '../../../../components/Header'
+import OnBoardButton from '../../../../components/OnBoardButton'
 import { ChevronIcon } from '../../../../components/Icons'
 import TransitMap, { type TripOverlay } from '../../../../components/TransitMap'
 import VehicleInfoCard, { DelayStatus } from '../../../../components/VehicleInfoCard'
@@ -172,7 +173,16 @@ export default function TripScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <Header trailing={trip && !finished && <FollowButton trip={trip} from={from} to={to} />} />
+      <Header
+        trailing={
+          trip && !finished && (
+            <>
+              {started && Date.parse(stops[0].departure) <= now.getTime() && <OnBoardButton trip={trip} />}
+              <FollowButton trip={trip} from={from} to={to} />
+            </>
+          )
+        }
+      />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}

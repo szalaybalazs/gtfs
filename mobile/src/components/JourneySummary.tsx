@@ -21,7 +21,10 @@ export default function JourneySummary({ planned, now, chosen, onward, struck }:
   const { journey: j, baseMs } = planned
   const first = j.legs.find((l): l is RideLeg => l.kind === 'ride')
   const shown = j.legs.filter((l) => l.kind === 'ride' || l.durationS >= 120 || l.role === 'direct')
-  const inMin = now == null ? null : Math.floor((baseMs + j.departure * 1000 - now) / 60_000)
+  // Planned from the vehicle you are on: from now on, not from the stop it left last, and there is nothing to leave for
+  const riding = !onward && !!first?.caught
+  const leaves = riding ? Math.max(j.departure, ((now ?? Date.now()) - baseMs) / 1000) : j.departure
+  const inMin = now == null || riding ? null : Math.floor((baseMs + j.departure * 1000 - now) / 60_000)
   const warning = journeyWarning(j)
   const third = [
     inMin == null ? null : inMin <= 0 ? t('plan.leaveNow') : t('plan.leaveIn', { n: inMin }),
@@ -35,9 +38,9 @@ export default function JourneySummary({ planned, now, chosen, onward, struck }:
     <View style={{ gap: SPACE.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: SPACE.m }}>
         <Text style={{ flexShrink: 1, color: struck ? c.secondary : c.label, textDecorationLine: struck ? 'line-through' : 'none', ...TYPE.title, fontVariant: ['tabular-nums'] }}>
-          {clock(baseMs, j.departure)} – {clock(baseMs, j.arrival)}
+          {clock(baseMs, leaves)} – {clock(baseMs, j.arrival)}
         </Text>
-        <Text style={{ color: c.secondary, ...TYPE.row }}>{durationText(t, j.arrival - j.departure)}</Text>
+        <Text style={{ color: c.secondary, ...TYPE.row }}>{durationText(t, j.arrival - leaves)}</Text>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.xs, rowGap: SPACE.xs }}>
         {shown.map((l, i) => (
@@ -54,7 +57,16 @@ export default function JourneySummary({ planned, now, chosen, onward, struck }:
           </Fragment>
         ))}
       </View>
-      {first && (
+      {first && riding && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs }}>
+          <Text numberOfLines={1} style={{ flexShrink: 1, color: c.secondary, ...TYPE.body }}>
+            {t('follow.getOffAt')} <Text style={{ color: c.label, ...TYPE.body, fontWeight: '600' }}>{first.to.name}</Text>
+          </Text>
+          <Text style={{ color: toneOf(c, rideStatus(first, 'arr')), ...TYPE.body, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{clock(baseMs, first.arr)}</Text>
+          {first.live && <LiveIcon size={ICON.xs} color={toneOf(c, rideStatus(first, 'arr'))} label={t('plan.liveTimes')} />}
+        </View>
+      )}
+      {first && !riding && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs }}>
             <Text style={{ color: tone, ...TYPE.body, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{clock(baseMs, first.dep)}</Text>

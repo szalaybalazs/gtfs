@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { localDate } from '../schedule/engine'
+import { EMPTY_REALTIME, localDate } from '../schedule/engine'
 import { realtimeNow } from '../schedule/realtime'
 import { scheduleEngine, scheduleExits, scheduleWalks, storedScheduleLoaded, useSchedule } from '../schedule/store'
 import { snapshotStation, useStopsSnapshot, type SnapshotStation } from '../stopsSnapshot'
@@ -14,7 +14,9 @@ import { listed, missesChange } from './live'
 import { decodeExits, type ExitsTable } from './exits'
 import type { ExitRef } from './exits'
 import { applyWalks, decodeWalks, fetchWalks, knownWalks, missingWalks, type WalkTable } from './walks'
-import type { PlanMode } from './places'
+import type { PlanMode, PlanVehicle } from './places'
+import { caughtRide } from './journeyMode'
+import { scheduleTrip } from '../schedule/routes'
 
 /**
  * The journey planner wired to the app's data (web and Android; no DOM): the offline schedule and the stops snapshot give the
@@ -29,7 +31,7 @@ import type { PlanMode } from './places'
 export type PlannedJourney = { key: string; baseMs: number; journey: Journey }
 /** `stationId`: a stop picked as an end; any of its platforms is there */
 export type Point = { lat: number; lon: number; name?: string; stationId?: string; /** one platform: you stand there */ stopId?: string }
-export type PlannerQuery = { from: Point | null; to: Point | null; mode: PlanMode; at: number | null; walkKmh: number; /** false pauses the 30 s refresh */ active: boolean }
+export type PlannerQuery = { /** the vehicle you are on, in place of `from` (T-81) */ vehicle?: PlanVehicle | null; from: Point | null; to: Point | null; mode: PlanMode; at: number | null; walkKmh: number; /** false pauses the 30 s refresh */ active: boolean }
 
 const REFRESH_MS = 30_000
 /** Live delays are asked for when leaving within this long */
@@ -147,7 +149,22 @@ export function moreJourneys(net: NonNullable<ReturnType<typeof network>>, { fro
   return { ...f, extra: [...f.extra, ...listOf(more)], later: more.last, ended: more.ended }
 }
 
-export function usePlanner(q: PlannerQuery) {
+/** The stops a vehicle calls at. Not those passed over an hour ago: they say nothing of where it is */
+function stopsAhead(net: NonNullable<ReturnType<typeof network>>, v: PlanVehicle): string[] {
+  const trip = scheduleTrip(net.net.data, net.book, EMPTY_REALTIME, { tripId: v.tripId, serviceDate: v.serviceDate, routeId: v.route.routeId, stopId: null })
+  return (trip?.calls ?? []).filter((c) => c.departure > Date.now() - 3_600_000).map((c) => c.stopId)
+}
+/** You are on its first ride, whatever the feed says of the stop it left; and it starts there, with no minute to spare before */
+function riding(p: PlannedJourney): PlannedJourney {
+  const journey = caughtRide(p.journey, 1), ride = journey.legs[1]
+  return { ...p, journey: ride?.kind === 'ride' ? { ...journey, departure: ride.dep } : journey }
+}
+/** The first plan from a vehicle doesn't wait longer than this for its real times: it is made again with them */
+const ABOARD_WAIT_MS = 2_500
+
+export function usePlanner(given: PlannerQuery) {
+  // (from a vehicle the start isn't used: the plan begins at the stop it left last)
+  const q = given.vehicle ? { ...given, from: { lat: 0, lon: 0 }, mode: 'now' as const, at: null } : given
   const schedule = useSchedule()
   const { stations } = useStopsSnapshot()
   const [storedChecked, setStoredChecked] = useState(false)
@@ -168,7 +185,7 @@ export function usePlanner(q: PlannerQuery) {
 
   // Rounded to about 10 m: a new GPS fix a few steps away ("My location" as an end) is the same question, not a new plan
   const near = (n: number) => Math.round(n * 1e4)
-  const key = q.from && q.to ? [near(q.from.lat), near(q.from.lon), near(q.to.lat), near(q.to.lon), q.from.stationId, q.to.stationId, q.mode, q.mode === 'now' ? '' : q.at, q.walkKmh, schedule.version].join('|') : null
+  const key = q.from && q.to ? [q.vehicle?.tripId, q.vehicle?.serviceDate, near(q.from.lat), near(q.from.lon), near(q.to.lat), near(q.to.lon), q.from.stationId, q.to.stationId, q.mode, q.mode === 'now' ? '' : q.at, q.walkKmh, schedule.version].join('|') : null
   const [found, setFound] = useState<Found | null>(null)
   const latest = useRef({ q, found, live: null as Live })
   latest.current.q = q
@@ -192,9 +209,11 @@ export function usePlanner(q: PlannerQuery) {
     if (!net || !key) return
     let stale = false
     let filling: ReturnType<typeof setTimeout> | undefined
-    const id = setTimeout(() => {
-      const { from, to, mode, at, walkKmh } = latest.current.q
+    const start = () => {
+      if (stale) return
+      const { vehicle, from, to, mode, at, walkKmh } = latest.current.q
       if (!from || !to) return
+      const ahead = vehicle ? stopsAhead(net, vehicle) : []
       plannedAt.current = Date.now()
       const when = mode === 'now' || at == null ? Date.now() : at
       const plan = (live: Live) => {
@@ -202,8 +221,8 @@ export function usePlanner(q: PlannerQuery) {
         return listOf(
           mode === 'arrive'
             ? planArriveBy(net.net, net.book, { ...ends, arriveBy: when, now: Date.now() })
-            : planJourneys(net.net, net.book, { ...ends, departAt: when, delays: live }),
-        )
+            : planJourneys(net.net, net.book, { ...ends, departAt: when, delays: live, aboard: vehicle && { routeId: vehicle.route.routeId, tripId: vehicle.tripId, serviceDate: vehicle.serviceDate } }),
+        ).map((p) => (vehicle ? riding(p) : p))
       }
       // (arrive-by is planned from the timetable alone)
       const wantsLive = mode !== 'arrive' && Math.abs(when - Date.now()) < LIVE_WITHIN_MS
@@ -219,7 +238,8 @@ export function usePlanner(q: PlannerQuery) {
         setFound(f)
       }
       // Not everyone leaves this minute: a few more without asking, one search at a time, the first list being on the screen
-      const wantsMore = (f: Found) => mode !== 'arrive' && !f.ended && withRides(f.first).length > 0 && f.first.length + f.extra.length < AT_LEAST
+      // (from a vehicle there is no later: it is this one)
+      const wantsMore = (f: Found) => !vehicle && mode !== 'arrive' && !f.ended && withRides(f.first).length > 0 && f.first.length + f.extra.length < AT_LEAST
       const fill = () => {
         clearTimeout(filling)
         filling = setTimeout(() => {
@@ -250,7 +270,7 @@ export function usePlanner(q: PlannerQuery) {
       }
       // A refresh starts from the times already at hand, so they don't flip back to the schedule in between
       const old = latest.current.found
-      const before = wantsLive && old?.key === key ? stopsOf([...old.first, ...old.extra]) : []
+      const before = [...new Set([...ahead, ...(wantsLive && old?.key === key ? stopsOf([...old.first, ...old.extra]) : [])])].sort()
       latest.current.live = liveFor(before, old?.first ?? [], latest.current.live)
       const shown = show(plan(latest.current.live))
       // The walks at the ends, measured: planned again with them (twice at most: the second plan may use other stops)
@@ -283,6 +303,13 @@ export function usePlanner(q: PlannerQuery) {
         })
       }
       follow(shown, before, 3)
+    }
+    const id = setTimeout(() => {
+      const { vehicle } = latest.current.q
+      // On a vehicle its own real times come first: where it is, and when it gets to each stop ahead, decide everything
+      const pending = vehicle && latest.current.found?.key !== key ? realtimeNow(stopsAhead(net, vehicle).sort()).pending : null
+      if (pending) void Promise.race([pending, new Promise((r) => setTimeout(r, ABOARD_WAIT_MS))]).then(start, start)
+      else start()
     }, 0)
     return () => {
       stale = true
@@ -306,7 +333,7 @@ export function usePlanner(q: PlannerQuery) {
     status: !net ? (schedule.ready || !storedChecked || schedule.busy ? ('loading' as const) : ('missing' as const)) : !key ? ('idle' as const) : !current ? ('planning' as const) : ('done' as const),
     journeys: current ? [...current.first, ...current.extra.filter((p) => !firstKeys.has(p.key))] : [],
     /** Whether "Later" can still add something */
-    canLater: !!current && q.mode !== 'arrive' && !current.ended && current.first.some((p) => p.journey.rides > 0),
+    canLater: !!current && !q.vehicle && q.mode !== 'arrive' && !current.ended && current.first.some((p) => p.journey.rides > 0),
     later,
   }
 }

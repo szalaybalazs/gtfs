@@ -16,6 +16,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Text, View, type NativeSyntheticEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
+import Credits from './map/Credits'
 import { walkDots } from '../lib/mapFeatures'
 import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
@@ -202,6 +203,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           <You at={geo.coords} still={!big} />
         </Map>
       )}
+      {big && <Credits top={insets.top + 12} />}
       {big && (
         <RoundButton onPress={onClose!} label={t('map.close')} style={{ position: 'absolute', top: insets.top + 12, right: 12 }} c={c}>
           <CloseIcon size={ICON.m} color={c.label} />

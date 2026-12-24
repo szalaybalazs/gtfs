@@ -243,7 +243,7 @@ button:not(:disabled),
 /* No sideways page scroll while a page slides in */
 html, body { overflow-x: clip; }
 
-/* Dialogs (components/Dialog.tsx): they appear in place on a wide screen, rise from the bottom edge on a phone */
+/* Dialogs (components/Dialog.tsx): they appear in place */
 .dialog { animation: dialog-in 160ms ease-out; }
 .dialog::backdrop { background: rgb(0 0 0 / 0.35); animation: backdrop-in 160ms ease-out; }
 @keyframes dialog-in {
@@ -251,12 +251,6 @@ html, body { overflow-x: clip; }
 }
 @keyframes backdrop-in {
   from { opacity: 0; }
-}
-@media (max-width: 767px) {
-  .dialog { animation: dialog-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-}
-@keyframes dialog-up {
-  from { transform: translateY(100%); }
 }
 @media (prefers-reduced-motion: reduce) {
   .dialog, .dialog::backdrop { animation: none; }
@@ -332,12 +326,12 @@ html:has(dialog[open]) { overflow: hidden; }
   }
 }
 
-/* The map's credits button: small and quiet (the credits themselves have to be there), and readable in the dark */
-.maplibregl-ctrl-attrib.maplibregl-compact { margin: 6px; min-height: 20px; background: transparent !important; color: var(--color-secondary); }
-.maplibregl-ctrl-attrib.maplibregl-compact-show { background: var(--color-surface) !important; }
-.maplibregl-ctrl-attrib a { color: inherit; }
-.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button { width: 20px; height: 20px; background: transparent !important; opacity: 0.45; }
+/* The map's credits: a small quiet button, readable in both themes, as they are once open */
+.maplibregl-ctrl-attrib.maplibregl-compact { margin: 0 0 12px 12px !important; max-width: calc(100vw - 6.5rem); min-height: 24px; background: transparent !important; color: var(--color-label) !important; font: 500 11px/16px system-ui; }
+.maplibregl-ctrl-attrib.maplibregl-compact-show { background: var(--color-surface) !important; padding: 4px 8px 4px 30px !important; border-radius: 12px; }
+.maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button { inset: 0 auto auto 0; width: 24px; height: 24px; background: transparent !important; }
+.maplibregl-ctrl-attrib a { color: inherit !important; text-decoration: underline; }
 .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button::before {
-  content: 'i'; display: block; box-sizing: border-box; width: 16px; height: 16px; margin: 2px; border: 1.25px solid var(--color-label); border-radius: 50%;
-  color: var(--color-label); font: 600 10px/13px system-ui; text-align: center;
+  content: 'i'; display: block; box-sizing: border-box; width: 18px; height: 18px; margin: 3px; border: 1.25px solid var(--color-label); border-radius: 50%; opacity: 0.6;
+  background: var(--color-surface); color: var(--color-label); font: 600 11px/15px system-ui; text-align: center;
 }
