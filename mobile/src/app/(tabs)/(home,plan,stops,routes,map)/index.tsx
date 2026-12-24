@@ -7,7 +7,7 @@ import { useSchedule } from '@gone/shared/schedule/store'
 import { useNearbyStations } from '@gone/shared/useNearbyStops'
 import { useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, BackHandler, Linking, Pressable, View, type ViewStyle } from 'react-native'
 import Animated, { useAnimatedRef, useAnimatedStyle, useReducedMotion, withTiming, type SharedValue } from 'react-native-reanimated'
 import { Text } from '../../../components/Text'
@@ -20,6 +20,7 @@ import ReorderList from '../../../components/ReorderList'
 import { Message, Screen, Section } from '../../../components/Screen'
 import StationRow from '../../../components/StationRow'
 import TabChips from '../../../components/TabChips'
+import { Turn } from '../../../lib/useActive'
 import { markFresh } from '../../../platform'
 import { ICON, RADIUS, SPACE, TYPE, useColors } from '../../../theme'
 
@@ -147,7 +148,13 @@ export default function Home() {
           />
         </View>
       ) : (
-        <View style={{ gap: SPACE.m }}>{shown.map((f) => (f.kind === 'badges' ? <LinesCard key={f.id} routes={f.routes} /> : <FavoriteCard key={f.id} fav={f} />))}</View>
+        <View style={{ gap: SPACE.m }}>
+          {shown.map((f, i) => (
+            <Turn key={f.id} at={i}>
+              {f.kind === 'badges' ? <LinesCard routes={f.routes} /> : <LiveCard fav={f} />}
+            </Turn>
+          ))}
+        </View>
       )}
       {nearby && <NearbyStops refreshes={refreshes} />}
       {/* The selected tab's chip in edit mode (iOS: its menu) */}
@@ -189,6 +196,9 @@ export default function Home() {
     </Screen>
   )
 }
+
+/** Drawn again only when it changes itself, not with the page */
+const LiveCard = memo(FavoriteCard)
 
 /** How much narrower than the page's cards an edit-mode card is on each side, and the room its cell keeps for the badges */
 const EDIT_INSET = 8

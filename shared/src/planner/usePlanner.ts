@@ -7,13 +7,14 @@ import { hungarianLine, hungarianStop, shortened, type Case } from '../hungarian
 import type { TFunction } from '../i18n'
 import { shortNames } from '../shortNames'
 import { realtimeStatus } from '../realtimeStatus'
-import { finish, inSlices, type Steps } from '../slices'
+import { inSlices, type Steps } from '../slices'
+import { minGraphSteps } from './bounds'
 import { daySteps, networkSteps, stopsFromSnapshot, type Network, type PlanDelays } from './network'
-import { journeyKey, leastS, liveDelays, planArriveBy, planJourneys, planLater, type Connection, type Journey, type LaterFrom, type PlanResult, type RideLeg, type WalkLeg } from './plan'
+import { journeyKey, leastS, liveDelays, arriveBySteps, laterSteps, planSteps, type Connection, type Journey, type LaterFrom, type PlanResult, type RideLeg, type WalkLeg } from './plan'
 import { listed, missesChange } from './live'
 import { decodeExits, type ExitsTable } from './exits'
 import type { ExitRef } from './exits'
-import { applyWalks, decodeWalks, fetchWalks, knownWalks, missingWalks, type WalkTable } from './walks'
+import { decodeWalksSteps, fetchWalks, knownWalks, missingWalks, walkSteps, type WalkTable } from './walks'
 import type { PlanMode, PlanVehicle } from './places'
 import { caughtRide } from './journeyMode'
 import { scheduleTrip } from '../schedule/routes'
@@ -42,16 +43,34 @@ const AT_LEAST = 4
 const FILL_AFTER_MS = 50
 
 /** The network, whole or (`steps`) being built by `useWarmPlanner` */
-let cache: { data: unknown; stations: unknown; net: Network | null; steps: Steps<Network> } | null = null
+let cache: { data: unknown; stations: unknown; net: Network | null; steps: Steps<Network>; building?: Promise<Network | null> } | null = null
 function planned(engine: NonNullable<ReturnType<typeof scheduleEngine>>, stations: SnapshotStation[]) {
   if (cache?.data !== engine.data || cache.stations !== stations) cache = { data: engine.data, stations, net: null, steps: plannerSteps(engine.data, stations) }
   return cache
 }
-export function network(stations: SnapshotStation[]) {
+export type Planner = { net: Network; book: NonNullable<ReturnType<typeof scheduleEngine>>['book'] }
+/** The network if it is there already; never waits */
+export function networkNow(stations: SnapshotStation[]): Planner | null {
+  const engine = scheduleEngine()
+  const net = engine && stations.length ? planned(engine, stations).net : null
+  return net && { net, book: engine!.book }
+}
+/** The network, built in slices when it isn't there: 7 s of work on a weak phone, and done in one go it froze every tap (2026-12-24) */
+export async function networkSoon(stations: SnapshotStation[]): Promise<Planner | null> {
   const engine = scheduleEngine()
   if (!engine || !stations.length) return null
   const c = planned(engine, stations)
-  return { net: (c.net ??= finish(c.steps)), book: engine.book }
+  if (!c.net) {
+    // (given up once newer data has taken its place: whoever waits then gets that one's)
+    c.building ??= inSlices(c.steps, () => cache === c).then((net) => (c.net ??= net))
+    try {
+      await c.building
+    } catch (e) {
+      if (cache === c) cache = null
+      throw e
+    }
+  }
+  return c.net && { net: c.net, book: engine.book }
 }
 
 function* plannerSteps(data: Network['data'], stations: SnapshotStation[]): Steps<Network> {
@@ -62,25 +81,27 @@ function* plannerSteps(data: Network['data'], stations: SnapshotStation[]): Step
   let walks: WalkTable | null = null, exits: ExitsTable | null = null
   try {
     const file = scheduleWalks()
-    if (file) walks = decodeWalks(new Uint8Array(file))
+    if (file) walks = yield* decodeWalksSteps(new Uint8Array(file))
   } catch {
     walks = null
   }
   try {
     const file = scheduleExits()
     if (file) exits = decodeExits(new TextDecoder().decode(file))
+    yield
   } catch {
     exits = null
   }
   try {
-    applyWalks(net, walks, exits)
+    yield* walkSteps(net, walks, exits)
   } catch {
     // (exits that don't fit the schedule: without them)
     net = yield* networkSteps(data, stops)
-    if (walks) applyWalks(net, walks)
+    if (walks) yield* walkSteps(net, walks)
   }
   // Today's timetable now, not on the first query
   yield* daySteps(net, localDate(Date.now()))
+  yield* minGraphSteps(net)
   return net
 }
 
@@ -121,17 +142,8 @@ export function useWarmPlanner(afterMs = 4_000) {
   const { stations } = useStopsSnapshot()
   useEffect(() => {
     if (!schedule.ready || !stations.length) return
-    let gone = false
-    const id = setTimeout(() => {
-      const engine = scheduleEngine()
-      if (!engine) return
-      const c = planned(engine, stations)
-      if (!c.net) void inSlices(c.steps, () => !gone && cache === c && !c.net).then((net) => (c.net ??= net), () => cache === c && (cache = null))
-    }, afterMs)
-    return () => {
-      gone = true
-      clearTimeout(id)
-    }
+    const id = setTimeout(() => void networkSoon(stations).catch(() => {}), afterMs)
+    return () => clearTimeout(id)
   }, [schedule.ready, schedule.version, stations, afterMs])
 }
 
@@ -140,17 +152,17 @@ export type Found = { key: string; at: number; first: PlannedJourney[]; extra: P
 const withRides = (l: PlannedJourney[]) => l.filter((p) => p.journey.rides > 0)
 
 /** The next journeys ("Later", plan.ts `planLater`): on from the last such search, or from the first list */
-export function moreJourneys(net: NonNullable<ReturnType<typeof network>>, { from, to, walkKmh }: PlannerQuery, f: Found, live: PlanDelays | null): Found {
+export function* moreSteps(net: Planner, { from, to, walkKmh }: PlannerQuery, f: Found, live: PlanDelays | null): Steps<Found> {
   if (!from || !to) return f
   const seen = new Set([...f.first, ...f.extra].map((p) => p.key))
   // (a first list that has moved on past it, as "now" does with time, starts it again)
   const last = f.later && f.later.at >= f.at ? f.later : { at: f.at, departures: withRides(f.first).filter((p) => p.journey.kind !== 'hurry').map(departMs) }
-  const more = planLater(net.net, net.book, { ...endsOf(net.net, from, to, walkKmh), delays: live }, last, seen)
+  const more = yield* laterSteps(net.net, net.book, { ...endsOf(net.net, from, to, walkKmh), delays: live }, last, seen)
   return { ...f, extra: [...f.extra, ...listOf(more)], later: more.last, ended: more.ended }
 }
 
 /** The stops a vehicle calls at. Not those passed over an hour ago: they say nothing of where it is */
-function stopsAhead(net: NonNullable<ReturnType<typeof network>>, v: PlanVehicle): string[] {
+function stopsAhead(net: Planner, v: PlanVehicle): string[] {
   const trip = scheduleTrip(net.net.data, net.book, EMPTY_REALTIME, { tripId: v.tripId, serviceDate: v.serviceDate, routeId: v.route.routeId, stopId: null })
   return (trip?.calls ?? []).filter((c) => c.departure > Date.now() - 3_600_000).map((c) => c.stopId)
 }
@@ -176,11 +188,12 @@ export function usePlanner(given: PlannerQuery) {
     }
   }, [])
 
-  const [net, setNet] = useState<ReturnType<typeof network>>(null)
+  const [net, setNet] = useState<Planner | null>(null)
   useEffect(() => {
     if (!schedule.ready || !stations.length) return
-    const id = setTimeout(() => setNet(network(stations)), 0)
-    return () => clearTimeout(id)
+    let on = true
+    void networkSoon(stations).then((n) => on && setNet(n), () => {})
+    return () => void (on = false)
   }, [schedule.ready, schedule.version, stations])
 
   // Rounded to about 10 m: a new GPS fix a few steps away ("My location" as an end) is the same question, not a new plan
@@ -216,13 +229,18 @@ export function usePlanner(given: PlannerQuery) {
       const ahead = vehicle ? stopsAhead(net, vehicle) : []
       plannedAt.current = Date.now()
       const when = mode === 'now' || at == null ? Date.now() : at
-      const plan = (live: Live) => {
+      // One search at a time, each in slices: the sheet closes and the placeholders are drawn while it runs
+      let last: Promise<void> = Promise.resolve()
+      const inTurn = (job: () => Promise<void>) => void (last = last.then(() => (stale ? undefined : job())).catch(() => {}))
+      const plan = async (live: Live) => {
         const ends = endsOf(net.net, from, to, walkKmh)
-        return listOf(
+        const found = await inSlices(
           mode === 'arrive'
-            ? planArriveBy(net.net, net.book, { ...ends, arriveBy: when, now: Date.now() })
-            : planJourneys(net.net, net.book, { ...ends, departAt: when, delays: live, aboard: vehicle && { routeId: vehicle.route.routeId, tripId: vehicle.tripId, serviceDate: vehicle.serviceDate } }),
-        ).map((p) => (vehicle ? riding(p) : p))
+            ? arriveBySteps(net.net, net.book, { ...ends, arriveBy: when, now: Date.now() })
+            : planSteps(net.net, net.book, { ...ends, departAt: when, delays: live, aboard: vehicle && { routeId: vehicle.route.routeId, tripId: vehicle.tripId, serviceDate: vehicle.serviceDate } }),
+          () => !stale,
+        )
+        return found && listOf(found).map((p) => (vehicle ? riding(p) : p))
       }
       // (arrive-by is planned from the timetable alone)
       const wantsLive = mode !== 'arrive' && Math.abs(when - Date.now()) < LIVE_WITHIN_MS
@@ -242,20 +260,26 @@ export function usePlanner(given: PlannerQuery) {
       const wantsMore = (f: Found) => !vehicle && mode !== 'arrive' && !f.ended && withRides(f.first).length > 0 && f.first.length + f.extra.length < AT_LEAST
       const fill = () => {
         clearTimeout(filling)
-        filling = setTimeout(() => {
-          const f = latest.current.found
-          if (stale || !f || f.key !== key || !wantsMore(f)) return
-          const more = moreJourneys(net, latest.current.q, f, latest.current.live)
-          put({ ...more, extra: fresh(more.extra) })
-          if (wantsMore(more)) return fill()
-          // The real times of those added, when they come
-          const added = stopsOf(more.extra)
-          if (wantsLive && added.length)
-            void realtimeNow(added).pending?.then(() => {
-              const now = latest.current.found
-              if (!stale && now?.key === key) put({ ...now, extra: fresh(now.extra) })
-            })
-        }, FILL_AFTER_MS)
+        filling = setTimeout(
+          () =>
+            inTurn(async () => {
+              const f = latest.current.found
+              if (!f || f.key !== key || !wantsMore(f)) return
+              const more = await inSlices(moreSteps(net, latest.current.q, f, latest.current.live), () => !stale)
+              // (changed meanwhile, by "Later": that has its own)
+              if (!more || latest.current.found !== f) return
+              put({ ...more, extra: fresh(more.extra) })
+              if (wantsMore(more)) return fill()
+              // The real times of those added, when they come
+              const added = stopsOf(more.extra)
+              if (wantsLive && added.length)
+                void realtimeNow(added).pending?.then(() => {
+                  const now = latest.current.found
+                  if (!stale && now?.key === key) put({ ...now, extra: fresh(now.extra) })
+                })
+            }),
+          FILL_AFTER_MS,
+        )
       }
       const show = (planned: PlannedJourney[]) => {
         const old = latest.current.found?.key === key ? latest.current.found : null
@@ -272,19 +296,19 @@ export function usePlanner(given: PlannerQuery) {
       const old = latest.current.found
       const before = [...new Set([...ahead, ...(wantsLive && old?.key === key ? stopsOf([...old.first, ...old.extra]) : [])])].sort()
       latest.current.live = liveFor(before, old?.first ?? [], latest.current.live)
-      const shown = show(plan(latest.current.live))
       // The walks at the ends, measured: planned again with them (twice at most: the second plan may use other stops)
       const measure = (list: PlannedJourney[], rounds: number) => {
         const need = missingWalks(list.map((p) => p.journey), net?.net)
         if (!need.length) return
         void fetchWalks(need).then((learnt) => {
           if (stale || !learnt) return
-          const again = show(plan(latest.current.live))
-          if (rounds > 1) measure(again, rounds - 1)
+          inTurn(async () => {
+            const again = await plan(latest.current.live)
+            if (again && rounds > 1) measure(show(again), rounds - 1)
+            else if (again) show(again)
+          })
         })
       }
-      measure(shown, 2)
-      if (!wantsLive) return
       // The real times at the stops the list uses, then planned with them: a vehicle running early or late changes what can
       // be caught. That plan may use other stops, whose times are asked for in turn (those already known stay in)
       const follow = (list: PlannedJourney[], asked: string[], rounds: number) => {
@@ -292,17 +316,26 @@ export function usePlanner(given: PlannerQuery) {
         if (!stops.length) return
         const { pending } = realtimeNow(stops)
         if (!pending && stops.join() === asked.join()) return
-        void (pending ?? Promise.resolve()).then(() => {
-          if (stale) return
-          const live = liveFor(stops, list, latest.current.live)
-          // (nothing newer than what the list was planned with)
-          if (!live || live === latest.current.live) return
-          latest.current.live = live
-          const again = show(plan(live))
-          if (rounds > 1) follow(again, stops, rounds - 1)
-        })
+        void (pending ?? Promise.resolve()).then(() =>
+          inTurn(async () => {
+            const live = liveFor(stops, list, latest.current.live)
+            // (nothing newer than what the list was planned with)
+            if (!live || live === latest.current.live) return
+            latest.current.live = live
+            const again = await plan(live)
+            if (!again) return
+            const shown = show(again)
+            if (rounds > 1) follow(shown, stops, rounds - 1)
+          }),
+        )
       }
-      follow(shown, before, 3)
+      inTurn(async () => {
+        const found = await plan(latest.current.live)
+        if (!found) return
+        const shown = show(found)
+        measure(shown, 2)
+        if (wantsLive) follow(shown, before, 3)
+      })
     }
     const id = setTimeout(() => {
       const { vehicle } = latest.current.q
@@ -319,12 +352,21 @@ export function usePlanner(given: PlannerQuery) {
   }, [net, key, tick])
 
   const current = found && found.key === key ? found : null
+  const looking = useRef(false)
   const later = useCallback(() => {
     const f = latest.current.found
-    if (!net || !f) return
-    setFound((latest.current.found = moreJourneys(net, latest.current.q, f, latest.current.live)))
-    // For the real times of those added
-    setTick((n) => n + 1)
+    if (!net || !f || looking.current) return
+    looking.current = true
+    void inSlices(moreSteps(net, latest.current.q, f, latest.current.live), () => latest.current.found?.key === f.key)
+      .then((more) => {
+        if (!more || latest.current.found?.key !== f.key) return
+        // (the first list may have been brought up to date meanwhile)
+        const first = latest.current.found.first
+        setFound((latest.current.found = { ...more, first }))
+        // For the real times of those added
+        setTick((n) => n + 1)
+      })
+      .finally(() => (looking.current = false))
   }, [net])
 
   const firstKeys = new Set(current?.first.map((p) => p.key))

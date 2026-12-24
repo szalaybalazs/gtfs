@@ -3,7 +3,7 @@ import type { Category } from '@gone/shared/categories'
 import { useT } from '@gone/shared/i18n'
 import { BEST_MATCHES, linesUrl, useRoutesList } from '@gone/shared/routesList'
 import { router } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native'
 import { Text, TextInput } from '../../../components/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -13,9 +13,10 @@ import { CloseIcon, SearchIcon } from '../../../components/Icons'
 import RouteBadge from '../../../components/RouteBadge'
 import RouteTile from '../../../components/RouteTile'
 import { Message } from '../../../components/Screen'
+import { TILE_GAP, tiles } from '../../../lib/tiles'
 import { ICON, RADIUS, SPACE, TYPE, useColors } from '../../../theme'
 
-const GAP = 8
+const GAP = TILE_GAP
 /** Tiles at least this wide, as many per row as fit (web: minmax(4.5rem, 1fr)) */
 const MIN_TILE = 72
 
@@ -37,15 +38,16 @@ export default function Routes() {
   const [categoryKey, setCategoryKey] = useState<CategoryKey | null>(null)
   const [selected, setSelected] = useState<RouteSummary[]>([])
   const selecting = selected.length > 0
-  const toggle = (route: RouteSummary) =>
-    setSelected((list) => (list.some((r) => r.routeId === route.routeId) ? list.filter((r) => r.routeId !== route.routeId) : [...list, route]))
+  const toggle = useCallback(
+    (route: RouteSummary) => setSelected((list) => (list.some((r) => r.routeId === route.routeId) ? list.filter((r) => r.routeId !== route.routeId) : [...list, route])),
+    [],
+  )
 
   // Every line, cut to the chosen type and the search, and grouped in BKK's order: shared routesList.ts
   const { all: allRoutes, query, pending, error, routes, groups, searching } = useRoutesList(search, categoryKey)
 
   const inner = width - 2 * SPACE.gutter
-  const cols = Math.max(1, Math.floor((inner + GAP) / (MIN_TILE + GAP)))
-  const tileWidth = (inner - GAP * (cols - 1)) / cols
+  const { cols, width: tileWidth } = tiles(inner, MIN_TILE)
 
   // The grid as rows of tiles, so the list only draws what is on screen
   const items = useMemo(() => {
@@ -124,6 +126,10 @@ export default function Routes() {
         data={items}
         keyExtractor={(item) => item.key}
         extraData={selected}
+        // The first screen; the rest follows in small steps, so a tap gets through
+        initialNumToRender={14}
+        maxToRenderPerBatch={6}
+        windowSize={9}
         ListHeaderComponent={header}
         ListFooterComponent={footer}
         contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: selecting ? 112 : 32 }}
@@ -140,7 +146,7 @@ export default function Routes() {
                   width={tileWidth}
                   selecting={selecting}
                   selected={selected.some((s) => s.routeId === r.routeId)}
-                  onSelect={() => toggle(r)}
+                  onSelect={toggle}
                   onCanvas
                 />
               ))}

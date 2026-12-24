@@ -5,7 +5,7 @@ import { BASEMAP_STYLE_URL, recolourStyle } from '@gone/shared/basemapStyle'
 /**
  * Basemap: OpenFreeMap's "Liberty" style, recoloured for light/dark (palettes and recolouring in
  * `@gone/shared/basemapStyle`); this file only fetches it and follows the browser's theme.
- * Its credits (OpenFreeMap, OpenMapTiles, OpenStreetMap, each with its link) come with its tiles: MapLibre shows them by itself.
+ * Its credits are drawn by `credits` in glmap.ts.
  */
 let base: Promise<StyleSpecification> | null = null
 /** One recoloured style object per theme, so re-renders never hand MapLibre a "new" style mid-load */

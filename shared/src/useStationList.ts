@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { gql, STATIONS_QUERY, type Station, type StationsPage } from './api'
 import { platform } from './platform'
 import { score } from './search'
-import { searchStations, stationsNear, useStopsSnapshot } from './stopsSnapshot'
+import { nearestStations, searchStations, stationCount, useStopsSnapshot } from './stopsSnapshot'
 import { rank } from './usage'
 
 const PAGE_SIZE = 30
@@ -22,15 +22,16 @@ export function useStationList(search: string) {
   const local = snapshot.ready
   const location = platform().useGeolocation(true)
   const here = location.coords
-  const localList = useMemo((): { station: Station; distance?: number }[] => {
-    if (!local) return []
-    if (!debounced && here) return stationsNear(here.lat, here.lon, Infinity)
-    return searchStations(debounced).map((station) => ({ station }))
-  }, [local, debounced, here])
-  // Not listed alphabetically first only to jump to nearest once you're found
-  const locating = local && !debounced && !here && location.loading
   const [shown, setShown] = useState(PAGE_SIZE)
   useEffect(() => setShown(PAGE_SIZE), [debounced])
+  const localList = useMemo((): { station: Station; distance?: number }[] => {
+    if (!local) return []
+    if (!debounced && here) return nearestStations(here.lat, here.lon, shown)
+    return searchStations(debounced).map((station) => ({ station }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [local, debounced, here, debounced || !here ? 0 : shown, snapshot.stations])
+  // Not listed alphabetically first only to jump to nearest once you're found
+  const locating = local && !debounced && !here && location.loading
 
   const query = useInfiniteQuery({
     queryKey: ['stations', debounced],
@@ -49,7 +50,7 @@ export function useStationList(search: string) {
 
   // The snapshot holds every stop group: hand it out a screenful at a time
   const stations: { station: Station; distance?: number }[] = locating ? [] : local ? localList.slice(0, shown) : apiStations.map((station) => ({ station }))
-  const hasNextPage = local ? shown < localList.length : !!query.hasNextPage
+  const hasNextPage = local ? shown < (!debounced && here ? stationCount() : localList.length) : !!query.hasNextPage
   const isFetchingNextPage = !local && query.isFetchingNextPage
   const fetchNextPage = () => (local ? setShown((n) => n + PAGE_SIZE) : void query.fetchNextPage())
   return {

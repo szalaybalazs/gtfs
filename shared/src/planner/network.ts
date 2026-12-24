@@ -455,10 +455,11 @@ export function* daySteps(net: Network, date: string): Steps<Timetable> {
  * The (cached) timetable of a service day; at most three days are kept. With `delays`: that day around them, built once
  * for all the plans that share them, and only the delayed routes anew.
  */
-export function timetableFor(net: Network, date: string, delays?: PlanDelays | null): Timetable {
-  const tt = finish(daySteps(net, date))
+export const timetableFor = (net: Network, date: string, delays?: PlanDelays | null): Timetable => finish(timetableForSteps(net, date, delays))
+export function* timetableForSteps(net: Network, date: string, delays?: PlanDelays | null): Steps<Timetable> {
+  const tt = yield* daySteps(net, date)
   if (!delays) return tt
   let live = delays.days.get(date)
-  if (!live) delays.days.set(date, (live = buildTimetable(net, date, delays, tt)))
+  if (!live) delays.days.set(date, (live = yield* timetableSteps(net, date, delays, tt)))
   return live
 }

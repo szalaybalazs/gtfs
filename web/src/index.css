@@ -326,12 +326,10 @@ html:has(dialog[open]) { overflow: hidden; }
   }
 }
 
-/* The map's credits: a small quiet button, readable in both themes, as they are once open */
-.maplibregl-ctrl-attrib.maplibregl-compact { margin: 0 0 12px 12px !important; max-width: calc(100vw - 6.5rem); min-height: 24px; background: transparent !important; color: var(--color-label) !important; font: 500 11px/16px system-ui; }
-.maplibregl-ctrl-attrib.maplibregl-compact-show { background: var(--color-surface) !important; padding: 4px 8px 4px 30px !important; border-radius: 12px; }
-.maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button { inset: 0 auto auto 0; width: 24px; height: 24px; background: transparent !important; }
-.maplibregl-ctrl-attrib a { color: inherit !important; text-decoration: underline; }
-.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button::before {
-  content: 'i'; display: block; box-sizing: border-box; width: 18px; height: 18px; margin: 3px; border: 1.25px solid var(--color-label); border-radius: 50%; opacity: 0.6;
-  background: var(--color-surface); color: var(--color-label); font: 600 11px/15px system-ui; text-align: center;
-}
+/* The map's credits (lib/glmap.ts): small words on the map itself, their links in a little card */
+.map-credits { position: absolute; left: 8px; bottom: 4px; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; font: 500 10px/14px system-ui; color: var(--color-label); }
+.map-credits > button, .map-credits > span { padding: 6px 4px; opacity: 0.62; text-shadow: 0 0 2px var(--color-surface), 0 0 2px var(--color-surface); }
+.map-credits > button { pointer-events: auto; cursor: pointer; }
+.map-credits > div:not([hidden]) { pointer-events: auto; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--color-surface); box-shadow: 0 2px 12px rgb(0 0 0 / 0.2); }
+.map-credits a { padding: 10px 14px; font: 500 14px/20px system-ui; color: var(--color-accent); }
+.map-credits a + a { border-top: 0.5px solid var(--color-separator); }

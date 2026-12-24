@@ -10,6 +10,7 @@ import { Text } from './Text'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
+import Credits from './map/Credits'
 import { useGeolocation } from '../lib/useGeolocation'
 import { ICON, SPACE, TYPE, useColors } from '../theme'
 import { LocationIcon } from './Icons'
@@ -109,14 +110,14 @@ export default function PointPicker({ title, start, onPick, onClose }: { title: 
             <Text style={{ color: c.accent, ...TYPE.row, fontWeight: '600' }}>OK</Text>
           </Pressable>
         </View>
-        <View style={{ flex: 1, overflow: 'hidden', backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
+        <View style={{ flex: 1, overflow: 'hidden', backgroundColor: dark ? '#242528' : '#f7f7ef' }}>
           {mapStyle && (
             <Map
               style={{ flex: 1 }}
               mapStyle={mapStyle}
               logo={false}
               compass={false}
-              attributionPosition={{ bottom: 8 + insets.bottom, left: 8 }}
+              attribution={false}
               touchPitch={false}
               onRegionIsChanging={onMoving}
               onRegionDidChange={onRest}
@@ -125,6 +126,7 @@ export default function PointPicker({ title, start, onPick, onClose }: { title: 
               {geo.coords && <NativeUserLocation />}
             </Map>
           )}
+          <Credits bottom={SPACE.xs + insets.bottom} />
           <Pin lifted={moving} color={c.accent} />
           <RoundButton onPress={locate} label={t('map.showMyLocation')} style={{ position: 'absolute', right: 16, bottom: 16 + insets.bottom }} c={c}>
             <LocationIcon filled={!!geo.coords} size={ICON.m} color={c.accent} style={{ opacity: geo.loading ? 0.5 : 1 }} />

@@ -1,5 +1,6 @@
 import { routeTrips } from '../schedule/decode'
 import { DETOUR, FOOTPATH_MAX_M, type Csr, type Network } from './network'
+import { finish, type Steps } from '../slices'
 
 /**
  * Lower bounds on "seconds from a stop to the destination", used to prune the search (./raptor.ts).
@@ -13,13 +14,16 @@ import { DETOUR, FOOTPATH_MAX_M, type Csr, type Network } from './network'
 
 export const INF = 0x3fffffff
 
-function csr(n: number, edges: Map<number, number>, reversed: boolean): Csr {
+function* csr(n: number, edges: Map<number, number>, reversed: boolean): Steps<Csr> {
   const off = new Int32Array(n + 1)
   for (const key of edges.keys()) off[(reversed ? key % n : Math.floor(key / n)) + 1]++
   for (let i = 0; i < n; i++) off[i + 1] += off[i]
   const fill = off.slice(0, n)
   const to = new Int32Array(edges.size), w = new Int32Array(edges.size)
+  yield
+  let k = 0
   for (const [key, sec] of edges) {
+    if (++k % 5000 === 0) yield
     const a = Math.floor(key / n), b = key % n
     const j = fill[reversed ? b : a]++
     to[j] = reversed ? a : b
@@ -28,11 +32,14 @@ function csr(n: number, edges: Map<number, number>, reversed: boolean): Csr {
   return { off, to, w }
 }
 
-export function minGraph(net: Network) {
+/** The quickest ride between every two neighbouring stops, once per network (`minGraphSteps`: built ahead, in slices) */
+export const minGraph = (net: Network) => net.minGraph ?? finish(minGraphSteps(net))
+export function* minGraphSteps(net: Network): Steps<NonNullable<Network['minGraph']>> {
   if (net.minGraph) return net.minGraph
   const n = net.n
   const edges = new Map<number, number>()
   for (const route of net.data.routes) {
+    yield
     const { profiles, trips } = routeTrips(route)
     const seen = new Set<number>()
     for (let t = 0; t < trips.count; t++) {
@@ -53,8 +60,10 @@ export function minGraph(net: Network) {
       }
     }
   }
-  net.minGraph = { fwd: csr(n, edges, false), rev: csr(n, edges, true) }
-  return net.minGraph
+  const fwd = yield* csr(n, edges, false)
+  yield
+  const rev = yield* csr(n, edges, true)
+  return (net.minGraph ??= { fwd, rev })
 }
 
 let heapKey = new Int32Array(0), heapStop = new Int32Array(0)

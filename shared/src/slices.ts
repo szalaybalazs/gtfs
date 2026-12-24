@@ -13,6 +13,10 @@ export function finish<T>(steps: Steps<T>): T {
 
 const SLICE_MS = 12
 
+let line: Promise<unknown> = Promise.resolve()
+/** Waits for one's turn: small jobs that come together (every card of Home, back in front) one at a time, with the app free in between */
+export const myTurn = () => (line = line.then(() => new Promise((r) => setTimeout(r, 0))))
+
 /** `wanted`: asked before each stretch; once false the rest is left (null) */
 export async function inSlices<T>(steps: Steps<T>, wanted: () => boolean = () => true): Promise<T | null> {
   for (;;) {

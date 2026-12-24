@@ -50,7 +50,9 @@ export default function BottomSheet(props: Props) {
       // Unmounted by its owner while still open: take the page away too
       if (!gone.current) {
         gone.current = true
-        sheetStore.set(null)
+        // (what is in it stays until it has slid away)
+        const mine = sheetStore.get()
+        setTimeout(() => sheetStore.get() === mine && sheetStore.set(null), 500)
         if (router.canGoBack()) router.back()
       }
     }

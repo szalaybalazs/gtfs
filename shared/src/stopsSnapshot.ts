@@ -157,3 +157,18 @@ export function stationsNear(lat: number, lon: number, radiusM: number): { stati
   }
   return out.sort((a, b) => a.distance - b.distance)
 }
+
+/** How many stop groups there are to list */
+export const stationCount = () => withLines().length
+/**
+ * The nearest `count` of all, closest first: looked for in a circle that grows until it holds enough. Sorting all 24 000 for the
+ * first 30 took a weak phone over a second.
+ */
+export function nearestStations(lat: number, lon: number, count: number): { station: SnapshotStation; distance: number }[] {
+  const all = stationCount()
+  for (let radius = 1_000; radius < 200_000; radius *= 2.5) {
+    const near = stationsNear(lat, lon, radius)
+    if (near.length >= Math.min(count, all)) return near.slice(0, count)
+  }
+  return stationsNear(lat, lon, Infinity).slice(0, count)
+}

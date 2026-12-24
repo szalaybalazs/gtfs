@@ -8,7 +8,7 @@ import { useSchedule } from '../schedule/store'
 import { useStopsSnapshot } from '../stopsSnapshot'
 import { journeyOptions, updatedJourney } from './live'
 import type { Journey, RideLeg } from './plan'
-import { network, type PlannedJourney } from './usePlanner'
+import { networkNow, networkSoon, type PlannedJourney } from './usePlanner'
 
 const REFRESH_MS = 10_000
 /** Vehicles and delays are reported for about the next hour */
@@ -54,7 +54,7 @@ export function useLiveJourney(planned: PlannedJourney | null, walkKmh: number):
     let on = true
     let id: ReturnType<typeof setInterval> | undefined
     const look = () => {
-      const net = network(stations)
+      const net = networkNow(stations)
       const own = ridesOf(last.current!).flatMap((r) => [r.from.stopId, r.to.stopId])
       // (the last known for 10 min, as a stop's page; only plans drop them sooner)
       const { rt, updated } = realtimeNow([...own, ...stops.current], false, KEEP_MS)
@@ -77,6 +77,8 @@ export function useLiveJourney(planned: PlannedJourney | null, walkKmh: number):
     }
     id = setInterval(refresh, REFRESH_MS)
     refresh()
+    // (the times don't wait for the network; the other ways on come with it)
+    if (!networkNow(stations)) void networkSoon(stations).then((net) => net && on && look(), () => {})
     return () => {
       on = false
       clearInterval(id)

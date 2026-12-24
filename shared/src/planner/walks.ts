@@ -1,3 +1,4 @@
+import { finish, type Steps } from '../slices'
 import { applyExits, type ExitsTable } from './exits'
 import { metres, type Network } from './network'
 import type { Journey, KnownWalks, Place, StopRef } from './plan'
@@ -15,7 +16,8 @@ import type { Journey, KnownWalks, Place, StopRef } from './plan'
 
 export type WalkTable = { ids: string[]; a: Int32Array; b: Int32Array; m: Int32Array }
 
-export function decodeWalks(bytes: Uint8Array): WalkTable {
+export const decodeWalks = (bytes: Uint8Array): WalkTable => finish(decodeWalksSteps(bytes))
+export function* decodeWalksSteps(bytes: Uint8Array): Steps<WalkTable> {
   let pos = 0
   const u = () => {
     let r = 0, mul = 1, b: number
@@ -26,20 +28,22 @@ export function decodeWalks(bytes: Uint8Array): WalkTable {
     } while (b & 0x80)
     return r
   }
-  const dec = new TextDecoder()
   if (u() !== 1) throw new Error('walks: unknown version')
   const count = u()
   const ids: string[] = []
   let prev = ''
   for (let i = 0; i < count; i++) {
+    if (i % 200 === 0) yield
     const shared = u(), len = u()
-    const id = prev.slice(0, shared) + dec.decode(bytes.subarray(pos, pos + len))
+    // (stop ids are plain ASCII; a decoder's call for each was slow on Android)
+    const id = prev.slice(0, shared) + String.fromCharCode(...bytes.subarray(pos, pos + len))
     pos += len
     ids.push(id)
     prev = id
   }
   const a: number[] = [], b: number[] = [], m: number[] = []
   for (let i = 0; i < count; i++) {
+    if (i % 200 === 0) yield
     let j = i
     for (let k = u(); k > 0; k--) {
       j += u() + 1
@@ -55,19 +59,22 @@ export function decodeWalks(bytes: Uint8Array): WalkTable {
  * Puts the file's walks on the network's footpaths (both ways; 0 metres in the file = no walk). With the metro exits (`exits`,
  * ./exits.ts) first the pairs they list become footpaths, with the exits' seconds; either file may be missing (null).
  */
-export function applyWalks(net: Network, t: WalkTable | null, exits: ExitsTable | null = null) {
+export const applyWalks = (net: Network, t: WalkTable | null, exits: ExitsTable | null = null): void => finish(walkSteps(net, t, exits))
+export function* walkSteps(net: Network, t: WalkTable | null, exits: ExitsTable | null = null): Steps<void> {
   const closed = exits ? applyExits(net, exits) : []
-  if (t) setWalks(net, t)
+  yield
+  if (t) yield* setWalks(net, t)
   // (no way inside the station in that direction)
   for (const j of closed) net.fpWalk[j] = -1
 }
 
-function setWalks(net: Network, t: WalkTable) {
+function* setWalks(net: Network, t: WalkTable): Steps<void> {
   const num = t.ids.map((id) => net.data.stopNumber.get(id) ?? -1)
   const set = (from: number, to: number, m: number) => {
     for (let j = net.fpOff[from]; j < net.fpOff[from + 1]; j++) if (net.fpTo[j] === to) net.fpWalk[j] = m > 0 ? m : -1
   }
   for (let k = 0; k < t.a.length; k++) {
+    if (k % 1000 === 0) yield
     const x = num[t.a[k]], y = num[t.b[k]]
     if (x < 0 || y < 0 || x >= net.n || y >= net.n) continue
     set(x, y, t.m[k])

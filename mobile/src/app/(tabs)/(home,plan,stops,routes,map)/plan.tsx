@@ -9,6 +9,7 @@ import { useNow } from '@gone/shared/useTimetable'
 import { router, useIsFocused } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
+import Animated, { cancelAnimation, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
 import { Text } from '../../../components/Text'
 import { TimeSheet } from '../../../components/AfterFilter'
 import { BusIcon, ChevronIcon, ClockIcon, LocationIcon, PinIcon, UpDownIcon } from '../../../components/Icons'
@@ -24,6 +25,7 @@ const MODES: { value: PlanMode; label: MessageKey }[] = [
   { value: 'depart', label: 'plan.leaveAt' },
   { value: 'arrive', label: 'plan.arriveBy' },
 ]
+const MOVE = LinearTransition.duration(300)
 /** "18:40", with the day unless it is today */
 function timeText(t: TFunction, at: number, now: number) {
   const day = (ms: number) => localParts(new Date(ms)).date
@@ -66,6 +68,19 @@ export default function Plan() {
   /** The time sheet's value so far; undefined: untouched, null: "Now" */
   const chosen = useRef<string | null | undefined>(undefined)
   const [sheet, setSheet] = useState<'time' | 'speed' | null>(null)
+
+  // The placeholders breathe on the UI's own thread: they move while the search runs
+  const waiting = status === 'loading' || status === 'planning'
+  const reduced = useReducedMotion()
+  const breath = useSharedValue(1)
+  useEffect(() => {
+    if (waiting && !reduced) breath.value = withRepeat(withTiming(0.55, { duration: 800 }), -1, true)
+    else {
+      cancelAnimation(breath)
+      breath.value = 1
+    }
+  }, [waiting, reduced, breath])
+  const breathing = useAnimatedStyle(() => ({ opacity: breath.value }))
 
   const at = form.at ?? now
   const setMode = (mode: PlanMode) => {
@@ -163,7 +178,7 @@ export default function Plan() {
 
           {message && <Text style={{ ...card, padding: SPACE.gutter, color: c.secondary, ...TYPE.body }}>{message}</Text>}
           {(status === 'loading' || status === 'planning') && (
-            <View style={{ gap: SPACE.gutter }} accessibilityLabel={status === 'loading' ? t('plan.scheduleLoading') : t('common.loading')}>
+            <Animated.View exiting={FadeOut.duration(150)} style={[{ gap: SPACE.gutter }, breathing]} accessibilityLabel={status === 'loading' ? t('plan.scheduleLoading') : t('common.loading')}>
               {status === 'loading' && <Text style={{ paddingHorizontal: SPACE.xs, color: c.secondary, ...TYPE.body }}>{t('plan.scheduleLoading')}</Text>}
               {[0, 1, 2].map((i) => (
                 <View key={i} style={{ ...card, gap: SPACE.m, paddingHorizontal: SPACE.gutter, paddingVertical: SPACE.m }}>
@@ -172,10 +187,11 @@ export default function Plan() {
                   <View style={{ height: 16, width: '50%', borderRadius: RADIUS.small, backgroundColor: c.fill }} />
                 </View>
               ))}
-            </View>
+            </Animated.View>
           )}
           {journeys.map((p) => (
-            <View key={`${p.baseMs}|${p.key}`} style={card}>
+            // A plan with newer times may order them anew: they slide to their places, new ones fade in
+            <Animated.View key={`${p.baseMs}|${p.key}`} layout={MOVE} entering={FadeIn.duration(220)} exiting={FadeOut.duration(150)} style={card}>
               <Pressable
                 onPress={() => {
                   selectJourney(p, resolve(form.to)!)
@@ -187,7 +203,7 @@ export default function Plan() {
               >
                 <JourneySummary planned={p} now={form.mode === 'now' ? now : null} />
               </Pressable>
-            </View>
+            </Animated.View>
           ))}
           {status === 'done' && canLater && (
             <Pressable onPress={later} accessibilityRole="button" style={({ pressed }) => ({ alignItems: 'center', borderRadius: RADIUS.pill, paddingVertical: SPACE.m, backgroundColor: c.fill, opacity: pressed ? 0.6 : 1 })}>

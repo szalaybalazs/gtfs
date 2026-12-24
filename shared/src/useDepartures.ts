@@ -5,6 +5,7 @@ import { departuresViaApi, mergeDepartures, offlinePartNow, splitStops } from '.
 import { useActive } from './platform'
 import { KEEP_MS } from './schedule/realtime'
 import { storedScheduleLoaded, useSchedule } from './schedule/store'
+import { myTurn } from './slices'
 import { REFRESH_MS } from './useTimetable'
 
 /** What the pages read of the query: a refresh going out or coming back with the same rows draws nothing */
@@ -43,9 +44,11 @@ export function useDepartures(
     // when newer deltas arrive the rows are worked out again and replace these (rows move, leave or join, animated).
     queryFn: async () => {
       await storedScheduleLoaded()
+      // (the first answers are drawn together; later ones have rows on the screen already and need not hold up a tap)
+      if (qc.getQueryData(queryKey)) await myTurn()
       const part = offlinePartNow(vars)
       if (!part) return departuresViaApi(vars)
-      void part.pending?.then(() => {
+      void part.pending?.then(myTurn).then(() => {
         const again = offlinePartNow(vars, false)
         if (again) qc.setQueryData(queryKey, again.data)
       })

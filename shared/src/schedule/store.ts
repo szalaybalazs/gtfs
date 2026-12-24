@@ -269,9 +269,12 @@ export function startSchedule() {
   stored = Promise.race([loading, new Promise((r) => setTimeout(r, STORED_WAIT))])
   const stops = loading.then((rest) => rest?.())
   storedStops = Promise.race([stops, new Promise((r) => setTimeout(r, STORED_WAIT))])
-  void stops.then(() => expectStopsSnapshot(false)).then(checkVersion)
+  // The first check comes after the stored copy. Coming to the front is also said right at the start on Android: a check then found
+  // nothing loaded yet and read everything a second time beside it, so each start did its work twice (2026-12-24)
+  let looked = false
+  void stops.then(() => expectStopsSnapshot(false)).then(() => ((looked = true), checkVersion()))
   platform().onForeground(() => {
-    if (Date.now() - lastCheck > CHECK_EVERY) void checkVersion()
+    if (looked && Date.now() - lastCheck > CHECK_EVERY) void checkVersion()
   })
 }
 

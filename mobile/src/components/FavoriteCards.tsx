@@ -15,6 +15,7 @@ import { router } from 'expo-router'
 import { memo, useEffect, useRef, type ReactNode } from 'react'
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { Text } from './Text'
+import { TILE_GAP, tiles } from '../lib/tiles'
 import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import RollingNumber from './RollingNumber'
 import RouteBadge from './RouteBadge'
@@ -118,18 +119,17 @@ function Card({ title, subtitle, to, link, children, alertsFor }: { title: strin
   )
 }
 
-const TILE_GAP = 8
 const TILE_MIN = 70
 
 /**
- * The Lines card: large line badges, four to a row on a phone, each opening its line (web: BadgesCard). `inset`: how much
+ * The Lines card: large line badges, five to a row on a phone (`tiles`), each opening its line (web: BadgesCard). `inset`: how much
  * narrower than the page's cards it is drawn on each side (Home's edit mode), so the rows stay as they are.
  */
 export function LinesCard({ routes, inset = 0 }: { routes: RouteRef[]; inset?: number }) {
   const c = useColors()
   const inner = useWindowDimensions().width - 4 * SPACE.gutter - 2 * inset
   // As many to a row as outside edit mode (the inset card is a little narrower): the tiles shrink, the rows stay
-  const cols = Math.max(1, Math.floor((inner + 2 * inset + TILE_GAP) / (TILE_MIN + TILE_GAP)))
+  const { cols } = tiles(inner + 2 * inset, TILE_MIN)
   // Rounded down: a fraction too wide would push the last one to the next row
   const width = Math.floor((inner - TILE_GAP * (cols - 1)) / cols)
   return (

@@ -19,28 +19,38 @@ type Options = {
   interactive?: boolean
 }
 
-/**
- * Who made the map stands open on the first map of a visit, and goes behind the small ⓘ after five seconds or once the map is moved, as
- * OpenStreetMap's guidelines allow ("must still be able to find" it there); on later maps it starts there.
- */
-let credited = false
-const CREDITS_MS = 5_000
+/** OpenStreetMap's and OpenMapTiles' licences ask to be named in sight, with a link; OpenFreeMap gives the tiles */
+const CREDITS = [
+  ['© OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
+  ['© OpenMapTiles', 'https://www.openmaptiles.org/'],
+  ['OpenFreeMap', 'https://openfreemap.org'],
+] as const
+/** Who made the map: always there, as small words on it (Apple Maps' "Legal"; owner, 2026-12-24); a tap shows the links */
 function credits(m: GlMap, interactive: boolean) {
-  const el = m.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-attrib')
-  if (!el) return
-  const fold = () => {
-    el.classList.remove('maplibregl-compact-show')
-    el.removeAttribute('open')
+  const box = document.createElement('div')
+  box.className = 'map-credits'
+  const words = document.createElement(interactive ? 'button' : 'span')
+  words.textContent = '© OpenStreetMap · OpenMapTiles'
+  box.append(words)
+  if (interactive) {
+    const list = document.createElement('div')
+    list.hidden = true
+    for (const [text, url] of CREDITS) {
+      const a = document.createElement('a')
+      Object.assign(a, { href: url, target: '_blank', rel: 'noreferrer', textContent: text })
+      list.append(a)
+    }
+    words.setAttribute('aria-expanded', 'false')
+    const show = (on: boolean) => {
+      list.hidden = !on
+      words.setAttribute('aria-expanded', String(on))
+    }
+    words.addEventListener('click', () => show(!!list.hidden))
+    m.on('movestart', () => show(false))
+    m.on('click', () => show(false))
+    box.prepend(list)
   }
-  // MapLibre opens them when it first makes them compact: done here, so that it leaves them as they are
-  el.classList.add('maplibregl-compact')
-  if (credited || !interactive) return fold()
-  credited = true
-  el.classList.add('maplibregl-compact-show')
-  el.setAttribute('open', '')
-  const timer = setTimeout(fold, CREDITS_MS)
-  m.once('dragstart', () => (clearTimeout(timer), fold()))
-  m.once('remove', () => clearTimeout(timer))
+  m.getContainer().append(box)
 }
 
 /** Creates the map once the style has loaded; follows light/dark by swapping the style. */
@@ -67,7 +77,7 @@ export function useGlMap(container: RefObject<HTMLDivElement | null>, { center, 
       bounds,
       fitBoundsOptions: { padding, maxZoom: 16 },
       interactive,
-      // Added below, bottom left: the map's buttons sit bottom right
+      // Our own, bottom left (`credits`): the map's buttons sit bottom right
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
@@ -75,7 +85,6 @@ export function useGlMap(container: RefObject<HTMLDivElement | null>, { center, 
       pixelRatio: Math.min(window.devicePixelRatio, 2),
     })
     m.touchZoomRotate.disableRotation()
-    m.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left')
     credits(m, interactive)
     ref.current = m
     if (import.meta.env.DEV) (window as unknown as { __map?: GlMap }).__map = m

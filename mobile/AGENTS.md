@@ -42,7 +42,10 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   leaves its content in `lib/sheet.tsx`; don't draw a sheet in a `Modal`. The Map tab opens `sheet-station` / `sheet-trip` (the
   real pages inside `SheetPage`, which `Header` reads with `useInSheet`) at 42 % with the map still live. `NameDialog` is a dialog, not a sheet.
 - **Weak phones:** a list of countdowns uses `useNowShown` (looks every second, draws only when its text changes), not `useNow(1_000)`;
-  long work at start goes through `inSlices` (shared/src/slices.ts), so taps get through; icons through `Drawing` (each SVG parsed once).
+  long work goes through `inSlices` (shared/src/slices.ts), so taps get through: the schedule, the planner's network (`networkSoon`, never built in
+  one go) and every search (`planSteps`). The other tabs' pages are made ahead one by one (`AHEAD` in `(tabs)/_layout.tsx`, not the map), the tab bar's
+  highlight goes before the page, and Home's cards wake one after another (`Turn`, `lib/useActive.tsx`). Measured from the touch with a timer in
+  `TabBar` and a log of long steps in `inSlices` (2026-12-24: a tab press right after a cold start waited up to 4.4 s, once 6.9 s of work in one piece); icons through `Drawing` (each SVG parsed once).
 - A full-screen map over a page is a `Modal` with its own `GestureHandlerRootView` (trip page, "Stops here").
 - `metro.config.js`: forces one copy of react / @tanstack/react-query (shared/ has its own dev copies for type-checking).
 - `android/` is generated (`npx expo prebuild -p android`), not committed: change `app.json` or a config plugin instead.

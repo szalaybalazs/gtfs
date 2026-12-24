@@ -44,7 +44,7 @@ export default function AimMap({ here, spots, heading, range, angle }: { here: C
     [spots, here, heading, range, angle],
   )
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: HEIGHT, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height: HEIGHT, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: dark ? '#242528' : '#f7f7ef' }}>
       {width > 0 && (
         <>
           {/* Twice as tall as down to you, so its centre (you) sits there; the rest is clipped */}

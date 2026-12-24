@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from './Text'
 import { useBasemapStyle, useDark } from '../lib/basemap'
+import Credits from './map/Credits'
 import { RADIUS, SPACE, TYPE, useColors } from '../theme'
 
 const PADDING = { top: 24, right: 24, bottom: 24, left: 24 }
@@ -67,7 +68,7 @@ export default function MiniMap({
     [vehicle?.lat, vehicle?.lon], // eslint-disable-line react-hooks/exhaustive-deps
   )
   return (
-    <View style={{ height, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
+    <View style={{ height, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: dark ? '#242528' : '#f7f7ef' }}>
       {mapStyle && bounds && (
         <Map
           style={{ flex: 1 }}
@@ -110,6 +111,7 @@ export default function MiniMap({
           )}
         </Map>
       )}
+      <Credits still />
       {/* Above the map: the whole card is one button (the map itself takes no gestures) */}
       {onPress && (
         <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>

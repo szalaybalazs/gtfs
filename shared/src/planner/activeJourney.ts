@@ -2,14 +2,15 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { storage } from '../platform'
 import { KEEP_MS, realtimeNow } from '../schedule/realtime'
 import { useSchedule } from '../schedule/store'
+import { inSlices } from '../slices'
 import { useStopsSnapshot } from '../stopsSnapshot'
 import { EARLIER_PAGE, earlierRides } from './earlier'
 import { caughtRide, distinctWays, restFrom, restKey, withRest } from './journeyMode'
 import { listed, updatedJourney } from './live'
 import type { PlanDelays } from './network'
-import { journeyKey, planJourneys, type Journey, type RideLeg } from './plan'
+import { journeyKey, planSteps, type Journey, type RideLeg } from './plan'
 import { useWalkKmh } from './places'
-import { endsOf, listOf, liveFor, moreJourneys, network, stopsOf, type Found, type Live, type PlannedJourney, type Point } from './usePlanner'
+import { endsOf, listOf, liveFor, moreSteps, networkSoon, stopsOf, type Found, type Live, type PlannedJourney, type Point } from './usePlanner'
 
 /**
  * The journey that was started (web and Android): one at a time, kept on the device so that it survives a restart, with the
@@ -118,27 +119,33 @@ export function useRest(a: ActiveJourney, journey: Journey, at: number): { statu
   j.current = journey
   useEffect(() => {
     let on = true
-    const plan = (held: Live, stops: string[]) => {
-      const net = network(stations)
+    const plan = async (held: Live, stops: string[]) => {
+      const net = await networkSoon(stations)
       const ride = j.current.legs[at]
-      if (!net || ride?.kind !== 'ride') return null
+      if (!on || !net || ride?.kind !== 'ride') return null
       const { baseMs } = a.planned
       const { from, departAt, gone } = restFrom(j.current, baseMs, at, Date.now())
       const live = liveFor(stops, [{ ...a.planned, journey: j.current }], held)
       const delays = gone ? without(live, ride) : live
-      const first = listOf(planJourneys(net.net, net.book, { ...endsOf(net.net, from, a.to, walkKmh), departAt, delays }))
+      const plans = await inSlices(planSteps(net.net, net.book, { ...endsOf(net.net, from, a.to, walkKmh), departAt, delays }), () => on)
+      if (!plans) return null
+      const first = listOf(plans)
       let found: Found = { key: '', at: departAt, first, extra: [], later: null, ended: false }
       // (the way it already goes may be among them, and isn't listed)
-      for (let n = 0; n <= AT_LEAST && !found.ended && found.first.length + found.extra.length <= AT_LEAST; n++)
-        found = moreJourneys(net, { from, to: a.to, mode: 'depart', at: departAt, walkKmh, active: true }, found, delays)
+      for (let n = 0; n <= AT_LEAST && !found.ended && found.first.length + found.extra.length <= AT_LEAST; n++) {
+        const more: Found | null = await inSlices(moreSteps(net, { from, to: a.to, mode: 'depart', at: departAt, walkKmh, active: true }, found, delays), () => on)
+        if (!more) return null
+        found = more
+      }
       const same = restKey(j.current, at)
       const all = listed([...found.first, ...found.extra], walkKmh, live ? realtimeNow(stops, false).rt : null, departAt).filter((p) => p.key !== same)
       setList(distinctWays(all, (p) => p.journey).map((rest) => ({ rest, whole: withRest(j.current, baseMs, at, rest, Date.now()) })))
       return { live, stops: [...new Set([...stops, ...stopsOf(all)])].sort() }
     }
     const id = setTimeout(() => {
-      const got = plan(null, stopsOf([{ ...a.planned, journey: j.current }]))
-      if (got) void realtimeNow(got.stops).pending?.then(() => on && plan(got.live, got.stops))
+      void plan(null, stopsOf([{ ...a.planned, journey: j.current }])).then((got) => {
+        if (got) void realtimeNow(got.stops).pending?.then(() => void (on && plan(got.live, got.stops)))
+      })
     }, 0)
     return () => {
       on = false
@@ -165,15 +172,17 @@ export function useEarlier(a: ActiveJourney, journey: Journey, at: number, other
   useEffect(() => {
     if (!pages) return
     let here = true
-    const look = (stops: string[]) => {
-      const net = network(stations)
+    const look = async (stops: string[]) => {
+      const net = await networkSoon(stations)
       const { journey: j, others } = now.current, ride = j.legs[at]
-      if (!net || ride?.kind !== 'ride') return []
+      if (!here || !net || ride?.kind !== 'ride') return []
       const { baseMs } = a.planned, t = Date.now()
       const live = liveFor(stops, [a.planned, ...others.map((o) => o.rest)], null)
       const { to, settings, toStops } = endsOf(net.net, ride.from, a.to, walkKmh)
       // (what was best a while ago may go another way than what is best now)
-      const then = listOf(planJourneys(net.net, net.book, { ...endsOf(net.net, ride.from, a.to, walkKmh), departAt: t - 20 * 60_000, delays: live }))
+      const plans = await inSlices(planSteps(net.net, net.book, { ...endsOf(net.net, ride.from, a.to, walkKmh), departAt: t - 20 * 60_000, delays: live }), () => here)
+      if (!plans) return []
+      const then = listOf(plans)
       const firsts = [...others.map((o) => o.rest), ...then].flatMap((p) => p.journey.legs.find((l): l is RideLeg => l.kind === 'ride') ?? [])
       const { list, more } = earlierRides(net.net, net.book, j, baseMs, at, t, firsts, { to, settings, toStops, delays: live }, realtimeNow(stops, false).rt, pages * EARLIER_PAGE)
       const ways = (left: boolean) => list.filter((e) => e.left === left).map(({ rest }): Way => ({ rest: { key: journeyKey(rest), baseMs, journey: rest }, whole: withRest(j, baseMs, at, { journey: rest, baseMs }, t) }))
@@ -182,8 +191,9 @@ export function useEarlier(a: ActiveJourney, journey: Journey, at: number, other
       return [...new Set([...stops, ...stopsOf([...all.left, ...all.ahead].map((w) => w.rest))])].sort()
     }
     const id = setTimeout(() => {
-      const stops = look(stopsOf([{ ...a.planned, journey: now.current.journey }]))
-      if (stops.length) void realtimeNow(stops).pending?.then(() => here && look(stops))
+      void look(stopsOf([{ ...a.planned, journey: now.current.journey }])).then((stops) => {
+        if (stops.length) void realtimeNow(stops).pending?.then(() => void (here && look(stops)))
+      })
     }, 0)
     return () => {
       here = false

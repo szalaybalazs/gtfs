@@ -1,8 +1,9 @@
+import { finish as runAll, type Steps } from '../slices'
 import { routeString, routeTripIds, routeTrips } from '../schedule/decode'
 import { cleanHeadsign, localDate, serviceBase, type RouteBook } from '../schedule/engine'
-import { exactBounds, hubBounds, INF, type HubTable } from './bounds'
+import { exactBounds, minGraphSteps, hubBounds, INF, type HubTable } from './bounds'
 import type { ExitRef } from './exits'
-import { callAt, dateOfDay, DETOUR, fpIndex, fpMetres, fpSeconds, metres, stopsNear, timetableFor, type Network, type PlanDelays, type Timetable, type TripReport } from './network'
+import { callAt, dateOfDay, DETOUR, fpIndex, fpMetres, fpSeconds, metres, stopsNear, timetableForSteps, type Network, type PlanDelays, type Timetable, type TripReport } from './network'
 import { latestTrip, raptor, workspace, type RawJourney, type RawRide, type RunInput } from './raptor'
 
 /**
@@ -361,12 +362,14 @@ function rideAboard(tt: Timetable, book: RouteBook | null, a: Aboard, at: number
   return null
 }
 
-export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery): PlanResult {
+export const planJourneys = (net: Network, book: RouteBook | null, q: PlanQuery): PlanResult => runAll(planSteps(net, book, q))
+/** The same with pauses between its searches (`inSlices`): a weak phone needs seconds for a plan, and taps must get through meanwhile */
+export function* planSteps(net: Network, book: RouteBook | null, q: PlanQuery): Steps<PlanResult> {
   const S: PlannerSettings = { ...DEFAULT_SETTINGS, ...q.settings }
   const date = localDate(q.departAt)
   const baseMs = serviceBase(date)
   const T = Math.ceil((q.departAt - baseMs) / 1000)
-  const tt: Timetable = timetableFor(net, date, q.delays)
+  const tt: Timetable = yield* timetableForSteps(net, date, q.delays)
   const ws = workspace(net, tt)
   const runs0 = ws.runs
   const { lines } = tt
@@ -392,6 +395,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
   egr.stops.forEach((s, i) => (egress[s] = walk(egr.dist[i]) + egr.add[i]))
   const accSec = acc.dist.map((d, i) => walk(d) + acc.add[i])
   let lb: Int32Array | null = null
+  yield* minGraphSteps(net)
   if (S.bounds === 'exact') lb = exactBounds(net, egr.stops, egr.dist.map((d) => d * spmH), spmH, S.detour, tt.quicker)
   else if (S.bounds === 'hubs' && net.hubs && !tt.quicker) {
     const table = net.hubs as HubTable
@@ -554,18 +558,21 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
   if (!acc.stops.length || !egr.stops.length) return result(pool.map((j) => publish(j, null)))
 
   // 1. The plain search at the personal pace
+  yield
   for (const raw of raptor(net, ws, base)) add(finish(raw, acc, [comfort, plain], egress))
   const first = bestSafe()
   const window = first ? first.arr + Math.max(S.altLaterS, S.altLaterShare * (first.arr - T)) : INF
 
   if (S.alternatives) {
     // 2. Hurrying: walks at the faster pace with less to spare. Only journeys gaining enough are wanted, which bounds the search
+    yield
     const hurried = raptor(net, ws, { ...base, accessSec: acc.dist.map((d, i) => walk(d, spmH) + acc.add[i]), secPerM: spmH, slackWalk: S.hurrySlackS, bound: first ? first.arr - S.hurryMinGainS + 1 : undefined })
     for (const raw of hurried) add(finish(raw, acc, [comfort, plain, rush], egress))
     if (first && first.rides.length) {
       const bound = window + 1
       // 3. Robust: plenty of spare time at every change
       const robust: Tier = { spm, walk: S.robustMarginS, same: S.robustMarginS }
+      yield
       if (first.risk) for (const raw of raptor(net, ws, { ...base, slackWalk: S.robustMarginS, slackSame: S.robustMarginS, bound })) add(finish(raw, acc, [robust], egress))
       // 4. Less walking: the closest stops at both ends, short changes
       const near = (r: Near): Near => {
@@ -576,6 +583,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
       const accNear = ends(near(acc)), egrNear = near(egr)
       const egressNear = new Int32Array(net.n).fill(INF)
       egrNear.stops.forEach((s, i) => (egressNear[s] = walk(egrNear.dist[i]) + egrNear.add[i]))
+      yield
       for (const raw of raptor(net, ws, { ...base, accessStops: accNear.stops, accessSec: accNear.dist.map((d, i) => walk(d) + accNear.add[i]), egress: egressNear, maxTransferM: Math.min(S.maxTransferM, S.lessWalkTransferM), bound }))
         add(finish(raw, accNear, [comfort, plain], egressNear))
       // 5. Different routes: the fastest journey again, each time without every line that runs one of its rides' corridor
@@ -594,6 +602,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
             }
           }
         }
+        yield
         for (const raw of raptor(net, ws, { ...base, banned, bound })) add(finish(raw, acc, [comfort, plain], egress))
       }
     }
@@ -655,6 +664,7 @@ export function planJourneys(net: Network, book: RouteBook | null, q: PlanQuery)
           sec.push(fpSeconds(net, k, S.detour, spm))
         }
       let best = egress[stop] < INF ? t0 + egress[stop] : INF
+      yield
       for (const raw of raptor(net, ws, { ...base, aboard: null, t0, accessStops: stops, accessSec: sec, bound: best })) best = Math.min(best, raw.arr)
       // (an alternative's own continuation may not be the best way on from there: then missing it costs nothing)
       c.ifMissed = best < INF ? Math.max(best, j.arr) : null
@@ -747,21 +757,25 @@ const ARRIVE_EARLIER_S = [600, 1500]
  * route (its latest departure) and, when hurrying lets you leave later still, that one beside it; latest departure first.
  * `now` (ms): those that have left by then are dropped, unless the wanted arrival itself has passed.
  */
-export function planArriveBy(net: Network, book: RouteBook | null, q: Omit<PlanQuery, 'departAt' | 'aboard'> & { arriveBy: number; now?: number }): PlanResult {
-  const at = (departAt: number, alternatives: boolean) => planJourneys(net, book, { ...q, departAt, settings: { ...q.settings, alternatives } })
+type ArriveQuery = Omit<PlanQuery, 'departAt' | 'aboard'> & { arriveBy: number; now?: number }
+export const planArriveBy = (net: Network, book: RouteBook | null, q: ArriveQuery): PlanResult => runAll(arriveBySteps(net, book, q))
+export function* arriveBySteps(net: Network, book: RouteBook | null, q: ArriveQuery): Steps<PlanResult> {
+  const at = (departAt: number, alternatives: boolean) => planSteps(net, book, { ...q, departAt, settings: { ...q.settings, alternatives } })
   const inTime = (r: PlanResult, j: Journey) => r.baseMs + j.arrival * 1000 <= q.arriveBy
   let lo = 0, hi = ARRIVE_LOOKBACK_S / 60, runs = 0 // minutes before arriveBy: hi is assumed to work
   while (lo < hi) {
     const mid = (lo + hi) >> 1
-    const r = at(q.arriveBy - mid * 60_000, false)
+    const r = yield* at(q.arriveBy - mid * 60_000, false)
     runs += r.runs
     if (r.journeys.some((j) => inTime(r, j))) hi = mid
     else lo = mid + 1
   }
   const latest = q.arriveBy - hi * 60_000
-  const base = at(latest, true)
+  const base = yield* at(latest, true)
+  const earlier: PlanResult[] = []
+  for (const s of ARRIVE_EARLIER_S) earlier.push(yield* at(latest - s * 1000, true))
   const found = new Map<string, { safe?: Journey; hurry?: Journey }>()
-  for (const r of [base, ...ARRIVE_EARLIER_S.map((s) => at(latest - s * 1000, true))]) {
+  for (const r of [base, ...earlier]) {
     runs += r.runs
     const shift = Math.round((r.baseMs - base.baseMs) / 1000)
     for (const j0 of r.journeys) {
@@ -822,14 +836,16 @@ const LATER_STEP_MS = 1000
  * Hurrying is for what leaves now, and the labels are one search's: neither is kept. `last` goes into the next call;
  * `ended`: nothing more was found.
  */
-export function planLater(net: Network, book: RouteBook | null, q: Omit<PlanQuery, 'departAt' | 'aboard'>, last: LaterFrom, seen: ReadonlySet<string>): PlanResult & { last: LaterFrom; ended: boolean } {
+type LaterResult = PlanResult & { last: LaterFrom; ended: boolean }
+export const planLater = (net: Network, book: RouteBook | null, q: Omit<PlanQuery, 'departAt' | 'aboard'>, last: LaterFrom, seen: ReadonlySet<string>): LaterResult => runAll(laterSteps(net, book, q, last, seen))
+export function* laterSteps(net: Network, book: RouteBook | null, q: Omit<PlanQuery, 'departAt' | 'aboard'>, last: LaterFrom, seen: ReadonlySet<string>): Steps<LaterResult> {
   let { at, departures } = last
   let runs = 0
   for (let i = 0; i < LATER_TRIES && departures.length; i++) {
     const next = Math.min(...departures) + LATER_STEP_MS
     if (next <= at) break
     at = next
-    const r = planJourneys(net, book, { ...q, departAt: at })
+    const r = yield* planSteps(net, book, { ...q, departAt: at })
     runs += r.runs
     const riding = r.journeys.filter((j) => j.rides > 0 && j.kind !== 'hurry')
     departures = riding.map((j) => r.baseMs + j.departure * 1000)

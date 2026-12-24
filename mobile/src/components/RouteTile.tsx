@@ -4,7 +4,8 @@ import { hasSnow, withoutSnow } from '@gone/shared/snow'
 import * as Haptics from 'expo-haptics'
 import { router } from 'expo-router'
 import { Pressable, View } from 'react-native'
-import { Text } from './Text'
+import { memo } from 'react'
+import { Text, textScale } from './Text'
 import { ICON, RADIUS, SPACE, TYPE, useCanvasEdge, useColors } from '../theme'
 import SnowIcon from './SnowIcon'
 
@@ -16,7 +17,7 @@ const LONG_PRESS_MS = 450
  * Big coloured line button with BKK badge proportions (2:1, 5/24 radius), as web's RouteTile. With `onSelect`: a long-press
  * selects the line; while `selecting`, a tap toggles it instead of opening it.
  */
-export default function RouteTile({
+function RouteTile({
   route,
   width,
   selected,
@@ -28,7 +29,8 @@ export default function RouteTile({
   width: number
   selected?: boolean
   selecting?: boolean
-  onSelect?: () => void
+  /** Steady between draws: the tiles are only drawn again when their own state changes */
+  onSelect?: (route: RouteSummary) => void
   /** It stands on the page itself, not on a card (`useCanvasEdge`) */
   onCanvas?: boolean
 }) {
@@ -40,17 +42,21 @@ export default function RouteTile({
   const label = route.shortName ?? route.routeId
   const snow = hasSnow(label)
   const color = hex(route.textColor, '#ffffff')
+  // As large as the tile and the name allow, worked out here: letting Android try sizes (adjustsFontSizeToFit) for each of 800 tiles is slow
+  const name = snow ? withoutSnow(label) : label
+  const scale = textScale()
+  const fontSize = Math.min(TYPE.section.fontSize, (height * 0.62) / scale, (width - 2 * SPACE.xs - (snow ? ICON.s : 0)) / (name.length * 0.62 * scale))
   return (
     <View style={{ width, height }}>
       {/* Selected: an accent ring with a gap around the tile (web's ring-offset), drawn outside it so nothing moves */}
       {selected && <View pointerEvents="none" style={{ position: 'absolute', top: -5, left: -5, right: -5, bottom: -5, borderRadius: radius + 5, borderWidth: 3, borderColor: c.accent }} />}
       <Pressable
-        onPress={() => (selecting && onSelect ? onSelect() : router.push(`/route/${encodeURIComponent(route.routeId)}`))}
+        onPress={() => (selecting && onSelect ? onSelect(route as RouteSummary) : router.push(`/route/${encodeURIComponent(route.routeId)}`))}
         onLongPress={
           onSelect
             ? () => {
                 void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Long_Press).catch(() => {})
-                onSelect()
+                onSelect(route as RouteSummary)
               }
             : undefined
         }
@@ -70,8 +76,8 @@ export default function RouteTile({
           opacity: pressed ? 0.7 : selecting && !selected ? 0.6 : 1,
         })}
       >
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color, ...TYPE.section }}>
-          {snow ? withoutSnow(label) : label}
+        <Text numberOfLines={1} style={{ flexShrink: 1, color, ...TYPE.section, fontSize, lineHeight: fontSize * 1.3 }}>
+          {name}
         </Text>
         {snow && <SnowIcon size={ICON.s} color={color} />}
       </Pressable>
@@ -97,3 +103,5 @@ export default function RouteTile({
     </View>
   )
 }
+
+export default memo(RouteTile)

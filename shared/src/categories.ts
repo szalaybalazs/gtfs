@@ -66,7 +66,22 @@ const lineNames = new Intl.Collator('hu', { numeric: true })
 
 /** Metro first, then tram, trolleybus, bus, …; by line number within each */
 export function compareLines(a: Lineish, b: Lineish) {
-  return categoryRank(a) - categoryRank(b) || lineNames.compare(a.shortName ?? '', b.shortName ?? '')
+  return categoryRank(a) - categoryRank(b) || compareNames(a.shortName ?? '', b.shortName ?? '')
+}
+
+/** "7", "133E": nearly every name. Compared as numbers: the collator is slow on Android, and a list of all lines asks thousands of times */
+const plain = new Map<string, [number, string] | null>()
+function plainName(name: string) {
+  let p = plain.get(name)
+  if (p === undefined) {
+    const m = /^(\d{1,6})([A-Z]?)$/.exec(name)
+    plain.set(name, (p = m ? [Number(m[1]), m[2]] : null))
+  }
+  return p
+}
+function compareNames(a: string, b: string) {
+  const x = plainName(a), y = plainName(b)
+  return x && y ? x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0) : lineNames.compare(a, b)
 }
 
 /**

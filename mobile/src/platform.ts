@@ -5,7 +5,7 @@ import './polyfills'
 import { installPlatform, type ScheduleFiles } from '@gone/shared/platform'
 import Storage from 'expo-sqlite/kv-store'
 import { Directory, File, Paths } from 'expo-file-system'
-import { useIsFocused } from 'expo-router'
+import { useActive } from './lib/useActive'
 import { AppState } from 'react-native'
 import { useGeolocation } from './lib/useGeolocation'
 
@@ -131,5 +131,5 @@ installPlatform({
   // Android restarts the app's activity when the system language changes
   onDeviceLanguageChange: () => {},
   useGeolocation,
-  useActive: useIsFocused,
+  useActive,
 })

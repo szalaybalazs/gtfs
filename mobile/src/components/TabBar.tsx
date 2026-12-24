@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router'
-import { useEffect, type ComponentProps } from 'react'
+import { useEffect, useState, type ComponentProps } from 'react'
 import { Pressable, useWindowDimensions, View } from 'react-native'
 import { Text } from './Text'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated'
@@ -21,7 +21,11 @@ export default function TabBar({ state, descriptors, emitter, navigateToTab }: P
   const reduced = useReducedMotion()
   const { width } = useWindowDimensions()
   const slot = (width - insets.left - insets.right) / state.routes.length
-  const at = slot * (state.index + 0.5) - PILL.width / 2
+  // The tab just pressed, until its page is there: the highlight goes first, or a page that takes a moment made the press look lost
+  const [chosen, setChosen] = useState<number | null>(null)
+  useEffect(() => setChosen(null), [state.index])
+  const index = chosen ?? state.index
+  const at = slot * (index + 0.5) - PILL.width / 2
   const left = useSharedValue(at)
   const right = useSharedValue(at + PILL.width)
   useEffect(() => {
@@ -38,14 +42,16 @@ export default function TabBar({ state, descriptors, emitter, navigateToTab }: P
         <Animated.View style={[{ position: 'absolute', top: 0, left: 0, height: PILL.height, borderRadius: PILL.height / 2, backgroundColor: `${c.accent}24` }, pill]} />
         {state.routes.map((route, i) => {
           const { options } = descriptors[route.key]
-          const on = i === state.index
+          const on = i === index
           const color = on ? c.accent : c.secondary
           return (
             <Pressable
               key={route.key}
               onPress={() => {
                 const e = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true })
-                if (!on && !e.defaultPrevented) navigateToTab(route.key)
+                if (i === state.index || e.defaultPrevented) return setChosen(null)
+                setChosen(i)
+                requestAnimationFrame(() => setTimeout(() => navigateToTab(route.key), 0))
               }}
               onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
               accessibilityRole="tab"

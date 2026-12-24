@@ -1,33 +1,39 @@
-import { useEffect, useState } from 'react'
-import { Linking, View } from 'react-native'
+import { useState } from 'react'
+import { Linking, Pressable, View } from 'react-native'
 import { RADIUS, SPACE, TYPE, useColors } from '../../theme'
 import { Text } from '../Text'
 
-/** Shown on the first map since the app was opened; the map's own ⓘ has them from then on */
-let shown = false
-const FOR_MS = 5_000
+const LINKS = [
+  ['© OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
+  ['© OpenMapTiles', 'https://www.openmaptiles.org/'],
+  ['OpenFreeMap', 'https://openfreemap.org'],
+] as const
 
-/** Who made the map, beside its ⓘ for the first seconds, as OpenStreetMap's guidelines ask (web: `credits` in glmap.ts) */
-export default function Credits({ bottom, top }: { bottom?: number; top?: number }) {
+/**
+ * Who made the map: always there, as small words on it (Apple Maps' "Legal"; owner, 2026-12-24); a tap shows the links. The first two ask
+ * to be named in sight. `still`: a preview in a page, whose map opens large. Web: `credits` in glmap.ts.
+ */
+export default function Credits({ bottom, top, still }: { bottom?: number; top?: number; still?: boolean }) {
   const c = useColors()
-  const [on, setOn] = useState(!shown)
-  useEffect(() => {
-    if (!on) return
-    shown = true
-    const timer = setTimeout(() => setOn(false), FOR_MS)
-    return () => clearTimeout(timer)
-  }, [on])
-  if (!on) return null
-  const link = (text: string, url: string) => (
-    <Text onPress={() => void Linking.openURL(url)} accessibilityRole="link" style={{ textDecorationLine: 'underline', color: c.label, ...TYPE.tag }}>
-      {text}
-    </Text>
+  const [open, setOpen] = useState(false)
+  const words = (
+    <Text style={{ fontSize: 10, lineHeight: 14, color: c.label, opacity: 0.62, textShadowColor: c.surface, textShadowRadius: 3 }}>© OpenStreetMap · OpenMapTiles</Text>
   )
+  if (still) return <View pointerEvents="none" style={{ position: 'absolute', left: SPACE.s, bottom: SPACE.xs }}>{words}</View>
   return (
-    <View style={{ position: 'absolute', left: 40, bottom, top, borderRadius: RADIUS.small, backgroundColor: c.surface, paddingHorizontal: SPACE.s, paddingVertical: SPACE.xs }}>
-      <Text style={{ color: c.label, ...TYPE.tag }}>
-        {link('© OpenMapTiles', 'https://www.openmaptiles.org/')} {link('© OpenStreetMap', 'https://www.openstreetmap.org/copyright')}
-      </Text>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: SPACE.s, bottom, top, flexDirection: top == null ? 'column' : 'column-reverse', alignItems: 'flex-start' }}>
+      {open && (
+        <View style={{ borderRadius: RADIUS.control, backgroundColor: c.surface, elevation: 6, overflow: 'hidden' }}>
+          {LINKS.map(([text, url], i) => (
+            <Pressable key={url} onPress={() => (setOpen(false), void Linking.openURL(url))} android_ripple={{ color: c.fill }} accessibilityRole="link" style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: SPACE.gutter, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.separator }}>
+              <Text style={{ color: c.accent, ...TYPE.body, fontWeight: '500' }}>{text}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <Pressable onPress={() => setOpen(!open)} hitSlop={{ top: 10, bottom: 6, left: 8, right: 12 }} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ paddingVertical: SPACE.xs }}>
+        {words}
+      </Pressable>
     </View>
   )
 }

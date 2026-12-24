@@ -405,7 +405,7 @@ function TransitMap({
     : { center: geo.coords ? ([geo.coords.lon, geo.coords.lat] as [number, number]) : startCenter(), zoom: START_ZOOM }
 
   return (
-    <View onLayout={(e) => (size.current = e.nativeEvent.layout)} style={{ flex: 1, backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
+    <View onLayout={(e) => (size.current = e.nativeEvent.layout)} style={{ flex: 1, backgroundColor: dark ? '#242528' : '#f7f7ef' }}>
       {mapStyle && (
         <Map
           ref={map}
@@ -413,7 +413,7 @@ function TransitMap({
           mapStyle={mapStyle}
           logo={false}
           compass={false}
-          attributionPosition={{ bottom: 8, left: 8 }}
+          attribution={false}
           touchPitch={false}
           dragPan={!compact}
           touchZoom={!compact}
@@ -516,7 +516,7 @@ function TransitMap({
         </Map>
       )}
 
-      {!compact && <Credits bottom={8} />}
+      {compact ? <Credits still /> : <Credits bottom={SPACE.xs} />}
       {/* Top: ✕ for a map opened over a page, and a trip's "show everything" (none in the compact preview) */}
       {!compact && onClose && (
         <RoundButton onPress={onClose} label={t('map.close')} style={{ position: 'absolute', top: insets.top + 12, right: 12 }} c={c}>

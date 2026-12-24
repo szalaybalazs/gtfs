@@ -146,7 +146,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
   const closeCard = () => setSelected(null)
 
   return (
-    <View onLayout={(e) => (size.current = e.nativeEvent.layout)} style={{ flex: 1, backgroundColor: dark ? '#232326' : '#f4f2ed' }}>
+    <View onLayout={(e) => (size.current = e.nativeEvent.layout)} style={{ flex: 1, backgroundColor: dark ? '#242528' : '#f7f7ef' }}>
       {mapStyle && (
         <Map
           ref={map}
@@ -154,8 +154,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           mapStyle={mapStyle}
           logo={false}
           compass={false}
-          attribution={big}
-          attributionPosition={{ top: insets.top + 12, left: 8 }}
+          attribution={false}
           touchPitch={false}
           dragPan={big}
           touchZoom={big}
@@ -203,7 +202,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           <You at={geo.coords} still={!big} />
         </Map>
       )}
-      {big && <Credits top={insets.top + 12} />}
+      {big ? <Credits top={insets.top + SPACE.m} /> : <Credits still />}
       {big && (
         <RoundButton onPress={onClose!} label={t('map.close')} style={{ position: 'absolute', top: insets.top + 12, right: 12 }} c={c}>
           <CloseIcon size={ICON.m} color={c.label} />

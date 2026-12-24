@@ -81,7 +81,8 @@ export default function Stops() {
       keyboardShouldPersistTaps="handled"
       // Rows are tall cards: fewer kept around the screen than the default 21 screens
       windowSize={7}
-      maxToRenderPerBatch={8}
+      initialNumToRender={4}
+      maxToRenderPerBatch={3}
       keyboardDismissMode="on-drag"
     />
   )
