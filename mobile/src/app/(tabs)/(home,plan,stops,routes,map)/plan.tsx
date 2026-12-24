@@ -12,10 +12,11 @@ import { Pressable, View } from 'react-native'
 import Animated, { cancelAnimation, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
 import { Text } from '../../../components/Text'
 import { TimeSheet } from '../../../components/AfterFilter'
-import { BusIcon, ChevronIcon, ClockIcon, LocationIcon, PinIcon, UpDownIcon } from '../../../components/Icons'
+import { BusIcon, ChevronIcon, ClockIcon, CloseIcon, LocationIcon, PinIcon, UpDownIcon } from '../../../components/Icons'
 import JourneySummary from '../../../components/JourneySummary'
 import PickerSheet from '../../../components/PickerSheet'
 import PlacePicker from '../../../components/PlacePicker'
+import SavedPlaces from '../../../components/SavedPlaces'
 import { Screen } from '../../../components/Screen'
 import { useGeolocation } from '../../../lib/useGeolocation'
 import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../../../theme'
@@ -108,6 +109,12 @@ export default function Plan() {
             {on ? [on.route.shortName, on.headsign].filter(Boolean).join(' · ') : end === 'here' ? t('plan.myLocation') : (end?.name ?? t('plan.choose'))}
           </Text>
         </View>
+        {/* Emptied, the saved places are back under the form */}
+        {which === 'to' && end && (
+          <Pressable onPress={() => setPlanForm({ to: null })} accessibilityRole="button" accessibilityLabel={t('common.clear')} hitSlop={12} style={({ pressed }) => ({ padding: SPACE.s, opacity: pressed ? 0.6 : 1 })}>
+            <CloseIcon size={ICON.s} color={c.secondary} />
+          </Pressable>
+        )}
       </Pressable>
     )
   }
@@ -175,6 +182,9 @@ export default function Plan() {
               </View>
             )}
           </View>}
+
+          {/* In the room a planned trip takes later; the place list has them too */}
+          {!form.to && <SavedPlaces here={here} />}
 
           {message && <Text style={{ ...card, padding: SPACE.gutter, color: c.secondary, ...TYPE.body }}>{message}</Text>}
           {(status === 'loading' || status === 'planning') && (

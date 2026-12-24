@@ -4,8 +4,8 @@ import { Modal, Pressable, View } from 'react-native'
 import { RADIUS, SPACE, TYPE, useColors } from '../theme'
 import { Text, TextInput } from './Text'
 
-/** Asks for a name (a tab's): a small dialog with one field */
-export default function NameDialog({ title, initial, onDone, onClose }: { title: string; initial: string; onDone: (name: string) => void; onClose: () => void }) {
+/** Asks for a name (a tab's, a place's): a small dialog with one field */
+export default function NameDialog({ title, initial, placeholder, onDone, onClose }: { title: string; initial: string; placeholder?: string; onDone: (name: string) => void; onClose: () => void }) {
   const t = useT()
   const c = useColors()
   const [name, setName] = useState(initial)
@@ -23,7 +23,7 @@ export default function NameDialog({ title, initial, onDone, onClose }: { title:
             onChangeText={setName}
             autoFocus
             maxLength={30}
-            placeholder={t('home.tab.name')}
+            placeholder={placeholder ?? t('home.tab.name')}
             placeholderTextColor={c.secondary}
             returnKeyType="done"
             onSubmitEditing={done}

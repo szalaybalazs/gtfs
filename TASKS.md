@@ -1456,7 +1456,9 @@ deploy and a new APK.
   Owner: the pills go under the form, where there is room until a trip is planned
 - **What:** Home is there from the start, empty until it is given an address; a tap plans the way there from where you are. A plus adds others by
   name and address. No icon to choose. Kept on the device (`plan-saved`).
-- **Then:** Android and the iPhone.
+- **Done:** web (live 2026-12-24) and Android (tried on the Xiaomi): the plus asks for the address first, then the name; an ✕ on "To" empties it, which
+  brings the pills back.
+- **Then:** the iPhone, once the owner is happy with how it works on the web.
 
 ## T-95: iPhone: Stops opened slowly, then a crash on the way to Home
 - **Status:** todo (owner, 2026-12-24, about 15:00, on the iPhone 16 Pro, iOS 18, Low Power Mode on, as usual)
