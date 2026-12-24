@@ -10,6 +10,7 @@ import Alerts from '../components/Alerts'
 import Departures, { MoreButton } from '../components/Departures'
 import LineBoard from '../components/LineBoard'
 import NavBar from '../components/NavBar'
+import SideColumn from '../components/SideColumn'
 import StationStops from '../components/StationStops'
 import StopInfoCard from '../components/StopInfoCard'
 import Timetable from '../components/Timetable'
@@ -285,7 +286,7 @@ export default function StationPage() {
             </section>
             </div>
 
-            <div className="space-y-section">
+            <SideColumn>
             <StationStops
               id={station.stationId}
               current={from}
@@ -303,7 +304,7 @@ export default function StationPage() {
                 })
               }}
             />
-            </div>
+            </SideColumn>
           </div>
         )}
       </main>

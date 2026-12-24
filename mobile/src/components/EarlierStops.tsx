@@ -59,8 +59,8 @@ export default function EarlierStops({
   const box = useAnimatedStyle(() => ({ height: CLOSED + (full - CLOSED) * openingAt(ms.value, count).grown }), [full, count])
   const line = useAnimatedProps(() => {
     const { grown, filled } = openingAt(ms.value, count), height = CLOSED + (full - CLOSED) * grown
-    return { d: pulledLine(atTop, height, Math.min(height, full * filled), CLOSED) }
-  }, [full, count, atTop])
+    return { d: pulledLine(atTop, height, Math.min(height, full * filled), CLOSED, full, rowHeight) }
+  }, [full, count, atTop, rowHeight])
   return (
     <Animated.View style={[{ overflow: 'hidden' }, box]}>
       {/* Held at the bottom: the stops next to the vehicle are there first, the earlier ones appear above them */}

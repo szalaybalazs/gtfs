@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import ActionMenu, { type Action } from '../components/ActionMenu'
+import SideColumn from '../components/SideColumn'
 import Dialog from '../components/Dialog'
 import { FavoriteCard } from '../components/FavoriteCards'
 import { CloseIcon, GearIcon } from '../components/Icons'
@@ -172,7 +173,7 @@ export default function HomePage() {
         </div>
 
         {nearby && (
-          <section>
+          <SideColumn>
             <NearbyList
               limit={5}
               title={t('home.nearbyStops')}
@@ -182,7 +183,7 @@ export default function HomePage() {
                 </Link>
               }
             />
-          </section>
+          </SideColumn>
         )}
       </main>
       {linesCard && <LinesDialog card={linesCard} onClose={() => setLinesOf(null)} />}

@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import NavBar from '../components/NavBar'
+import SideColumn from '../components/SideColumn'
 import Menu from '../components/Menu'
 import JourneySummary from '../components/JourneySummary'
 import Segmented from '../components/Segmented'
@@ -96,7 +97,7 @@ export default function PlanPage() {
     <div className="min-h-dvh">
       <NavBar title={t('nav.plan')} menu />
       <main className="page two-col gap-gutter pt-gutter xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:gap-section pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        <div className="space-y-gutter xl:sticky xl:top-26">
+        <SideColumn className="space-y-gutter">
         <section className="flex items-center overflow-hidden rounded-card bg-surface">
           <div className="min-w-0 flex-1 divide-y divide-separator">
             {endRow('from')}
@@ -155,7 +156,7 @@ export default function PlanPage() {
             </div>
           )}
         </section>
-        </div>
+        </SideColumn>
 
         <div className="space-y-gutter">
         {message && <p className="rounded-card bg-surface p-gutter text-secondary">{message}</p>}

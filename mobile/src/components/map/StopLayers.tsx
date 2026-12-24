@@ -15,6 +15,7 @@ export default memo(function StopLayers({
   bounds,
   band,
   badgesOn,
+  far,
   selected,
   onPress,
 }: {
@@ -23,6 +24,8 @@ export default memo(function StopLayers({
   band: number
   /** Past BADGES_ZOOM: every stop shows its lines; before it only the selected one */
   badgesOn: boolean
+  /** Vehicles are dots: many more stops are in view, and only the selected one's lines are made */
+  far: boolean
   selected: string | null
   onPress: ComponentProps<typeof GeoJSONSource>['onPress']
 }) {
@@ -41,7 +44,7 @@ export default memo(function StopLayers({
   }, [groups, bounds, kept])
   // Platforms only while they are drawn (or fading away): zoomed out they would be most of the upload
   const platforms = band === 2 || platformsIn > 0
-  const data = useMemo(() => stopFeatures(near, platforms), [near, platforms])
+  const data = useMemo(() => stopFeatures(near, platforms, far ? (selected ?? '') : null), [near, platforms, far, far ? selected : null])
   const isSel = ['==', ['get', 'id'], selected ?? ''] as unknown as boolean
   // The newly selected dot grows from its normal size
   const grown = useTween(selected ? 1 : 0, 180)

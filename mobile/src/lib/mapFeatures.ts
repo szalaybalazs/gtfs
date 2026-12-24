@@ -81,16 +81,16 @@ function badges(out: Point[], lon: number, lat: number, routes: RouteRef[], band
 
 /**
  * Stops from the groups around the view: each one's dot and, attached to it (same stop, band and selection), its line
- * badges, in one collection so they can only appear, split and disappear together
+ * badges, in one collection so they can only appear, split and disappear together. `only`: badges for this one alone (null: for all)
  */
-export function stopFeatures(groups: Station[], platforms: boolean) {
+export function stopFeatures(groups: Station[], platforms: boolean, only: string | null = null) {
   const out: Point[] = []
   for (const st of groups) {
     const placed = placedStops(st)
     const stops = platforms ? placed : []
     const band: Band = placed.length > 0 ? 'group' : 'lone'
     out.push(point(st.lon, st.lat, { id: groupKey(st.stationId), kind: 'dot', band, color: stopColor(st.routes) }, `g:${st.stationId}`))
-    badges(out, st.lon, st.lat, st.routes, band, groupKey(st.stationId), `g:${st.stationId}`)
+    if (only == null || only === groupKey(st.stationId)) badges(out, st.lon, st.lat, st.routes, band, groupKey(st.stationId), `g:${st.stationId}`)
     for (const s of stops) {
       const routes = (s.routes ?? []).filter((r): r is RouteRef => r != null)
       out.push(point(s.lon!, s.lat!, { id: s.stopId, kind: 'dot', band: 'stop', color: stopColor(routes) }, `s:${s.stopId}`))

@@ -5,6 +5,7 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { ChevronIcon, ChevronUpIcon, LiveIcon } from '../components/Icons'
 import Alerts from '../components/Alerts'
 import MiniMap from '../components/MiniMap'
+import SideColumn from '../components/SideColumn'
 import TransitMap, { type TripOverlay } from '../components/TransitMap'
 import NavBar from '../components/NavBar'
 import RouteBadge from '../components/RouteBadge'
@@ -192,7 +193,7 @@ export default function TripPage() {
             </section>
 
             </div>
-            <div className="space-y-section xl:sticky xl:top-14">
+            <SideColumn className="space-y-section">
             {stats && (
               <section>
                 <h2 className="px-1 pb-heading text-section font-bold">{t('trip.details')}</h2>
@@ -209,7 +210,7 @@ export default function TripPage() {
                 expand={(close) => <TransitMap onClose={close} bounds={tripBounds(stops)} trip={overlay ?? undefined} />}
               />
             </section>
-            </div>
+            </SideColumn>
           </div>
         )}
       </main>
@@ -246,7 +247,7 @@ function EarlierStops({ count, color, indented, atTop, children }: {
     const draw = (now: number) => {
       const ms = Math.max(0, now - start), { grown, filled } = openingAt(ms, count), height = CLOSED + (full - CLOSED) * grown
       ol.style.height = `${height}px`
-      line.current?.setAttribute('d', pulledLine(atTop, height, Math.min(height, full * filled), CLOSED))
+      line.current?.setAttribute('d', pulledLine(atTop, height, Math.min(height, full * filled), CLOSED, full, 48))
       if (ms < end) frame = requestAnimationFrame(draw)
       else setGrowing(false)
     }
@@ -262,7 +263,7 @@ function EarlierStops({ count, color, indented, atTop, children }: {
       <span className="mr-1.5 flex h-11 w-7 shrink-0 justify-center">
         {!opened && (
           <svg width={8} height={CLOSED} className="overflow-visible opacity-45" aria-hidden>
-            <path d={pulledLine(atTop, CLOSED, 0, CLOSED)} fill={color} />
+            <path d={pulledLine(atTop, CLOSED, 0, CLOSED, count * 48, 48)} fill={color} />
           </svg>
         )}
       </span>

@@ -8,6 +8,7 @@ import { LocationIcon, StarIcon, SwapIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import RouteBadge from '../components/RouteBadge'
 import StationStops from '../components/StationStops'
+import SideColumn from '../components/SideColumn'
 import StopPicker from '../components/StopPicker'
 import Timetable from '../components/Timetable'
 import { useView, ViewSwitch } from '../components/ViewToggle'
@@ -205,7 +206,7 @@ export default function RouteDetailsPage() {
         )}
 
         </div>
-        <div className="space-y-section">{stop && <StationStops id={stop.stopId} current={stop.stopId} />}</div>
+        <SideColumn>{stop && <StationStops id={stop.stopId} current={stop.stopId} />}</SideColumn>
         </div>
       </main>
       {saving && <FavoriteDialog options={favoriteOptions} onClose={() => setSaving(false)} />}

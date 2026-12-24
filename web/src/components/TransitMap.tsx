@@ -18,7 +18,7 @@ import { startCenter } from '@gone/shared/lastPosition'
 import { stationsNear, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { gql, MAP_STOPS_QUERY, ROUTE_LINES_QUERY, TRIP_QUERY, VEHICLES_QUERY, type NearbyStations, type TripDetails, type VehiclePosition, type Vehicles } from '@gone/shared/api'
 import { prefetchStation, prefetchTripPath, tripKey } from '@gone/shared/prefetch'
-import { BADGES_ZOOM, groupIcon, GROUPS_ZOOM, STOPS_ZOOM, vehicleIcon } from '../lib/mapIcons'
+import { BADGES_ZOOM, groupIcon, GROUPS_ZOOM, vehicleIcon } from '../lib/mapIcons'
 import {
   chosenKinds,
   chosenLines,
@@ -34,6 +34,8 @@ import {
   groupKey,
   stationQuery,
   stationsArea,
+  stopColor,
+  zoomBand,
   stopSelection,
   vehiclesBox,
   type MapView,
@@ -73,6 +75,21 @@ const viewOf = (map: GlMap): View => {
   const c = map.getCenter()
   return { center: { lat: c.lat, lon: c.lng }, bounds: boundsOf(map.getBounds()), zoom: map.getZoom() }
 }
+
+/** Stops further out than their markers: the same dots, smaller the more of the city is in view */
+const FAR_STOPS = [
+  {
+    id: 'far-stops',
+    type: 'circle' as const,
+    minzoom: GROUPS_ZOOM,
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], GROUPS_ZOOM, 3, VEHICLES_FULL_ZOOM, 5.5],
+      'circle-color': ['get', 'color'],
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], GROUPS_ZOOM, 1, VEHICLES_FULL_ZOOM, 2],
+    },
+  },
+] as never[]
 
 /**
  * The transit map: stop groups / stops, live vehicles, your location. Used
@@ -116,6 +133,8 @@ export default function TransitMap({
   const [view, setView] = useState<View | null>(null)
   // Which zoom band the map is in (0 groups off, 1 groups, 2 single stops). Follows the zoom live, and only changes when a threshold is crossed.
   const [band, setBand] = useState(0)
+  // Vehicles are dots: the stops are drawn on the map itself then (hundreds fit), only the selected one is a marker
+  const [far, setFar] = useState(false)
   // Badges follow the live zoom too (crossing BADGES_ZOOM mid-gesture starts the fade at once)
   const [badgesLive, setBadgesLive] = useState(false)
   // Vehicles are drawn from VEHICLES_MIN_ZOOM (as small dots first, then full markers)
@@ -138,8 +157,8 @@ export default function TransitMap({
   useEffect(() => {
     if (!map) return
     setView(viewOf(map))
-    const bandOf = (z: number) => (z >= STOPS_ZOOM ? 2 : z >= GROUPS_ZOOM ? 1 : 0)
-    setBand(bandOf(map.getZoom()))
+    setBand(zoomBand(map.getZoom()))
+    setFar(map.getZoom() < VEHICLES_FULL_ZOOM)
     setBadgesLive(map.getZoom() >= BADGES_ZOOM)
     setVehHtml(map.getZoom() >= VEHICLES_MIN_ZOOM)
     // Live zoom: the stop groups and single stops switch the moment the threshold is crossed, not when the gesture ends
@@ -157,7 +176,8 @@ export default function TransitMap({
     let viewAt = 0
     const onZoom = () => {
       setVz()
-      setBand(bandOf(map.getZoom()))
+      setBand(zoomBand(map.getZoom()))
+      setFar(map.getZoom() < VEHICLES_FULL_ZOOM)
       setBadgesLive(map.getZoom() >= BADGES_ZOOM)
       setVehHtml(map.getZoom() >= VEHICLES_MIN_ZOOM)
       if (performance.now() - viewAt > 200) {
@@ -224,9 +244,9 @@ export default function TransitMap({
 
   // Stop groups around the centre; radius covers the visible area (capped), rounded so small pans reuse the cache
   const enabled = !!view && band >= 1 && showAll && layers.stops
-  const { center, radius } = view ? stationsArea(view) : { center: { lat: 0, lon: 0 }, radius: 0 }
   // From the stored stops snapshot once there is one (no request, works offline); the API only until then
   const snapshot = useStopsSnapshot()
+  const { center, radius } = view ? stationsArea(view, snapshot.ready) : { center: { lat: 0, lon: 0 }, radius: 0 }
   const local = useMemo(
     () => (snapshot.ready && enabled && radius > 0 ? stationsNear(center.lat, center.lon, radius).map((x) => x.station) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -316,6 +336,7 @@ export default function TransitMap({
         }
       } else {
         const sel = selectedStop === groupKey(station.stationId)
+        if (far && !sel) continue
         if (!sel && cull && !inBounds(cull, station.lat, station.lon)) continue
         markers.push({
           key: `group:${station.stationId}`,
@@ -329,7 +350,15 @@ export default function TransitMap({
       }
     }
     return markers
-  }, [enabled, shownGroups, stopsZoom, badgesZoom, cull, selectedStop, navigate, only])
+  }, [enabled, shownGroups, stopsZoom, badgesZoom, cull, selectedStop, navigate, only, far])
+  // (kept a little past where the markers take over, so nothing is missing while they fade in)
+  const farStops = useMemo<GeoJSON.FeatureCollection | null>(
+    () =>
+      enabled && far
+        ? { type: 'FeatureCollection', features: shownGroups.map((s) => ({ type: 'Feature', properties: { id: s.stationId, color: stopColor(s.routes) }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } })) }
+        : null,
+    [enabled, far, shownGroups],
+  )
 
 
   const me = useMemo<HtmlMarker[]>(
@@ -378,6 +407,33 @@ export default function TransitMap({
       },
     },
   ])
+
+  useGeoJson(map, 'far-stops', farStops, FAR_STOPS)
+  // A tap on (or within a finger of) one of those
+  const farTap = useRef<(id: string, lon: number, lat: number) => void>(() => {})
+  farTap.current = (id, lon, lat) => (trackStop('station', id, lat, lon), (tapped.current = [lon, lat]), setSelectedStop(groupKey(id)), setSelected(null))
+  useEffect(() => {
+    if (!map || compact) return
+    const near = (p: { x: number; y: number }, r: number) => {
+      if (!map.getLayer('far-stops')) return null
+      const all = map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ['far-stops'] })
+      const d = (f: (typeof all)[number]) => { const q = map.project((f.geometry as GeoJSON.Point).coordinates as LngLat); return Math.hypot(q.x - p.x, q.y - p.y) }
+      return all.sort((a, b) => d(a) - d(b))[0] ?? null
+    }
+    const onClick = (e: { point: { x: number; y: number } }) => {
+      const f = tappedMarker() ? null : near(e.point, 12)
+      if (f) farTap.current(String(f.properties.id), ...((f.geometry as GeoJSON.Point).coordinates as [number, number]))
+    }
+    const onMove = (e: { point: { x: number; y: number } }) => {
+      map.getCanvas().style.cursor = map.getZoom() < VEHICLES_FULL_ZOOM && near(e.point, 6) ? 'pointer' : ''
+    }
+    map.on('click', onClick)
+    map.on('mousemove', onMove)
+    return () => {
+      map.off('click', onClick)
+      map.off('mousemove', onMove)
+    }
+  }, [map, compact])
 
   // The selected vehicle stays on the map even when the area query no longer includes it (zoomed in past it)
   const shownVehicles = useMemo(
@@ -508,7 +564,7 @@ export default function TransitMap({
           type="button"
           onClick={onClose}
           aria-label={t('map.close')}
-          className="absolute top-[calc(env(safe-area-inset-top)+0.75rem)] right-3 z-20 rounded-full bg-surface p-2.5 shadow-lg active:opacity-60"
+          className="absolute top-3 right-3 z-20 rounded-full bg-surface p-2.5 shadow-lg active:opacity-60"
         >
           <CloseIcon className="h-5 w-5" />
         </button>
@@ -533,7 +589,7 @@ export default function TransitMap({
           type="button"
           onClick={() => setShowAll((v) => !v)}
           aria-pressed={showAll}
-          className={`absolute top-[calc(env(safe-area-inset-top)+0.75rem)] left-3 z-20 rounded-full px-4 py-2.5 text-body font-semibold shadow-lg active:opacity-70 ${
+          className={`absolute top-3 left-3 z-20 rounded-full px-4 py-2.5 text-body font-semibold shadow-lg active:opacity-70 ${
             showAll ? 'bg-accent text-white' : 'bg-surface'
           }`}
         >

@@ -425,7 +425,7 @@ private struct EarlierStops<Rows: View>: View {
                     .mask {
                         HStack(spacing: 0) {
                             Rectangle().frame(width: max(0, lineX - 4))
-                            Pulled(atTop: atTop, closed: Self.closedHeight, full: Self.rowHeight * CGFloat(count), filled: filled || reduceMotion ? 1 : 0)
+                            Pulled(atTop: atTop, closed: Self.closedHeight, full: Self.rowHeight * CGFloat(count), row: Self.rowHeight, filled: filled || reduceMotion ? 1 : 0)
                                 .frame(width: 16)
                             Rectangle()
                         }
@@ -482,19 +482,23 @@ private struct Pulled: Shape {
     let closed: CGFloat
     /// The rows' whole height, and how much of it the line has filled from below, 0...1
     let full: CGFloat
+    /// One row's height
+    let row: CGFloat
     var filled: CGFloat
     var animatableData: CGFloat { get { filled } set { filled = newValue } }
 
     func path(in r: CGRect) -> Path {
-        let drip = atTop ? closed : closed * 0.47, bottom = r.maxY - full * filled, top = bottom - drip
+        // At the top of the list never above the first stop's dot, which slides in with the list (owner, 2026-12-24)
+        let end = atTop ? max(r.minY, r.maxY - full + row / 2) : r.minY
+        let drip = atTop ? closed : closed * 0.47, bottom = max(end, r.maxY - full * filled), top = max(end, bottom - drip)
         var p = Path(CGRect(x: r.minX, y: bottom, width: r.width, height: max(0, r.maxY - bottom)))
-        p.addPath(Drip().path(in: CGRect(x: r.midX - 4, y: top, width: 8, height: drip)))
+        p.addPath(Drip().path(in: CGRect(x: r.midX - 4, y: top, width: 8, height: bottom - top)))
         // (under a stop that stays shown its line runs out into the string)
         if !atTop {
             let above = Drip().path(in: CGRect(x: r.midX - 4, y: 0, width: 8, height: drip))
             p.addPath(above, transform: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: r.minY + drip))
         }
-        let from = atTop ? r.minY : r.minY + drip - 2
+        let from = atTop ? end : r.minY + drip - 2
         if top > from + 4 { p.addRect(CGRect(x: r.midX - 1.2, y: from, width: 2.4, height: top + 2 - from)) }
         return p
     }

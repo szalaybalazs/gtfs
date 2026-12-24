@@ -193,9 +193,9 @@ function TransitMap({
   // the map comes to rest
   const areaView = cull ?? view
   const stationsOn = !!areaView && band > 0 && wanted
-  const area = areaView ? stationsArea(areaView) : { center: { lat: 0, lon: 0 }, radius: 0 }
   // From the stored stops snapshot once there is one; the API only until then
   const snapshot = useStopsSnapshot()
+  const area = areaView ? stationsArea(areaView, snapshot.ready) : { center: { lat: 0, lon: 0 }, radius: 0 }
   const shownArea = useRef(area)
   if (stationsOn) shownArea.current = area
   const { center, radius } = shownArea.current
@@ -451,7 +451,7 @@ function TransitMap({
             <Layer key="trip-path" id="trip-path" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': trip?.color ?? '#2563eb', 'line-width': 5 }} />
           </GeoJSONSource>
 
-          <StopLayers groups={shownGroups} bounds={cull?.bounds ?? null} band={band} badgesOn={badgesOn} selected={selectedStop} onPress={compact ? undefined : stableTapStop} />
+          <StopLayers groups={shownGroups} bounds={cull?.bounds ?? null} band={band} badgesOn={badgesOn} far={!fullVehicles} selected={selectedStop} onPress={compact ? undefined : stableTapStop} />
 
           {tripStops && (
             <GeoJSONSource id="trip-stops" data={tripStops} onPress={compact ? undefined : tapTripStop}>

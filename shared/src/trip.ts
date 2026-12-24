@@ -142,17 +142,19 @@ export function openingAt(ms: number, count: number) {
 }
 /**
  * The line as an SVG path, 8 wide: `height` of it is there now, `solid` of that is full from below. `atTop`: the list begins with
- * it; else the line of the stop above runs out into the string.
+ * it; else the line of the stop above runs out into the string. Of a list `full` high in the end, `row` a stop: with `atTop` the line
+ * never goes above the first stop's dot, which slides in with the list (owner, 2026-12-24: it shot up to the card's edge).
  */
-export function pulledLine(atTop: boolean, height: number, solid: number, closed: number) {
+export function pulledLine(atTop: boolean, height: number, solid: number, closed: number, full: number, row: number) {
   'worklet'
-  const drip = atTop ? closed : closed * 0.47, bottom = Math.max(0, height - solid), top = bottom - drip
+  const drip = atTop ? closed : closed * 0.47, end = atTop ? Math.max(0, height - full + row / 2) : 0
+  const bottom = Math.max(end, height - solid), top = Math.max(end, bottom - drip)
   // Down from a point at y0 to the full width at y1, or up (y1 < y0)
   const taper = (y0: number, y1: number) => {
     const h = y1 - y0
     return `M2.8 ${y0}C2.8 ${y0 + h * 0.55} 0 ${y0 + h * 0.6} 0 ${y1}H8C8 ${y0 + h * 0.6} 5.2 ${y0 + h * 0.55} 5.2 ${y0}Z`
   }
-  const from = atTop ? 0 : drip
+  const from = atTop ? end : drip
   let d = `M0 ${bottom}H8V${height}H0Z${taper(top, bottom)}`
   if (!atTop) d += taper(drip, 0)
   if (top > from) d += `M2.8 ${from}H5.2V${top}H2.8Z`

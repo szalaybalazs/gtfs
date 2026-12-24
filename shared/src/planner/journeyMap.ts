@@ -29,17 +29,23 @@ export type JourneyLabel = { key: string; kind: 'time' | 'ride' | 'walk' | 'exit
 /** What of the map is on the screen: MapLibre's zoom, its turn in degrees, its middle and its size in px */
 export type LabelView = { zoom: number; bearing: number; center: LngLat; width: number; height: number }
 type Side = 'right' | 'left' | 'below' | 'above'
+/** Where the labels were last put, kept by the map between calls: how far along its line (0…1), or on which side of its point */
+export type LabelPlaces = Map<string, { share?: number; side?: Side }>
 const LABEL_H = 18
 const LONG = 130
+/** Metro exits (the ring and its name) from this close: further out they only crowd the stops (owner, 2026-12-24). iOS: `MapLabel.near` */
+export const EXIT_ZOOM = 14.5
 /**
  * What the full map says in this view: when at every stop, the line and minutes on each ride,
  * the minutes of each walk. A label is there only while it has room, clear of the labels before it and of the stops' dots, so
  * the map stays clean zoomed out and says more as you zoom in. First when you set off and arrive, then the rides, the times at
  * the changes (once their ride is `LONG` on the screen: a stop's time says little while its ride is a speck), the walks
  * last. Before all but the two ends come the metro exits the walks go through (`exitText`; none without it): that is what you look
- * for (owner, 2026-12-23). A line's label is in the middle of the part in view. As AppMapView.placeLabels on iOS. `minutes`: "14 min" for a number.
+ * for (owner, 2026-12-23), from `EXIT_ZOOM`. A line's label starts in the middle of the part in view and then stays where it is on the line:
+ * it moves only when it would leave the view or run into something, and no further than it has to (owner, 2026-12-24; `places` remembers).
+ * What is there stays until it clearly has no room, so nothing flickers at a limit. As AppMapView.placeLabels on iOS. `minutes`: "14 min" for a number.
  */
-export function journeyLabels({ journey, baseMs }: Pick<LiveJourney, 'journey' | 'baseMs'>, features: ShapeFeature[], { zoom, bearing, center, width, height }: LabelView, minutes: (n: number) => string, exitText?: (e: ExitRef, entering: boolean) => string): JourneyLabel[] {
+export function journeyLabels({ journey, baseMs }: Pick<LiveJourney, 'journey' | 'baseMs'>, features: ShapeFeature[], { zoom, bearing, center, width, height }: LabelView, minutes: (n: number) => string, exitText?: (e: ExitRef, entering: boolean) => string, places: LabelPlaces = new Map()): JourneyLabel[] {
   type Wanted = Pick<JourneyLabel, 'key' | 'kind' | 'text' | 'live' | 'ride'> & { path: LngLat[]; sides: Side[]; needs?: string }
   // (one line for each leg, in their order)
   const ways = features.flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : []))
@@ -49,7 +55,7 @@ export function journeyLabels({ journey, baseMs }: Pick<LiveJourney, 'journey' |
   journey.legs.forEach((l, i) => {
     if (l.kind === 'walk') {
       for (const [e, entering] of [[l.fromExit, false], [l.toExit, true]] as const)
-        if (e && exitText) exits.push({ key: `${i}:${entering ? 'in' : 'out'}`, kind: 'exit', text: exitText(e, entering), live: false, ride: null, path: [[e.lon, e.lat]], sides: entering ? right : left })
+        if (e && exitText && zoom >= EXIT_ZOOM - (places.has(`${i}:${entering ? 'in' : 'out'}`) ? 0.2 : 0)) exits.push({ key: `${i}:${entering ? 'in' : 'out'}`, kind: 'exit', text: exitText(e, entering), live: false, ride: null, path: [[e.lon, e.lat]], sides: entering ? right : left })
       if (l.durationS >= 30) walks.push({ key: `${i}:walk`, kind: 'walk', text: mins(l.durationS), live: false, ride: null, path: ways[i] ?? [], sides: right })
       return
     }
@@ -89,6 +95,8 @@ export function journeyLabels({ journey, baseMs }: Pick<LiveJourney, 'journey' |
     !dots.some((d) => (!own || Math.hypot(own.x - d.x, own.y - d.y) > 5) && Math.abs(d.x - x) < w / 2 + DOT && Math.abs(d.y - y) < LABEL_H / 2 + DOT)
   const out: JourneyLabel[] = []
   const longs = new Map<string, number>()
+  const before = new Map(places)
+  places.clear()
   for (const { path, sides, needs, ...l } of [...ends, ...exits, ...rides, ...times, ...walks]) {
     // Close to what the 11 px text comes to
     const w = 10 + l.text.length * 6.6 + (l.live ? 13 : 0) + (l.kind === 'walk' ? 16 : 0) + (l.ride ? 14 + l.ride.line.length * 7 : 0)
@@ -98,14 +106,18 @@ export function journeyLabels({ journey, baseMs }: Pick<LiveJourney, 'journey' |
       out.push({ ...l, at, dx, dy })
       return true
     }
-    if (needs && (longs.get(needs) ?? 0) < LONG) continue
+    const was = before.get(l.key)
+    if (needs && (longs.get(needs) ?? 0) < (was ? LONG - 15 : LONG)) continue
     if (path.length === 1) {
       const p = flat(path[0]), dx = w / 2 + 12, dy = LABEL_H / 2 + 12
       const seen = (x: number, y: number, w: number, h: number) => Math.abs(x - middle.x) + w / 2 < width / 2 - 4 && Math.abs(y - middle.y) + h / 2 < height / 2 - 4
-      sides.some((side) => {
+      // (where it is already, if that still does)
+      ;[...(was?.side ? [was.side] : []), ...sides].some((side) => {
         const x = side === 'right' ? dx : side === 'left' ? -dx : 0, y = side === 'below' ? dy : side === 'above' ? -dy : 0
         // (a stop in view: its label isn't cut off by the edge)
-        return (!seen(p.x, p.y, 0, 0) || seen(p.x + x, p.y + y, w, LABEL_H)) && put(p, path[0], x, y, true)
+        if ((seen(p.x, p.y, 0, 0) && !seen(p.x + x, p.y + y, w, LABEL_H)) || !put(p, path[0], x, y, true)) return false
+        places.set(l.key, { side })
+        return true
       })
     } else if (path.length > 1) {
       const line = path.map(flat), lengths = [0]
@@ -120,15 +132,25 @@ export function journeyLabels({ journey, baseMs }: Pick<LiveJourney, 'journey' |
         run = from - run[1] < 0.5 && run[1] > 0 ? [run[0], to] : [from, to]
         if (run[1] - run[0] > part[1] - part[0]) part = run
       }
-      if (part[1] <= part[0]) part = [0, lengths[lengths.length - 1]]
-      if (part[1] - part[0] < w + 36) continue
-      // In its middle, else as near to it as there is room
-      ;[0.5, 0.4, 0.6, 0.28, 0.72].some((share) => {
-        const d = part[0] + (part[1] - part[0]) * share
+      const total = lengths[lengths.length - 1], away = part[1] <= part[0]
+      if (away) part = [0, total]
+      if (part[1] - part[0] < w + (was ? 8 : 36)) continue
+      const tryAt = (d: number) => {
+        if (d < 0 || d > total) return false
         const i = Math.max(1, lengths.findIndex((x) => x >= d)), long = lengths[i] - lengths[i - 1], f = long > 0 ? (d - lengths[i - 1]) / long : 0
         const between = (a: number, b: number) => a + (b - a) * f
-        return put({ x: between(line[i - 1].x, line[i].x), y: between(line[i - 1].y, line[i].y) }, [between(path[i - 1][0], path[i][0]), between(path[i - 1][1], path[i][1])], 0, 0, false)
-      })
+        const p = { x: between(line[i - 1].x, line[i].x), y: between(line[i - 1].y, line[i].y) }
+        // (all of it in view, unless none of its line is)
+        if (!away && (p.x - w / 2 < left0 || p.x + w / 2 > right0 || p.y - LABEL_H / 2 < top0 || p.y + LABEL_H / 2 > bottom0)) return false
+        if (!put(p, [between(path[i - 1][0], path[i][0]), between(path[i - 1][1], path[i][1])], 0, 0, false)) return false
+        places.set(l.key, { share: total > 0 ? d / total : 0 })
+        return true
+      }
+      // Where it was on its line, else in the middle of the part in view; then outwards from there, to the nearest place with room
+      const start = was?.share != null ? was.share * total : (part[0] + part[1]) / 2
+      if (tryAt(start)) continue
+      const reach = Math.max(start - part[0], part[1] - start), step = Math.max(6, reach / 60)
+      for (let off = step; off <= reach + step; off += step) if (tryAt(start - off) || tryAt(start + off)) break
     }
   }
   return out

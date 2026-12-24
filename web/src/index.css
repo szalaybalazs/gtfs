@@ -82,6 +82,22 @@
   }
 }
 
+/* The column beside the main one (SideColumn.tsx): from 1280 px as high as the page under its header (--header, NavBar.tsx), scrolling by itself.
+   It takes the page's own padding above and below in, so that what scrolls goes right to the edges */
+@utility side-column {
+  min-width: 0;
+  @media (min-width: 1280px) {
+    position: sticky;
+    top: var(--header, 0px);
+    max-height: calc(100dvh - var(--header, 0px) - var(--tabbar-total, 0px));
+    margin-block: calc(-1 * var(--spacing-gutter)) calc(-2rem - env(safe-area-inset-bottom));
+    padding-block: var(--spacing-gutter) 2rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
 /* The side menu's width: there from 768 px, tabs along the bottom below that (Layout.tsx) */
 :root {
   --sidebar: 0px;

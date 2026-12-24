@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router'
 import { AlertCard, useAlertDialog } from '../components/Alerts'
 import { splitAlerts, useAlerts, useAllAlerts } from '@gone/shared/alerts'
 import NavBar from '../components/NavBar'
+import SideColumn from '../components/SideColumn'
 import { useT } from '@gone/shared/i18n'
 
 /**
@@ -57,7 +58,7 @@ export default function AlertsPage() {
           </section>
         )}
         {planned.length > 0 && (
-          <section>
+          <SideColumn>
             <h2 className="flex items-baseline gap-2 px-1 pb-heading text-section font-bold">
               {t('alerts.sectionPlanned')}
               <span className="text-body font-normal text-secondary">{planned.length}</span>
@@ -67,7 +68,7 @@ export default function AlertsPage() {
                 <AlertCard key={a.id} alert={a} onOpen={() => open(a)} />
               ))}
             </div>
-          </section>
+          </SideColumn>
         )}
         </div>
       </main>

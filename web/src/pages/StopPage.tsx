@@ -10,6 +10,7 @@ import Alerts from '../components/Alerts'
 import Departures, { MoreButton } from '../components/Departures'
 import { ChevronIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
+import SideColumn from '../components/SideColumn'
 import StopDetailsCard from '../components/StopDetails'
 import StopInfoCard from '../components/StopInfoCard'
 import Timetable from '../components/Timetable'
@@ -140,7 +141,9 @@ export default function StopPage() {
               </>
             )}
             </div>
-            <StopDetailsCard stop={stop} />
+            <SideColumn>
+              <StopDetailsCard stop={stop} />
+            </SideColumn>
           </div>
         )}
       </main>

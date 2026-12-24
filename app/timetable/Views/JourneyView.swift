@@ -241,14 +241,16 @@ struct JourneyMap: View {
     var onMapTap: (() -> Void)?
     /// Close enough for the stops passed on the way not to cover the times
     @State private var close = false
+    /// Closer still: metro exits, with their names
+    @State private var near = false
 
     var body: some View {
         if let region = big ? model.wideRegion : model.region {
-            AppMapView(initialRegion: region, regionID: "\(model.paths.count)", lines: inside + lines, stops: stops, labels: big ? labels : exits,
+            AppMapView(initialRegion: region, regionID: "\(model.paths.count)", lines: inside + lines, stops: stops, labels: big ? labels : [],
                        vehicles: model.vehicles.map { MapVehicle(id: $0.id, coordinate: $0.coordinate, bearing: $0.bearing, line: $0.route) },
                        selectedVehicleId: { if case .vehicle(let id)? = selection { id } else { nil } }(),
                        interactive: big, showsUserLocation: true, showsCompass: big,
-                       spanSteps: [0.05], onSpan: { close = $0 < 0.05 },
+                       onNear: { near = $0 }, spanSteps: [0.05], onSpan: { close = $0 < 0.05 },
                        onTapStop: { onSelect($0.selection) }, onTapVehicle: { onSelect($0.selection) }, onTapMap: onMapTap)
         } else { Theme.fill }
     }
@@ -285,7 +287,7 @@ struct JourneyMap: View {
                 exit.map { e in
                     let name = e.lift ? (entering ? tr("Entrance by lift") : tr("Exit by lift"))
                         : e.label.isEmpty ? (entering ? tr("Entrance") : tr("Exit")) : entering ? tr("Entrance \(e.label)") : tr("Exit \(e.label)")
-                    return MapLabel(id: "\(i)-\(end)", content: .exit(name), path: [e.coordinate], sides: entering ? [.right, .left, .below, .above] : [.left, .right, .below, .above])
+                    return MapLabel(id: "\(i)-\(end)", content: .exit(name), path: [e.coordinate], sides: entering ? [.right, .left, .below, .above] : [.left, .right, .below, .above], near: true)
                 }
             }
         }
@@ -293,11 +295,11 @@ struct JourneyMap: View {
 
     private var stops: [MapStop] {
         var out: [MapStop] = []
-        for (i, w) in walks {
+        if near { for (i, w) in walks {
             for (end, exit) in [("out", w.fromExit), ("in", w.toExit)] {
                 if let exit { out.append(MapStop(id: "\(i)-\(end)", coordinate: exit.coordinate, selection: .journey, tint: .primary, filled: false, dot: 11, tappable: false)) }
             }
-        }
+        } }
         for (i, r) in model.journey.rides.enumerated() {
             func stop(_ p: JourneyPoint, _ n: Int, main: Bool = true) {
                 let sel = MapSelection.station(p.stopId ?? "", stopId: p.stopId)

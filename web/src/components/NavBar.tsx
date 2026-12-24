@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import BackButton from './BackButton'
 
@@ -18,8 +18,18 @@ export default function NavBar({
   children?: ReactNode
 }) {
   const { pathname } = useLocation()
+  // Its height, for what stays under it (side-column, index.css)
+  const bar = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = bar.current!
+    const tell = () => document.documentElement.style.setProperty('--header', `${el.offsetHeight}px`)
+    tell()
+    const sized = new ResizeObserver(tell)
+    sized.observe(el)
+    return () => sized.disconnect()
+  }, [])
   return (
-    <header className="sticky top-0 z-10 border-b border-separator bg-canvas/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+    <header ref={bar} className="sticky top-0 z-10 border-b border-separator bg-canvas/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
       <div className="page">
         <div className="flex h-11 items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center">

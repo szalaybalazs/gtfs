@@ -13,6 +13,7 @@ import JourneySummary from '../components/JourneySummary'
 import JourneyTimeline from '../components/JourneyTimeline'
 import MiniMap from '../components/MiniMap'
 import NavBar from '../components/NavBar'
+import SideColumn from '../components/SideColumn'
 import { historyIdx } from '../lib/pageTitles'
 
 // MapLibre stays out of the first load
@@ -54,7 +55,7 @@ function Active({ a }: { a: ActiveJourney }) {
           <Rest key={swap} a={a} live={live} at={swap} onDone={() => setSwap(null)} />
         ) : (
           <div className="two-col gap-gutter xl:grid-cols-2 xl:gap-section">
-            <div className="space-y-gutter xl:sticky xl:top-26 xl:order-2">
+            <SideColumn className="space-y-gutter xl:order-2">
             {trouble && <TroubleCard trouble={trouble} canCatch={canCatch(trouble, baseMs, now)} onOthers={() => setSwap(trouble.at)} />}
             {/* isolate: the map's own layers stay under the sticky header */}
             <div className="relative isolate">
@@ -62,7 +63,7 @@ function Active({ a }: { a: ActiveJourney }) {
                 <MiniMap height="h-52 xl:h-[min(36rem,calc(100dvh-9rem))]" preview={<JourneyMap live={live} />} expand={(close) => <JourneyMap live={live} onClose={close} />} />
               </Suspense>
             </div>
-            </div>
+            </SideColumn>
             <div className="space-y-gutter">
             <JourneyTimeline live={live} swaps={(at) => canSwap(j, baseMs, at, now)} onSwap={setSwap} />
             <button type="button" onClick={endJourney} className="w-full rounded-card bg-surface px-gutter py-3.5 text-row font-semibold text-late hover:bg-fill/60 active:bg-fill">

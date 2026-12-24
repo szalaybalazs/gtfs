@@ -10,8 +10,11 @@ import { hasSnow, withoutSnow } from './snow'
  * zoom, the areas to fetch, the newest fix per vehicle, marker colours, the tapped stop's card.
  */
 
-/** Zoom levels (MapLibre, 512 px tiles): stop groups from GROUPS_ZOOM, their line badges from BADGES_ZOOM, single stops from STOPS_ZOOM. */
-export const GROUPS_ZOOM = 14
+/**
+ * Zoom levels (MapLibre, 512 px tiles): stop groups from GROUPS_ZOOM, their line badges from BADGES_ZOOM, single stops from STOPS_ZOOM.
+ * Stops stay well after vehicles have become dots (VEHICLES_FULL_ZOOM), as on iOS (owner, 2026-12-24): a vehicle's dot has its arrow.
+ */
+export const GROUPS_ZOOM = 12.5
 export const BADGES_ZOOM = 15
 export const STOPS_ZOOM = 16
 /** Below this zoom vehicles are not drawn (or even fetched): too many and too small to be of use */
@@ -35,12 +38,16 @@ export const inBounds = (b: Bounds, lat: number, lon: number) => lat >= b.south 
 /** 0 below the stop groups, 1 stop groups, 2 single stops */
 export const zoomBand = (z: number) => (z >= STOPS_ZOOM ? 2 : z >= GROUPS_ZOOM ? 1 : 0)
 
+/** The API gives stop groups this far around a point at most; the stored ones have no such limit */
+const API_RADIUS = 1500
 /**
- * Stop groups around the centre: the radius covers the visible area (capped at 1.5 km), rounded so small pans reuse the
- * cache. One query for every zoom (stops included), so zooming in never waits on a second fetch.
+ * Stop groups around the centre: the radius covers the visible area, rounded so small pans reuse the cache (coarser further
+ * out). One query for every zoom (stops included), so zooming in never waits on a second fetch. `stored`: for the snapshot on the
+ * device; without it the API's limit holds.
  */
-export function stationsArea(view: MapView) {
-  const round = (n: number) => Math.round(n * 500) / 500
+export function stationsArea(view: MapView, stored: boolean) {
+  const per = view.zoom < VEHICLES_FULL_ZOOM ? 100 : 500
+  const round = (n: number) => Math.round(n * per) / per
   const center = { lat: round(view.center.lat), lon: round(view.center.lon) }
   // Farthest visible corner from the (rounded) centre, plus slack: a stop group's centre can sit up to ~400 m from its
   // stops, so groups just off-screen still count
@@ -48,7 +55,7 @@ export function stationsArea(view: MapView) {
     distance(center, { lat: view.bounds.north, lon: view.bounds.east }),
     distance(center, { lat: view.bounds.south, lon: view.bounds.west }),
   )
-  const radius = Math.min(1500, Math.ceil((corner + 300) / 100) * 100)
+  const radius = Math.min(stored ? 12_000 : API_RADIUS, Math.ceil((corner + 300) / 100) * 100)
   return { center, radius }
 }
 

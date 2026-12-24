@@ -87,6 +87,8 @@ struct MapLabel: Identifiable {
     var sides: [Side] = [.right, .left, .below, .above]
     /// Not before the line of this label is `MapLabel.long` on the screen: a stop's time says little while its ride is a speck
     var needs: String?
+    /// Only when the map is close (`AppMapView.nearMetres`): a metro exit
+    var near = false
     static let long: CGFloat = 130
 }
 
@@ -143,6 +145,10 @@ struct AppMapView: UIViewRepresentable {
     var onRegionChange: ((MKCoordinateRegion) -> Void)?
     /// Latitude spans at which the caller shows something else; `onSpan` gets the current one the moment the zoom crosses any of
     /// them (during the gesture, not after).
+    /// Closer than this many metres a point, what is `near` shows: metro exits, which further out only crowd the stops (owner, 2026-12-24;
+    /// `EXIT_ZOOM` in shared/src/planner/journeyMap.ts). `onNear` is told as it changes, during the gesture
+    static let nearMetres = 2.3
+    var onNear: ((Bool) -> Void)?
     var spanSteps: [Double] = []
     var onSpan: ((Double) -> Void)?
     var onTapStop: ((MapStop) -> Void)?
@@ -263,6 +269,7 @@ struct AppMapView: UIViewRepresentable {
         }
 
         func syncLabels(_ map: MKMapView, _ labels: [MapLabel]) {
+            lookNear(map)
             guard !labels.isEmpty || !labelAnns.isEmpty else { return }
             let old = Dictionary(labelAnns.map { ($0.item.id, $0) }) { a, _ in a }
             var add: [LabelAnnotation] = []
@@ -283,14 +290,6 @@ struct AppMapView: UIViewRepresentable {
             if !add.isEmpty { map.addAnnotations(add) }
         }
 
-        /// The scale and the turn the labels were last placed for
-        private var placedAt = (scale: 0.0, heading: 0.0)
-        private func replaceLabels(_ map: MKMapView, by least: Double) {
-            guard !labelAnns.isEmpty else { return }
-            let turn = abs((map.camera.heading - placedAt.heading).remainder(dividingBy: 360))
-            if placedAt.scale == 0 || abs(Self.mapPointsPerPoint(map) / placedAt.scale - 1) >= least || turn >= least * 60 { placeLabels(map) }
-        }
-
         /// The part of a segment inside `r`, as fractions of it; nil: none
         private static func inside(_ a: CGPoint, _ b: CGPoint, _ r: CGRect) -> (from: CGFloat, to: CGFloat)? {
             var from: CGFloat = 0, to: CGFloat = 1
@@ -300,12 +299,25 @@ struct AppMapView: UIViewRepresentable {
             return from < to ? (from, to) : nil
         }
 
-        /// Each label in turn where it has room at this zoom, or nowhere. A line's is in the middle of the part in view: it follows
-        /// once the map comes to rest, not while it is dragged.
+        /// Close enough for what is `near`; once it is, a little further out too, so nothing flickers at the limit
+        private var near: Bool?
+        private func lookNear(_ map: MKMapView) {
+            let metres = Self.mapPointsPerPoint(map) * MKMetersPerMapPointAtLatitude(map.centerCoordinate.latitude)
+            guard map.bounds.width > 0, metres.isFinite, metres > 0 else { return }
+            let now = metres < AppMapView.nearMetres * (near == true ? 1.15 : 1)
+            guard now != near else { return }
+            near = now
+            // (not while SwiftUI is updating the view)
+            DispatchQueue.main.async { [weak self] in self?.parent?.onNear?(now) }
+        }
+
+        /// Each label in turn where it has room, or nowhere: on every frame the map moves, so it costs little and allocates little.
+        /// A line's label starts in the middle of the part in view and then belongs to its place on the line: it moves with the map, and
+        /// along its line only when it would leave the view or run into something, no further than it has to (owner, 2026-12-24: it was put
+        /// back in the middle each time the map came to rest). What is shown stays until it clearly has no room.
         private func placeLabels(_ map: MKMapView) {
             let w = Self.mapPointsPerPoint(map)
             guard map.bounds.width > 0, w.isFinite, w > 0 else { return }
-            placedAt = (w, map.camera.heading)
             let h = map.camera.heading * .pi / 180, c = cos(h), s = sin(h)
             // On the screen, from the first stop: whole-world coordinates turn badly
             let o = labelAnns.first?.points.first ?? MKMapPoint()
@@ -317,14 +329,16 @@ struct AppMapView: UIViewRepresentable {
             let whole = map.bounds.insetBy(dx: 4, dy: 4).offsetBy(dx: -zero.x, dy: -zero.y)
             var taken: [CGRect] = [], long: [String: CGFloat] = [:]
             for a in labelAnns {
-                let size = a.size, line = a.points.map(at)
+                let size = a.size, line = a.points.map(at), was = a.shown
                 /// `own`: the stop it belongs to, whose dot (and those on the same spot) it is beside anyway
                 func free(_ r: CGRect, own: CGPoint?) -> Bool {
                     !taken.contains { $0.intersects(r.insetBy(dx: -3, dy: -3)) }
                         && !dots.contains { d in (own.map { hypot($0.x - d.at.x, $0.y - d.at.y) > 5 } ?? true) && r.insetBy(dx: -d.r, dy: -d.r).contains(d.at) }
                 }
                 var found: (rect: CGRect, at: MKMapPoint, offset: CGPoint)?
-                if let n = a.item.needs, long[n] ?? 0 < MapLabel.long {
+                if a.item.near && near != true {
+                    // (hidden)
+                } else if let n = a.item.needs, long[n] ?? 0 < MapLabel.long - (was ? 15 : 0) {
                     // (hidden)
                 } else if line.count == 1 {
                     let p = line[0], dx = size.width / 2 + 12, dy = size.height / 2 + 12
@@ -342,8 +356,10 @@ struct AppMapView: UIViewRepresentable {
                     }
                 } else if line.count > 1 {
                     var lengths: [CGFloat] = [0]
+                    lengths.reserveCapacity(line.count)
                     for i in 1..<line.count { lengths.append(lengths[i - 1] + hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y)) }
-                    long[a.item.id] = lengths[lengths.count - 1]
+                    let total = lengths[lengths.count - 1]
+                    long[a.item.id] = total
                     // The part of it on the screen, the longest if there are several; all of it when none is
                     var part: (from: CGFloat, to: CGFloat) = (0, 0), run = part
                     for i in 1..<line.count {
@@ -352,29 +368,48 @@ struct AppMapView: UIViewRepresentable {
                         run = from - run.to < 0.5 && run.to > 0 ? (run.from, to) : (from, to)
                         if run.to - run.from > part.to - part.from { part = run }
                     }
-                    if part.to <= part.from { part = (0, lengths[lengths.count - 1]) }
-                    if part.to - part.from >= size.width + 36 {
-                        // In its middle, else as near to it as there is room
-                        for f in [0.5, 0.4, 0.6, 0.28, 0.72] {
-                            let d = part.from + (part.to - part.from) * f
-                            let i = max(1, lengths.firstIndex { $0 >= d } ?? 1), long = lengths[i] - lengths[i - 1], t = long > 0 ? (d - lengths[i - 1]) / long : 0
+                    let away = part.to <= part.from
+                    if away { part = (0, total) }
+                    if part.to - part.from >= size.width + (was ? 8 : 36) {
+                        func put(_ d: CGFloat) -> Bool {
+                            guard d >= 0, d <= total else { return false }
+                            // (the first point at or past it: halving, a line has hundreds)
+                            var lo = 1, hi = line.count - 1
+                            while lo < hi { let mid = (lo + hi) / 2; if lengths[mid] >= d { hi = mid } else { lo = mid + 1 } }
+                            let i = lo, piece = lengths[i] - lengths[i - 1], t = piece > 0 ? (d - lengths[i - 1]) / piece : 0
                             let p = CGPoint(x: line[i - 1].x + (line[i].x - line[i - 1].x) * t, y: line[i - 1].y + (line[i].y - line[i - 1].y) * t)
                             let r = CGRect(x: p.x - size.width / 2, y: p.y - size.height / 2, width: size.width, height: size.height)
+                            // (all of it in view, unless none of its line is)
+                            guard away || view.contains(r), free(r, own: nil) else { return false }
                             let q = a.points[i - 1], n = a.points[i]
-                            if free(r, own: nil) { found = (r, MKMapPoint(x: q.x + (n.x - q.x) * t, y: q.y + (n.y - q.y) * t), .zero); break }
+                            found = (r, MKMapPoint(x: q.x + (n.x - q.x) * t, y: q.y + (n.y - q.y) * t), .zero)
+                            a.share = total > 0 ? d / total : 0
+                            return true
+                        }
+                        // Where it was on its line, else in the middle of the part in view; then outwards from there, to the nearest place with room
+                        let start = was ? a.share.map { $0 * total } ?? (part.from + part.to) / 2 : (part.from + part.to) / 2
+                        if !put(start) {
+                            // (fine steps near by, so at the edge of the view it glides along its line instead of hopping)
+                            let reach = max(start - part.from, part.to - start)
+                            var off: CGFloat = 1
+                            while off <= reach + 6, !put(start - off), !put(start + off) { off += off < 24 ? 1 : 6 }
                         }
                     }
                 }
-                let was = a.shown
                 a.shown = found != nil
                 if let found {
                     taken.append(found.rect)
-                    a.offset = found.offset
                     let to = found.at.coordinate
+                    let moved = was ? hypot(at(found.at).x - at(MKMapPoint(a.coordinate)).x, at(found.at).y - at(MKMapPoint(a.coordinate)).y) : 0
+                    let turned = was && a.offset != found.offset
+                    a.offset = found.offset
                     if a.coordinate.latitude != to.latitude || a.coordinate.longitude != to.longitude {
-                        // (it slides along its line, but fades in where it belongs)
-                        if was { UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { a.coordinate = to } } else { a.coordinate = to }
+                        // A little along its line on each frame: just there. A step: it slides. Somewhere else on it: it fades in there
+                        if was, moved > 6, moved <= 60 {
+                            UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) { a.coordinate = to }
+                        } else { a.coordinate = to }
                     }
+                    if moved > 60 || turned { a.shownView?.alpha = 0 }
                 }
                 a.shownView?.place(a, animated: true)
             }
@@ -446,6 +481,7 @@ struct AppMapView: UIViewRepresentable {
         func mapView(_ map: MKMapView, regionDidChangeAnimated animated: Bool) {
             respaceDots(map, by: 0.01) // at rest: all of them for this very zoom
             turnArrows(map, force: true)
+            lookNear(map)
             if !labelAnns.isEmpty { placeLabels(map) }
             parent?.onRegionChange?(map.region)
         }
@@ -476,7 +512,8 @@ struct AppMapView: UIViewRepresentable {
         func mapViewDidChangeVisibleRegion(_ map: MKMapView) {
             turnArrows(map)
             respaceDots(map)
-            replaceLabels(map, by: 0.08)
+            lookNear(map)
+            if !labelAnns.isEmpty { placeLabels(map) }
             guard let parent else { return }
             let span = map.region.span.latitudeDelta
             let step = parent.spanSteps.filter { span >= $0 }.count
@@ -614,6 +651,8 @@ final class LabelAnnotation: NSObject, MKAnnotation {
     /// Has room; where: its middle, from its place on the map
     var shown = false, offset = CGPoint.zero
     var side: MapLabel.Side?
+    /// How far along its line it is, 0...1: the same place on the map at any zoom
+    var share: CGFloat?
     weak var view: LabelView?
     var shownView: LabelView? { view?.annotation === self ? view : nil }
     @MainActor init(item: MapLabel) {

@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router'
 import JourneyTimeline from '../components/JourneyTimeline'
 import MiniMap from '../components/MiniMap'
 import NavBar from '../components/NavBar'
+import SideColumn from '../components/SideColumn'
 import { clock, durationText } from '@gone/shared/planner/text'
 import { useT } from '@gone/shared/i18n'
 import { useWalkKmh } from '@gone/shared/planner/places'
@@ -35,7 +36,7 @@ export default function JourneyPage() {
         }
       />
       <main className="page two-col gap-gutter pt-gutter xl:grid-cols-2 xl:gap-section pb-[calc(env(safe-area-inset-bottom)+2rem)]">
-        <div className="space-y-gutter xl:sticky xl:top-26 xl:order-2">
+        <SideColumn className="space-y-gutter xl:order-2">
         {/* isolate: the map's own layers stay under the sticky header */}
         <div className="relative isolate">
           <Suspense fallback={<div className="h-52 rounded-card bg-surface" />}>
@@ -57,7 +58,7 @@ export default function JourneyPage() {
             {t('journey.start')}
           </button>
         )}
-        </div>
+        </SideColumn>
         <JourneyTimeline live={live} />
       </main>
     </div>

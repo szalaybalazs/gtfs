@@ -4,6 +4,7 @@ import Departures from '../components/Departures'
 import { CompassIcon, LocationIcon, RangeIcon } from '../components/Icons'
 import NavBar from '../components/NavBar'
 import NearbyList from '../components/NearbyList'
+import SideColumn from '../components/SideColumn'
 import { RANGES, WIDTHS, type Range, type Width } from '@gone/shared/aimRange'
 import Menu from '../components/Menu'
 import { formatDistance } from '@gone/shared/geo'
@@ -97,9 +98,9 @@ export default function NearbyDeparturesPage() {
         )}
         </div>
         {/* What a phone has a tab for fits beside it here */}
-        <div className="max-xl:hidden">
+        <SideColumn className="max-xl:hidden">
           <NearbyList limit={5} title={t('home.nearbyStops')} />
-        </div>
+        </SideColumn>
       </main>
     </div>
   )

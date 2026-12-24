@@ -95,6 +95,8 @@ Project `timetable.xcodeproj`, scheme `BudapestGONE`. Don't touch signing or bui
   times (`VehicleMatch`, no state; `app/parity/vehicle/run.sh` tries it on a minute of live positions). Metro: the trains that just left the
   stations nearby. The planner's `aboard` is in `app/parity/planner/run.sh`. Such a journey's first ride is marked `caught`.
 
+- Labels on a journey's map (`AppMapView.placeLabels`) run on every frame the map moves: a line's label keeps its place on the line and moves only when it
+  has to. The web and Android have the same rule (`journeyLabels`, `places`). Exits show from `nearMetres` (`EXIT_ZOOM`).
 - Metro exits on a journey's map (`JourneyMap.exits`, `inside`) and where to stand on the train (`MetroDoors`, M2 to M4; `MetroDoors.gaps` must be empty): T-92, T-93.
 
 ## Traps

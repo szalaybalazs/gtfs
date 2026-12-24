@@ -2,7 +2,7 @@ import { hex } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { serviceDateOf, VEHICLES_FULL_ZOOM } from '@gone/shared/mapData'
 import type { ExitRef } from '@gone/shared/planner/exits'
-import { boxWith, journeyLabels, journeyShape, journeyStops, journeyStopSelection, usesRegional, type LabelView } from '@gone/shared/planner/journeyMap'
+import { boxWith, EXIT_ZOOM, journeyLabels, journeyShape, journeyStops, journeyStopSelection, usesRegional, type LabelPlaces, type LabelView } from '@gone/shared/planner/journeyMap'
 import { rideRoute } from '@gone/shared/planner/usePlanner'
 import { useWalkPaths } from '@gone/shared/planner/osmFootRouter'
 import { pathLines } from '@gone/shared/planner/ridePath'
@@ -92,8 +92,9 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
   const stops = useMemo(() => journeyStops({ journey, baseMs }), [journey, baseMs])
   const exitText = (e: ExitRef, entering: boolean) =>
     e.lift ? t(entering ? 'plan.entranceLift' : 'plan.exitLift') : e.label ? t(entering ? 'plan.entrance' : 'plan.exit', { letter: e.label }) : t(entering ? 'plan.entrancePlain' : 'plan.exitPlain')
+  const places = useRef<LabelPlaces>(new globalThis.Map())
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const labels = useMemo(() => (big && view ? journeyLabels({ journey, baseMs }, data.features, view, (n) => `${n} ${t('unit.min')}`, exitText) : []), [big, journey, baseMs, data, view, t])
+  const labels = useMemo(() => (big && view ? journeyLabels({ journey, baseMs }, data.features, view, (n) => `${n} ${t('unit.min')}`, exitText, places.current) : []), [big, journey, baseMs, data, view, t])
   const stopData = useMemo<GeoJSON.FeatureCollection>(
     () => ({
       type: 'FeatureCollection',
@@ -177,7 +178,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
             <Layer id="journey-ride" type="line" filter={['==', ['get', 'kind'], 'ride']} layout={{ 'line-cap': 'round', 'line-join': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5 }} />
             {/* What is walked inside a metro station, faint, and its exits */}
             <Layer id="journey-inside" type="line" filter={['==', ['get', 'kind'], 'inside']} layout={{ 'line-cap': 'round' }} paint={{ 'line-color': '#8e8e93', 'line-width': 3, 'line-opacity': 0.4 }} />
-            <Layer id="journey-exit" type="circle" filter={['==', ['get', 'kind'], 'exit']} paint={{ 'circle-radius': 4.5, 'circle-color': '#ffffff', 'circle-stroke-width': 2.5, 'circle-stroke-color': '#1c1c1e' }} />
+            <Layer id="journey-exit" type="circle" minzoom={EXIT_ZOOM} filter={['==', ['get', 'kind'], 'exit']} paint={{ 'circle-radius': 4.5, 'circle-color': '#ffffff', 'circle-stroke-width': 2.5, 'circle-stroke-color': '#1c1c1e' }} />
             <Layer id="journey-via" type="circle" minzoom={12.5} filter={['==', ['get', 'kind'], 'via']} paint={{ 'circle-radius': 2, 'circle-color': '#ffffff' }} />
             <Layer id="journey-end" type="circle" filter={['==', ['get', 'kind'], 'end']} paint={{ 'circle-radius': 5.5, 'circle-color': ['get', 'color'], 'circle-stroke-width': 2.5, 'circle-stroke-color': '#ffffff' }} />
           </GeoJSONSource>
