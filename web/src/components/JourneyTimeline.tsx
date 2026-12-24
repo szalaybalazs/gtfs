@@ -58,18 +58,6 @@ const Bar = ({ color, half }: { color: string; half?: 'top' | 'bottom' }) => (
   <span className="absolute left-1/2 w-1.5 -translate-x-1/2" style={{ background: color, top: half === 'bottom' ? '50%' : 0, bottom: half === 'top' ? '50%' : 0 }} />
 )
 
-/**
- * To try, in local builds only (owner's idea, 2026-12-24): closing as the opposite of the drip. The list is pushed together, so its line
- * swells where the two ends meet, then settles with a small wobble. `press`: 0…1 while it closes, on to 2 as it settles.
- */
-const BULGE = import.meta.env.DEV
-const SETTLE_MS = 300
-function bulgedLine(h: number, press: number) {
-  const q = press - 1, out = press < 1 ? 5.5 * press * press : 5.5 * Math.exp(-4.5 * q) * Math.cos(6.5 * q)
-  const c = h / 2, l = 26 - 8 * Math.min(1, press), right = 6 + out, left = -out
-  return `M0 ${Math.min(0, c - l)}H6V${c - l}C6 ${c - l * 0.45} ${right} ${c - l * 0.55} ${right} ${c}C${right} ${c + l * 0.55} 6 ${c + l * 0.45} 6 ${c + l}V${Math.max(h, c + l)}H0V${c + l}C0 ${c + l * 0.45} ${left} ${c + l * 0.55} ${left} ${c}C${left} ${c - l * 0.55} 0 ${c - l * 0.45} 0 ${c - l}Z`
-}
-
 /** The stops between, opened and closed by the chevron: the line is pulled out into a string and a drip fills it (owner, 2026-12-23) */
 function ViaStops({ open, color, count, children }: { open: boolean; color: string; count: number; children: () => ReactNode }) {
   // Kept until it has closed
@@ -83,8 +71,7 @@ function ViaStops({ open, color, count, children }: { open: boolean; color: stri
     const li = box.current, ol = rows.current
     if (!li || !ol) return
     const start = performance.now(), full = ol.offsetHeight
-    const end = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : open ? OPENING.fillAfter + fillMs(count) : CLOSE_MS + (BULGE ? SETTLE_MS : 0)
-    li.style.zIndex = open ? '' : '1'
+    const end = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : open ? OPENING.fillAfter + fillMs(count) : CLOSE_MS
     if (!open) ol.animate({ opacity: [1, 0] }, { duration: 120, fill: 'forwards' })
     let frame = 0
     const draw = (now: number) => {
@@ -103,7 +90,7 @@ function ViaStops({ open, color, count, children }: { open: boolean; color: stri
       }
       const { grown, filled } = viaAt(ms, count, open), height = full * grown
       li.style.height = `${height}px`
-      line.current?.setAttribute('d', !open && BULGE ? bulgedLine(height, ms < CLOSE_MS ? ms / CLOSE_MS : 1 + (ms - CLOSE_MS) / SETTLE_MS) : strungLine(height, filled, !open))
+      line.current?.setAttribute('d', strungLine(height, filled, !open))
       frame = requestAnimationFrame(draw)
     }
     draw(start)
@@ -111,14 +98,11 @@ function ViaStops({ open, color, count, children }: { open: boolean; color: stri
   }, [open, count])
   if (!there) return null
   return (
-    <li ref={box} className="relative">
-      {/* (the svg itself cuts off what is longer than the list, but for a swelling at its end) */}
-      <svg aria-hidden width={6} className={`absolute top-0 left-[77px] h-full ${BULGE && !open ? 'min-h-px overflow-visible' : ''}`}>
+    <li ref={box} className="relative overflow-hidden">
+      <svg aria-hidden width={6} className="absolute top-0 left-[77px] h-full">
         <path ref={line} d={strungLine(9999, 1)} fill={color} />
       </svg>
-      <div className="h-full overflow-hidden">
-        <ol ref={rows} className="relative">{children()}</ol>
-      </div>
+      <ol ref={rows} className="relative">{children()}</ol>
     </li>
   )
 }
