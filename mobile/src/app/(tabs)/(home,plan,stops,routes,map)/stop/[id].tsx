@@ -11,7 +11,6 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { Text } from '../../../../components/Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import AfterFilter, { useAfter } from '../../../../components/AfterFilter'
 import { AlertsBanner } from '../../../../components/Alerts'
 import DeparturesCard, { MoreButton } from '../../../../components/DeparturesCard'
@@ -31,7 +30,6 @@ import Chevron from '../../../../components/Chevron'
 export default function StopPage() {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const params = useLocalSearchParams<{ id: string; view?: string; trip?: string }>()
   const stopId = params.id ?? ''
   const view = params.view === 'timetable' ? 'timetable' : 'departures'
@@ -90,7 +88,7 @@ export default function StopPage() {
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header trailing={star} />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.xs, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.xs, paddingBottom: SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {query.isPending && (

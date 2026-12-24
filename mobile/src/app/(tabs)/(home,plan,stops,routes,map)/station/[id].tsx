@@ -13,7 +13,6 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { Text } from '../../../../components/Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import AfterFilter, { ToolbarChip, useAfter } from '../../../../components/AfterFilter'
 import { AlertsBanner } from '../../../../components/Alerts'
 import DeparturesCard, { MoreButton } from '../../../../components/DeparturesCard'
@@ -40,7 +39,6 @@ type Params = { id: string; from?: string; lines?: string; view?: string; arriva
 export default function StationPage() {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const params = useLocalSearchParams<Params>()
   const stationId = params.id ?? ''
   const from = params.from || null
@@ -145,7 +143,7 @@ export default function StationPage() {
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header trailing={star} />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.xs, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.xs, paddingBottom: SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {query.isPending && (

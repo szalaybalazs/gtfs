@@ -3,7 +3,6 @@ import { useT, type MessageKey } from '@gone/shared/i18n'
 import * as Haptics from 'expo-haptics'
 import { Pressable, ScrollView, View } from 'react-native'
 import { Text } from './Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import { FavoriteCard } from './FavoriteCards'
@@ -33,12 +32,11 @@ function Preview({ option }: { option: FavoriteDraft }) {
 export default function FavoriteSheet({ options, onClose }: { options: FavoriteDraft[]; onClose: () => void }) {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const { has, toggle } = useFavorites()
   return (
     <BottomSheet onClose={onClose} title={t('fav.add')}>
       {() => (
-          <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: insets.bottom + SPACE.l, gap: SPACE.m }}>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: SPACE.l, gap: SPACE.m }}>
             {options.map((option) => {
               const saved = has(favoriteId(option))
               return (

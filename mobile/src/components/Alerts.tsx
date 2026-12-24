@@ -5,7 +5,6 @@ import { useT } from '@gone/shared/i18n'
 import { useState } from 'react'
 import { Linking, Pressable, ScrollView, View } from 'react-native'
 import { Text } from './Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import RouteBadge from './RouteBadge'
@@ -123,7 +122,6 @@ export function AlertDescription({ text }: { text: string }) {
 function AlertSheet({ alert: a, onClose }: { alert: Alert | null; onClose: () => void }) {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   if (!a) return null
   const url = alertPageUrl(a.url, t.locale)
   return (
@@ -145,7 +143,7 @@ function AlertSheet({ alert: a, onClose }: { alert: Alert | null; onClose: () =>
       }
     >
       {() => (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.xl, paddingTop: SPACE.xs, paddingBottom: insets.bottom + SPACE.l }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.xl, paddingTop: SPACE.xs, paddingBottom: SPACE.l }}>
           <AlertDescription text={a.description || t('alerts.noDetails')} />
           {url && (
             <Pressable onPress={() => void Linking.openURL(url)} style={({ pressed }) => ({ marginTop: SPACE.l, alignSelf: 'flex-start', opacity: pressed ? 0.5 : 1 })} accessibilityRole="link">

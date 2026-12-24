@@ -8,7 +8,6 @@ import { router, useIsFocused, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
 import { Text } from './Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import { ClockIcon } from './Icons'
@@ -100,7 +99,6 @@ function NumberColumn({ count, value, onChange, align }: { count: number; value:
 export function TimeSheet({ initial, onClose, onApply }: { initial: Date | null; onClose: () => void; onApply: (value: string | null) => void }) {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const days = useMemo(() => nextDays(3), [])
   const start = localParts(initial ?? new Date())
   const [h, setH] = useState(+start.hour)
@@ -136,7 +134,7 @@ export function TimeSheet({ initial, onClose, onApply }: { initial: Date | null;
       )}
     >
       {() => (
-        <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: insets.bottom + SPACE.l }}>
+        <View style={{ paddingHorizontal: SPACE.gutter, paddingBottom: SPACE.l }}>
           {/* The columns: a grey band marks the selected row. Hours and minutes turn independently. */}
           <View style={{ flexDirection: 'row', alignSelf: 'center', width: 224, alignItems: 'center' }}>
             <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: ITEM * Math.floor(VISIBLE / 2), height: ITEM, borderRadius: RADIUS.control, backgroundColor: c.fill }} />

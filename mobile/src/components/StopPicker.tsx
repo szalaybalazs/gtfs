@@ -4,7 +4,6 @@ import { score } from '@gone/shared/search'
 import { useState } from 'react'
 import { FlatList, Pressable, View } from 'react-native'
 import { Text, TextInput } from './Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ICON, RADIUS, ROW, SPACE, TOUCH, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import { CheckIcon, SearchIcon, UpDownIcon } from './Icons'
@@ -16,7 +15,6 @@ import { CheckIcon, SearchIcon, UpDownIcon } from './Icons'
 export default function StopPicker({ stops, value, color, onChange }: { stops: Stop[]; value: Stop; color: string; onChange: (stopId: string) => void }) {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const searching = q.trim() !== ''
@@ -69,7 +67,7 @@ export default function StopPicker({ stops, value, color, onChange }: { stops: S
                 />
               </View>
             </View>
-            <View style={{ marginHorizontal: SPACE.gutter, marginBottom: insets.bottom + SPACE.gutter, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: c.surface, flexShrink: 1 }}>
+            <View style={{ marginHorizontal: SPACE.gutter, marginBottom: SPACE.gutter, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: c.surface, flexShrink: 1 }}>
               <FlatList
                 data={shown}
                 // A loop line can call at a stop twice

@@ -4,7 +4,6 @@ import { useT } from '@gone/shared/i18n'
 import { useEffect, useState } from 'react'
 import { Pressable, useWindowDimensions, View } from 'react-native'
 import { GestureHandlerRootView, ScrollView } from 'react-native-gesture-handler'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ICON, RADIUS, SPACE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import DragList, { DRAG_ROW } from './DragList'
@@ -18,7 +17,6 @@ import RouteBadge from './RouteBadge'
 export default function LinesSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const { height } = useWindowDimensions()
   const { favorites, setLines } = useFavorites()
   const [scrolling, setScrolling] = useState(true)
@@ -38,7 +36,7 @@ export default function LinesSheet({ id, onClose }: { id: string; onClose: () =>
   return (
     <BottomSheet onClose={onClose} title={t('home.editLines')}>
       {() => (
-        <GestureHandlerRootView style={{ paddingBottom: insets.bottom + SPACE.gutter }}>
+        <GestureHandlerRootView style={{ paddingBottom: SPACE.gutter }}>
           {/* As tall as its rows, up to most of the screen */}
           <ScrollView scrollEnabled={scrolling} style={{ height: Math.min(routes.length * DRAG_ROW, height * 0.6), marginHorizontal: SPACE.gutter }}>
             <DragList

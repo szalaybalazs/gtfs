@@ -17,8 +17,11 @@ export const unstable_settings = {
 }
 
 type Options = Exclude<ComponentProps<typeof Stack.Screen>['options'], ((...a: never[]) => unknown) | undefined>
-/** The system's own bottom sheet (Material's, through react-native-screens), alike everywhere */
-const SHEET: Options = { presentation: 'formSheet', animation: 'slide_from_bottom', sheetCornerRadius: RADIUS.sheet }
+/**
+ * The system's own bottom sheet (Material's, through react-native-screens), alike everywhere. The page in it rounds its own
+ * corners; behind them must be nothing, not the navigator's white.
+ */
+const SHEET: Options = { presentation: 'formSheet', animation: 'slide_from_bottom', sheetCornerRadius: RADIUS.sheet, contentStyle: { backgroundColor: 'transparent' } }
 const FULL: Options = { ...SHEET, sheetAllowedDetents: [1] }
 const OVER_MAP: Options = { ...SHEET, sheetAllowedDetents: [0.42, 1], sheetLargestUndimmedDetentIndex: 0 }
 

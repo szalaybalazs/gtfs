@@ -35,7 +35,6 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native'
 import { Text } from '../../../../components/Text'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AlertsBanner } from '../../../../components/Alerts'
 import EarlierStops, { Arriving, TripLine } from '../../../../components/EarlierStops'
 import CategoryIcon from '../../../../components/CategoryIcon'
@@ -59,7 +58,6 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 export default function TripScreen() {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const params = useLocalSearchParams<{ id: string; date?: string; from?: string; to?: string }>()
   const tripId = one(params.id) ?? ''
   const date = one(params.date)
@@ -176,7 +174,7 @@ export default function TripScreen() {
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header trailing={trip && !finished && <FollowButton trip={trip} from={from} to={to} />} />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
         onScroll={(e) => scrolled(e.nativeEvent.contentOffset.y)}
         scrollEventThrottle={100}

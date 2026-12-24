@@ -2,8 +2,9 @@ import { useT } from '@gone/shared/i18n'
 import { router } from 'expo-router'
 import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { Pressable, useWindowDimensions, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { sheetStore } from '../lib/sheet'
-import { RADIUS, SPACE, TYPE, useColors } from '../theme'
+import { RADIUS, SPACE, TAB_BAR, TYPE, useColors } from '../theme'
 import { Text } from './Text'
 
 type Close = (then?: () => void) => void
@@ -65,8 +66,9 @@ function Frame({ title, full, children, close }: Props & { close: Close }) {
   const t = useT()
   const c = useColors()
   const { height } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
   return (
-    <View style={{ flex: full ? 1 : undefined, maxHeight: full ? undefined : height * 0.85, overflow: 'hidden', backgroundColor: c.canvas, borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingTop: SPACE.xl }}>
+    <View style={{ flex: full ? 1 : undefined, maxHeight: full ? undefined : (height - insets.bottom - TAB_BAR) * 0.85, overflow: 'hidden', backgroundColor: c.canvas, borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingTop: SPACE.xl }}>
       <Grabber />
       {title != null && (
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.m, paddingHorizontal: SPACE.xl, paddingTop: SPACE.xs, paddingBottom: SPACE.m }}>

@@ -7,7 +7,6 @@ import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react'
 import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native'
 import { Text, TextInput } from './Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import { ClockIcon, LocationIcon, MapIcon, PinIcon, SearchIcon } from './Icons'
@@ -31,7 +30,6 @@ export default function PlacePicker(props: Props) {
 function Places({ title, here, chosen, onPick }: Props) {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const [text, setText] = useState('')
   const [onMap, setOnMap] = useState(false)
   const query = useDeferredValue(text.trim())
@@ -131,7 +129,7 @@ function Places({ title, here, chosen, onPick }: Props) {
             />
           </View>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: insets.bottom + SPACE.l, gap: SPACE.gutter }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.l, gap: SPACE.gutter }}>
           {!query && (
             <View style={card}>
               {row('here', 0, <LocationIcon size={ICON.m} color={c.accent} />, () => onPick('here'), name(t('plan.myLocation'), true))}

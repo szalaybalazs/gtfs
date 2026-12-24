@@ -17,7 +17,6 @@ import { router } from 'expo-router'
 import { useState, type ComponentType, type ReactNode } from 'react'
 import { Alert, Pressable, ScrollView, Switch, View } from 'react-native'
 import { Text } from '../../../components/Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Header from '../../../components/Header'
 import PickerSheet, { type PickerGroup } from '../../../components/PickerSheet'
 import { BUILD, canUseApk } from '../../../lib/apk'
@@ -44,7 +43,6 @@ const MARKS: { key: ShownMark; label: MessageKey }[] = [
 export default function Settings() {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const [theme, setTheme] = useThemeSetting()
   const [language, setLanguage] = useLocaleSetting()
   const [radius, setRadius] = useNearbyRadius()
@@ -112,7 +110,7 @@ export default function Settings() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={t('nav.settings')} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.section }}>
         <Group title={t('settings.appearance')}>
           <View style={{ flexDirection: 'row', gap: SPACE.xs, padding: SPACE.xs }} accessibilityRole="radiogroup" accessibilityLabel={t('settings.theme')}>
             {THEME_OPTIONS.map((o) => {

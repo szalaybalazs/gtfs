@@ -6,7 +6,6 @@ import { useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { RefreshControl, ScrollView, View } from 'react-native'
 import { Text } from '../../../components/Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AlertCard, useAlertSheet } from '../../../components/Alerts'
 import Header from '../../../components/Header'
 import { Message } from '../../../components/Screen'
@@ -19,7 +18,6 @@ import { RADIUS, SPACE, TYPE, useColors } from '../../../theme'
 export default function Alerts() {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const qc = useQueryClient()
   const params = useLocalSearchParams<{ routes?: string; stops?: string }>()
   const list = (v?: string) => (v ?? '').split(',').filter(Boolean).slice(0, 60)
@@ -56,7 +54,7 @@ export default function Alerts() {
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={t('alerts.title')} />
       <ScrollView
-        contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}
+        contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {query.isLoading && (

@@ -6,7 +6,6 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native'
 import { Text } from '../../../components/Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Header from '../../../components/Header'
 import LineBadges from '../../../components/LineBadges'
 import RouteBadge from '../../../components/RouteBadge'
@@ -22,7 +21,6 @@ import Chevron from '../../../components/Chevron'
 export default function Lines() {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const params = useLocalSearchParams<{ ids?: string }>()
   const ids = (params.ids ?? '').split(',').filter(Boolean).slice(0, 12)
   const location = useGeolocation(true)
@@ -56,7 +54,7 @@ export default function Lines() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={t('lines.title')} />
-      <ScrollView contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}>
+      <ScrollView contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: SPACE.xl, gap: SPACE.section }}>
         <Section>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs, padding: SPACE.gutter }}>
             {routes.map((r) => (

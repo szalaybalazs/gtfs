@@ -37,7 +37,9 @@ export default function CategoryChips({
       <Pressable onPress={() => onChange(null)} style={[chip(!value, c.accent), { paddingHorizontal: SPACE.m }]} accessibilityRole="button" accessibilityState={{ selected: !value }}>
         <Text style={{ color: !value ? '#ffffff' : c.label, ...TYPE.body, fontWeight: '500' }}>{t('routes.all')}</Text>
       </Pressable>
-      {chips.map(({ category: x, color: bg, stripes }) => {
+      {chips.map(({ category: x, color, stripes }) => {
+        // The black ones, like their icons: in the text's colour, or the dark theme's page would swallow them
+        const bg = color === '#000000' ? c.label : color
         const on = value === x.key
         const fg = on ? (stripes ? '#ffffff' : onColor(bg)) : c.label
         return (

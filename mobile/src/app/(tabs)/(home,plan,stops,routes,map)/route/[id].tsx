@@ -14,7 +14,6 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { Text } from '../../../../components/Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import AfterFilter, { useAfter } from '../../../../components/AfterFilter'
 import { AlertsBanner } from '../../../../components/Alerts'
 import DeparturesCard, { MoreButton } from '../../../../components/DeparturesCard'
@@ -64,7 +63,6 @@ export default function RoutePage() {
   const t = useT()
   const c = useColors()
   const qc = useQueryClient()
-  const insets = useSafeAreaInsets()
   const params = useLocalSearchParams<{ id: string; dir?: string; stop?: string; view?: string; trip?: string }>()
   const routeId = params.id ?? ''
   const dirParam = params.dir != null && params.dir !== '' ? Number(params.dir) : null
@@ -165,7 +163,7 @@ export default function RoutePage() {
         }
       />
       <ScrollView
-        contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}
+        contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {routeQuery.isError && !route && (
@@ -219,7 +217,7 @@ export default function RoutePage() {
               accessibilityLabel={otherDirection ? t('route.swap') : undefined}
               style={({ pressed }) => ({ ...row, backgroundColor: pressed ? c.fill : c.surface })}
             >
-              <Text style={{ width: 64, color: c.secondary, ...TYPE.row }}>{t('route.towards')}</Text>
+              <Text style={{ width: 72, color: c.secondary, ...TYPE.row }}>{t('route.towards')}</Text>
               <Text numberOfLines={1} style={{ flex: 1, color: c.label, ...TYPE.row, fontWeight: '500' }}>
                 {direction.headsign}
               </Text>

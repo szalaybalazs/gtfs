@@ -1,6 +1,5 @@
 import { Pressable, ScrollView, View } from 'react-native'
 import { Text } from './Text'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
 import { CheckIcon } from './Icons'
@@ -13,12 +12,11 @@ export type PickerGroup = { label?: string; value: string; options: { value: str
  */
 export default function PickerSheet({ visible, onClose, groups }: { visible: boolean; onClose: () => void; groups: PickerGroup[] }) {
   const c = useColors()
-  const insets = useSafeAreaInsets()
   if (!visible) return null
   return (
     <BottomSheet onClose={onClose}>
       {(close) => (
-          <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: insets.bottom + SPACE.gutter, gap: SPACE.gutter }}>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingBottom: SPACE.gutter, gap: SPACE.gutter }}>
             {groups.map((g, gi) => (
               <View key={gi}>
                 {g.label && <Text style={{ color: c.secondary, ...TYPE.note, fontWeight: '600', paddingHorizontal: SPACE.xs, paddingBottom: SPACE.xs, textTransform: 'uppercase' }}>{g.label}</Text>}

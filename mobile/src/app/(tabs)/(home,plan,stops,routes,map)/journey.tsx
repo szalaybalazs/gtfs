@@ -9,7 +9,6 @@ import { useState } from 'react'
 import { Modal, Pressable, ScrollView, View } from 'react-native'
 import { Text } from '../../../components/Text'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Header from '../../../components/Header'
 import JourneyMap from '../../../components/JourneyMap'
 import JourneyTimeline from '../../../components/JourneyTimeline'
@@ -20,7 +19,6 @@ import { RADIUS, SPACE, TYPE, useColors } from '../../../theme'
 export default function JourneyScreen() {
   const t = useT()
   const c = useColors()
-  const insets = useSafeAreaInsets()
   const [selected] = useState(selectedJourney)
   const planned = selected?.planned ?? null
   const live = useLiveJourney(planned, useWalkKmh())
@@ -32,7 +30,7 @@ export default function JourneyScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={`${clock(baseMs, j.departure)} – ${clock(baseMs, j.arrival)} · ${durationText(t, j.arrival - j.departure)}`} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: insets.bottom + SPACE.xl, gap: SPACE.section }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.section }}>
         <View style={{ height: 220, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: c.surface }}>
           <JourneyMap live={live} />
           <Pressable onPress={() => setMapOpen(true)} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
