@@ -146,6 +146,9 @@ async function photonAt(lat: number, lon: number, signal?: AbortSignal): Promise
   return place ? { ...place, lat, lon } : null
 }
 
+/** How long after the last letter (and its answer) the address list takes its real height, or goes when nothing is found */
+const SETTLE_MS = 1_000
+
 type Found = { /** '': nothing has answered yet */ q: string; places: PlanPlace[]; failed: boolean }
 const NOTHING: Found = { q: '', places: [], failed: false }
 
@@ -163,16 +166,29 @@ export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: bo
   useEffect(() => {
     // A new search starts empty; an answer had before is the last one too, so that is what stays listed while the next is out
     if (!wanted) return setFound(NOTHING)
-    if (cached) return setFound({ q, places: cached, failed: false })
+    if (cached?.length) return setFound({ q, places: cached, failed: false })
     const control = new AbortController()
     let timer: ReturnType<typeof setTimeout>
+    // Nothing found: the last places go only if the typing stops at that, not between two letters
+    const empty = () => {
+      timer = setTimeout(() => setFound({ q, places: [], failed: false }), SETTLE_MS)
+    }
+    if (cached) {
+      empty()
+      return () => clearTimeout(timer)
+    }
     const ask = (after: number, again: boolean) => {
       timer = setTimeout(() => {
         searchPlaces(q, control.signal).then(
-          (places) => !control.signal.aborted && setFound({ q, places, failed: false }),
+          (places) => {
+            if (control.signal.aborted) return
+            if (places.length) setFound({ q, places, failed: false })
+            else empty()
+          },
           () => {
             if (control.signal.aborted) return
-            setFound({ q, places: [], failed: true })
+            // (places listed stay for the second try; with none, it is said at once)
+            setFound((was) => (again && was.places.length ? was : { q, places: [], failed: true }))
             if (again) ask(RETRY_MS, false)
           },
         )
@@ -184,10 +200,28 @@ export function usePlaceSearch(text: string): { places: PlanPlace[]; pending: bo
       control.abort()
     }
   }, [q, wanted, cached])
-  const known = cached ?? (found.q === q ? found.places : undefined)
+  const known = (cached?.length ? cached : undefined) ?? (found.q === q ? found.places : undefined)
   // While the next answer is out, the last one that came stays listed
   const places = !wanted ? [] : (known ?? found.places), pending = wanted && !known
-  return { places, pending, failed: wanted && !cached && found.failed, first: pending && !found.q, osm: !fromDevice.has(places) }
+  return { places, pending, failed: wanted && !cached?.length && found.failed, first: pending && !found.q, osm: !fromDevice.has(places) }
+}
+
+/**
+ * How many rows the address list keeps the room of: while you type it only grows, so the stops under it don't jump with every letter; it
+ * settles SETTLE_MS after the last change (owner, 2026-12-24). `rows`: listed now. iOS: `PlacePicker` in PlannerView.swift.
+ */
+export function useHeldRows(text: string, rows: number, pending: boolean): number {
+  const wanted = text.trim().length >= PLACE_MIN_CHARS
+  const [held, setHeld] = useState(0)
+  const now = wanted ? Math.max(held, rows) : 0
+  if (now !== held) setHeld(now)
+  useEffect(() => {
+    if (pending) return
+    // (nothing found has waited already, see usePlaceSearch)
+    const timer = setTimeout(() => setHeld(rows), rows ? SETTLE_MS : 0)
+    return () => clearTimeout(timer)
+  }, [text, rows, pending])
+  return now
 }
 
 /** Street words (Hungarian, with their usual short forms) that make a text look like an address rather than a stop's name */

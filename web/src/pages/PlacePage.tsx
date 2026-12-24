@@ -3,8 +3,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useT } from '@gone/shared/i18n'
 import { PICKER_STOPS } from '@gone/shared/lookAhead'
 import { addRecentPlace, HOME, planTo, savedEnd, savedPlace, savePlace, setPlanForm, useSavedPlaces, usePlanForm, useRecentPlaces, type PlanEnd, type PlanPlace } from '@gone/shared/planner/places'
-import { PLACE_ROWS, pickerLayout, usePlaceSearch } from '@gone/shared/planner/placeSearch'
-import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
+import { PLACE_ROWS, pickerLayout, useHeldRows, usePlaceSearch } from '@gone/shared/planner/placeSearch'
+import { searchStations, stationsNear, useStopsSnapshot, type SnapshotStation } from '@gone/shared/stopsSnapshot'
 import { ClockIcon, HomeIcon, LocationIcon, MapIcon, PinIcon, SearchIcon } from '../components/Icons'
 import LineBadges from '../components/LineBadges'
 import NavBar from '../components/NavBar'
@@ -56,13 +56,18 @@ export default function PlacePage({ onMap = false }: { onMap?: boolean }) {
   const search = params.size ? `?${params}` : ''
   const query = useDeferredValue(text.trim())
   const recent = useRecentPlaces()
+  // Loaded a moment after the app starts: looked up again then, and nothing is "not found" before
+  const { stations: allStops, pending: stopsComing } = useStopsSnapshot()
   const stations = useMemo<SnapshotStation[]>(
     () => (query ? searchStations(query) : here ? stationsNear(here.lat, here.lon, 1000).map((x) => x.station) : []).slice(0, PICKER_STOPS),
-    [query, here],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- searchStations and stationsNear read the snapshot themselves
+    [query, here, allStops],
   )
   // Debounced in the hook; never asked for an empty field
   const { places, pending, failed, first } = usePlaceSearch(text)
   const layout = pickerLayout(query, query ? places.length || (first ? PLACE_ROWS : 0) : 0)
+  const rows = query ? (first ? PLACE_ROWS : Math.min(places.length, layout.addresses)) : 0
+  const held = useHeldRows(text, rows, pending)
   const shownStations = stations.slice(0, layout.stops)
   const heading = 'px-1 pb-2 text-note font-semibold text-secondary uppercase'
   const pick = (p: PlanPlace) => {
@@ -89,13 +94,14 @@ export default function PlacePage({ onMap = false }: { onMap?: boolean }) {
       </ul>
     </section>
   )
-  const addresses = query && (places.length > 0 || first) && (
+  const addresses = query && held > 0 && (
     <section>
       <h3 className={`${heading} flex items-baseline justify-between`}>
         {t('plan.addresses')}
         <span className="font-normal normal-case">© OpenStreetMap</span>
       </h3>
-      <ul className="divide-y divide-separator overflow-hidden rounded-card bg-surface">
+      {/* Grows at once, shrinks once the typing has stopped */}
+      <ul className="divide-y divide-separator overflow-hidden rounded-card bg-surface transition-[min-height] duration-300" style={{ minHeight: held * 71 - 1 }}>
         {first &&
           Array.from({ length: PLACE_ROWS }, (_, i) => (
             <li key={i} aria-hidden className="flex h-[70px] items-center px-gutter">
@@ -197,7 +203,7 @@ export default function PlacePage({ onMap = false }: { onMap?: boolean }) {
           {stopList}
           {query && failed && <p className="px-1 text-center text-note text-secondary">{t('plan.addressesFailed')}</p>}
           {/* Not while the places are still being asked for: they may yet match */}
-          {query && stations.length === 0 && places.length === 0 && !pending && !failed && <p className="p-5 text-center text-secondary">{t('plan.noMatch', { q: query })}</p>}
+          {query && stations.length === 0 && places.length === 0 && !pending && !stopsComing && !held && !failed && <p className="p-5 text-center text-secondary">{t('plan.noMatch', { q: query })}</p>}
       </main>
     </div>
   )

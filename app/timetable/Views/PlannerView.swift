@@ -509,6 +509,11 @@ struct PlacePicker: View {
     /// What `stops` were looked up for: until the first answer the suggestions stay, and nothing is "not found" before it was looked for
     @State private var searched: String?
     @State private var addresses = AddressSearch()
+    /// The address list's own height, and the room it is given: while you type that only grows, so the stops under it don't jump with every
+    /// letter; it settles a second after the last change (web and Android: useHeldRows)
+    @State private var listed: CGFloat = 0
+    @State private var held: CGFloat = 0
+    private struct Settling: Equatable { let text: String; let listed: CGFloat; let waiting: Bool }
     @State private var onMap = false
     @State private var onVehicle = false
     @FocusState private var focused: Bool
@@ -532,6 +537,13 @@ struct PlacePicker: View {
             .navigationDestination(isPresented: $onVehicle) { VehicleFinderView { pick(.vehicle($0)) } }
         }
         .onAppear { focused = true }
+        .task(id: Settling(text: text, listed: addresses.results.isEmpty ? 0 : listed, waiting: addresses.waiting)) {
+            guard text.trimmingCharacters(in: .whitespaces).count >= 3 else { held = 0; return }
+            guard !addresses.waiting else { return }
+            // (nothing found has waited already, see AddressSearch)
+            if !addresses.results.isEmpty { guard (try? await Task.sleep(for: .seconds(1))) != nil else { return } }
+            withAnimation(.easeInOut(duration: 0.3)) { held = addresses.results.isEmpty ? 0 : listed }
+        }
         .task(id: text) {
             addresses.search(text)
             guard searching else { stops = []; searched = nil; return }
@@ -581,7 +593,7 @@ struct PlacePicker: View {
         addressList
         stopList
         if addresses.failed { Text("Addresses can’t be searched right now.").font(.app(size: 13)).foregroundStyle(Theme.secondary) }
-        else if searched == text && stops.isEmpty && addresses.results.isEmpty && !addresses.waiting { ContentUnavailableView.search(text: text) }
+        else if searched == text && stops.isEmpty && addresses.results.isEmpty && !addresses.waiting && held == 0 { ContentUnavailableView.search(text: text) }
     }
 
     @ViewBuilder private var stopList: some View {
@@ -605,10 +617,11 @@ struct PlacePicker: View {
     }
 
     @ViewBuilder private var addressList: some View {
-        if addresses.waiting || !addresses.results.isEmpty {
+        if addresses.waiting || !addresses.results.isEmpty || held > 0 {
             VStack(spacing: 0) {
                 SectionTitle("Addresses and places")
                 Card {
+                    VStack(spacing: 0) {
                     if addresses.waiting {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(0..<AddressSearch.rows, id: \.self) { _ in SkeletonBar(width: 200).frame(maxWidth: .infinity, minHeight: 62, alignment: .leading).padding(.horizontal, 16) }
@@ -619,6 +632,9 @@ struct PlacePicker: View {
                     RowList(data: Array(addresses.results.prefix(layout.addresses).enumerated()), id: \.offset, still: true) { _, c in
                         row(symbol: "mappin", name: c.title, detail: c.subtitle, height: 62) { Task { if let p = await addresses.place(c) { pick(.place(p)) } } }
                     }
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listed = $0; held = max(held, $0) }
+                    .frame(minHeight: held, alignment: .top)
                 }
             }
         }

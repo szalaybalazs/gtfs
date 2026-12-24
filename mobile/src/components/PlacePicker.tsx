@@ -1,11 +1,12 @@
 import { useT } from '@gone/shared/i18n'
 import { PICKER_STOPS } from '@gone/shared/lookAhead'
-import { PLACE_ROWS, pickerLayout, usePlaceSearch } from '@gone/shared/planner/placeSearch'
+import { PLACE_ROWS, pickerLayout, useHeldRows, usePlaceSearch } from '@gone/shared/planner/placeSearch'
 import { addRecentPlace, HOME, savedEnd, useRecentPlaces, useSavedPlaces, type PlanEnd, type PlanPlace, type PlanVehicle } from '@gone/shared/planner/places'
 import type { Coords } from '@gone/shared/platform'
-import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
-import { useDeferredValue, useMemo, useState, type ReactNode } from 'react'
+import { searchStations, stationsNear, useStopsSnapshot, type SnapshotStation } from '@gone/shared/stopsSnapshot'
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Text, TextInput } from './Text'
 import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
 import BottomSheet from './BottomSheet'
@@ -13,6 +14,9 @@ import { BusIcon, ClockIcon, HomeIcon, LocationIcon, MapIcon, PinIcon, SearchIco
 import LineBadges from './LineBadges'
 import PointPicker from './PointPicker'
 import VehicleFinder from './VehicleFinder'
+
+/** An address's row, with one line of text or two */
+const PLACE_ROW = 62
 
 type Props = { /** The address of a saved place is asked for: only places, not where you are now or another saved one */ saving?: boolean; title: string; here: Coords | null; /** The place this end has now: the map opens there */ chosen: PlanPlace | null; onPick: (end: PlanEnd) => void; /** The start: the vehicle you are on can be one (T-81) */ onVehicle?: (v: PlanVehicle) => void; onClose: () => void }
 
@@ -39,11 +43,23 @@ function Places({ title, here, chosen, onPick, onVehicle, saving }: Props) {
   const recent = useRecentPlaces()
   // From 3 characters, a moment after the typing stops
   const { places, pending, failed, first, osm } = usePlaceSearch(text)
+  // Loaded a moment after the app starts: looked up again then, and nothing is "not found" before
+  const { stations: allStops, pending: stopsComing } = useStopsSnapshot()
   const stations = useMemo<SnapshotStation[]>(
     () => (query ? searchStations(query) : here ? stationsNear(here.lat, here.lon, 1000).map((x) => x.station) : []).slice(0, PICKER_STOPS),
-    [query, here],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- searchStations and stationsNear read the snapshot themselves
+    [query, here, allStops],
   )
   const layout = pickerLayout(query, query ? places.length || (first ? PLACE_ROWS : 0) : 0)
+  const rows = query ? (first ? PLACE_ROWS : Math.min(places.length, layout.addresses)) : 0
+  const held = useHeldRows(text, rows, pending)
+  // Grows at once, shrinks once the typing has stopped
+  const room = useSharedValue(0)
+  useEffect(() => {
+    const to = held * PLACE_ROW
+    room.value = to < room.value && to ? withTiming(to, { duration: 300 }) : to
+  }, [held, room])
+  const heldRoom = useAnimatedStyle(() => ({ minHeight: room.value }))
   const shownStations = stations.slice(0, layout.stops)
   const pick = (p: PlanPlace) => {
     addRecentPlace(p)
@@ -97,21 +113,21 @@ function Places({ title, here, chosen, onPick, onVehicle, saving }: Props) {
       )}
     </View>
   )
-  const addresses = !!query && (places.length > 0 || first) && (
+  const addresses = !!query && held > 0 && (
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: SPACE.xs, paddingBottom: SPACE.xs }}>
         <Text style={{ color: c.secondary, ...TYPE.note, fontWeight: '600', textTransform: 'uppercase' }}>{t('plan.addresses')}</Text>
         {osm && <Text style={{ color: c.secondary, ...TYPE.note }}>© OpenStreetMap</Text>}
       </View>
-      <View style={card}>
+      <Animated.View style={[card, heldRoom]}>
         {first &&
           Array.from({ length: PLACE_ROWS }, (_, i) => (
-            <View key={i} style={{ height: 62, justifyContent: 'center', paddingHorizontal: SPACE.gutter }}>
+            <View key={i} style={{ height: PLACE_ROW, justifyContent: 'center', paddingHorizontal: SPACE.gutter }}>
               <View style={{ width: '65%', height: 16, borderRadius: RADIUS.small, backgroundColor: c.fill }} />
             </View>
           ))}
-        {/* By position, all as tall as the empty ones: rows stay where they are and their texts change as you type */ places.slice(0, layout.addresses).map((p, i) => row(`${i}`, i, <PinIcon size={ICON.m} color={c.accent} />, () => pick(p), place(p), 62))}
-      </View>
+        {/* By position, all as tall as the empty ones: rows stay where they are and their texts change as you type */ places.slice(0, layout.addresses).map((p, i) => row(`${i}`, i, <PinIcon size={ICON.m} color={c.accent} />, () => pick(p), place(p), PLACE_ROW))}
+      </Animated.View>
     </View>
   )
   if (finding && onVehicle) return <VehicleFinder onPick={onVehicle} />
@@ -173,7 +189,7 @@ function Places({ title, here, chosen, onPick, onVehicle, saving }: Props) {
           {stopList}
           {!!query && failed && <Text style={{ textAlign: 'center', color: c.secondary, ...TYPE.note }}>{t('plan.addressesFailed')}</Text>}
           {/* Not while the places are still being asked for: they may yet match */}
-          {!!query && stations.length === 0 && places.length === 0 && !pending && !failed && (
+          {!!query && stations.length === 0 && places.length === 0 && !pending && !stopsComing && !held && !failed && (
             <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>{t('plan.noMatch', { q: query })}</Text>
           )}
         </ScrollView>

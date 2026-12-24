@@ -336,7 +336,7 @@ final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
         emptying?.cancel()
         guard found.isEmpty, !results.isEmpty || waiting else { results = found; waiting = false; self.failed = failed; return }
         emptying = Task {
-            try? await Task.sleep(for: .milliseconds(500))
+            try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             results = []; waiting = false; self.failed = failed
         }
