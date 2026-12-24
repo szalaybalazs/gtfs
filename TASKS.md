@@ -1367,7 +1367,7 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Not in here:** shortening two-part names (T-87), which is for everyone.
 
 ## T-89: Android: compact, consistent layout; native sheets; fast on weak phones
-- **Status:** in progress (owner, 2026-12-23)
+- **Status:** done in code and looked at on the Redmi 9A (2026-12-24); left: the owner's own look, and publishing the APK
 - **Order on pages:** service changes come after the thing itself: on a line's page and a trip's page the line / trip card and the stops first, notices below.
 - **One scale:** now 14 font sizes (10 to 34) and 15+ spacings. Make tokens for text, spacing and radius in `mobile/src/theme.ts`, and use only those.
   Text and paddings smaller where they are too big, so more fits on the screen; touch targets stay 48 dp.
@@ -1376,6 +1376,13 @@ BKK's, a small iOS widget. Reviewed by Gemini; the real findings are fixed.
 - **Sheets:** every one the system's own bottom sheet (`formSheet`), the same everywhere. Replace what is left of our own (`Modal`, hand-drawn drags) where
   it costs more than the system's.
 - **Speed:** measured on the Redmi 9A (release build, `dumpsys gfxinfo`), before and after; no page worse.
+- **Done:** tokens in `theme.ts` (7 text roles, 28 to 11; spacing on 4; 5 radii), every page and sheet on them; notices as ONE row under the card of what the page is
+  about (on a line under the from / towards rows too), opened in place, so a long stop list never hides them; full-height notice sheet; the pickers, favourites,
+  time, places and lines all on one `BottomSheet`; black badges edged only on the black page; dark navigation bar.
+- **Stays a `Modal`:** the full-screen maps (a sheet's drag would fight the map's) and the name dialog; they are mounted only while open.
+- **Measured, both builds back to back:** Home at rest 13.9 -> 10.2 s of CPU in 10 s (frames no smoother), Home scroll frames over 16 ms about 71 -> 45 %, a trip page at
+  rest 17.5 -> 2.1 s (this one in separate runs), panning the map 7 to 11 -> 4 to 8 s, cold start 526 to 581 -> 512 to 544 ms. A journey's stops opening: the same, no gain.
+- **Not better:** Home at rest still uses about a core: the countdowns' rolling digits draw some 20 frames each second.
 
 ## T-90: Web: no bottom sheets of our own
 - **Status:** todo, after T-89 (owner, 2026-12-23): with apps on both phones few will use the web on a phone, and hand-made sheets are costly to keep and
