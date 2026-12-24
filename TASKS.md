@@ -1452,7 +1452,8 @@ deploy and a new APK.
 - **Done when:** right on ten real changes and exits, on all three lines.
 
 ## T-94: Saved places in the planner: Home, and others you name
-- **Status:** doing (owner, 2026-12-24): stories for the web first (`Planner / Saved places`), to choose between pills on the Plan page and rows in the place list
+- **Status:** doing (owner, 2026-12-24): stories for the web first (`Planner / Saved places`), to choose between pills on the Plan page and rows in the place list.
+  Owner: the pills go under the form, where there is room until a trip is planned
 - **What:** Home is there from the start, empty until it is given an address; a tap plans the way there from where you are. A plus adds others by
   name and address. No icon to choose. Kept on the device (`plan-saved`).
 - **Then:** Android and the iPhone.

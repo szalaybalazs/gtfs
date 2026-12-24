@@ -92,3 +92,44 @@ export function addRecentPlace(p: PlanPlace) {
   recent.set(list)
 }
 export const useRecentPlaces = () => recent.use()
+
+// ---- Saved places (`plan-saved`, T-94): Home, there from the start and empty until it is given an address, and any others you name
+
+export const HOME = 'home'
+/** `name`: '' for Home, which is called so in each language */
+export type SavedPlace = { id: string; name: string; place: PlanPlace }
+const SAVED_KEY = 'plan-saved'
+const saved = makeStore<SavedPlace[]>(() => {
+  try {
+    const list = JSON.parse(storage.getItem(SAVED_KEY) ?? '[]') as SavedPlace[]
+    return Array.isArray(list) ? list.filter((s) => s && typeof s.id === 'string' && typeof s.name === 'string' && typeof s.place?.name === 'string' && Number.isFinite(s.place.lat) && Number.isFinite(s.place.lon)) : []
+  } catch {
+    return []
+  }
+})
+function putSaved(list: SavedPlace[]) {
+  // Home first, the others as they were added
+  const sorted = [...list.filter((s) => s.id === HOME), ...list.filter((s) => s.id !== HOME)]
+  try {
+    storage.setItem(SAVED_KEY, JSON.stringify(sorted))
+  } catch {
+    // Storage unavailable: kept for this visit only
+  }
+  saved.set(sorted)
+}
+export const useSavedPlaces = () => saved.use()
+export const savedPlaces = () => saved.get()
+export const savedPlace = (id: string) => saved.get().find((s) => s.id === id)
+/** `id` null: a new one. Of one already there the address changes. Returns it */
+export function savePlace(id: string | null, name: string, place: PlanPlace): SavedPlace {
+  const old = id && savedPlace(id)
+  const now: SavedPlace = { id: id ?? `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, name: old ? old.name : name, place }
+  putSaved(old ? saved.get().map((s) => (s.id === now.id ? now : s)) : [...saved.get(), now])
+  return now
+}
+export const renamePlace = (id: string, name: string) => putSaved(saved.get().map((s) => (s.id === id ? { ...s, name } : s)))
+export const removePlace = (id: string) => putSaved(saved.get().filter((s) => s.id !== id))
+/** As an end of a journey: under its own name, the address beside it. `home`: what Home is called */
+export const savedEnd = (s: SavedPlace, home: string): PlanPlace => ({ ...s.place, name: s.id === HOME ? home : s.name, detail: s.place.name })
+/** The way there at once: now, from where you are (or the vehicle you are on) */
+export const planTo = (s: SavedPlace, home: string) => setPlanForm({ from: 'here', to: savedEnd(s, home), mode: 'now', at: null, asksTo: false })

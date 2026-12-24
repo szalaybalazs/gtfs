@@ -2,10 +2,11 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import NavBar from '../components/NavBar'
 import SideColumn from '../components/SideColumn'
+import SavedPlaces from '../components/SavedPlaces'
 import Menu from '../components/Menu'
 import JourneySummary from '../components/JourneySummary'
 import Segmented from '../components/Segmented'
-import { ChevronIcon, ClockIcon, LocationIcon, PinIcon, UpDownIcon } from '../components/Icons'
+import { ChevronIcon, ClockIcon, CloseIcon, LocationIcon, PinIcon, UpDownIcon } from '../components/Icons'
 import { useGeolocation, useLatestFix } from '../lib/useGeolocation'
 import { intlLocale, useT, type MessageKey, type TFunction } from '@gone/shared/i18n'
 import { setPlanForm, setWalkKmh, usePlanForm, useWalkKmh, WALK_SPEEDS, type PlanEnd, type PlanMode, type WalkKmh } from '@gone/shared/planner/places'
@@ -71,13 +72,21 @@ export default function PlanPage() {
   const endRow = (which: 'from' | 'to') => {
     const end = form[which]
     return (
-      <Link to={`/plan/${which}`} className="flex w-full items-center gap-3 list-row pr-2 pl-gutter hover:bg-fill/60 active:bg-fill">
+      <div className="flex items-center">
+      <Link to={`/plan/${which}`} className="flex min-w-0 flex-1 items-center gap-3 list-row pr-2 pl-gutter hover:bg-fill/60 active:bg-fill">
         {end === 'here' ? <LocationIcon className="h-5 w-5 shrink-0 text-accent" /> : <PinIcon className="h-5 w-5 shrink-0 text-secondary" />}
         <span className="min-w-0 flex-1">
           <span className="block text-note text-secondary">{t(which === 'from' ? 'plan.from' : 'plan.to')}</span>
           <span className={`block truncate text-row font-medium ${end ? '' : 'text-secondary'}`}>{end === 'here' ? t('plan.myLocation') : (end?.name ?? t('plan.choose'))}</span>
         </span>
       </Link>
+      {/* Emptied, the saved places are back under the form */}
+      {which === 'to' && end && (
+        <button type="button" onClick={() => setPlanForm({ to: null })} aria-label={t('common.clear')} className="p-3 text-secondary hover:text-label active:opacity-60">
+          <CloseIcon className="h-4 w-4" />
+        </button>
+      )}
+      </div>
     )
   }
 
@@ -156,6 +165,8 @@ export default function PlanPage() {
             </div>
           )}
         </section>
+        {/* In the room a planned trip takes later; the place list has them too */}
+        {!form.to && <SavedPlaces />}
         </SideColumn>
 
         <div className="space-y-gutter">

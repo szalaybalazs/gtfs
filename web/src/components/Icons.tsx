@@ -17,6 +17,7 @@ import {
   Navigation,
   NavigationOne,
   NavigationSolid,
+  Plus,
   Refresh,
   Rows,
   Search,
@@ -72,6 +73,7 @@ export const RefreshIcon = (props: P) => <Refresh {...a(props)} />
 export const WheelchairIcon = (props: P) => <Wheelchair {...a(props)} />
 export const StarIcon = ({ filled, ...props }: P & { filled?: boolean }) =>
   filled ? <StarSolid {...a(props)} /> : <Star {...a(props)} />
+export const PlusIcon = (props: P) => <Plus {...a(props)} />
 export const SwapIcon = (props: P) => <ArrowLeftRight {...a(props)} />
 export const MenuIcon = (props: P) => <Menu {...a(props)} />
 export const HomeIcon = (props: P) => <Home {...a(props)} />

@@ -1,11 +1,11 @@
 import { lazy, Suspense, useDeferredValue, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { useT } from '@gone/shared/i18n'
 import { PICKER_STOPS } from '@gone/shared/lookAhead'
-import { addRecentPlace, setPlanForm, usePlanForm, useRecentPlaces, type PlanEnd, type PlanPlace } from '@gone/shared/planner/places'
+import { addRecentPlace, HOME, planTo, savedEnd, savedPlace, savePlace, setPlanForm, useSavedPlaces, usePlanForm, useRecentPlaces, type PlanEnd, type PlanPlace } from '@gone/shared/planner/places'
 import { PLACE_ROWS, pickerLayout, usePlaceSearch } from '@gone/shared/planner/placeSearch'
 import { searchStations, stationsNear, type SnapshotStation } from '@gone/shared/stopsSnapshot'
-import { ClockIcon, LocationIcon, MapIcon, PinIcon, SearchIcon } from '../components/Icons'
+import { ClockIcon, HomeIcon, LocationIcon, MapIcon, PinIcon, SearchIcon } from '../components/Icons'
 import LineBadges from '../components/LineBadges'
 import NavBar from '../components/NavBar'
 import { historyIdx } from '../lib/pageTitles'
@@ -24,20 +24,36 @@ export default function PlacePage({ onMap = false }: { onMap?: boolean }) {
   const t = useT()
   const navigate = useNavigate()
   const which = useParams().end === 'from' ? 'from' : 'to'
-  const title = t(which === 'from' ? 'plan.from' : 'plan.to')
+  // The address of a saved place is asked for (?save=its id, or new: named once it is picked; go: then plan the way there)
+  const [params] = useSearchParams()
+  const save = params.get('save'), kept = save ? savedPlace(save) : undefined
+  const saved = useSavedPlaces()
+  const title = save ? (save === HOME ? t('place.home') : (kept?.name ?? t('place.add'))) : t(which === 'from' ? 'plan.from' : 'plan.to')
   const form = usePlanForm()
   const here = useLatestFix()
   const [text, setText] = useState('')
   const choose = (end: PlanEnd) => {
+    if (save && end && end !== 'here') {
+      // Cancelled: another address can be picked. Left empty: called as its address
+      const name = save === 'new' ? window.prompt(`${t('place.name')} (${end.name})`) : ''
+      if (name === null) return
+      const s = savePlace(save === 'new' ? null : save, name.trim() || end.name, end)
+      if (params.get('go')) planTo(s, t('place.home'))
+      return leave()
+    }
     // Picking what the other end already is swaps them
     const other = which === 'from' ? 'to' : 'from'
     const same = end === 'here' ? form[other] === 'here' : end && form[other] && form[other] !== 'here' && end.name === form[other].name && end.lat === form[other].lat
     setPlanForm(same ? { [which]: end, [other]: form[which] } : { [which]: end })
+    leave()
+  }
+  const leave = () => {
     // Back to the planner, over the picker too when this is its map; opened from a link: there is nothing to go back to
     const steps = onMap ? 2 : 1
     if (historyIdx() >= steps) navigate(-steps)
     else navigate('/plan', { replace: true })
   }
+  const search = params.size ? `?${params}` : ''
   const query = useDeferredValue(text.trim())
   const recent = useRecentPlaces()
   const stations = useMemo<SnapshotStation[]>(
@@ -101,11 +117,11 @@ export default function PlacePage({ onMap = false }: { onMap?: boolean }) {
     </section>
   )
   if (onMap) {
-    const value = form[which]
+    const value = save ? (kept?.place ?? null) : form[which]
     return (
       <div className="relative h-[calc(100dvh-var(--tabbar-total,0px))]">
         <Suspense fallback={null}>
-          <PointPicker title={title} start={(value === 'here' ? null : value) ?? here} onPick={pick} onBack={() => (historyIdx() > 0 ? navigate(-1) : navigate(`/plan/${which}`, { replace: true }))} />
+          <PointPicker title={title} start={(value === 'here' ? null : value) ?? here} onPick={pick} onBack={() => (historyIdx() > 0 ? navigate(-1) : navigate(`/plan/${which}${search}`, { replace: true }))} />
         </Suspense>
       </div>
     )
@@ -130,17 +146,34 @@ export default function PlacePage({ onMap = false }: { onMap?: boolean }) {
       <main className="page space-y-gutter pt-gutter pb-[calc(env(safe-area-inset-bottom)+2rem)]">
           {!query && (
             <ul className="divide-y divide-separator overflow-hidden rounded-card bg-surface">
-              <li>
-                <button type="button" className={ROW} onClick={() => choose('here')}>
-                  <LocationIcon className="h-5 w-5 shrink-0 text-accent" />
-                  <span className="text-row font-medium">{t('plan.myLocation')}</span>
-                </button>
-              </li>
+              {!save && (
+                <li>
+                  <button type="button" className={ROW} onClick={() => choose('here')}>
+                    <LocationIcon className="h-5 w-5 shrink-0 text-accent" />
+                    <span className="text-row font-medium">{t('plan.myLocation')}</span>
+                  </button>
+                </li>
+              )}
+              {!save &&
+                saved.map((s) => {
+                  const end = savedEnd(s, t('place.home')), Glyph = s.id === HOME ? HomeIcon : PinIcon
+                  return (
+                    <li key={s.id}>
+                      <button type="button" className={ROW} onClick={() => choose(end)}>
+                        <Glyph className="h-5 w-5 shrink-0 text-accent" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-row font-medium">{end.name}</span>
+                          <span className="block truncate text-note text-secondary">{end.detail}</span>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
               <li>
                 <button
                   type="button"
                   className={ROW}
-                  onClick={() => navigate(`/plan/${which}/map`)}
+                  onClick={() => navigate(`/plan/${which}/map${search}`)}
                 >
                   <MapIcon className="h-5 w-5 shrink-0 text-accent" />
                   <span className="text-row font-medium">{t('plan.onMap')}</span>
