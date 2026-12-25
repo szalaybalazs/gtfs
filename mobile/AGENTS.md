@@ -49,10 +49,12 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   highlight goes before the page, and Home's cards wake one after another (`Turn`, `lib/useActive.tsx`). Measured from the touch with a timer in
   `TabBar` and a log of long steps in `inSlices` (2026-12-24: a tab press right after a cold start waited up to 4.4 s, once 6.9 s of work in one piece); icons through `Drawing` (each SVG parsed once).
 - The map: taps come from `map/MapTaps`, not MapLibre's `onPress` (it waits out a double tap, 0.3 s). What is chosen is marked by `map/Grown`, eased
-  by the map itself (constant paint values with a `-transition`), never frame by frame from JS. The sheet a tap opens is first drawn by the map (`map/StandIn`);
-  the real page slides up unseen and takes its place (`SheetPage`). The style's `transition` is 0, or every moved vehicle fades in again.
+  by the map itself (constant paint values with a `-transition`), never frame by frame from JS. Sheets are the system's only,
+  never our own drawing of one (owner, 2026-12-25): slow, make the system's faster (`patches/react-native-screens.patch`: its slide started out of sight, and it waited for a layout nobody had asked for; `SheetPage`: its frame first; `openSheet` before the map is drawn again). The style's `transition` is 0, or every moved vehicle fades in again.
 - The Map tab stays drawn under the others (`keptBelow`, `patches/expo-router.patch`): taken off the screen or moved among its siblings, a map loses its
   surface and is a black hole for a third of a second. After updating expo-router, make the patch again.
+- After a patch to a library with native code, delete `android/build/generated/autolinking`: Gradle goes on building the old copy from the paths kept there.
+- No `NativeUserLocation`: its pulse redraws the map at every frame (1.4 of a weak phone's cores, idle). `map/You` is our own dot.
 - A full-screen map over a page is a `Modal` with its own `GestureHandlerRootView` (trip page, "Stops here").
 - `metro.config.js`: forces one copy of react / @tanstack/react-query (shared/ has its own dev copies for type-checking).
 - `android/` is generated (`npx expo prebuild -p android`), not committed: change `app.json` or a config plugin instead.

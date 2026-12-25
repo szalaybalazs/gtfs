@@ -1,5 +1,6 @@
-import { useIsFocused } from 'expo-router'
+import { useIsFocused, useNavigation } from 'expo-router'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useTabInFront } from './tabInFront'
 
 const InTurn = createContext<boolean | null>(null)
 
@@ -28,4 +29,19 @@ export function Turn({ at, on = true, children }: { at: number; on?: boolean; ch
     return () => clearTimeout(timer)
   }, [focused, active, at])
   return <InTurn.Provider value={active}>{children}</InTurn.Provider>
+}
+
+/**
+ * Goes round the Map tab's map: it is live as long as it is in sight, with a sheet over it too. And it isn't told that a page has come
+ * over it unless that hides it: drawing the whole map again for that held the sheet up.
+ */
+export function InSight({ children }: { children: ReactNode }) {
+  const tab = useTabInFront()
+  const navigation = useNavigation() as unknown as { addListener: (e: 'state', f: (e: { data: { state: { routes: { name: string }[] } } }) => void) => () => void }
+  const [seen, setSeen] = useState(true)
+  useEffect(() => navigation.addListener('state', (e) => {
+    const { routes } = e.data.state
+    setSeen(routes.slice(1).every((r) => r.name.startsWith('sheet')))
+  }), [navigation])
+  return <InTurn.Provider value={tab && seen}>{children}</InTurn.Provider>
 }

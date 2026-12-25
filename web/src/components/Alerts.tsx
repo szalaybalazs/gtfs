@@ -60,8 +60,10 @@ export default function Alerts({ routeIds, stopIds = [] }: { routeIds: string[];
   const only = alerts.length === 1 ? alerts[0] : null
   // Which lines it is about
   const lines = [...new Map(alerts.flatMap((a) => a.routes).map((r) => [r.routeId, r])).values()]
-  // Counted only when both kinds are there, or all are still to come
-  const later = planned.length > 0 && (only ? t('alerts.planned') : t('alerts.morePlanned', { n: planned.length }))
+  // How many of each kind; no sum beside them (owner, 2026-12-25)
+  const counts = only
+    ? planned.length > 0 && t('alerts.planned')
+    : [ongoing.length > 0 && t('alerts.countOngoing', { n: ongoing.length }), planned.length > 0 && t('alerts.morePlanned', { n: planned.length })].filter(Boolean).join(' · ')
   return (
     <section className="space-y-2">
       <button
@@ -79,8 +81,8 @@ export default function Alerts({ routeIds, stopIds = [] }: { routeIds: string[];
             ))}
           </span>
         )}
-        <span className="min-w-0 flex-1 truncate text-body font-semibold">{only ? only.header : `${t('alerts.title')} · ${alerts.length}`}</span>
-        {later && <span className="shrink-0 text-note opacity-70">{later}</span>}
+        <span className="min-w-0 flex-1 truncate text-body font-semibold">{only ? only.header : t('alerts.title')}</span>
+        {counts && <span className="shrink-0 text-note opacity-70">{counts}</span>}
         <ChevronIcon className={`h-4 w-4 shrink-0 opacity-50 transition-transform ${only ? '' : expanded ? '-rotate-90' : 'rotate-90'}`} />
       </button>
       {expanded && [...ongoing, ...planned].map((a) => <AlertCard key={a.id} alert={a} onOpen={() => open(a)} />)}

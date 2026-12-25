@@ -1,0 +1,36 @@
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
+index 10b64cfb1d78eab77198d8e6e9abfcacf9c04464..8588d029afcec7ed5542d22c2209f000ed5a24f1 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
+@@ -559,6 +559,9 @@ class ScreenStackFragment :
+                 }
+             containerOnLayoutChangeListener = layoutChangeListener
+             container.addOnLayoutChangeListener(layoutChangeListener)
++            // BudapestGONE: laid out long ago, as a rule. It waited for the next time, which came only when something else on the page
++            // asked for it: the sheet stood ready, unseen, for a sixth of a second and more
++            if (container.isLaidOut && container.height > 0) sheetTransitionCoordinator.onScreenContainerLayoutChanged(screen)
+         }
+     }
+ 
+diff --git a/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetAnimationCoordinator.kt b/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetAnimationCoordinator.kt
+index 337436ed618c9a526bb8a886441acbf88bc17d6e..9d9945fb7b47612369e181e24aa7bc2ff96b879f 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetAnimationCoordinator.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/bottomsheet/SheetAnimationCoordinator.kt
+@@ -307,10 +307,15 @@ internal class SheetAnimationCoordinator(
+     }
+ 
+     private fun createSheetSlideInAnimator(): ValueAnimator {
+-        val startValueCallback = { _: Number? -> screen.height.toFloat() }
++        // BudapestGONE: from the bottom edge, as the way out does. It started its own whole height lower: one that opens at a part of
++        // its height was out of sight for over half of the time. And at full speed at once, not slowly
++        val below = { (((screen.parent as? android.view.View)?.height ?: screen.bottom) - screen.top).toFloat() }
++        val startValueCallback = { _: Number? -> below() }
+         val evaluator = ExternalBoundaryValuesEvaluator(startValueCallback, { 0f })
+ 
+-        return ValueAnimator.ofObject(evaluator, screen.height.toFloat(), 0f).apply {
++        return ValueAnimator.ofObject(evaluator, below(), 0f).apply {
++            duration = 260
++            interpolator = android.view.animation.DecelerateInterpolator(1.8f)
+             addUpdateListener { updateSheetTranslationY(it.animatedValue as Float) }
+         }
+     }

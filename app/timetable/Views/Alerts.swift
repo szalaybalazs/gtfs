@@ -276,7 +276,7 @@ struct AlertsSection: View {
     var gapBelow: CGFloat = 0
     /// Only the alerts that have started or start within this long
     var within: TimeInterval? = nil
-    /// Home: nothing open until asked, one bar that says how many there are, so the departures stay at the top (owner, 2026-12-18)
+    /// Home: nothing open until asked, one bar that says how many of each kind there are, so the departures stay at the top (owner, 2026-12-18)
     var folded = false
     @State private var fetched: [ServiceAlert]?
     /// Until the page's own answer is here, what was last known: the first drawing has them, so nothing is pushed down later
@@ -307,9 +307,14 @@ struct AlertsSection: View {
                     if moreOngoing + morePlanned > 0 {
                         Button { withAnimation(.smooth(duration: 0.3)) { expanded.toggle() } } label: {
                             HStack(spacing: 12) {
-                                Text(expanded ? tr("Show less") : folded ? tr("\(alerts.count) service changes") : [moreOngoing > 0 ? tr("\(moreOngoing) more ongoing") : nil, morePlanned > 0 ? tr("\(morePlanned) planned") : nil]
+                                Text(expanded ? tr("Show less") : folded ? tr("Service changes") : [moreOngoing > 0 ? tr("\(moreOngoing) more ongoing") : nil, morePlanned > 0 ? tr("\(morePlanned) planned") : nil]
                                     .compactMap { $0 }.joined(separator: " · "))
-                                    .font(.app(size: 17, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
+                                    .font(.app(size: 17, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                // How many of each kind, no sum (as on the web and Android)
+                                if folded && !expanded {
+                                    Text([ongoing.isEmpty ? nil : tr("\(ongoing.count) ongoing"), planned.isEmpty ? nil : tr("\(planned.count) planned")].compactMap { $0 }.joined(separator: " · "))
+                                        .font(.app(size: 13)).opacity(0.7).fixedSize()
+                                }
                                 Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.app(size: 14, weight: .semibold)).opacity(0.6)
                             }
                             .foregroundStyle(AlertStyle.text)

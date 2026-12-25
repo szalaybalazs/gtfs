@@ -56,8 +56,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
 import Credits from './map/Credits'
 import { tripStopFeatures } from '../lib/mapFeatures'
-import { useTabInFront } from '../lib/tabInFront'
-import { standIn } from '../lib/sheet'
 import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
 import { ICON, RADIUS, SPACE, TYPE, useColors, type Colors } from '../theme'
@@ -66,7 +64,6 @@ import LayersMenu from './LayersMenu'
 import Grown, { type GrownDot } from './map/Grown'
 import MapCard from './map/MapCard'
 import MapTaps from './map/MapTaps'
-import StandIn, { NextFrame, SHEET_PART, useStandIn } from './map/StandIn'
 import StopLayers, { STOPS_TAPPED } from './map/StopLayers'
 import VehicleLayers, { VEHICLES_TAPPED } from './map/VehicleLayers'
 import You from './map/You'
@@ -139,7 +136,6 @@ function TransitMap({
   paused?: boolean
 }) {
   const active = useActive() && !paused
-  const tabInFront = useTabInFront()
   const t = useT()
   const c = useColors()
   const dark = useDark()
@@ -321,50 +317,24 @@ function TransitMap({
   // On the Map tab the selection's page comes up as a sheet over the map (the system's, see the tab's _layout.tsx) instead of
   // the card: at 42 % with the map live above it. Another tap swaps the sheet's page; back on the map, nothing is selected.
   const sheets = !onClose && !compact
-  const sheetPath = !sheets ? null : selectedVehicle ? (vehicleTrip ? tripPath(vehicleTrip, serviceDateOf(selectedVehicle.tripStartDate)).replace('/trip/', '/sheet-trip/') : null) : stopInfo ? stationPath(stopInfo.link).replace('/station/', '/sheet-station/') : null
+  const sheetOf = (v: VehiclePosition | null | undefined, stop: StopSelection | null) =>
+    !sheets ? null : v ? (v.trip?.tripId ? tripPath(v.trip.tripId, serviceDateOf(v.tripStartDate)).replace('/trip/', '/sheet-trip/') : null) : stop ? stationPath(stop.link).replace('/station/', '/sheet-station/') : null
+  const sheetPath = sheetOf(selectedVehicle, stopInfo)
   const sheetShown = useRef<string | null>(null)
   /** Its page is open (or on its way) */
   const pushed = useRef(false)
-  // Until the sheet itself is there, the map draws its first look
-  const { down, raise, lower } = useStandIn()
-  const [mapHeight, setMapHeight] = useState(0)
-  const [taken, setTaken] = useState(false)
-  useEffect(() => {
-    if (!sheets) return
-    standIn.taken = () => {
-      lower()
-      setTaken(true)
-    }
-    return () => {
-      standIn.taken = null
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheets])
-  // Nothing chosen (any more), or nothing with a page: away with it
-  useEffect(() => {
-    if (sheetPath) return
-    lower()
-    setTaken(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheetPath, selected, selectedStop])
   const navigation = useNavigation<{ push?: (page: string, params: Record<string, string>) => void }>()
-  useEffect(() => {
-    if (!sheetPath || sheetShown.current === sheetPath) return
-    sheetShown.current = sheetPath
-    if (pushed.current) return router.replace(sheetPath as never)
+  const openSheet = (path: string) => {
+    if (sheetShown.current === path) return
+    sheetShown.current = path
+    if (pushed.current) return router.replace(path as never)
     // Straight to the page: the router would work out the address first (a tenth of a second on a weak phone)
-    const [, page, id, query] = /^\/(sheet-trip|sheet-station)\/([^?]+)\??(.*)$/.exec(sheetPath) ?? []
+    const [, page, id, query] = /^\/(sheet-trip|sheet-station)\/([^?]+)\??(.*)$/.exec(path) ?? []
     const params = Object.fromEntries(query.split('&').filter(Boolean).map((p) => p.split('=').map(decodeURIComponent)))
-    const open = () => {
-      // (closed or another chosen meanwhile)
-      if (sheetShown.current !== sheetPath) return
-      pushed.current = true
-      if (navigation.push) navigation.push(`${page}/[id]`, { ...params, id: decodeURIComponent(id) })
-      else router.push(sheetPath as never)
-    }
-    // Once the stand-in has its card: making the page holds everything up
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(open, 0)))
-  }, [sheetPath, navigation])
+    pushed.current = true
+    if (navigation.push) navigation.push(`${page}/[id]`, { ...params, id: decodeURIComponent(id) })
+    else router.push(path as never)
+  }
   useFocusEffect(
     useCallback(() => {
       if (!sheetShown.current) return
@@ -386,6 +356,12 @@ function TransitMap({
   )
 
   // ---- Taps
+  /** The sheet is asked for first and the map drawn again right after: the other way round it waited for the whole map */
+  const choose = (path: string | null, mark: () => void) => {
+    if (!path) return mark()
+    openSheet(path)
+    setTimeout(mark, 0)
+  }
   const onTap = (f: GeoJSON.Feature | null) => {
     tapped(f ?? undefined)
     setLayersOpen(false)
@@ -396,20 +372,23 @@ function TransitMap({
     if (f.properties?.part) {
       if (id === selected) return
       const v = vehicles.find((x) => x.id === id)
-      if (sheets && !sheetShown.current && v?.trip?.tripId) raise()
       track('map_vehicle_click', { line: v?.trip?.route?.shortName ?? null, trip_id: v?.trip?.tripId ?? null, lat: v ? round5(v.latitude) : null, lon: v ? round5(v.longitude) : null })
-      if (v) setLastSelected(v)
-      setSelected(id)
-      return setSelectedStop(null)
+      const path = sheetOf(v, null)
+      return choose(path, () => {
+        if (v) setLastSelected(v)
+        setSelected(id)
+        setSelectedStop(null)
+      })
     }
     // (a trip's own stops have no kind)
     if (f.properties?.kind) {
       const [lon, lat] = f.geometry.type === 'Point' ? f.geometry.coordinates : [0, 0]
       track('map_stop_click', { kind: f.properties.band === 'stop' ? 'stop' : 'station', id, lat: round5(lat), lon: round5(lon) })
     }
-    if (sheets && !sheetShown.current) raise()
-    setSelectedStop(id)
-    setSelected(null)
+    choose(sheetOf(null, stopSelection(id, shownGroups, trip)), () => {
+      setSelectedStop(id)
+      setSelected(null)
+    })
   }
 
   // Every zoom threshold follows the zoom as it is now, during the gesture, never only once the map settles
@@ -446,10 +425,7 @@ function TransitMap({
     : { center: geo.coords ? ([geo.coords.lon, geo.coords.lat] as [number, number]) : startCenter(), zoom: START_ZOOM }
 
   return (
-    <View onLayout={(e) => {
-      size.current = e.nativeEvent.layout
-      setMapHeight(e.nativeEvent.layout.height)
-    }} style={{ flex: 1, backgroundColor: dark ? '#242528' : '#f7f7ef' }}>
+    <View onLayout={(e) => (size.current = e.nativeEvent.layout)} style={{ flex: 1, backgroundColor: dark ? '#242528' : '#f7f7ef' }}>
       {mapStyle && (
         <MapTaps map={map} layers={compact ? null : TAPPED} onTap={onTap}>
         <Map
@@ -553,8 +529,7 @@ function TransitMap({
 
           <VehicleLayers vehicles={vehicles} selected={selected} tripId={trip?.tripId} full={fullVehicles} />
 
-          {/* (the moving one draws without a pause: not behind another tab) */}
-          <You at={geo.coords} still={compact || !tabInFront} />
+          <You at={geo.coords} still={compact} hidden={!active} />
         </Map>
         </MapTaps>
       )}
@@ -609,23 +584,6 @@ function TransitMap({
             </MapCard>
           )}
         </View>
-      )}
-      {sheets && mapHeight > 0 && (
-        <StandIn down={down} height={mapHeight * SHEET_PART}>
-          {sheetPath && !taken && <NextFrame>
-          {selectedVehicle ? (
-            <VehicleInfoCard
-              route={selectedVehicle.trip?.route}
-              headsign={selectedVehicle.trip?.headsign}
-              model={selectedVehicle.vehicleModel}
-              plate={selectedVehicle.vehicleLicensePlate}
-              reportedAt={selectedVehicle.timestamp ? new Date(selectedVehicle.timestamp).getTime() : null}
-            />
-          ) : (
-            stopInfo && <StopInfoCard name={stopInfo.name} headsigns={stopInfo.platforms != null ? undefined : stopInfo.headsigns} routes={stopInfo.routes} note={stopInfo.platforms != null ? t('station.groupNote', { n: stopInfo.platforms }) : undefined} compact={stopInfo.platforms != null} />
-          )}
-          </NextFrame>}
-        </StandIn>
       )}
     </View>
   )

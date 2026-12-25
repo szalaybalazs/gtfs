@@ -72,8 +72,10 @@ export function AlertsBanner({ routeIds, stopIds = [] }: { routeIds: string[]; s
   if (alerts.length === 0) return null
   const { ongoing, planned } = splitAlerts(alerts)
   const only = alerts.length === 1 ? alerts[0] : null
-  // Counted only when both kinds are there, or all are still to come
-  const later = planned.length > 0 && (only ? t('alerts.planned') : t('alerts.morePlanned', { n: planned.length }))
+  // How many of each kind; no sum beside them (owner, 2026-12-25)
+  const counts = only
+    ? planned.length > 0 && t('alerts.planned')
+    : [ongoing.length > 0 && t('alerts.countOngoing', { n: ongoing.length }), planned.length > 0 && t('alerts.morePlanned', { n: planned.length })].filter(Boolean).join(' · ')
   return (
     <View style={{ gap: SPACE.gutter }}>
       <Pressable
@@ -84,9 +86,9 @@ export function AlertsBanner({ routeIds, stopIds = [] }: { routeIds: string[]; s
       >
         <DangerIcon size={ICON.m} color={c.alertText} />
         <Text numberOfLines={1} style={{ flex: 1, color: c.alertText, ...TYPE.body, fontWeight: '600' }}>
-          {only ? only.header : `${t('alerts.title')} · ${alerts.length}`}
+          {only ? only.header : t('alerts.title')}
         </Text>
-        {later && <Text style={{ color: c.alertText, opacity: 0.7, ...TYPE.note }}>{later}</Text>}
+        {counts && <Text style={{ color: c.alertText, opacity: 0.7, ...TYPE.note }}>{counts}</Text>}
         {only ? <Chevron color={c.alertText} /> : <ChevronIcon size={ICON.s} color={c.alertText} style={{ opacity: 0.5, transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }} />}
       </Pressable>
       {expanded && [...ongoing, ...planned].map((a) => <AlertCard key={a.id} alert={a} onOpen={() => open(a)} />)}

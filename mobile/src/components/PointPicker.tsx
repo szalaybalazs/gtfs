@@ -3,7 +3,7 @@ import { DEFAULT_CENTER } from '@gone/shared/mapData'
 import { mapPoint, placeAt } from '@gone/shared/planner/placeSearch'
 import type { PlanPlace } from '@gone/shared/planner/places'
 import type { Coords } from '@gone/shared/platform'
-import { Camera, Map, NativeUserLocation, type CameraRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
+import { Camera, Map, type CameraRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
 import { useEffect, useRef, useState } from 'react'
 import { Modal, Pressable, View, type NativeSyntheticEvent } from 'react-native'
 import { Text } from './Text'
@@ -14,6 +14,7 @@ import Credits from './map/Credits'
 import { useGeolocation } from '../lib/useGeolocation'
 import { ICON, SPACE, TYPE, useColors } from '../theme'
 import { LocationIcon } from './Icons'
+import You from './map/You'
 import { RoundButton } from './TransitMap'
 
 /** The address is asked for once the map has rested this long */
@@ -123,7 +124,7 @@ export default function PointPicker({ title, start, onPick, onClose }: { title: 
               onRegionDidChange={onRest}
             >
               <Camera ref={camera} initialViewState={{ center: [from.lon, from.lat], zoom: start ? PLACE_ZOOM : CITY_ZOOM }} />
-              {geo.coords && <NativeUserLocation />}
+              <You at={geo.coords} still={false} />
             </Map>
           )}
           <Credits bottom={SPACE.xs + insets.bottom} />

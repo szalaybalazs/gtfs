@@ -1,6 +1,5 @@
 import { Stack } from 'expo-router'
 import type { ComponentProps } from 'react'
-import { SHEET_PART } from '../../../components/map/StandIn'
 import { TabInFront } from '../../../lib/tabInFront'
 import { RADIUS } from '../../../theme'
 
@@ -25,7 +24,7 @@ type Options = Exclude<ComponentProps<typeof Stack.Screen>['options'], ((...a: n
  */
 const SHEET: Options = { presentation: 'formSheet', animation: 'slide_from_bottom', sheetCornerRadius: RADIUS.sheet, contentStyle: { backgroundColor: 'transparent' } }
 const FULL: Options = { ...SHEET, sheetAllowedDetents: [1] }
-const OVER_MAP: Options = { ...SHEET, sheetAllowedDetents: [SHEET_PART, 1], sheetLargestUndimmedDetentIndex: 0 }
+const OVER_MAP: Options = { ...SHEET, sheetAllowedDetents: [0.42, 1], sheetLargestUndimmedDetentIndex: 0 }
 
 export default function TabStack() {
   return (
