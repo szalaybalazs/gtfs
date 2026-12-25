@@ -98,7 +98,7 @@ export default function TripScreen() {
   const color = hex(route?.color, '#6b7280')
   const stops = useMemo(() => trip?.stops ?? [], [trip])
   const arrived = useArrived()
-  const madeRows = useStaged(stops.length, 6)
+  const madeRows = useStaged(stops.length, 6, 6)
   useEffect(() => {
     rowsMade.current = stops.length > 0 && madeRows >= stops.length
     if (rowsMade.current) scrolled(0)

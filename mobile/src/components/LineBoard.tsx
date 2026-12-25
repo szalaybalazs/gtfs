@@ -5,7 +5,7 @@ import { dayBreak } from '@gone/shared/dayBreaks'
 import { useT } from '@gone/shared/i18n'
 import { BOARD_LINGER_S, boardCountdown, boardRowTarget, lineBoardRows } from '@gone/shared/lineBoard'
 import { Clock, useNowShown } from '@gone/shared/useTimetable'
-import { useRef } from 'react'
+import { memo, useRef } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from './Text'
 import Animated, { LinearTransition } from 'react-native-reanimated'
@@ -48,7 +48,7 @@ function Board({ departures, stationId, reference, carry }: { departures: Depart
   const row = ([key, list]: (typeof rows)[number], i: number, all: typeof rows) => (
     <BoardRow key={key} list={list} reference={reference} fixed={!!reference} stationId={stationId} carry={carry} last={i === all.length - 1} />
   )
-  const made = useStaged(rows.length, 7)
+  const made = useStaged(rows.length, 7, 7)
   return (
     <View>
       {today.slice(0, made).map(row)}
@@ -58,7 +58,10 @@ function Board({ departures, stationId, reference, carry }: { departures: Depart
   )
 }
 
-function BoardRow({
+/** Drawn again only when one of its departures changed: the board is made in steps, and its lists are new ones each time */
+const BoardRow = memo(BoardRowView, (a, b) => a.list.length === b.list.length && a.list.every((d, i) => d === b.list[i]) && a.reference?.getTime() === b.reference?.getTime() && a.fixed === b.fixed && a.stationId === b.stationId && a.carry === b.carry && a.last === b.last)
+
+function BoardRowView({
   list,
   reference,
   fixed,

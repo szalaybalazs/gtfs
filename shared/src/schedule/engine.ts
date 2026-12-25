@@ -1,3 +1,4 @@
+import { budapest } from '../localHour'
 import type { Departure, RouteRef } from '../api'
 import { calendarOf, routeString, routeTripIds, routeTrips, runsOn, type Calendar, type ScheduleRoute, type Tables } from './decode'
 
@@ -11,21 +12,7 @@ export const TIME_ZONE = 'Europe/Budapest'
 
 // ---- time: GTFS times count from "noon minus 12 h" of the service day, in Budapest time
 
-const partsFormat = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-})
-const parts = (ms: number) => {
-  const p: Record<string, string> = {}
-  for (const x of partsFormat.formatToParts(new Date(ms))) p[x.type] = x.value
-  return p
-}
+const parts = budapest
 /** Budapest's UTC offset at an instant, in ms */
 const offsetMs = (ms: number) => {
   const p = parts(ms)

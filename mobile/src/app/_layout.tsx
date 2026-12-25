@@ -9,6 +9,7 @@ import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
+import { handsOn } from '@gone/shared/slices'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { installOsmFootRouter } from '@gone/shared/planner/osmFootRouter'
 import { installDeviceGeocoder } from '@gone/shared/planner/placeSearch'
@@ -57,7 +58,7 @@ export default function RootLayout() {
     return () => sub.remove()
   }, [])
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1 }} onTouchStart={handsOn} onTouchEnd={handsOn}>
       <QueryClientProvider client={queryClient}>
         {/* Both follow the app's own theme, not the phone's */}
         <StatusBar style="auto" />

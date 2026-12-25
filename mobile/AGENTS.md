@@ -57,6 +57,9 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - After a patch to a library with native code, delete `android/build/generated/autolinking`: Gradle goes on building the old copy from the paths kept there.
 - Kotlin only for what measurably can't be made fast in JS (owner, 2026-12-25): `modules/rolling-number` (countdowns), `modules/fold` (a trip's
   earlier stops: laid out once, then only moved and faded; the height animated from JS took 60 to 90 ms a frame).
+- And not in its first minute: the planner's network is made then (12 s of work on the Xiaomi). It rests for 2 s after each touch (`handsOn`,
+  `shared/src/slices.ts`) unless a plan waits for it; anything else long made ahead should do the same. After it, idle JavaScript uses next to nothing.
+- A list's step (`useStaged`) costs some 50 ms whatever is in it: few big steps, not many small ones.
 - Judge speed on a compiled app: just installed it runs uncompiled, several times slower, until Android compiles it one night. On the Xiaomi:
   `adb shell cmd package compile -m speed -f com.actegon.budapestgone` after each install.
 - react-native-svg applies an `opacity` in `Svg`'s style twice: use the fill's own.

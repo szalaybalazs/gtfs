@@ -43,7 +43,7 @@ const AT_LEAST = 4
 const FILL_AFTER_MS = 50
 
 /** The network, whole or (`steps`) being built by `useWarmPlanner` */
-let cache: { data: unknown; stations: unknown; net: Network | null; steps: Steps<Network>; building?: Promise<Network | null> } | null = null
+let cache: { data: unknown; stations: unknown; net: Network | null; steps: Steps<Network>; building?: Promise<Network | null>; /** Someone waits for it: no resting */ awaited?: boolean } | null = null
 function planned(engine: NonNullable<ReturnType<typeof scheduleEngine>>, stations: SnapshotStation[]) {
   if (cache?.data !== engine.data || cache.stations !== stations) cache = { data: engine.data, stations, net: null, steps: plannerSteps(engine.data, stations) }
   return cache
@@ -55,14 +55,15 @@ export function networkNow(stations: SnapshotStation[]): Planner | null {
   const net = engine && stations.length ? planned(engine, stations).net : null
   return net && { net, book: engine!.book }
 }
-/** The network, built in slices when it isn't there: 7 s of work on a weak phone, and done in one go it froze every tap (2026-12-24) */
-export async function networkSoon(stations: SnapshotStation[]): Promise<Planner | null> {
+/** `ahead`: made for later, nobody waits. The network, built in slices when it isn't there: 7 s of work on a weak phone, and done in one go it froze every tap (2026-12-24) */
+export async function networkSoon(stations: SnapshotStation[], ahead = false): Promise<Planner | null> {
   const engine = scheduleEngine()
   if (!engine || !stations.length) return null
   const c = planned(engine, stations)
   if (!c.net) {
     // (given up once newer data has taken its place: whoever waits then gets that one's)
-    c.building ??= inSlices(c.steps, () => cache === c).then((net) => (c.net ??= net))
+    if (!ahead) c.awaited = true
+    c.building ??= inSlices(c.steps, () => cache === c, () => !c.awaited).then((net) => (c.net ??= net))
     try {
       await c.building
     } catch (e) {
@@ -142,7 +143,7 @@ export function useWarmPlanner(afterMs = 4_000) {
   const { stations } = useStopsSnapshot()
   useEffect(() => {
     if (!schedule.ready || !stations.length) return
-    const id = setTimeout(() => void networkSoon(stations).catch(() => {}), afterMs)
+    const id = setTimeout(() => void networkSoon(stations, true).catch(() => {}), afterMs)
     return () => clearTimeout(id)
   }, [schedule.ready, schedule.version, stations, afterMs])
 }
@@ -192,9 +193,10 @@ export function usePlanner(given: PlannerQuery) {
   useEffect(() => {
     if (!schedule.ready || !stations.length) return
     let on = true
-    void networkSoon(stations).then((n) => on && setNet(n), () => {})
+    // (a page made ahead, not in front yet, is in no hurry; the same network again is no new one)
+    void networkSoon(stations, !q.active).then((n) => on && setNet((old) => (old && old.net === n?.net ? old : n)), () => {})
     return () => void (on = false)
-  }, [schedule.ready, schedule.version, stations])
+  }, [schedule.ready, schedule.version, stations, q.active])
 
   // Rounded to about 10 m: a new GPS fix a few steps away ("My location" as an end) is the same question, not a new plan
   const near = (n: number) => Math.round(n * 1e4)

@@ -1477,3 +1477,11 @@ deploy and a new APK.
 - **Next:** a Time Profiler recording on the phone itself, in Low Power Mode, while Routes, Stops and Home are tapped.
 - **Done when:** the cause is known from a report, Stops answers a tap at once in Low Power Mode, and tapping through the five tabs quickly right after a
   start doesn't close the app.
+
+## T-96: A departure that has gone counts to -9, not -10
+- **Status:** to do (owner, 2026-12-25); very small. The iPhone's favourites first, then the web and Android.
+- **What:** a departure that has left counts 0, -1, -2… before its row or time goes. At -10 the number gets a digit wider and pushes its neighbours aside for one second, just
+  before it disappears. It should stop at -9 and start leaving then.
+- **Where:** the iPhone's `Countdown.lingerSeconds` (10; `Models/Countdown.swift`); shared `LINGER_S` (`lookAhead.ts`) and `BOARD_LINGER_S` (`lineBoard.ts`), both 10. Around you already
+  goes at 8 (`NEARBY_LINGER_S`). Check the favourites' cards for a limit of their own, and that a row on its way out keeps the last number it showed.
+- **Done when:** on Home, a stop page and the line board, no countdown ever shows -10, on all three.

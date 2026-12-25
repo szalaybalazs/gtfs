@@ -100,7 +100,7 @@ function List({
   const sparse = !!hours && isSparse(rows.map(departureTime), now.getTime())
   const nextDay = hours ? breaks.findIndex(Boolean) : -1
 
-  const made = useStaged(rows.length, 7), whole = made >= rows.length
+  const made = useStaged(rows.length, 7, 7), whole = made >= rows.length
 
   let body: ReactNode
   if (isPending) body = <SkeletonRows />
@@ -122,16 +122,18 @@ function List({
       <LayoutAnimationConfig skipEntering skipExiting>
         <View>
           {rows.slice(0, made).map((d, i) => (
-            <Animated.View
+            <Slot
               key={keys[i]}
-              layout={close}
-              // A new row above the ones that were there came from "Earlier", below them from later
-              entering={enter[i] === 'top' ? fromTop : enter[i] === 'bottom' ? fromBottom : undefined}
-              exiting={leave}
-            >
-              {breaks[i] && <DayBanner dayBreak={breaks[i]} />}
-              <DepartureRow departure={d} reference={reference} last={i === rows.length - 1 || !!breaks[i + 1]} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} linger={linger} hours={sparse || (nextDay >= 0 && i >= nextDay) || departureTime(d) - now.getTime() >= 86_400_000} />
-            </Animated.View>
+              enter={enter[i]}
+              dayBreak={breaks[i]}
+              departure={d}
+              reference={reference}
+              last={i === rows.length - 1 || !!breaks[i + 1]}
+              fixed={!!reference}
+              mine={!!highlightTrip && d.tripId === highlightTrip}
+              linger={linger}
+              hours={sparse || (nextDay >= 0 && i >= nextDay) || departureTime(d) - now.getTime() >= 86_400_000}
+            />
           ))}
         </View>
       </LayoutAnimationConfig>
@@ -177,6 +179,27 @@ const sameRow = (a: RowProps, b: RowProps) => {
   if (a.departure !== b.departure || a.last !== b.last || a.fixed !== b.fixed || a.mine !== b.mine || a.hours !== b.hours || a.linger !== b.linger) return false
   return a.reference?.getTime() === b.reference?.getTime()
 }
+
+/**
+ * A row's place in its list, which moves it, brings it in and takes it away. Drawn again with its row only: a list is made in steps, and at
+ * each of them every place made so far went through the animation library again, more work than the new rows.
+ */
+const Slot = memo(
+  function Slot({ enter, dayBreak, ...row }: RowProps & { enter?: 'top' | 'bottom'; dayBreak?: DayBreak | null }) {
+    return (
+      <Animated.View
+        layout={close}
+        // A new row above the ones that were there came from "Earlier", below them from later
+        entering={enter === 'top' ? fromTop : enter === 'bottom' ? fromBottom : undefined}
+        exiting={leave}
+      >
+        {dayBreak && <DayBanner dayBreak={dayBreak} />}
+        <DepartureRow {...row} />
+      </Animated.View>
+    )
+  },
+  (a, b) => sameRow(a, b) && a.enter === b.enter && a.dayBreak?.kind === b.dayBreak?.kind && a.dayBreak?.date.getTime() === b.dayBreak?.date.getTime(),
+)
 
 export const DepartureRow = memo(function DepartureRow({ departure: d, reference, last, fixed = false, mine, hours, linger = LINGER_S }: RowProps) {
   const t = useT()
