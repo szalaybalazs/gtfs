@@ -56,18 +56,22 @@ struct RouteDetailsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
+            VStack(spacing: Theme.gap) {
                 if let message = model.state.errorMessage, model.route == nil {
                     ErrorView(message: message) { await model.load(); await model.chooseNearest() }
                 } else if let route = model.route {
                     header(route)
-                    AlertsSection(routeIds: [route.line.routeId])
-                    if let direction = model.direction, let stop = model.stop {
-                        VStack(spacing: 8) {
-                            stopPicker(direction, stop: stop)
-                            directionRow(direction)
+                    VStack(spacing: 0) {
+                        AlertsSection(routeIds: [route.line.routeId], gapBelow: Theme.gap)
+                        if let direction = model.direction, let stop = model.stop {
+                            VStack(spacing: 8) {
+                                stopPicker(direction, stop: stop)
+                                directionRow(direction)
+                            }
                         }
-                        departuresSection(stop: stop)
+                    }
+                    if let stop = model.stop, model.direction != nil {
+                        departuresSection(stop: stop).headedSection()
                         stopGroup(stop)
                     }
                 } else {
@@ -82,6 +86,7 @@ struct RouteDetailsView: View {
                         SectionTitle("Departures")
                         Card { SkeletonDepartureRows(count: 5) }
                     }
+                    .headedSection()
                 }
             }
             .padding(16)
@@ -128,6 +133,7 @@ struct RouteDetailsView: View {
                         }
                     }
                 }
+                .headedSection()
                 if let chosen = listed.first(where: { $0.stopId == stop.stopId }) { StopDetailsSection(platform: chosen) }
                 PlatformMiniMap(stationId: station.stationId, platforms: listed, current: stop.stopId)
             }

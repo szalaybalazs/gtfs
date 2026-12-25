@@ -133,7 +133,7 @@ struct JourneyView: View {
     var body: some View {
         let journey = model.journey
         ScrollView {
-            VStack(spacing: 24) {
+            VStack(spacing: Theme.gap) {
                 JourneyMap(model: model, big: false, onSelect: { _ in full = true }, onMapTap: { full = true })
                     .frame(height: 220)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -202,29 +202,31 @@ struct JourneyTimeline: View {
 
     var body: some View {
         let journey = model.journey
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             SectionTitle(title: "Details") {
                 if let updated = model.updated, journey.rides.contains(where: \.live) {
                     RefreshedAge(updated: updated)
                         .accessibilityElement(children: .combine).accessibilityLabel("Live times")
                 }
             }
-            .padding(.bottom, -8)
-            // Only while choosing: once started, hurrying and risky changes are the bar's and the warnings' to say (owner, 2026-12-18)
-            if swaps == nil { HurryNow(journey: journey) }
-            Card {
-                VStack(spacing: 0) {
-                    ForEach(Array(journey.legs.enumerated()), id: \.offset) { i, leg in
-                        switch leg {
-                        case .walk(let w): WalkRow(started: swaps != nil, walk: w, first: i == 0, last: i == journey.legs.count - 1, arrival: journey.arrival)
-                        case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey), at: i, swaps: swaps,
-                                                    mark: journey.lost(at: i) ? TroubleChip.red : nil, next: journey.nextLine(after: i), metro: metro)
+            VStack(spacing: Theme.gap) {
+                // Only while choosing: once started, hurrying and risky changes are the bar's and the warnings' to say (owner, 2026-12-18)
+                if swaps == nil { HurryNow(journey: journey) }
+                Card {
+                    VStack(spacing: 0) {
+                        ForEach(Array(journey.legs.enumerated()), id: \.offset) { i, leg in
+                            switch leg {
+                            case .walk(let w): WalkRow(started: swaps != nil, walk: w, first: i == 0, last: i == journey.legs.count - 1, arrival: journey.arrival)
+                            case .ride(let r): RideRows(ride: r, options: model.options[i] ?? [], brief: brief(i, journey), at: i, swaps: swaps,
+                                                        mark: journey.lost(at: i) ? TroubleChip.red : nil, next: journey.nextLine(after: i), metro: metro)
+                            }
                         }
                     }
+                    .padding(.vertical, 12)
                 }
-                .padding(.vertical, 12)
             }
         }
+        .headedSection()
         .task { metro = await ScheduleStore.shared.metroDoors() }
     }
 }

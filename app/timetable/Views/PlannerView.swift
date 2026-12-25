@@ -22,7 +22,7 @@ struct PlannerView: View {
 
     var body: some View {
         TabPage(title: "Plan", tab: 4, refresh: { await FreshRequest.$on.withValue(true) { await model.refresh(walkKmh: settings.walkKmh) } }) {
-            VStack(spacing: 16) {
+            VStack(spacing: Theme.gap) {
                 ends
                 timeRow
                 // In the room a planned trip takes later; the place list has them too
@@ -161,7 +161,7 @@ struct PlannerView: View {
             if model.journeys.isEmpty { note(model.from?.vehicle != nil ? tr("No journey found from this vehicle.") : tr("No journey found. Try another time or other stops.")) }
             else {
                 TimelineView(.periodic(from: .now, by: 10)) { context in
-                    VStack(spacing: 12) {
+                    VStack(spacing: Theme.gap) {
                         ForEach(model.journeys) { j in
                             NavigationLink(value: j) { JourneyCard(journey: j, now: context.date, countdown: model.time == .now) }.buttonStyle(.plain)
                         }
@@ -516,7 +516,7 @@ struct PlacePicker: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(spacing: Theme.gap) {
                     SearchField(prompt: "Stop or address", text: $text).focused($focused)
                     if searching { found } else { suggestions }
                 }
@@ -540,7 +540,7 @@ struct PlacePicker: View {
     }
 
     private var suggestions: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: Theme.gap) {
             Card {
                 VStack(spacing: 0) {
                     if !saving {
@@ -567,6 +567,7 @@ struct PlacePicker: View {
                         }
                     }
                 }
+                .headedSection()
             }
         }
     }
@@ -597,6 +598,7 @@ struct PlacePicker: View {
                     }
                 }
             }
+            .headedSection()
         }
     }
 
@@ -616,6 +618,7 @@ struct PlacePicker: View {
                     }
                 }
             }
+            .headedSection()
         }
     }
 

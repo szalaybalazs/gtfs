@@ -72,7 +72,7 @@ struct RoutesView: View {
         TabPage(title: "Routes", tab: 2, refresh: { await model.load() }) {
             // Not lazy, and it must stay so: on iOS 18 a lazy stack here estimates the heights of unbuilt rows and the
             // page scrolls down by itself as they are corrected
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: Theme.gap) {
                 SearchField(prompt: "Search lines", text: $searchText)
                 chips
                 if let message = model.state.errorMessage {
@@ -84,6 +84,7 @@ struct RoutesView: View {
                         SectionTitle("Best matches")
                         LineTiles(lines: Array(found.prefix(40)), open: openLine.to)
                     }
+                    .headedSection()
                 } else {
                     ForEach(sections) { g in
                         VStack(alignment: .leading, spacing: 0) {
@@ -92,7 +93,7 @@ struct RoutesView: View {
                                 Text(g.category.title).font(.app(size: 20, weight: .bold))
                                 Text("\(g.lines.count)").font(.app(size: 15)).foregroundStyle(Theme.secondary)
                             }
-                            .padding(.horizontal, 4).padding(.bottom, 8)
+                            .padding(.horizontal, 4).padding(.bottom, Theme.headingGap)
                             LineTiles(lines: g.lines, above: above(g), open: openLine.to)
                             if !g.replacements.isEmpty {
                                 HStack(spacing: 4) {
@@ -100,10 +101,11 @@ struct RoutesView: View {
                                     Text("\(g.replacements.count)").foregroundStyle(Theme.secondary)
                                 }
                                 .font(.app(size: 15)).foregroundStyle(Theme.secondary)
-                                .padding(.top, 16).padding(.bottom, 8).padding(.horizontal, 4)
+                                .padding(.top, Theme.gap).padding(.bottom, Theme.headingGap).padding(.horizontal, 4)
                                 LineTiles(lines: g.replacements, above: above(g) + g.lines.count, open: openLine.to)
                             }
                         }
+                        .headedSection()
                     }
                 }
                 if !model.loaded && model.state.errorMessage == nil {
@@ -159,7 +161,6 @@ struct RoutesView: View {
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 2)
     }
 }
 

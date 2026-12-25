@@ -65,7 +65,7 @@ struct StationsView: View {
 
     var body: some View {
         TabPage(title: "Stops", tab: 1, refresh: { await model.loadNearby(radius: settings.nearbyRadius) }) {
-            VStack(spacing: 16) {
+            VStack(spacing: Theme.gap) {
                 SearchField(prompt: "Search stops", text: $searchText)
                 if !searching {
                     LocationBar(model: model, radius: settings.nearbyRadius)

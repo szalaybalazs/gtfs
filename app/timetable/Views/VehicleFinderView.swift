@@ -13,9 +13,9 @@ struct VehicleFinderView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: Theme.gap) {
                 around
-                if !finder.trains.isEmpty { metro }
+                if !finder.trains.isEmpty { metro.headedSection() }
             }
             .padding(16)
         }
