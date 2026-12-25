@@ -1,23 +1,23 @@
-import { fillMs, OPENING, openingAt, pulledLine, stopInWait } from '@gone/shared/trip'
+import { stopInWait } from '@gone/shared/trip'
 import { useT } from '@gone/shared/i18n'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native'
+import { requireNativeView } from 'expo'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Pressable, processColor, View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native'
 import { Text } from './Text'
-import Animated, { Easing, FadeInLeft, FadeOut, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, ZoomIn } from 'react-native-reanimated'
-import { scheduleOnRN } from 'react-native-worklets'
-import Svg, { Path } from 'react-native-svg'
+import Animated, { Easing, FadeInLeft, FadeOut, useReducedMotion, ZoomIn } from 'react-native-reanimated'
 import { ICON, SPACE, TYPE, useColors } from '../theme'
 import { ChevronUpIcon } from './Icons'
 
 const CLOSED = 44
-const AnimatedPath = Animated.createAnimatedComponent(Path)
-/** The fold is opening: its line is drawn here, the rows leave theirs out */
-const Opening = createContext(false)
+const Native = requireNativeView<ViewProps & { opened: boolean; still: boolean; count: number; closed: number; row: number; lineLeft: number; atTop: boolean; lineColor: number }>('Fold')
+
+/** The rows are made ahead, so many at a time with room for a tap between, once the page itself has been there a moment */
+const AHEAD_MS = 900, STEP = 2, STEP_MS = 40
 
 /**
- * "12 earlier stops", and those stops once it is tapped (iOS: EarlierStops). They are made then. The list opening
- * pulls its line out into a thin string; the line then fills up from the vehicle's end, a drip climbing it, and each stop appears
- * as it is reached (owner, 2026-12-23). All on the UI thread; the system's reduced motion shows them at once.
+ * "12 earlier stops", and those stops once it is tapped (iOS: EarlierStops). The list opening pulls its line out into a thin string; the
+ * line then fills up from the vehicle's end, a drip climbing it, and each stop appears as it is reached (owner, 2026-12-23). The line and
+ * all that moves are modules/fold's, on the UI thread; the system's reduced motion shows them at once.
  */
 export default function EarlierStops({
   count,
@@ -34,53 +34,41 @@ export default function EarlierStops({
   indented: boolean
   /** At the top of the list its line begins as a drip; under a stop that stays shown that stop's runs out into a point first */
   atTop: boolean
-  /** The rows, `count` of them, each `rowHeight` tall */
-  children: () => ReactNode
+  /** The rows from the `from`th on, each `rowHeight` tall */
+  children: (from: number) => ReactNode
 }) {
   const t = useT()
   const c = useColors()
   const reduced = useReducedMotion()
   const [opened, setOpened] = useState(false)
-  const [done, setDone] = useState(false)
-  // Milliseconds since the tap
-  const ms = useSharedValue(0)
-  const full = count * rowHeight, total = OPENING.fillAfter + fillMs(count)
+  const [made, setMade] = useState(0)
   useEffect(() => {
-    if (!opened) return
-    if (reduced) {
-      ms.value = total
-      setDone(true)
-    } else
-      ms.value = withTiming(total, { duration: total, easing: Easing.linear }, (finished) => {
-        'worklet'
-        if (finished) scheduleOnRN(setDone, true)
-      })
-  }, [opened, reduced, ms, total])
-  const box = useAnimatedStyle(() => ({ height: CLOSED + (full - CLOSED) * openingAt(ms.value, count).grown }), [full, count])
-  const line = useAnimatedProps(() => {
-    const { grown, filled } = openingAt(ms.value, count), height = CLOSED + (full - CLOSED) * grown
-    return { d: pulledLine(atTop, height, Math.min(height, full * filled), CLOSED, full, rowHeight) }
-  }, [full, count, atTop, rowHeight])
+    if (opened || made >= count) return
+    const timer = setTimeout(() => setMade((n) => Math.min(count, n + STEP)), made ? STEP_MS : AHEAD_MS)
+    return () => clearTimeout(timer)
+  }, [opened, made, count])
   return (
-    <Animated.View style={[{ overflow: 'hidden' }, box]}>
-      {/* Held at the bottom: the stops next to the vehicle are there first, the earlier ones appear above them */}
-      {!done && (
-        <Svg width={12} height={Math.max(full, CLOSED)} style={{ position: 'absolute', top: 0, left: (indented ? 38 : 12) + 8, opacity: 0.45 }}>
-          <AnimatedPath x={2} animatedProps={line} fill={color} />
-        </Svg>
-      )}
-      {opened && (
-        <Opening.Provider value={!done}>
-          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: full }}>{children()}</View>
-        </Opening.Provider>
+    <Native
+      opened={opened}
+      still={reduced}
+      count={count}
+      closed={CLOSED}
+      row={rowHeight}
+      lineLeft={(indented ? 38 : 12) + 10}
+      atTop={atTop}
+      lineColor={processColor(color) as number}
+      style={{ height: opened ? count * rowHeight : CLOSED, overflow: 'hidden' }}
+    >
+      {(opened || made > 0) && (
+        // Held at the bottom: the stops next to the vehicle are there first, the earlier ones appear above them
+        <View nativeID="rows" collapsable={false} pointerEvents={opened ? 'auto' : 'none'} importantForAccessibility={opened ? 'auto' : 'no-hide-descendants'} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, opacity: opened ? 1 : 0 }}>
+          {children(opened ? 0 : count - made)}
+        </View>
       )}
       {!opened && (
         <Animated.View exiting={FadeOut.duration(150)} style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>
-          <Pressable
-            onPress={() => setOpened(true)}
-            accessibilityRole="button"
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: CLOSED, paddingLeft: indented ? 8 : 12, paddingRight: SPACE.m, backgroundColor: pressed ? c.fill : undefined })}
-          >
+          {/* (no pressed look, as on iOS: its grey lay over the line and stayed as the stops came; the list opening at once answers the touch) */}
+          <Pressable onPress={() => setOpened(true)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', height: CLOSED, paddingLeft: indented ? 8 : 12, paddingRight: SPACE.m }}>
             {indented && <View style={{ width: 30 }} />}
             <View style={{ width: 28, marginRight: SPACE.xs }} />
             <ChevronUpIcon size={ICON.s} color={c.accent} />
@@ -90,18 +78,24 @@ export default function EarlierStops({
           </Pressable>
         </Animated.View>
       )}
-    </Animated.View>
+    </Native>
   )
 }
 
 /** A trip's line beside a row, 8 wide */
-export function TripLine({ top, height, color, opacity = 1 }: { top: number; height: number; color: string; opacity?: number }) {
-  if (useContext(Opening)) return null
-  return <View style={{ position: 'absolute', top, height, width: 8, backgroundColor: color, opacity }} />
-}
+export const TripLine = ({ top, height, color, opacity = 1 }: { top: number; height: number; color: string; opacity?: number }) => (
+  <View nativeID="line" collapsable={false} style={{ position: 'absolute', top, height, width: 8, backgroundColor: color, opacity }} />
+)
+
+/** A part of a stop's row: modules/fold finds it by its name and brings it in, the dot swelling out of the line, the texts coming from there */
+export const RowPart = ({ dot, style, children }: { dot?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) => (
+  <View nativeID={dot ? 'dot' : 'part'} collapsable={false} style={style}>
+    {children}
+  </View>
+)
 
 /**
- * A part of a row that comes in when the row was folded away (`order` 0 first, `of` so many): its dot swells out of the line, its
+ * The same for a journey's stops between (ViaStops): a part of a row that comes in when the row was folded away (`order` 0 first, `of` so many): its dot swells out of the line, its
  * texts come from there. Without an `order` it is just there. No opacity in `style`: the animation sets it.
  */
 export function Arriving({ order, of = 1, dot, style, children }: { order?: number; of?: number; dot?: boolean; style?: StyleProp<ViewStyle>; children: ReactNode }) {

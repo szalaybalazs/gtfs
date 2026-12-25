@@ -1,6 +1,6 @@
 import { Stack, useFocusEffect } from 'expo-router'
-import { useCallback } from 'react'
-import { sheetInFront } from '../lib/openPage'
+import { useCallback, useEffect, useState } from 'react'
+import { sheetInFront, sheetSwaps } from '../lib/openPage'
 import { SheetPage } from '../lib/sheet'
 import { useColors } from '../theme'
 
@@ -11,9 +11,17 @@ import { useColors } from '../theme'
 export default function SheetStack({ base }: { base: string }) {
   const c = useColors()
   useFocusEffect(useCallback(() => sheetInFront(base), [base]))
+  // While its content is swapped from outside (another vehicle tapped on the map) nothing slides: that is no step within the sheet
+  const [still, setStill] = useState(false)
+  useEffect(() => sheetSwaps(() => setStill(true)), [])
+  useEffect(() => {
+    if (!still) return
+    const timer = setTimeout(() => setStill(false), 700)
+    return () => clearTimeout(timer)
+  }, [still])
   return (
     <SheetPage>
-      <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: c.canvas } }} />
+      <Stack screenOptions={{ headerShown: false, animation: still ? 'none' : 'slide_from_right', animationTypeForReplace: 'push', contentStyle: { backgroundColor: c.canvas } }} />
     </SheetPage>
   )
 }

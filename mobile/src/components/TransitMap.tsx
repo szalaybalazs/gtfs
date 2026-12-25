@@ -56,7 +56,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
 import Credits from './map/Credits'
 import { tripStopFeatures } from '../lib/mapFeatures'
-import { openPage } from '../lib/openPage'
+import { openPage, swapSheet } from '../lib/openPage'
 import { rememberTrip } from '../lib/tripPreview'
 import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
@@ -330,7 +330,8 @@ function TransitMap({
     if (sheetShown.current === path) return
     sheetShown.current = path
     if (pushed.current) {
-      // Another one while the sheet is up: it starts over with that, whatever was opened in it
+      // Another one while the sheet is up: it holds that from now on, whatever was opened in it, with no slide
+      swapSheet()
       if ((navigation.getState().routes.at(-1)?.state?.routes.length ?? 1) > 1) router.dismissAll()
       return router.replace(path as never)
     }
@@ -361,6 +362,12 @@ function TransitMap({
   /** The sheet is asked for first and the map drawn again right after: the other way round it waited for the whole map */
   const choose = (path: string | null, mark: () => void) => {
     if (!path) return mark()
+    if (pushed.current) {
+      // (a sheet that is up only gets other content: the map answers the tap first)
+      mark()
+      setTimeout(() => openSheet(path), 0)
+      return
+    }
     openSheet(path)
     setTimeout(mark, 0)
   }

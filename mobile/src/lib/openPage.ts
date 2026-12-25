@@ -9,6 +9,20 @@ export function sheetInFront(base: string): () => void {
   }
 }
 
+/** Told before a sheet's content is swapped from outside it */
+const swaps = new Set<() => void>()
+export function sheetSwaps(f: () => void): () => void {
+  swaps.add(f)
+  return () => void swaps.delete(f)
+}
+let swapped = 0
+export function swapSheet() {
+  swapped = Date.now()
+  swaps.forEach((f) => f())
+}
+/** A page made just now is the swapped-in one, the sheet's only one, though the stack doesn't say so yet */
+export const justSwapped = () => Date.now() - swapped < 700
+
 /** The pages a sheet can hold, those linked to from stops, trips and lines */
 const HELD = /^\/(station|trip|stop|route|lines)\b/
 

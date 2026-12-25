@@ -55,6 +55,11 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - The Map tab stays drawn under the others (`keptBelow`, `patches/expo-router.patch`): taken off the screen or moved among its siblings, a map loses its
   surface and is a black hole for a third of a second. After updating expo-router, make the patch again.
 - After a patch to a library with native code, delete `android/build/generated/autolinking`: Gradle goes on building the old copy from the paths kept there.
+- Kotlin only for what measurably can't be made fast in JS (owner, 2026-12-25): `modules/rolling-number` (countdowns), `modules/fold` (a trip's
+  earlier stops: laid out once, then only moved and faded; the height animated from JS took 60 to 90 ms a frame).
+- Judge speed on a compiled app: just installed it runs uncompiled, several times slower, until Android compiles it one night. On the Xiaomi:
+  `adb shell cmd package compile -m speed -f com.actegon.budapestgone` after each install.
+- react-native-svg applies an `opacity` in `Svg`'s style twice: use the fill's own.
 - No `NativeUserLocation`: its pulse redraws the map at every frame (1.4 of a weak phone's cores, idle). `map/You` is our own dot.
 - A full-screen map over a page is a `Modal` with its own `GestureHandlerRootView` (trip page, "Stops here").
 - `metro.config.js`: forces one copy of react / @tanstack/react-query (shared/ has its own dev copies for type-checking).

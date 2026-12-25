@@ -35,7 +35,7 @@ import { Modal, Pressable, RefreshControl, ScrollView, useWindowDimensions, View
 import { Text } from '../../../../components/Text'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { AlertsBanner } from '../../../../components/Alerts'
-import EarlierStops, { Arriving, TripLine } from '../../../../components/EarlierStops'
+import EarlierStops, { RowPart, TripLine } from '../../../../components/EarlierStops'
 import CategoryIcon from '../../../../components/CategoryIcon'
 import { TripSkeleton } from '../../../../components/Skeleton'
 import FollowButton from '../../../../components/FollowButton'
@@ -160,8 +160,7 @@ export default function TripScreen() {
     void query.refetch().finally(() => setRefreshing(false))
   }
 
-  /** `order`: set on a row that was folded away, when it slides in */
-  const row = (i: number, order?: number, of?: number) => (
+  const row = (i: number) => (
     <TripStopRow
       // (by place: the API numbers the stops otherwise than the stored schedule, and the rows must stay the same ones)
       key={i}
@@ -177,8 +176,6 @@ export default function TripScreen() {
       referenceTime={referenceTime}
       tripId={tripId}
       showSeconds={showSeconds}
-      order={order}
-      of={of}
     />
   )
 
@@ -245,8 +242,7 @@ export default function TripScreen() {
                   const n = foldedRunAt(end, i, fromIndex)
                   return (
                     <EarlierStops key={`fold|${foldKey}|${i}`} count={n} rowHeight={ROW} color={color} indented={referenceTime != null} atTop={i === 0}>
-                      {/* The one nearest the vehicle comes first */}
-                      {() => Array.from({ length: n }, (_, k) => row(i + k, n - 1 - k, n))}
+                      {(from) => Array.from({ length: n - from }, (_, k) => row(i + from + k))}
                     </EarlierStops>
                   )
                 })}
@@ -307,8 +303,6 @@ function TripStopRowView({
   referenceTime,
   tripId,
   showSeconds,
-  order,
-  of,
 }: {
   stop: TripStop
   first: boolean
@@ -324,9 +318,6 @@ function TripStopRowView({
   referenceTime: number | null
   tripId: string
   showSeconds: boolean
-  /** The row was folded away: it comes in as its line fills up to it, 0 first, of so many */
-  order?: number
-  of?: number
 }) {
   const t = useT()
   const c = useColors()
@@ -345,24 +336,24 @@ function TripStopRowView({
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: ROW, paddingLeft: referenceTime != null ? 8 : 12, paddingRight: SPACE.m, backgroundColor: pressed ? c.fill : undefined })}
     >
       {referenceTime != null && (
-        <Arriving order={order} of={of} style={{ width: 30 }}>
+        <RowPart style={{ width: 30 }}>
           <Text
             style={{ textAlign: 'right', fontFamily: 'monospace', ...TYPE.note, color: c.secondary, opacity: dim }}
             accessibilityLabel={relative != null ? t('trip.minutes', { n: relative }) : undefined}
           >
             {relative == null ? '' : `${relative}'`}
           </Text>
-        </Arriving>
+        </RowPart>
       )}
       <View style={{ width: 28, height: ROW, marginRight: SPACE.xs, alignItems: 'center', justifyContent: 'center' }}>
         <TripLine top={lineTop} height={cut - lineTop} color={color} opacity={0.45} />
         <TripLine top={cut} height={lineBottom - cut} color={color} />
-        <Arriving order={order} of={of} dot>
+        <RowPart dot>
           {/* A passed stop's ring is paler, the dot itself stays solid: see-through, the line's end showed inside the first one */}
           <View style={{ width: highlighted ? 16 : 10, height: highlighted ? 16 : 10, borderRadius: 8, backgroundColor: c.surface }}>
             <View style={{ flex: 1, borderRadius: 8, borderWidth: 2, borderColor: highlighted ? c.label : color, opacity: dim }} />
           </View>
-        </Arriving>
+        </RowPart>
         {vehicleProgress != null && (
           // The vehicle: its type's pictogram in the line's colour on a disc of the card's own (white under a black one in the dark), so no
           // ring shows on it (as iOS: VehicleMark); centred on its spot between the two stops
@@ -384,7 +375,7 @@ function TripStopRowView({
           </View>
         )}
       </View>
-      <Arriving order={order} of={of} style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+      <RowPart style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
         <Text numberOfLines={1} style={{ flex: 1, marginRight: SPACE.s, color: c.label, ...TYPE.row, fontWeight: highlighted ? '700' : '400', opacity: dim }}>
           {s.stop.name ?? s.stop.stopId}
         </Text>
@@ -399,7 +390,7 @@ function TripStopRowView({
         </View>
         {/* web: h-4 w-4 text-secondary/60, opacity-45 once passed */}
         <ChevronIcon size={ICON.s} color={c.secondary} style={{ marginLeft: 2, opacity: passed ? 0.27 : 0.6 }} />
-      </Arriving>
+      </RowPart>
     </Pressable>
   )
 }

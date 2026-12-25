@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { Text } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ICON, SPACE, TOUCH, TYPE, useColors } from '../theme'
+import { justSwapped } from '../lib/openPage'
 import { useInSheet } from '../lib/sheet'
 import { Grabber } from './BottomSheet'
 import { BackIcon, CloseIcon } from './Icons'
@@ -20,7 +21,8 @@ export default function Header({ title, trailing }: { title?: string; trailing?:
   // A page opened inside the sheet goes back to the one before it
   const navigation = useNavigation()
   const { key } = useRoute()
-  const first = sheet && navigation.getState()?.routes[0]?.key === key
+  const at = navigation.getState()?.routes.findIndex((r) => r.key === key) ?? 0
+  const first = sheet && (at < 0 ? justSwapped() : at === 0)
   const top = sheet ? SPACE.m : insets.top
   return (
     <View style={{ paddingTop: top, backgroundColor: c.canvas, flexDirection: 'row', alignItems: 'center', minHeight: top + TOUCH, paddingHorizontal: sheet ? SPACE.s : SPACE.xs }}>
