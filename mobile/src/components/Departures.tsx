@@ -13,7 +13,8 @@ import { Clock, useNowShown } from '@gone/shared/useTimetable'
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { memo, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
+import { SkeletonRows } from './Skeleton'
 import { Text } from './Text'
 import Animated, { FadeInDown, FadeInUp, FadeOutUp, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
 import { rememberTrip } from '../lib/tripPreview'
@@ -102,7 +103,7 @@ function List({
   const made = useStaged(rows.length, 7), whole = made >= rows.length
 
   let body: ReactNode
-  if (isPending) body = <ActivityIndicator style={{ padding: SPACE.xl }} color={c.secondary} />
+  if (isPending) body = <SkeletonRows />
   else if (error && rows.length === 0)
     body = (
       <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>

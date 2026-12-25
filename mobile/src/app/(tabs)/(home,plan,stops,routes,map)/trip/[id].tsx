@@ -7,7 +7,6 @@ import { useT } from '@gone/shared/i18n'
 import { useTrip, useTripPath } from '@gone/shared/linesAndTrips'
 import { stationQuery } from '@gone/shared/mapData'
 import { track } from '@gone/shared/platform'
-import type { TripPreview } from '@gone/shared/prefetch'
 import { statusLabel, type RealtimeStatus } from '@gone/shared/realtimeStatus'
 import { useScheduleVia } from '@gone/shared/schedule/store'
 import { formatTime, formatTimeParts } from '@gone/shared/time'
@@ -32,19 +31,19 @@ import {
 import { useNowShown } from '@gone/shared/useTimetable'
 import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native'
+import { Modal, Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native'
 import { Text } from '../../../../components/Text'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { AlertsBanner } from '../../../../components/Alerts'
 import EarlierStops, { Arriving, TripLine } from '../../../../components/EarlierStops'
 import CategoryIcon from '../../../../components/CategoryIcon'
+import { TripSkeleton } from '../../../../components/Skeleton'
 import FollowButton from '../../../../components/FollowButton'
 import Header from '../../../../components/Header'
 import OnBoardButton from '../../../../components/OnBoardButton'
 import { ChevronIcon } from '../../../../components/Icons'
 import TransitMap, { type TripOverlay } from '../../../../components/TransitMap'
 import VehicleInfoCard, { DelayStatus } from '../../../../components/VehicleInfoCard'
-import RouteBadge from '../../../../components/RouteBadge'
 import { tripPreview } from '../../../../lib/tripPreview'
 import { markFresh } from '../../../../platform'
 import { useArrived, useStaged } from '../../../../lib/useStaged'
@@ -200,7 +199,7 @@ export default function TripScreen() {
         onScroll={(e) => scrolled(e.nativeEvent.contentOffset.y)}
         scrollEventThrottle={100}
       >
-        {((query.isPending && !trip) || (trip && !arrived)) && <TripSkeleton c={c} preview={preview} />}
+        {((query.isPending && !trip) || (trip && !arrived)) && <TripSkeleton preview={preview} />}
         {query.isError && !trip && (
           <Pressable onPress={() => query.refetch()} style={{ padding: SPACE.xl }}>
             <Text style={{ textAlign: 'center', color: c.secondary, ...TYPE.body }}>
@@ -364,7 +363,8 @@ function TripStopRowView({
           </View>
         </Arriving>
         {vehicleProgress != null && (
-          // The vehicle: its type's pictogram in the line's colour on a white disc, centred on its spot between the two stops
+          // The vehicle: its type's pictogram in the line's colour on a disc of the card's own (white under a black one in the dark), so no
+          // ring shows on it (as iOS: VehicleMark); centred on its spot between the two stops
           <View
             accessibilityLabel={t('trip.vehicleHere')}
             style={{
@@ -374,13 +374,12 @@ function TripStopRowView({
               width: 28,
               height: 28,
               borderRadius: RADIUS.pill,
-              backgroundColor: c.surface,
+              backgroundColor: /^#?0{6}$/.test(color) ? '#ffffff' : c.surface,
               alignItems: 'center',
               justifyContent: 'center',
-              elevation: 3,
             }}
           >
-            <CategoryIcon category={category} color={color} size={ICON.m} />
+            <CategoryIcon category={category} color={color} size={22} />
           </View>
         )}
       </View>
@@ -405,42 +404,3 @@ function TripStopRowView({
 }
 
 const toneOf = (c: Colors, s: RealtimeStatus) => (s === 'onTime' ? c.live : s === 'late' ? c.late : s === 'early' ? c.early : c.label)
-
-/** Loading state shaped like the real page; with the tapped row's line and destination already filled in (as the card's first row) */
-function TripSkeleton({ c, preview }: { c: Colors; preview: TripPreview | null }) {
-  const t = useT()
-  const bar = (width: number | `${number}%`, height = 16) => <View style={{ width, height, borderRadius: RADIUS.small, backgroundColor: c.fill }} />
-  return (
-    <>
-      <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, padding: SPACE.gutter, gap: SPACE.s }}>
-        {preview ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s }}>
-            {preview.route ? <RouteBadge route={preview.route} /> : bar(48, 24)}
-            {preview.headsign ? <Text style={{ flex: 1, color: c.label, ...TYPE.section }}>{t('trip.headsign', { to: preview.headsign })}</Text> : bar('50%', 24)}
-          </View>
-        ) : (
-          <>
-            {bar(48, 24)}
-            {bar('66%', 26)}
-          </>
-        )}
-        {bar('50%')}
-        {bar('33%')}
-      </View>
-      <View style={{ gap: SPACE.s }}>
-        {bar(96, 22)}
-        <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, paddingVertical: SPACE.s }}>
-          {Array.from({ length: 8 }, (_, i) => (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, height: ROW, paddingHorizontal: SPACE.gutter }}>
-              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.fill }} />
-              <View style={{ flex: 1 }}>{bar(`${55 + ((i * 37) % 35)}%`)}</View>
-              {bar(48)}
-            </View>
-          ))}
-        </View>
-      </View>
-      <ActivityIndicator color={c.secondary} />
-    </>
-  )
-}
-

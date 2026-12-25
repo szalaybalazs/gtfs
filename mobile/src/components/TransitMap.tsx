@@ -56,6 +56,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
 import Credits from './map/Credits'
 import { tripStopFeatures } from '../lib/mapFeatures'
+import { rememberTrip } from '../lib/tripPreview'
 import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
 import { ICON, RADIUS, SPACE, TYPE, useColors, type Colors } from '../theme'
@@ -374,6 +375,8 @@ function TransitMap({
       const v = vehicles.find((x) => x.id === id)
       track('map_vehicle_click', { line: v?.trip?.route?.shortName ?? null, trip_id: v?.trip?.tripId ?? null, lat: v ? round5(v.latitude) : null, lon: v ? round5(v.longitude) : null })
       const path = sheetOf(v, null)
+      // (its line and where to, for the page's skeleton)
+      if (v?.trip?.tripId) rememberTrip(v.trip.tripId, { route: v.trip.route, headsign: v.trip.headsign })
       return choose(path, () => {
         if (v) setLastSelected(v)
         setSelected(id)
@@ -409,7 +412,14 @@ function TransitMap({
     const now = viewOf(e.nativeEvent)
     if (e.nativeEvent.userInteraction) flyOnFix.current = false
     onZoom(now.zoom)
-    setCull((old) => (old && Math.abs(now.zoom - old.zoom) < 0.5 ? old : now))
+    // Again after half a zoom level, or a fifth of the screen: short of the margin kept round it (`cullBounds`), so the stops are there as
+    // they come in, not once the map rests
+    setCull((old) => {
+      if (!old) return now
+      const { west, east, south, north } = now.bounds
+      const moved = Math.max(Math.abs(now.center.lon - old.center.lon) / (east - west), Math.abs(now.center.lat - old.center.lat) / (north - south))
+      return Math.abs(now.zoom - old.zoom) < 0.5 && moved < 0.2 ? old : now
+    })
   }
   // Opening a page from a full-screen map shown over another page (a trip's): close that first
   const go = (path: string) => {

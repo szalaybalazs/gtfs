@@ -12,13 +12,14 @@ import { useLastDeparture } from '@gone/shared/useLastDeparture'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { Text } from '../../../../components/Text'
 import AfterFilter, { ToolbarChip, useAfter } from '../../../../components/AfterFilter'
 import { AlertsBanner } from '../../../../components/Alerts'
 import DeparturesCard, { MoreButton } from '../../../../components/DeparturesCard'
 import FavoriteSheet from '../../../../components/FavoriteSheet'
 import Header from '../../../../components/Header'
+import { SkeletonRows, StationSkeleton } from '../../../../components/Skeleton'
 import { BoardIcon, StarIcon, TimeOrderIcon } from '../../../../components/Icons'
 import LineBoard from '../../../../components/LineBoard'
 import { Message, Section } from '../../../../components/Screen'
@@ -149,9 +150,7 @@ export default function StationPage() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {query.isPending && (
-          <Section>
-            <ActivityIndicator style={{ padding: 40 }} color={c.secondary} />
-          </Section>
+          <StationSkeleton />
         )}
         {query.isError && !station && (
           <Message>
@@ -185,7 +184,11 @@ export default function StationPage() {
 
             <AlertsBanner routeIds={model.alertRouteIds} stopIds={model.alertStopIds} />
 
-            {!arrived ? null : timetable ? (
+            {!arrived ? (
+              <Section title={t('departures.title')}>
+                <SkeletonRows />
+              </Section>
+            ) : timetable ? (
               <View style={HEADED}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s }}>
                   <Text style={{ flex: 1, color: c.label, ...TYPE.section }}>{t('departures.title')}</Text>

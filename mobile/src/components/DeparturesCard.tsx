@@ -2,12 +2,13 @@ import { useT } from '@gone/shared/i18n'
 import type { TripPreview } from '@gone/shared/prefetch'
 import { router } from 'expo-router'
 import type { ReactNode } from 'react'
-import { ActivityIndicator, Pressable } from 'react-native'
+import { Pressable } from 'react-native'
 import { Text } from './Text'
 import { rememberTrip } from '../lib/tripPreview'
 import { SPACE, TYPE, useColors } from '../theme'
 import Departures, { LastDeparture } from './Departures'
 import { Section } from './Screen'
+import { SkeletonRows } from './Skeleton'
 
 /** Opens a trip as seen from this stop; its line and destination, when the row knows them, show while the trip loads */
 export const openTrip = (d: { tripId: string; serviceDate?: string | null; stopId: string } & TripPreview) => {
@@ -39,7 +40,7 @@ export default function DeparturesCard({
         <>
           {list.toolbar}
           {list.isPending ? (
-            <ActivityIndicator style={{ padding: SPACE.xl }} color={c.secondary} />
+            <SkeletonRows />
           ) : list.error && list.departures.length === 0 ? (
             <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>
               {t('departures.loadError')}{' '}
