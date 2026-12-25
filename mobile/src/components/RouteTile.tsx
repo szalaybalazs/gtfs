@@ -1,3 +1,5 @@
+import { ALERT_DOT } from '@gone/shared/alerts'
+import { getLocale, translate } from '@gone/shared/i18n'
 import type { RouteSummary } from '@gone/shared/api'
 import { hex } from '@gone/shared/geo'
 import { hasSnow, withoutSnow } from '@gone/shared/snow'
@@ -24,6 +26,7 @@ function RouteTile({
   selecting,
   onSelect,
   onCanvas,
+  changed,
 }: {
   route: TileRoute
   width: number
@@ -33,6 +36,8 @@ function RouteTile({
   onSelect?: (route: RouteSummary) => void
   /** It stands on the page itself, not on a card (`useCanvasEdge`) */
   onCanvas?: boolean
+  /** Marked with a dot: a service change on the line */
+  changed?: boolean
 }) {
   const edge = useCanvasEdge(route.color, onCanvas)
   const c = useColors()
@@ -62,7 +67,7 @@ function RouteTile({
         }
         delayLongPress={LONG_PRESS_MS}
         accessibilityRole="button"
-        accessibilityLabel={route.desc ?? route.longName ?? label}
+        accessibilityLabel={`${route.desc ?? route.longName ?? label}${changed ? `, ${translate(getLocale(), 'alerts.title')}` : ''}`}
         accessibilityState={selecting ? { selected: !!selected } : undefined}
         style={({ pressed }) => ({
           flex: 1,
@@ -81,6 +86,8 @@ function RouteTile({
         </Text>
         {snow && <SnowIcon size={ICON.s} color={color} />}
       </Pressable>
+      {/* With an edge in the card's colour: most trams are as yellow */}
+      {changed && <View pointerEvents="none" style={{ position: 'absolute', top: -5, right: -5, width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.surface, backgroundColor: ALERT_DOT }} />}
       {selected && (
         <View
           style={{

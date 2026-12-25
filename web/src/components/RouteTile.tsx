@@ -1,7 +1,9 @@
 import { useRef } from 'react'
 import { Link } from 'react-router'
 import type { RouteSummary } from '@gone/shared/api'
+import { ALERT_DOT } from '@gone/shared/alerts'
 import { hex } from '@gone/shared/geo'
+import { getLocale, translate } from '@gone/shared/i18n'
 import { canvasEdge } from '../lib/canvasEdge'
 import { hasSnow, SNOW_PATH, withoutSnow } from '@gone/shared/snow'
 
@@ -21,12 +23,15 @@ export default function RouteTile({
   onSelect,
   to,
   onCanvas,
+  changed,
 }: {
   route: TileRoute
   /** Where the tile goes (default: the line's page) */
   to?: string
   /** It stands on the page itself, not on a card */
   onCanvas?: boolean
+  /** Marked with a dot: a service change on the line */
+  changed?: boolean
   selected?: boolean
   selecting?: boolean
   onSelect?: () => void
@@ -85,6 +90,12 @@ export default function RouteTile({
           </svg>
         )}
       </span>
+      {/* With an edge in the card's colour: most trams are as yellow */}
+      {changed && (
+        <span className="absolute -top-[5px] -right-[5px] h-3.5 w-3.5 rounded-full border-2 border-surface" style={{ backgroundColor: ALERT_DOT }}>
+          <span className="sr-only">, {translate(getLocale(), 'alerts.title')}</span>
+        </span>
+      )}
       {selected && (
         <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-tag text-white ring-2 ring-canvas">
           ✓

@@ -66,6 +66,19 @@ function useAlertList(enabled: boolean, routeIds: string[], stopIds: string[]) {
 /** Alerts (works, diversions, replacement buses) for these lines/stops, from BKK. Without a line or a stop: none. */
 export const useAlerts = (routeIds: string[], stopIds: string[] = []) => useAlertList(routeIds.length + stopIds.length > 0, routeIds, stopIds)
 
+const SOON_MS = 86_400_000
+/** The yellow of the dot on a line with a service change (iOS: AlertDot) */
+export const ALERT_DOT = '#ffc21a'
+/**
+ * Which of these lines have a service change now, or from within a day: the yellow dots on Home's saved lines (iOS: LineTilesCard). Works planned
+ * for later stay on the lines' own pages.
+ */
+export function useChangedLines(routeIds: string[]): Set<string> {
+  const { data } = useAlerts(routeIds)
+  const soon = Date.now() + SOON_MS
+  return new Set((data?.alerts ?? []).filter((a) => !a.start || new Date(a.start).getTime() < soon).flatMap((a) => a.routes.map((r) => r.routeId)))
+}
+
 /** Every service change BKK has out, for the alerts page opened from Settings (no line or stop to ask for) */
 export const useAllAlerts = (enabled = true) => useAlertList(enabled, [], [])
 

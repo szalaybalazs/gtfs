@@ -1,5 +1,5 @@
 import type { Departure, RouteRef } from '@gone/shared/api'
-import { anyInEffect, useAlerts } from '@gone/shared/alerts'
+import { anyInEffect, useAlerts, useChangedLines } from '@gone/shared/alerts'
 import { useRunKeys } from '@gone/shared/useRunKeys'
 import Animated, { FadeInLeft, FadeOutLeft, LayoutAnimationConfig } from 'react-native-reanimated'
 import { DangerIcon } from './Icons'
@@ -142,10 +142,12 @@ export function LinesCard({ routes, inset = 0 }: { routes: RouteRef[]; inset?: n
   const { cols } = tiles(inner + 2 * inset, TILE_MIN)
   // Rounded down: a fraction too wide would push the last one to the next row
   const width = Math.floor((inner - TILE_GAP * (cols - 1)) / cols)
+  // (not in edit mode)
+  const changed = useChangedLines(inset ? [] : routes.map((r) => r.routeId))
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP, padding: SPACE.gutter, borderRadius: RADIUS.card, backgroundColor: c.surface }}>
       {routes.map((r) => (
-        <RouteTile key={r.routeId} route={r} width={width} />
+        <RouteTile key={r.routeId} route={r} width={width} changed={changed.has(r.routeId)} />
       ))}
     </View>
   )
