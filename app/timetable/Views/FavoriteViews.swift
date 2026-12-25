@@ -224,7 +224,7 @@ struct FavoriteCard: View {
     var body: some View {
         switch fav.kind {
         case .badges:
-            // Large badges, four to a row on a phone
+            // Large badges of one width: five to a row on a phone (four on a very narrow one), however many there are (owner, 2026-12-25)
             TileGrid(minimum: 70) {
                 ForEach(fav.routes ?? [], id: \.routeId) { r in
                     if link { NavigationLink(value: RouteTarget(line: r.line)) { RouteTile(line: r.line) }.buttonStyle(.plain) }

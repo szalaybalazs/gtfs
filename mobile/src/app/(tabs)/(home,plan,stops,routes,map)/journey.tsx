@@ -30,7 +30,7 @@ export default function JourneyScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={`${clock(baseMs, j.departure)} – ${clock(baseMs, j.arrival)} · ${durationText(t, j.arrival - j.departure)}`} />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.section }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.gutter }}>
         <View style={{ height: 220, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: c.surface }}>
           <JourneyMap live={live} />
           <Pressable onPress={() => setMapOpen(true)} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>

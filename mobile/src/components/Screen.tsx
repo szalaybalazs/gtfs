@@ -4,7 +4,7 @@ import { Pressable, RefreshControl, View, type ViewStyle } from 'react-native'
 import Animated, { type AnimatedRef } from 'react-native-reanimated'
 import { Text } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
+import { HEADED, ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import { BackIcon } from './Icons'
 
 /**
@@ -37,10 +37,10 @@ export function Screen({
       ref={scrollRef}
       scrollEnabled={scrollEnabled}
       style={{ flex: 1, backgroundColor: c.canvas }}
-      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: SPACE.xl, paddingHorizontal: SPACE.gutter, gap: SPACE.section }}
+      contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: SPACE.xl, paddingHorizontal: SPACE.gutter, gap: SPACE.gutter }}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} progressViewOffset={insets.top} /> : undefined}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.xs, marginBottom: SPACE.l - SPACE.gutter }}>
         {back && (
           <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => ({ marginLeft: -6, padding: SPACE.s, opacity: pressed ? 0.5 : 1 })}>
             <BackIcon size={ICON.l} color={c.label} />
@@ -59,7 +59,7 @@ export function Screen({
 export function Section({ title, beside, trailing, children, style }: { title?: string; beside?: ReactNode; trailing?: ReactNode; children: ReactNode; style?: ViewStyle }) {
   const c = useColors()
   return (
-    <View style={style}>
+    <View style={[title ? HEADED : null, style]}>
       {(title || trailing) && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s }}>
           <Text style={{ flexShrink: 1, color: c.label, ...TYPE.section }}>{title}</Text>

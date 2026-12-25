@@ -18,7 +18,7 @@ export default function Stops() {
   const [search, setSearch] = useState('')
   const list = useStationList(search)
   const header = (
-    <View style={{ paddingTop: insets.top + 8, paddingBottom: SPACE.m, gap: SPACE.m }}>
+    <View style={{ paddingTop: insets.top + 8, paddingBottom: SPACE.gutter, gap: SPACE.l }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.xs }}>
         <Text style={{ flex: 1, color: c.label, ...TYPE.page }}>{t('tab.stops')}</Text>
         <Pressable onPress={() => router.push('/nearby')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('stops.nearbyRow')} style={({ pressed }) => ({ padding: SPACE.xs, opacity: pressed ? 0.5 : 1 })}>

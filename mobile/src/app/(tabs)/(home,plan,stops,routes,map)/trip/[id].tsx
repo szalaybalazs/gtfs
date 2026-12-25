@@ -48,7 +48,7 @@ import RouteBadge from '../../../../components/RouteBadge'
 import { tripPreview } from '../../../../lib/tripPreview'
 import { markFresh } from '../../../../platform'
 import { useArrived, useStaged } from '../../../../lib/useStaged'
-import { ICON, RADIUS, SPACE, TYPE, useColors, type Colors } from '../../../../theme'
+import { HEADED, ICON, RADIUS, SPACE, TYPE, type Colors, useColors } from '../../../../theme'
 import Struck from '../../../../components/Struck'
 
 /** Each stop row's height; the line and the vehicle's place are worked out in it */
@@ -195,7 +195,7 @@ export default function TripScreen() {
         }
       />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.section }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.gutter }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
         onScroll={(e) => scrolled(e.nativeEvent.contentOffset.y)}
         scrollEventThrottle={100}
@@ -236,7 +236,7 @@ export default function TripScreen() {
 
             {route && <AlertsBanner routeIds={[route.routeId]} stopIds={[]} />}
 
-            <View>
+            <View style={HEADED}>
               <Text style={{ paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s, color: c.label, ...TYPE.section }}>{t('common.stops')}</Text>
               <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, paddingVertical: SPACE.s }}>
                 {stops.slice(0, madeRows).map((_, i) => {
@@ -254,13 +254,14 @@ export default function TripScreen() {
             </View>
 
             {stats && (
-              <View>
+              <View style={HEADED}>
                 <Text style={{ paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s, color: c.label, ...TYPE.section }}>{t('trip.details')}</Text>
                 <Text style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, padding: SPACE.gutter, color: c.label, ...TYPE.body, fontWeight: '500', fontVariant: ['tabular-nums'] }}>{stats}</Text>
               </View>
             )}
 
             <View
+              style={HEADED}
               onLayout={(e) => {
                 mapTop.current = e.nativeEvent.layout.y
                 // (a short trip: in view without scrolling)

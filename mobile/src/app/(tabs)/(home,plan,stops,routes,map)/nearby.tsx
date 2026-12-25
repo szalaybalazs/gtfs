@@ -66,7 +66,7 @@ export default function Nearby() {
           </Section>
         )}
         {pointing && here && (
-          <View style={{ gap: SPACE.s }}>
+          <View style={{ gap: SPACE.gutter }}>
             <AimMap here={here} spots={spots} heading={heading} range={range} angle={angle} />
             <Pressable
               onPress={toggleFreeze}

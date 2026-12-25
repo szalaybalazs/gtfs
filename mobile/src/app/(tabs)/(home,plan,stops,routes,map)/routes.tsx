@@ -74,7 +74,7 @@ export default function Routes() {
 
   const header = (
     <View style={{ paddingTop: insets.top + 8, gap: SPACE.m }}>
-      <Text style={{ color: c.label, ...TYPE.page, paddingHorizontal: SPACE.xs }}>{t('nav.routes')}</Text>
+      <Text style={{ color: c.label, ...TYPE.page, paddingHorizontal: SPACE.xs, marginBottom: SPACE.l - SPACE.m }}>{t('nav.routes')}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.fill, borderRadius: RADIUS.control, paddingHorizontal: SPACE.s, gap: SPACE.xs }}>
         <SearchIcon size={ICON.s} color={c.secondary} />
         <TextInput

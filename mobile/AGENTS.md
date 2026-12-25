@@ -36,6 +36,8 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   note, tag; line height included), `SPACE` (4 dp steps; `gutter` for a page's sides and a card's, `section` between groups), `ROW`
   (any tappable row: 48 dp), `RADIUS`, `ICON`. Numbers only for drawings (dots, rings, the lines' marks) and the widget. A black badge directly on the
   page gets `onCanvas` (its edge in the dark theme, `useCanvasEdge`); on a card it doesn't.
+- **Gaps down a page** (owner, 2026-12-25): 12 (`gutter`) between things that follow each other, 20 (`section`, by `HEADED`; `Section` with a title does it itself) above
+  one with its own heading, 8 from a heading to its card and under the top bar, 16 under a tab's title. The iPhone has the same rule at 16 / 24 / 8.
 - **Service changes** are one row (`AlertsBanner`) under the card of what the page is about, opening in place; never above it.
 - **Sheets** are the system's: `formSheet` pages in the tab stack's `_layout.tsx`, one radius. `BottomSheet` (`title`, `full`) draws the common
   frame, opens `/sheet` (as tall as its content) or `/sheet-full` (always the whole height: service changes, the place picker) and

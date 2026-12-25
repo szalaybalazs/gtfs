@@ -54,7 +54,7 @@ export default function Lines() {
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={t('lines.title')} />
-      <ScrollView contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: SPACE.xl, gap: SPACE.section }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.gutter }}>
         <Section>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs, padding: SPACE.gutter }}>
             {routes.map((r) => (

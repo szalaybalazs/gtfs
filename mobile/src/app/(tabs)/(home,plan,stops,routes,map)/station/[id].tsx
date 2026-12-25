@@ -27,7 +27,7 @@ import StopInfoCard from '../../../../components/StopInfoCard'
 import Timetable from '../../../../components/Timetable'
 import ViewSwitch, { TimetableSwitch } from '../../../../components/ViewSwitch'
 import { markFresh } from '../../../../platform'
-import { ICON, SPACE, TYPE, useColors } from '../../../../theme'
+import { HEADED, ICON, SPACE, TYPE, useColors } from '../../../../theme'
 
 type Params = { id: string; from?: string; lines?: string; view?: string; arrivals?: string; trip?: string; after?: string; at?: string; earlier?: string }
 
@@ -145,7 +145,7 @@ export default function StationPage() {
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header trailing={star} />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.xs, paddingBottom: SPACE.xl, gap: SPACE.section }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.gutter }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {query.isPending && (
@@ -186,7 +186,7 @@ export default function StationPage() {
             <AlertsBanner routeIds={model.alertRouteIds} stopIds={model.alertStopIds} />
 
             {!arrived ? null : timetable ? (
-              <View>
+              <View style={HEADED}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s }}>
                   <Text style={{ flex: 1, color: c.label, ...TYPE.section }}>{t('departures.title')}</Text>
                   {timetableSwitch}

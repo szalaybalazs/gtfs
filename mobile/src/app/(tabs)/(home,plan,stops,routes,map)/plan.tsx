@@ -144,7 +144,7 @@ export default function Plan() {
   return (
     <>
       <Screen title={t('nav.plan')}>
-        <View style={{ gap: SPACE.gutter, marginTop: -8 }}>
+        <View style={{ gap: SPACE.gutter }}>
           <View style={{ ...card, flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: 1, minWidth: 0 }}>
               {endRow('from')}

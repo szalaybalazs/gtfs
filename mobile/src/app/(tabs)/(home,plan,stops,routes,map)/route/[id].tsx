@@ -29,7 +29,7 @@ import Timetable from '../../../../components/Timetable'
 import { TimetableSwitch, type PageView } from '../../../../components/ViewSwitch'
 import { useGeolocation } from '../../../../lib/useGeolocation'
 import { markFresh } from '../../../../platform'
-import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../../../../theme'
+import { HEADED, ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../../../../theme'
 
 // BKK's legend marks for a line, in legend order (web's lineMarks)
 const LINE_MARKS: { mark: Mark; label: MessageKey; on: (f: RouteFlags) => boolean }[] = [
@@ -165,7 +165,7 @@ export default function RoutePage() {
         }
       />
       <ScrollView
-        contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: SPACE.xl, gap: SPACE.section }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.gutter }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {routeQuery.isError && !route && (
@@ -231,7 +231,7 @@ export default function RoutePage() {
         {route && <AlertsBanner routeIds={[routeId]} stopIds={[]} />}
 
         {route && stop && arrived && (
-          <View style={{ gap: SPACE.s }}>
+          <View style={[HEADED, { gap: SPACE.s }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
               <TimetableSwitch value={view} onChange={(v) => setParam({ view: v === 'timetable' ? v : null })} />
             </View>

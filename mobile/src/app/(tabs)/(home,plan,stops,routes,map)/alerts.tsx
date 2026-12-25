@@ -42,7 +42,7 @@ export default function Alerts() {
         <Text style={{ color: c.label, ...TYPE.section }}>{title}</Text>
         <Text style={{ color: c.secondary, ...TYPE.body }}>{alerts.length}</Text>
       </View>
-      <View style={{ gap: SPACE.s }}>
+      <View style={{ gap: SPACE.gutter }}>
         {alerts.map((a) => (
           <AlertCard key={a.id} alert={a} onOpen={() => open(a)} />
         ))}
@@ -54,11 +54,11 @@ export default function Alerts() {
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={t('alerts.title')} />
       <ScrollView
-        contentContainerStyle={{ padding: SPACE.gutter, paddingBottom: SPACE.xl, gap: SPACE.section }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.section }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       >
         {query.isLoading && (
-          <View style={{ gap: SPACE.s }}>
+          <View style={{ gap: SPACE.gutter }}>
             {[0, 1, 2].map((i) => (
               <View key={i} style={{ height: 80, borderRadius: RADIUS.card, backgroundColor: c.surface }} />
             ))}

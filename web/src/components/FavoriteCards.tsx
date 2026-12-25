@@ -277,10 +277,10 @@ export function DeparturesCard({ fav, link = true }: { fav: DepartureFavorite; l
   )
 }
 
-/** The "Lines" card: large line badges, four to a row on a phone, each opening its line. `link` false (Home's edit mode): they don't open anything. */
+/** The "Lines" card: large line badges across the card, five to a row on a phone (four on a very narrow one), each opening its line. `link` false (Home's edit mode): they don't open anything. */
 export function BadgesCard({ fav, link = true }: { fav: Extract<Favorite, { kind: 'badges' }>; link?: boolean }) {
   return (
-    <div className={`grid grid-cols-[repeat(auto-fill,minmax(4.375rem,1fr))] gap-2 p-gutter ${link ? '' : 'pointer-events-none'}`}>
+    <div className={`grid grid-cols-5 max-[330px]:grid-cols-4 sm:grid-cols-[repeat(auto-fill,minmax(4.375rem,1fr))] gap-2 p-gutter ${link ? '' : 'pointer-events-none'}`}>
       {fav.routes.map((r) => (
         <RouteTile key={r.routeId} route={r} />
       ))}

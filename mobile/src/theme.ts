@@ -76,8 +76,14 @@ export const TYPE = {
   tag: { fontSize: 11, lineHeight: 14 },
 } as const
 
-/** Gaps and paddings, on 4 dp (2 only between two lines of one text). `gutter`: the page's sides and a card's; `section`: between groups */
+/**
+ * Gaps and paddings, on 4 dp (2 only between two lines of one text). `gutter`: the page's sides and a card's, and between cards that
+ * follow each other; `section`: above one with a heading of its own; 8 (`s`) from a heading to its card, and under a page's top bar; 16 (`l`)
+ * under a tab's title.
+ */
 export const SPACE = { xs: 4, s: 8, m: 12, l: 16, xl: 24, gutter: 12, section: 20 }
+/** On what has a heading, in a page whose things are `gutter` apart: makes it `section` */
+export const HEADED = { marginTop: SPACE.section - SPACE.gutter } as const
 export const RADIUS = { small: 6, control: 12, card: 16, sheet: 24, pill: 999 }
 /** What a finger needs */
 export const TOUCH = 48

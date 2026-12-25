@@ -75,7 +75,7 @@ export function AlertsBanner({ routeIds, stopIds = [] }: { routeIds: string[]; s
   // Counted only when both kinds are there, or all are still to come
   const later = planned.length > 0 && (only ? t('alerts.planned') : t('alerts.morePlanned', { n: planned.length }))
   return (
-    <View style={{ gap: SPACE.s }}>
+    <View style={{ gap: SPACE.gutter }}>
       <Pressable
         onPress={() => (only ? open(only) : setExpanded((e) => !e))}
         accessibilityRole="button"
