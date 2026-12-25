@@ -120,12 +120,17 @@ export function stopsNear(net: Network, lat: number, lon: number, radius: number
   const stops: number[] = [], dist: number[] = []
   const dLat = Math.ceil(radius / (CELL_LAT * M_PER_DEG)), dLon = Math.ceil(radius / (CELL_LON * M_PER_DEG * Math.cos(lat * RAD)))
   const cy = Math.floor(lat / CELL_LAT), cx = Math.floor(lon / CELL_LON)
+  // Further than this in one direction alone is too far: told without the exact distance, as most in these cells are (a metre and the
+  // smallest cosine of the area to spare)
+  const farLat = (radius + 1) / M_PER_DEG, farLon = (radius + 1) / (M_PER_DEG * Math.cos((Math.abs(lat) + farLat) * RAD))
   for (let y = cy - dLat; y <= cy + dLat; y++)
     for (let x = cx - dLon; x <= cx + dLon; x++) {
       const list = net.grid.get(y * 100_000 + x)
       if (!list) continue
-      for (const s of list) {
-        const d = metres(lat, lon, net.lat[s], net.lon[s])
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i], sLat = net.lat[s], sLon = net.lon[s]
+        if (sLat - lat > farLat || lat - sLat > farLat || sLon - lon > farLon || lon - sLon > farLon) continue
+        const d = metres(lat, lon, sLat, sLon)
         if (d <= radius) {
           stops.push(s)
           dist.push(d)
@@ -143,7 +148,9 @@ export function* networkSteps(data: ScheduleData, stops: PlannerStop[]): Steps<N
   const name: string[] = new Array(n).fill('')
   const station = new Int32Array(n).fill(-1)
   const stationNo = new Map<string, number>()
+  let done = 0
   for (const s of stops) {
+    if (++done % 2000 === 0) yield
     const i = data.stopNumber.get(s.stopId)
     if (i === undefined) continue
     lat[i] = s.lat
@@ -155,7 +162,14 @@ export function* networkSteps(data: ScheduleData, stops: PlannerStop[]): Steps<N
   }
   yield
   const usable = new Uint8Array(n)
-  for (const r of data.routes) for (const p of r.patterns) for (const s of p.stops) if (s < n && !Number.isNaN(lat[s])) usable[s] = 1
+  for (const r of data.routes) {
+    if (++done % 500 === 0) yield
+    for (const p of r.patterns) {
+      const st = p.stops
+      for (let k = 0; k < st.length; k++) if (st[k] < n) usable[st[k]] = 1
+    }
+  }
+  for (let s = 0; s < n; s++) if (Number.isNaN(lat[s])) usable[s] = 0
   const grid = new Map<number, number[]>()
   for (let s = 0; s < n; s++) {
     if (!usable[s]) continue
@@ -179,8 +193,9 @@ export function* networkSteps(data: ScheduleData, stops: PlannerStop[]): Steps<N
       }
   }
   net.fpOff[n] = to.length
-  net.fpTo = Int32Array.from(to)
-  net.fpDist = Float32Array.from(dist)
+  yield
+  net.fpTo = new Int32Array(to)
+  net.fpDist = new Float32Array(dist)
   net.fpWalk = new Float32Array(to.length)
   net.fpAdd = new Int32Array(to.length)
   net.fpMin = new Int32Array(to.length)
@@ -302,6 +317,8 @@ export function liveProfile(us: TripReport[], stopNumber: Map<string, number>, s
   return same ? { shift, arr, dep } : { shift, arr: a, dep: d }
 }
 
+/** In a candidate's number: added to its start (days before midnight are negative), and more trips than any route has */
+const BIAS = 1 << 20, TRIPS = 1 << 20
 /** How far into the next morning the following service day's trips are included */
 const NEXT_DAY_UNTIL = 8 * 3600
 
@@ -337,64 +354,86 @@ function* timetableSteps(net: Network, date: string, delays?: PlanDelays | null,
       }
       continue
     }
-    yield
+    if (ri % 16 === 0) yield
     const { profiles, trips } = routeTrips(route)
     const ids = live ? routeTripIds(route) : null
     for (let p = 0; p < route.patterns.length; p++) {
       const pat = route.patterns[p]
       const len = pat.stops.length
       if (len < 2) continue
-      // candidates: (start, trip, day offset) triples, and their own profiles where the feed gives one
+      // candidates: start, trip and day offset in one number each, so that sorting them is sorting numbers; and the profiles of
+      // their own the feed gives some
       const cand: number[] = []
-      const own: ({ arr: Int32Array; dep: Int32Array } | undefined)[] = []
-      for (const t of trips.byPattern[p]) {
-        const r = runs[trips.service[t]]
+      let own: Map<number, { arr: Int32Array; dep: Int32Array }> | null = null
+      // Run by run: its trips all have the same service, and most run on none of the three days
+      for (let k = trips.patternRuns[2 * p]; k < trips.patternRuns[2 * p + 1]; k++) {
+        const t0 = trips.runFirst[k], t1 = trips.runFirst[k + 1]
+        if (t0 === t1) continue
+        const r = runs[trips.service[t0]]
         if (!r) continue
-        const arr0 = profiles.arr[trips.profile[t]]
-        if (!arr0 || arr0.length < len) continue
         for (let o = 0; o < 3; o++) {
           if (!(r & (1 << o))) continue
-          let s = trips.start[t] + starts[o]
-          let arr = arr0, live: { arr: Int32Array; dep: Int32Array } | undefined
-          if (delays && ids) {
-            const us = delays.of(ids[t], dates[o])
-            if (us === null) continue
-            const dep0 = profiles.dep[trips.profile[t]]
-            const p = us && liveProfile(us, data.stopNumber, pat.stops, bases[o] + trips.start[t], arr0, dep0)
-            if (p) {
-              s += p.shift
-              if (p.arr !== arr0) {
-                arr = p.arr
-                live = p
-                for (let k = 0; k + 1 < len; k++) {
-                  const sec = p.arr[k + 1] - p.dep[k]
-                  if (sec >= arr0[k + 1] - dep0[k] || pat.stops[k] === pat.stops[k + 1]) continue
-                  const list = (quicker ??= new Map()).get(pat.stops[k + 1])
-                  if (list) list.push(pat.stops[k], sec)
-                  else quicker.set(pat.stops[k + 1], [pat.stops[k], sec])
+          for (let t = t0; t < t1; t++) {
+            const arr0 = profiles.arr[trips.profile[t]]
+            if (!arr0 || arr0.length < len) continue
+            let s = trips.start[t] + starts[o]
+            let arr = arr0, live: { arr: Int32Array; dep: Int32Array } | undefined
+            if (delays && ids) {
+              const us = delays.of(ids[t], dates[o])
+              if (us === null) continue
+              const dep0 = profiles.dep[trips.profile[t]]
+              const p = us && liveProfile(us, data.stopNumber, pat.stops, bases[o] + trips.start[t], arr0, dep0)
+              if (p) {
+                s += p.shift
+                if (p.arr !== arr0) {
+                  arr = p.arr
+                  live = p
+                  for (let k = 0; k + 1 < len; k++) {
+                    const sec = p.arr[k + 1] - p.dep[k]
+                    if (sec >= arr0[k + 1] - dep0[k] || pat.stops[k] === pat.stops[k + 1]) continue
+                    const list = (quicker ??= new Map()).get(pat.stops[k + 1])
+                    if (list) list.push(pat.stops[k], sec)
+                    else quicker.set(pat.stops[k + 1], [pat.stops[k], sec])
+                  }
                 }
               }
             }
+            if (o === 0 && s + arr[len - 1] < early) continue
+            if (o === 2 && s > starts[2] + NEXT_DAY_UNTIL) {
+              // (a run's trips are in order of their start: as scheduled, the rest is later still)
+              if (!live && !ids) break
+              continue
+            }
+            const c = ((s + BIAS) * TRIPS + t) * 4 + o
+            if (live) (own ??= new Map()).set(c, live)
+            cand.push(c)
           }
-          if (o === 0 && s + arr[len - 1] < early) continue
-          if (o === 2 && s > starts[2] + NEXT_DAY_UNTIL) continue
-          if (live) own[cand.length / 3] = live
-          cand.push(s, t, o - 1)
         }
       }
-      const count = cand.length / 3
+      const count = cand.length
       if (!count) continue
-      const order = Array.from({ length: count }, (_, i) => i).sort((a, b) => cand[a * 3] - cand[b * 3] || cand[a * 3 + 1] - cand[b * 3 + 1])
+      let sorted = true
+      for (let i = 1; i < count && sorted; i++) sorted = cand[i - 1] < cand[i]
+      const order = sorted ? cand : new Float64Array(cand).sort()
+      const start = new Int32Array(count), trip = new Int32Array(count), offset = new Int8Array(count)
+      const arrs: Int32Array[] = new Array(count), deps: Int32Array[] = new Array(count)
+      for (let i = 0; i < count; i++) {
+        const c = order[i], o = c % 4, rest = (c - o) / 4, t = rest % TRIPS
+        start[i] = (rest - t) / TRIPS - BIAS
+        trip[i] = t
+        offset[i] = o - 1
+        const mine = own?.get(c)
+        arrs[i] = mine ? mine.arr : profiles.arr[trips.profile[t]]
+        deps[i] = mine ? mine.dep : profiles.dep[trips.profile[t]]
+      }
       // Greedy split into groups where no trip overtakes the one before it (almost always one group)
       const groups: number[][] = []
-      for (const i of order) {
-        const s = cand[i * 3], t = cand[i * 3 + 1]
-        const arr = own[i]?.arr ?? profiles.arr[trips.profile[t]], dep = own[i]?.dep ?? profiles.dep[trips.profile[t]]
+      for (let i = 0; i < count; i++) {
+        const s = start[i], arr = arrs[i], dep = deps[i]
         let placed = false
         for (const g of groups) {
           const j = g[g.length - 1]
-          const s0 = cand[j * 3], t0 = cand[j * 3 + 1]
-          const arr0 = own[j]?.arr ?? profiles.arr[trips.profile[t0]], dep0 = own[j]?.dep ?? profiles.dep[trips.profile[t0]]
+          const s0 = start[j], arr0 = arrs[j], dep0 = deps[j]
           let ok = true
           if (arr0 !== arr) for (let k = 0; k < len; k++) if (s + arr[k] < s0 + arr0[k] || s + dep[k] < s0 + dep0[k]) { ok = false; break }
           if (ok) {
@@ -407,14 +446,18 @@ function* timetableSteps(net: Network, date: string, delays?: PlanDelays | null,
       }
       for (const g of groups) {
         const m = g.length
-        const line: Line = { route, pattern: p, stops: pat.stops, flags: pat.flags, n: m, start: new Int32Array(m), trip: new Int32Array(m), day: new Int8Array(m), arr: new Array(m), dep: new Array(m) }
-        for (let k = 0; k < m; k++) {
-          const i = g[k], t = cand[i * 3 + 1]
-          line.start[k] = cand[i * 3]
-          line.trip[k] = t
-          line.day[k] = cand[i * 3 + 2]
-          line.arr[k] = own[i]?.arr ?? profiles.arr[trips.profile[t]]
-          line.dep[k] = own[i]?.dep ?? profiles.dep[trips.profile[t]]
+        // (nearly always one group: the lists are the line's as they are)
+        const line: Line =
+          m === count
+            ? { route, pattern: p, stops: pat.stops, flags: pat.flags, n: m, start, trip, day: offset, arr: arrs, dep: deps }
+            : { route, pattern: p, stops: pat.stops, flags: pat.flags, n: m, start: new Int32Array(m), trip: new Int32Array(m), day: new Int8Array(m), arr: new Array(m), dep: new Array(m) }
+        for (let k = 0; k < m && m < count; k++) {
+          const i = g[k]
+          line.start[k] = start[i]
+          line.trip[k] = trip[i]
+          line.day[k] = offset[i]
+          line.arr[k] = arrs[i]
+          line.dep[k] = deps[i]
         }
         lines.push(line)
         total += m
@@ -424,7 +467,12 @@ function* timetableSteps(net: Network, date: string, delays?: PlanDelays | null,
   routeOff[data.routes.length] = lines.length
   const n = net.n
   const slOff = new Int32Array(n + 1)
-  for (const l of lines) for (const s of l.stops) if (s < n) slOff[s + 1]++
+  yield
+  for (let l = 0; l < lines.length; l++) {
+    const st = lines[l].stops
+    for (let i = 0; i < st.length; i++) if (st[i] < n) slOff[st[i] + 1]++
+  }
+  yield
   for (let s = 0; s < n; s++) slOff[s + 1] += slOff[s]
   const fill = slOff.slice(0, n)
   const slLine = new Int32Array(slOff[n]), slPos = new Int32Array(slOff[n])

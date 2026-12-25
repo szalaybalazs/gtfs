@@ -1485,3 +1485,17 @@ deploy and a new APK.
 - **Where:** the iPhone's `Countdown.lingerSeconds` (10; `Models/Countdown.swift`); shared `LINGER_S` (`lookAhead.ts`) and `BOARD_LINGER_S` (`lineBoard.ts`), both 10. Around you already
   goes at 8 (`NEARBY_LINGER_S`). Check the favourites' cards for a limit of their own, and that a row on its way out keeps the last number it showed.
 - **Done when:** on Home, a stop page and the line board, no countdown ever shows -10, on all three.
+
+## T-97: iPhone: the planner's network built with less work, as on Android and the web
+- **Status:** to do (owner, 2026-12-25). It is not known to be slow on the iPhone: measure first, on the phone in Low Power Mode.
+- **Why:** the shared TypeScript build was made cheaper (2026-12-25; on the Xiaomi 9.0 to 9.5 s of work became 5.4 to 5.7 s, with the same results). The Swift copy still has the old loops.
+- **What to bring over, where it helps:**
+  - `ScheduleDecode.swift` `ensureTrips`: a throwing call for every number; read small ones (one byte, nearly all) in the loop itself, into arrays of the right size.
+  - `PlannerNetwork.swift`, the day's timetable: go run by run (`patternRuns`, `runFirst`): a run's trips share a service, so the many that don't run that day are skipped at once.
+    Leave out the sort when the trips are already in order.
+  - `PlannerNetwork.swift` `minGraph`: a `Set` entry per trip and a dictionary lookup per hop and profile; take the quickest of a pattern's profiles first, then look up once per hop.
+  - Nearby stops: leave out those too far north, south, east or west before working out the distance.
+- **The owner's idea: the iPhone's tensor hardware** (Neural Engine, GPU). To look at after the above. First impression, not measured: the build is mostly unpacking, sorting and
+  looking up, not matrix arithmetic, so it fits badly. The lower bounds (shortest paths over all stops) and the nearby-stop distances are the parts that could be put as arrays;
+  try Accelerate on the processor before the GPU (Metal), as moving the data there costs time too. Results must stay equal to the web's.
+- **Done when:** measured before and after on the iPhone, and `sh app/parity/planner/run.sh` finds no difference.

@@ -52,7 +52,7 @@ export function* decodeWalksSteps(bytes: Uint8Array): Steps<WalkTable> {
       m.push(u())
     }
   }
-  return { ids, a: Int32Array.from(a), b: Int32Array.from(b), m: Int32Array.from(m) }
+  return { ids, a: new Int32Array(a), b: new Int32Array(b), m: new Int32Array(m) }
 }
 
 /**

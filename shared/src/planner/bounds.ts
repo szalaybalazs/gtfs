@@ -32,28 +32,41 @@ function* csr(n: number, edges: Map<number, number>, reversed: boolean): Steps<C
   return { off, to, w }
 }
 
+const NONE = 0x7fffffff
 /** The quickest ride between every two neighbouring stops, once per network (`minGraphSteps`: built ahead, in slices) */
 export const minGraph = (net: Network) => net.minGraph ?? finish(minGraphSteps(net))
 export function* minGraphSteps(net: Network): Steps<NonNullable<Network['minGraph']>> {
   if (net.minGraph) return net.minGraph
   const n = net.n
   const edges = new Map<number, number>()
+  let done = 0
   for (const route of net.data.routes) {
-    yield
+    // (a pause costs too: one for so many, small as most are)
+    if (++done % 16 === 0) yield
     const { profiles, trips } = routeTrips(route)
-    const seen = new Set<number>()
-    for (let t = 0; t < trips.count; t++) {
-      const p = trips.pattern[t], f = trips.profile[t]
-      const key = p * 65_536 + f
-      if (seen.has(key)) continue
-      seen.add(key)
-      const stops = route.patterns[p]?.stops
-      const arr = profiles.arr[f], dep = profiles.dep[f]
-      if (!stops || !arr || arr.length < stops.length) continue
-      for (let k = 0; k + 1 < stops.length; k++) {
+    const { byPattern, profile } = trips
+    // The last pattern each profile was looked at for: trips come by pattern, and most share a few profiles
+    const seen = new Int32Array(profiles.arr.length).fill(-1)
+    for (let p = 0; p < route.patterns.length; p++) {
+      const stops = route.patterns[p].stops, hops = stops.length - 1, of = byPattern[p]
+      if (hops < 1 || !of.length) continue
+      // The quickest of all its profiles, hop by hop, then the graph once
+      const best = new Int32Array(hops).fill(NONE)
+      for (let t = of[0], end = t + of.length; t < end; t++) {
+        const f = profile[t]
+        if (seen[f] === p) continue
+        seen[f] = p
+        const arr = profiles.arr[f], dep = profiles.dep[f]
+        if (!arr || arr.length <= hops) continue
+        for (let k = 0; k < hops; k++) {
+          const sec = arr[k + 1] - dep[k]
+          if (sec < best[k]) best[k] = sec
+        }
+      }
+      for (let k = 0; k < hops; k++) {
         const a = stops[k], b = stops[k + 1]
-        if (a === b || a >= n || b >= n) continue
-        const sec = Math.max(0, arr[k + 1] - dep[k])
+        if (best[k] === NONE || a === b || a >= n || b >= n) continue
+        const sec = best[k] > 0 ? best[k] : 0
         const e = a * n + b
         const old = edges.get(e)
         if (old === undefined || sec < old) edges.set(e, sec)

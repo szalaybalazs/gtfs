@@ -284,22 +284,51 @@ export function calendarOf(t: Tables): Calendar {
   return { base: Number.isFinite(base) ? base : 0, masks, services: masks.map((_, i) => i) }
 }
 
+let counted = new Int32Array(0)
+/** 0, 1, 2 … `n` of them: one list for all routes, never written to */
+function counting(n: number): Int32Array {
+  if (counted.length < n) {
+    counted = new Int32Array(Math.max(n, 4096, counted.length * 2))
+    for (let i = 0; i < counted.length; i++) counted[i] = i
+  }
+  return counted.subarray(0, n)
+}
+
 /** Profiles and trips of a route (decoded once) */
 export function routeTrips(route: ScheduleRoute): { profiles: Profiles; trips: Trips } {
   if (route.profiles && route.trips) return { profiles: route.profiles, trips: route.trips }
   const raw = route.raw
-  const P = new Reader(raw.b, raw.profiles, raw.trips)
-  const nProfiles = P.u()
+  // `Reader.u` written out here and below, without a call or a helper that shares `q` (either is slow on a phone). Every stop time of the country
+  // comes through here for the planner, and a call for each took a weak phone seconds
+  const b = raw.b
+  let q = raw.profiles
+  let x = b[q++]
+  if (x >= 0x80) { let m = 128, y; x &= 0x7f; do { y = b[q++]; x += (y & 0x7f) * m; m *= 128 } while (y >= 0x80) }
+  const nProfiles = x
   const heads = new Int32Array(nProfiles)
-  for (let p = 0; p < nProfiles; p++) heads[p] = P.u()
-  const arr: Int32Array[] = [], dep: Int32Array[] = []
+  let longest = 0
   for (let p = 0; p < nProfiles; p++) {
-    const n = heads[p] >> 1
+    x = b[q++]
+    if (x >= 0x80) { let m = 128, y; x &= 0x7f; do { y = b[q++]; x += (y & 0x7f) * m; m *= 128 } while (y >= 0x80) }
+    heads[p] = x
+    if (x >> 1 > longest) longest = x >> 1
+  }
+  const maxDep = new Int32Array(longest)
+  const arr: Int32Array[] = new Array(nProfiles), dep: Int32Array[] = new Array(nProfiles)
+  for (let p = 0; p < nProfiles; p++) {
+    const n = heads[p] >> 1, dwells = heads[p] & 1
     // Without dwell times: departure(i) = departure(i-1) + travel[i-1], and the arrivals are the same
     const d = new Int32Array(n)
-    for (let k = 1; k < n; k++) d[k] = d[k - 1] + P.u()
-    dep.push(d)
-    arr.push(d)
+    let at = 0
+    for (let k = 1; k < n; k++) {
+      x = b[q++]
+      if (x >= 0x80) { let m = 128, y; x &= 0x7f; do { y = b[q++]; x += (y & 0x7f) * m; m *= 128 } while (y >= 0x80) }
+      at += x
+      d[k] = at
+      if (!dwells && at > maxDep[k]) maxDep[k] = at
+    }
+    dep[p] = d
+    arr[p] = d
   }
   for (let p = 0; p < nProfiles; p++) {
     if (!(heads[p] & 1)) continue
@@ -308,18 +337,21 @@ export function routeTrips(route: ScheduleRoute): { profiles: Profiles; trips: T
     const d = dep[p], a = new Int32Array(n)
     let waited = 0
     for (let k = 0; k < n; k++) {
-      const dwell = P.u()
+      x = b[q++]
+      if (x >= 0x80) { let m = 128, y; x &= 0x7f; do { y = b[q++]; x += (y & 0x7f) * m; m *= 128 } while (y >= 0x80) }
+      const dwell = x
       if (k === 0) a[0] = -dwell
       else {
-        a[k] = d[k] + waited
+        const at = d[k] + waited
+        a[k] = at
         waited += dwell
-        d[k] += waited
+        d[k] = at + dwell
+        if (at + dwell > maxDep[k]) maxDep[k] = at + dwell
       }
     }
     arr[p] = a
   }
-  const maxDep = new Int32Array(dep.reduce((n, d) => Math.max(n, d.length), 0))
-  for (const d of dep) for (let k = 0; k < d.length; k++) if (d[k] > maxDep[k]) maxDep[k] = d[k]
+  if (q > raw.trips) throw new Error('schedule: truncated varint')
 
   const T = new Reader(raw.b, raw.trips, raw.ids)
   const runs = T.u()
@@ -331,7 +363,7 @@ export function routeTrips(route: ScheduleRoute): { profiles: Profiles; trips: T
     count += runCount[i] = T.u()
   }
   const pattern = new Int32Array(count), profile = new Int32Array(count), service = new Int32Array(count), start = new Int32Array(count)
-  const order = new Int32Array(count)
+  const order = counting(count)
   // Runs come sorted by pattern: a pattern's trips are one stretch, and so are its runs
   const first = new Int32Array(route.patterns.length).fill(-1), last = new Int32Array(route.patterns.length)
   const runFirst = new Int32Array(runs + 1), patternRuns = new Int32Array(route.patterns.length * 2)
@@ -343,12 +375,21 @@ export function routeTrips(route: ScheduleRoute): { profiles: Profiles; trips: T
       first[p] = i
       patternRuns[2 * p] = k
     }
-    for (let j = 0; j < runCount[k]; j++, i++) {
-      pattern[i] = p
-      service[i] = runService[k]
-      order[i] = i
-      if (j === 0) start[i] = runStart += T.z()
-      else start[i] = start[i - 1] + T.u()
+    const end = i + runCount[k]
+    pattern.fill(p, i, end)
+    service.fill(runService[k], i, end)
+    if (i < end) {
+      let at = (runStart += T.z())
+      start[i++] = at
+      q = T.pos
+      while (i < end) {
+        x = b[q++]
+        if (x >= 0x80) { let m = 128, y; x &= 0x7f; do { y = b[q++]; x += (y & 0x7f) * m; m *= 128 } while (y >= 0x80) }
+        at += x
+        start[i++] = at
+      }
+      if (q > T.end) throw new Error('schedule: truncated varint')
+      T.pos = q
     }
     if (p < last.length) {
       last[p] = i
@@ -357,7 +398,13 @@ export function routeTrips(route: ScheduleRoute): { profiles: Profiles; trips: T
   }
   runFirst[runs] = count
   const byPattern: Int32Array[] = route.patterns.map((_, p) => (first[p] < 0 ? order.subarray(0, 0) : order.subarray(first[p], last[p])))
-  for (let k = 0; k < count; k++) profile[k] = T.u()
+  q = T.pos
+  for (let k = 0; k < count; k++) {
+    x = b[q++]
+    if (x >= 0x80) { let m = 128, y; x &= 0x7f; do { y = b[q++]; x += (y & 0x7f) * m; m *= 128 } while (y >= 0x80) }
+    profile[k] = x
+  }
+  if (q > T.end) throw new Error('schedule: truncated varint')
   route.profiles = { arr, dep, maxDep }
   route.trips = { count, pattern, profile, service, start, byPattern, runFirst, patternRuns }
   return { profiles: route.profiles, trips: route.trips }
