@@ -1,0 +1,19 @@
+diff --git a/build/react-navigation/bottom-tabs/views/BottomTabView.js b/build/react-navigation/bottom-tabs/views/BottomTabView.js
+index 4c4041f3aa325c2e20e9f5ff4ade740d474d5eae..bf03c334289d1467825c2dbf57e186fb52341553 100644
+--- a/build/react-navigation/bottom-tabs/views/BottomTabView.js
++++ b/build/react-navigation/bottom-tabs/views/BottomTabView.js
+@@ -266,9 +266,13 @@ function BottomTabView(props) {
+                         style: [
+                             _reactnative().StyleSheet.absoluteFill,
+                             {
+-                                zIndex: isFocused ? 0 : -1
++                                // BudapestGONE: a `keptBelow` page (the map) stays drawn under the others, and none ever changes its place among them: moved, a map loses its surface
++                                zIndex: descriptor.options.keptBelow ? -1 : 0,
++                                opacity: isFocused || descriptor.options.keptBelow ? 1 : 0
+                             }
+                         ],
++                        pointerEvents: isFocused ? 'auto' : 'none',
++                        importantForAccessibility: isFocused ? 'auto' : 'no-hide-descendants',
+                         active: activityState,
+                         enabled: detachInactiveScreens,
+                         children: /*#__PURE__*/ (0, _jsxruntime().jsx)(_BottomTabBarHeightContext.BottomTabBarHeightContext.Provider, {

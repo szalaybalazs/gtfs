@@ -48,7 +48,7 @@ import {
 import { stationsNear, useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import * as Location from 'expo-location'
-import { router, useFocusEffect } from 'expo-router'
+import { router, useFocusEffect, useNavigation } from 'expo-router'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { BackHandler, Pressable, View, type NativeSyntheticEvent } from 'react-native'
 import { Text } from './Text'
@@ -56,15 +56,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
 import Credits from './map/Credits'
 import { tripStopFeatures } from '../lib/mapFeatures'
+import { useTabInFront } from '../lib/tabInFront'
+import { standIn } from '../lib/sheet'
 import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
-import { useStable } from '../lib/useStable'
 import { ICON, RADIUS, SPACE, TYPE, useColors, type Colors } from '../theme'
 import { CloseIcon, LayersIcon, LocationIcon } from './Icons'
 import LayersMenu from './LayersMenu'
+import Grown, { type GrownDot } from './map/Grown'
 import MapCard from './map/MapCard'
-import StopLayers from './map/StopLayers'
-import VehicleLayers from './map/VehicleLayers'
+import MapTaps from './map/MapTaps'
+import StandIn, { NextFrame, SHEET_PART, useStandIn } from './map/StandIn'
+import StopLayers, { STOPS_TAPPED } from './map/StopLayers'
+import VehicleLayers, { VEHICLES_TAPPED } from './map/VehicleLayers'
 import You from './map/You'
 import StopInfoCard from './StopInfoCard'
 import VehicleInfoCard, { DelayStatus } from './VehicleInfoCard'
@@ -98,6 +102,8 @@ export const MAP_IMAGES = {
 
 /** Where the main map opens, and how close it goes to your position */
 const START_ZOOM = 15.5
+/** What a tap can choose, on this map */
+const TAPPED = [...VEHICLES_TAPPED, 'trip-stop-dots', 'trip-stop-times', ...STOPS_TAPPED]
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 const round5 = (n: number) => Math.round(n * 1e5) / 1e5
 export const tripPath = (id: string, date?: string) => `/trip/${encodeURIComponent(id)}${date ? `?date=${date}` : ''}`
@@ -133,6 +139,7 @@ function TransitMap({
   paused?: boolean
 }) {
   const active = useActive() && !paused
+  const tabInFront = useTabInFront()
   const t = useT()
   const c = useColors()
   const dark = useDark()
@@ -241,6 +248,7 @@ function TransitMap({
   const selectedVehicle = selected ? (fresh ?? (lastSelected?.id === selected ? lastSelected : null)) : null
   const fitted = useMemo(() => (bounds ? { west: bounds[0][0], south: bounds[0][1], east: bounds[1][0], north: bounds[1][1] } : null), [bounds])
   const zoomedOut = !vehiclesOn
+  const drawn = useRef<PlacedVehicle[]>([])
   const vehicles = useMemo(() => {
     const list = shownVehicles(newestFixes(vehicleQuery.data?.vehiclePositions ?? [], newest.current), {
       // Until the map reports its area (only after the camera moves: never in the compact preview), the area it was fitted to
@@ -255,7 +263,10 @@ function TransitMap({
     const sv = selectedVehicle
     if (sv && sv.latitude != null && sv.longitude != null && !list.some((v) => v.id === sv.id)) list.push(sv as PlacedVehicle)
     // Further out than the minimum zoom only the selected one (and the trip's) is drawn
-    return zoomedOut ? list.filter((v) => v.id === selected || (!!trip && v.trip?.tripId === trip.tripId)) : list
+    const now = zoomedOut ? list.filter((v) => v.id === selected || (!!trip && v.trip?.tripId === trip.tripId)) : list
+    // The same ones (a tap changed only which is chosen): the same list, so nothing is drawn again
+    if (now.length !== drawn.current.length || now.some((v, i) => v !== drawn.current[i])) drawn.current = now
+    return drawn.current
   }, [vehicleQuery.data, cull, fitted, showAll, layers.vehicles, trip, selected, selectedVehicle, zoomedOut, kinds])
 
   // ---- Lines layer: every line of the chosen types, under everything else, from the offline schedule (the API while there is none)
@@ -279,6 +290,10 @@ function TransitMap({
 
   // ---- The trip's path and stops
   const tripStops = useMemo(() => (trip ? tripStopFeatures(trip.stops, trip.color, selectedStop) : null), [trip, selectedStop])
+  const chosenTripStop = useMemo<GrownDot | null>(() => {
+    const s = trip && selectedStop ? trip.stops.find((x) => x.stopId === selectedStop) : undefined
+    return s ? { id: s.stopId, at: [s.lon, s.lat], color: trip!.color, from: 5.5, to: 8 } : null
+  }, [trip, selectedStop])
   const pathData = useMemo(
     () => (trip && trip.path.length > 1 ? { type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: trip.path } } : null),
     [trip],
@@ -308,16 +323,53 @@ function TransitMap({
   const sheets = !onClose && !compact
   const sheetPath = !sheets ? null : selectedVehicle ? (vehicleTrip ? tripPath(vehicleTrip, serviceDateOf(selectedVehicle.tripStartDate)).replace('/trip/', '/sheet-trip/') : null) : stopInfo ? stationPath(stopInfo.link).replace('/station/', '/sheet-station/') : null
   const sheetShown = useRef<string | null>(null)
+  /** Its page is open (or on its way) */
+  const pushed = useRef(false)
+  // Until the sheet itself is there, the map draws its first look
+  const { down, raise, lower } = useStandIn()
+  const [mapHeight, setMapHeight] = useState(0)
+  const [taken, setTaken] = useState(false)
+  useEffect(() => {
+    if (!sheets) return
+    standIn.taken = () => {
+      lower()
+      setTaken(true)
+    }
+    return () => {
+      standIn.taken = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheets])
+  // Nothing chosen (any more), or nothing with a page: away with it
+  useEffect(() => {
+    if (sheetPath) return
+    lower()
+    setTaken(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetPath, selected, selectedStop])
+  const navigation = useNavigation<{ push?: (page: string, params: Record<string, string>) => void }>()
   useEffect(() => {
     if (!sheetPath || sheetShown.current === sheetPath) return
-    if (sheetShown.current) router.replace(sheetPath as never)
-    else router.push(sheetPath as never)
     sheetShown.current = sheetPath
-  }, [sheetPath])
+    if (pushed.current) return router.replace(sheetPath as never)
+    // Straight to the page: the router would work out the address first (a tenth of a second on a weak phone)
+    const [, page, id, query] = /^\/(sheet-trip|sheet-station)\/([^?]+)\??(.*)$/.exec(sheetPath) ?? []
+    const params = Object.fromEntries(query.split('&').filter(Boolean).map((p) => p.split('=').map(decodeURIComponent)))
+    const open = () => {
+      // (closed or another chosen meanwhile)
+      if (sheetShown.current !== sheetPath) return
+      pushed.current = true
+      if (navigation.push) navigation.push(`${page}/[id]`, { ...params, id: decodeURIComponent(id) })
+      else router.push(sheetPath as never)
+    }
+    // Once the stand-in has its card: making the page holds everything up
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(open, 0)))
+  }, [sheetPath, navigation])
   useFocusEffect(
     useCallback(() => {
       if (!sheetShown.current) return
       sheetShown.current = null
+      pushed.current = false
       closeCard()
     }, [closeCard]),
   )
@@ -334,35 +386,28 @@ function TransitMap({
   )
 
   // ---- Taps
-  const idOf = (e: NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>) => {
-    e.stopPropagation()
-    const id = e.nativeEvent.features[0]?.properties?.id
-    tapped(e.nativeEvent.features[0])
-    return typeof id === 'string' ? id : null
-  }
-  const tapStop = (e: NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>) => {
-    const id = idOf(e)
-    if (!id) return
-    const f = e.nativeEvent.features[0]
-    const [lon, lat] = f.geometry.type === 'Point' ? f.geometry.coordinates : [0, 0]
-    track('map_stop_click', { kind: f.properties?.band === 'stop' ? 'stop' : 'station', id, lat: round5(lat), lon: round5(lon) })
-    setSelectedStop(id)
-    setSelected(null)
+  const onTap = (f: GeoJSON.Feature | null) => {
+    tapped(f ?? undefined)
     setLayersOpen(false)
-  }
-  const tapVehicle = (e: NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>) => {
-    const id = idOf(e)
-    if (!id || id === selected) return
-    const v = vehicles.find((x) => x.id === id)
-    track('map_vehicle_click', { line: v?.trip?.route?.shortName ?? null, trip_id: v?.trip?.tripId ?? null, lat: v ? round5(v.latitude) : null, lon: v ? round5(v.longitude) : null })
-    if (v) setLastSelected(v)
-    setSelected(id)
-    setSelectedStop(null)
-    setLayersOpen(false)
-  }
-  const tapTripStop = (e: NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>) => {
-    const id = idOf(e)
-    if (!id) return
+    const id = f?.properties?.id
+    // Tapping empty map clears a selected stop (and closes the layers card); a vehicle's card stays until its ✕
+    if (!f || typeof id !== 'string') return setSelectedStop(null)
+    // (only vehicles come in parts)
+    if (f.properties?.part) {
+      if (id === selected) return
+      const v = vehicles.find((x) => x.id === id)
+      if (sheets && !sheetShown.current && v?.trip?.tripId) raise()
+      track('map_vehicle_click', { line: v?.trip?.route?.shortName ?? null, trip_id: v?.trip?.tripId ?? null, lat: v ? round5(v.latitude) : null, lon: v ? round5(v.longitude) : null })
+      if (v) setLastSelected(v)
+      setSelected(id)
+      return setSelectedStop(null)
+    }
+    // (a trip's own stops have no kind)
+    if (f.properties?.kind) {
+      const [lon, lat] = f.geometry.type === 'Point' ? f.geometry.coordinates : [0, 0]
+      track('map_stop_click', { kind: f.properties.band === 'stop' ? 'stop' : 'station', id, lat: round5(lat), lon: round5(lon) })
+    }
+    if (sheets && !sheetShown.current) raise()
     setSelectedStop(id)
     setSelected(null)
   }
@@ -387,10 +432,6 @@ function TransitMap({
     onZoom(now.zoom)
     setCull((old) => (old && Math.abs(now.zoom - old.zoom) < 0.5 ? old : now))
   }
-  // The same functions on every render, so the memoised layers redraw only when their data changes
-  const stableTapStop = useStable(tapStop)
-  const stableTapVehicle = useStable(tapVehicle)
-
   // Opening a page from a full-screen map shown over another page (a trip's): close that first
   const go = (path: string) => {
     onClose?.()
@@ -405,8 +446,12 @@ function TransitMap({
     : { center: geo.coords ? ([geo.coords.lon, geo.coords.lat] as [number, number]) : startCenter(), zoom: START_ZOOM }
 
   return (
-    <View onLayout={(e) => (size.current = e.nativeEvent.layout)} style={{ flex: 1, backgroundColor: dark ? '#242528' : '#f7f7ef' }}>
+    <View onLayout={(e) => {
+      size.current = e.nativeEvent.layout
+      setMapHeight(e.nativeEvent.layout.height)
+    }} style={{ flex: 1, backgroundColor: dark ? '#242528' : '#f7f7ef' }}>
       {mapStyle && (
+        <MapTaps map={map} layers={compact ? null : TAPPED} onTap={onTap}>
         <Map
           ref={map}
           style={{ flex: 1 }}
@@ -421,11 +466,6 @@ function TransitMap({
           touchRotate={!compact}
           // The preview sits in a scrolling page: a texture view scrolls with it without tearing
           androidView={compact ? 'texture' : 'surface'}
-          onPress={() => {
-            // Tapping empty map clears a selected stop (and closes the layers card); a vehicle's card stays until its ✕
-            setSelectedStop(null)
-            setLayersOpen(false)
-          }}
           onRegionDidChange={onRegion}
           onRegionIsChanging={onMoving}
         >
@@ -452,16 +492,16 @@ function TransitMap({
             <Layer key="trip-path" id="trip-path" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': trip?.color ?? '#2563eb', 'line-width': 5 }} />
           </GeoJSONSource>
 
-          <StopLayers groups={shownGroups} bounds={cull?.bounds ?? null} band={band} badgesOn={badgesOn} far={!fullVehicles} selected={selectedStop} onPress={compact ? undefined : stableTapStop} />
+          <StopLayers groups={shownGroups} bounds={cull?.bounds ?? null} band={band} badgesOn={badgesOn} far={!fullVehicles} selected={selectedStop} />
 
           {tripStops && (
-            <GeoJSONSource id="trip-stops" data={tripStops} onPress={compact ? undefined : tapTripStop}>
+            <GeoJSONSource id="trip-stops" data={tripStops}>
               <Layer
                 key="trip-stop-dots"
                 id="trip-stop-dots"
                 type="circle"
                 paint={{
-                  'circle-radius': ['case', ['get', 'sel'], 8, 5.5],
+                  'circle-radius': 5.5,
                   'circle-color': ['get', 'color'],
                   'circle-stroke-color': '#ffffff',
                   'circle-stroke-width': 2,
@@ -509,11 +549,14 @@ function TransitMap({
               )}
             </GeoJSONSource>
           )}
+          <Grown id="trip-stop-chosen" dot={chosenTripStop} stroke={2} />
 
-          <VehicleLayers vehicles={vehicles} selected={selected} tripId={trip?.tripId} full={fullVehicles} onPress={compact ? undefined : stableTapVehicle} />
+          <VehicleLayers vehicles={vehicles} selected={selected} tripId={trip?.tripId} full={fullVehicles} />
 
-          <You at={geo.coords} still={compact} />
+          {/* (the moving one draws without a pause: not behind another tab) */}
+          <You at={geo.coords} still={compact || !tabInFront} />
         </Map>
+        </MapTaps>
       )}
 
       {compact ? <Credits still /> : <Credits bottom={SPACE.xs} />}
@@ -566,6 +609,23 @@ function TransitMap({
             </MapCard>
           )}
         </View>
+      )}
+      {sheets && mapHeight > 0 && (
+        <StandIn down={down} height={mapHeight * SHEET_PART}>
+          {sheetPath && !taken && <NextFrame>
+          {selectedVehicle ? (
+            <VehicleInfoCard
+              route={selectedVehicle.trip?.route}
+              headsign={selectedVehicle.trip?.headsign}
+              model={selectedVehicle.vehicleModel}
+              plate={selectedVehicle.vehicleLicensePlate}
+              reportedAt={selectedVehicle.timestamp ? new Date(selectedVehicle.timestamp).getTime() : null}
+            />
+          ) : (
+            stopInfo && <StopInfoCard name={stopInfo.name} headsigns={stopInfo.platforms != null ? undefined : stopInfo.headsigns} routes={stopInfo.routes} note={stopInfo.platforms != null ? t('station.groupNote', { n: stopInfo.platforms }) : undefined} compact={stopInfo.platforms != null} />
+          )}
+          </NextFrame>}
+        </StandIn>
       )}
     </View>
   )

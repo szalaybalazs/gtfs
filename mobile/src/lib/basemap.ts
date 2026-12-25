@@ -36,7 +36,8 @@ export function useBasemapStyle(): StyleSpecification | string | null {
     if (recoloured[key]) setStyle(recoloured[key]!)
     fetchBase()
       .then((s) => {
-        recoloured[key] ??= recolourStyle(s, dark)
+        // No fading of names and icons: a vehicle that moved is a new icon to MapLibre, and blinked at every step of its way
+        recoloured[key] ??= { ...recolourStyle(s, dark), transition: { duration: 0, delay: 0 } }
         if (live) setStyle(recoloured[key]!)
       })
       .catch(() => {

@@ -7,3 +7,5 @@ packages:
 # One Worklets version for the whole workspace: its JS and native parts must match (Reanimated on Android)
 overrides:
   react-native-worklets: 0.13.0
+patchedDependencies:
+  expo-router: patches/expo-router.patch

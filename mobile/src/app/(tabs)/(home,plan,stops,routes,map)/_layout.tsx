@@ -1,5 +1,7 @@
 import { Stack } from 'expo-router'
 import type { ComponentProps } from 'react'
+import { SHEET_PART } from '../../../components/map/StandIn'
+import { TabInFront } from '../../../lib/tabInFront'
 import { RADIUS } from '../../../theme'
 
 /**
@@ -23,10 +25,11 @@ type Options = Exclude<ComponentProps<typeof Stack.Screen>['options'], ((...a: n
  */
 const SHEET: Options = { presentation: 'formSheet', animation: 'slide_from_bottom', sheetCornerRadius: RADIUS.sheet, contentStyle: { backgroundColor: 'transparent' } }
 const FULL: Options = { ...SHEET, sheetAllowedDetents: [1] }
-const OVER_MAP: Options = { ...SHEET, sheetAllowedDetents: [0.42, 1], sheetLargestUndimmedDetentIndex: 0 }
+const OVER_MAP: Options = { ...SHEET, sheetAllowedDetents: [SHEET_PART, 1], sheetLargestUndimmedDetentIndex: 0 }
 
 export default function TabStack() {
   return (
+    <TabInFront>
     <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       {/* The started journey: a sheet over whatever is showing, not a page of the tab (it leaves when the tab is left) */}
       <Stack.Screen name="active-journey" options={FULL} />
@@ -39,5 +42,6 @@ export default function TabStack() {
       {/* Service changes and searches: always the whole height, long or short */}
       <Stack.Screen name="sheet-full" options={{ ...FULL, contentStyle: { backgroundColor: 'transparent' } }} />
     </Stack>
+    </TabInFront>
   )
 }

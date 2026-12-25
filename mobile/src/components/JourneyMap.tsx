@@ -20,16 +20,16 @@ import Credits from './map/Credits'
 import { walkDots } from '../lib/mapFeatures'
 import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
-import { useStable } from '../lib/useStable'
 import { ICON, RADIUS, SPACE, TYPE, useColors } from '../theme'
 import { CloseIcon, WalkIcon } from './Icons'
 import LiveIcon from './LiveIcon'
 import MapCard from './map/MapCard'
-import VehicleLayers from './map/VehicleLayers'
+import MapTaps from './map/MapTaps'
+import VehicleLayers, { VEHICLES_TAPPED } from './map/VehicleLayers'
 import You from './map/You'
 import { MAP_IMAGES, RoundButton, StopCard, stationPath, tripPath, VehicleCard } from './TransitMap'
 
-type Tap = NativeSyntheticEvent<{ features: GeoJSON.Feature[] }>
+const TAPPED = [...VEHICLES_TAPPED, 'journey-stop-dots']
 
 /**
  * A journey on the map (web's JourneyMap): rides along their line's own path in its colour, walks dotted, the stops with their
@@ -112,20 +112,11 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
     [stops, selected],
   )
   const tapped = useClearCard(map, camera, size, selected, cardHeight)
-  const idOf = (e: Tap) => {
-    e.stopPropagation()
-    tapped(e.nativeEvent.features[0])
-    const id = e.nativeEvent.features[0]?.properties?.id
-    return typeof id === 'string' ? id : null
+  const onTap = (f: GeoJSON.Feature | null) => {
+    tapped(f ?? undefined)
+    const id = f?.properties?.id
+    setSelected(typeof id !== 'string' ? null : f!.properties!.part ? `veh:${id}` : id)
   }
-  const tapStop = (e: Tap) => {
-    const id = idOf(e)
-    if (id) setSelected(id)
-  }
-  const tapVehicle = useStable((e: Tap) => {
-    const id = idOf(e)
-    if (id) setSelected(`veh:${id}`)
-  })
 
   const { stations } = useStopsSnapshot()
   const picked = selected?.startsWith('veh:') ? selected.slice(4) : null
@@ -148,6 +139,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
   return (
     <View onLayout={(e) => (size.current = e.nativeEvent.layout)} style={{ flex: 1, backgroundColor: dark ? '#242528' : '#f7f7ef' }}>
       {mapStyle && (
+        <MapTaps map={map} layers={big ? TAPPED : null} onTap={onTap}>
         <Map
           ref={map}
           style={{ flex: 1 }}
@@ -161,7 +153,6 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
           doubleTapZoom={big}
           touchRotate={big}
           androidView={big ? 'surface' : 'texture'}
-          onPress={() => setSelected(null)}
           // (the preview reports no region until it moves)
           onDidFinishLoadingMap={() => void first()}
           onRegionDidChange={(e) => onZoom(e, true)}
@@ -181,7 +172,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
             <Layer id="journey-via" type="circle" minzoom={12.5} filter={['==', ['get', 'kind'], 'via']} paint={{ 'circle-radius': 2, 'circle-color': '#ffffff' }} />
             <Layer id="journey-end" type="circle" filter={['==', ['get', 'kind'], 'end']} paint={{ 'circle-radius': 5.5, 'circle-color': ['get', 'color'], 'circle-stroke-width': 2.5, 'circle-stroke-color': '#ffffff' }} />
           </GeoJSONSource>
-          <GeoJSONSource id="journey-stops" data={stopData} onPress={big ? tapStop : undefined}>
+          <GeoJSONSource id="journey-stops" data={stopData}>
             <Layer id="journey-stop-dots" type="circle" paint={{ 'circle-radius': ['case', ['get', 'sel'], 7, 5], 'circle-color': '#ffffff', 'circle-stroke-color': ['get', 'color'], 'circle-stroke-width': 3 }} />
           </GeoJSONSource>
           {labels.map((l) => (
@@ -199,9 +190,10 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
               </View>
             </Marker>
           ))}
-          <VehicleLayers vehicles={vehicles} selected={picked} full={big && full} onPress={big ? tapVehicle : undefined} />
+          <VehicleLayers vehicles={vehicles} selected={picked} full={big && full} />
           <You at={geo.coords} still={!big} />
         </Map>
+        </MapTaps>
       )}
       {big ? <Credits top={insets.top + SPACE.m} /> : <Credits still />}
       {big && (

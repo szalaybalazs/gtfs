@@ -9,6 +9,9 @@ import { ICON } from '../../theme'
 // web Layout TABS: h-6 w-6 (24 px), tinted by the tab's active colour
 const icon = (Glyph: ComponentType<IconProps>) => ({ color }: { color: ColorValue; size: number }) => <Glyph color={color as string} size={ICON.l} />
 
+/** Our own option (patches/expo-router.patch): the page stays drawn, under the others */
+const KEPT_BELOW = { keptBelow: true } as object
+
 const AHEAD = ['(routes)', '(stops)', '(plan)']
 
 /** The web app's five tabs: Home, Stops, Routes, Map, Plan (Nearby opens from Stops); each its own stack ((home,plan,…)/_layout.tsx) */
@@ -31,11 +34,13 @@ export default function TabLayout() {
     <Tabs
       tabBar={(props) => <TabBar {...props} />}
       screenOptions={{ headerShown: false }}
+      // Not taken off the screen but drawn or not (patches/expo-router.patch): the map lost its surface each time, a black hole at every switch
+      detachInactiveScreens={false}
     >
       <Tabs.Screen name="(home)" options={{ title: t('nav.home'), tabBarIcon: icon(HomeIcon) }} />
       <Tabs.Screen name="(stops)" options={{ lazy: lazy('(stops)'), title: t('tab.stops'), tabBarIcon: icon(PinIcon) }} />
       <Tabs.Screen name="(routes)" options={{ lazy: lazy('(routes)'), title: t('nav.routes'), tabBarIcon: icon(BusIcon) }} />
-      <Tabs.Screen name="(map)" options={{ title: t('nav.map'), tabBarIcon: icon(MapIcon) }} />
+      <Tabs.Screen name="(map)" options={{ ...KEPT_BELOW, title: t('nav.map'), tabBarIcon: icon(MapIcon) }} />
       <Tabs.Screen name="(plan)" options={{ lazy: lazy('(plan)'), title: t('nav.plan'), tabBarIcon: icon(PlanIcon) }} />
     </Tabs>
   )

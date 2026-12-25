@@ -7,6 +7,11 @@ settings:
 overrides:
   react-native-worklets: 0.13.0
 
+patchedDependencies:
+  expo-router:
+    hash: 801a04af00c99deff8ab104673aa4e1c7da58eb9d5893885791457611099e4ed
+    path: patches/expo-router.patch
+
 importers:
 
   .: {}
@@ -60,7 +65,7 @@ importers:
         version: 58.0.4(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       expo-router:
         specifier: ~58.0.33
-        version: 58.0.33(b56b9c23c889c9d73eaaf90c896f9ea3)
+        version: 58.0.33(patch_hash=801a04af00c99deff8ab104673aa4e1c7da58eb9d5893885791457611099e4ed)(b56b9c23c889c9d73eaaf90c896f9ea3)
       expo-sqlite:
         specifier: ~58.0.18
         version: 58.0.18(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -5117,7 +5122,7 @@ snapshots:
       wrap-ansi: 7.0.0
       ws: 8.23.0
     optionalDependencies:
-      expo-router: 58.0.33(b56b9c23c889c9d73eaaf90c896f9ea3)
+      expo-router: 58.0.33(patch_hash=801a04af00c99deff8ab104673aa4e1c7da58eb9d5893885791457611099e4ed)(b56b9c23c889c9d73eaaf90c896f9ea3)
       react-native: 0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0)
     transitivePeerDependencies:
       - '@expo/dom-webview'
@@ -5407,7 +5412,7 @@ snapshots:
       react: 19.3.0
     optionalDependencies:
       '@expo/metro-runtime': 58.0.17(@expo/log-box@58.0.15)(expo@58.1.0)(react-dom@19.3.1(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
-      expo-router: 58.0.33(b56b9c23c889c9d73eaaf90c896f9ea3)
+      expo-router: 58.0.33(patch_hash=801a04af00c99deff8ab104673aa4e1c7da58eb9d5893885791457611099e4ed)(b56b9c23c889c9d73eaaf90c896f9ea3)
       react-dom: 19.3.1(react@19.3.0)
     transitivePeerDependencies:
       - supports-color
@@ -7144,7 +7149,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  expo-router@58.0.33(b56b9c23c889c9d73eaaf90c896f9ea3):
+  expo-router@58.0.33(patch_hash=801a04af00c99deff8ab104673aa4e1c7da58eb9d5893885791457611099e4ed)(b56b9c23c889c9d73eaaf90c896f9ea3):
     dependencies:
       '@expo/log-box': 58.0.15(@expo/dom-webview@58.0.2)(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       '@expo/metro-runtime': 58.0.17(@expo/log-box@58.0.15)(expo@58.1.0)(react-dom@19.3.1(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
