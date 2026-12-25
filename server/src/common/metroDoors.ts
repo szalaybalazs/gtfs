@@ -2,6 +2,8 @@
 // in the exits file (server/docs/schedule-format.md, "Doors") so that every app reads one list.
 // First collected by riding them for https://velvet.hu/bpma/2015/06/17/metro/ (Velvet, 2015). M3 was rebuilt since (2017 to
 // 2023): where a ride shows something else, it is put right here.
+// Puskás Ferenc Stadion (stairs at both ends of its platforms), Pillangó utca (each platform its own stairs) and Újpest-központ agree with
+// the stairs drawn in OpenStreetMap (2026-12-25).
 
 type All = (sql: string, ...params: any[]) => any[];
 
@@ -32,6 +34,8 @@ export const METRO_LINES: Record<string, Line> = {
       at(3, 2, "Pillangó utca", { first: false }),
       at(3, 3, "Keleti pályaudvar", { line: "M4" }),
       at(3, 3, "Deák Ferenc tér", { line: "M1" }),
+      // (the street is the way M1 is: the owner, 2026-12-25; the article has no way out here)
+      at(3, 3, "Deák Ferenc tér"),
       at(3, 4, "Déli pályaudvar"),
       at(4, 2, "Széll Kálmán tér"),
       at(4, 3, "Blaha Lujza tér"),
@@ -59,6 +63,7 @@ export const METRO_LINES: Record<string, Line> = {
       at(5, 1, "Újpest-központ"),
       at(5, 2, "Nyugati pályaudvar", { line: "4-6" }),
       at(5, 3, "Deák Ferenc tér", { line: "M1" }),
+      at(5, 3, "Deák Ferenc tér"),
       at(5, 4, ["Gyöngyösi utca", "Kőbánya-Kispest"]),
       at(6, 1, ["Arany János utca", "Semmelweis Klinikák"]),
       at(6, 4, ["Újpest-városkapu", "Forgách utca", "Lehel tér", "Határ út", "Kőbánya-Kispest"]),

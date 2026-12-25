@@ -1449,6 +1449,8 @@ deploy and a new APK.
   to right on one beside them (the metro keeps to the right); the boarding station decides. Done. The platforms are from Wikipedia's station
   pages, BKK's lifts and the distance between the two tracks; at a terminus the train may leave from either track, taken as between them. Right-hand running:
   the owner, and 97 to 100 % of the tracks' drawn length.
+- **Deák Ferenc tér's street exit (owner, 2026-12-25):** the doors for M1, on M2 and M3; the article has none. The list matches the article's data in both directions, but for
+  Puskás Ferenc Stadion, where the article gives the same doors both ways: OpenStreetMap has stairs at both ends, so ours (first and last door) stay.
 - **Done when:** right on ten real changes and exits, on all three lines.
 
 ## T-94: Saved places in the planner: Home, and others you name
