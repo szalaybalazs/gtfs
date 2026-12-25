@@ -41,8 +41,9 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - **Service changes** are one row (`AlertsBanner`) under the card of what the page is about, opening in place; never above it.
 - **Sheets** are the system's: `formSheet` pages in the tab stack's `_layout.tsx`, one radius. `BottomSheet` (`title`, `full`) draws the common
   frame, opens `/sheet` (as tall as its content) or `/sheet-full` (always the whole height: service changes, the place picker) and
-  leaves its content in `lib/sheet.tsx`; don't draw a sheet in a `Modal`. The Map tab opens `sheet-station` / `sheet-trip` (the
-  real pages inside `SheetPage`, which `Header` reads with `useInSheet`) at 42 % with the map still live. `NameDialog` is a dialog, not a sheet.
+  leaves its content in `lib/sheet.tsx`; don't draw a sheet in a `Modal`. The Map tab opens `sheet-map` at 42 % with the
+  map still live, the started journey `active-journey`: sheets with a stack of their own (`SheetStack`), holding the real pages (`Header` reads
+  `useInSheet`). Link to a stop, trip or line with `openPage`, never `router.push`: tapped in a sheet it opens in that sheet (owner, 2026-12-25). `NameDialog` is a dialog, not a sheet.
 - **Weak phones:** a list of countdowns uses `useNowShown` (looks every second, draws only when its text changes), not `useNow(1_000)`;
   long work goes through `inSlices` (shared/src/slices.ts), so taps get through: the schedule, the planner's network (`networkSoon`, never built in
   one go) and every search (`planSteps`). The other tabs' pages are made ahead one by one (`AHEAD` in `(tabs)/_layout.tsx`, not the map), the tab bar's
@@ -50,7 +51,7 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   `TabBar` and a log of long steps in `inSlices` (2026-12-24: a tab press right after a cold start waited up to 4.4 s, once 6.9 s of work in one piece); icons through `Drawing` (each SVG parsed once).
 - The map: taps come from `map/MapTaps`, not MapLibre's `onPress` (it waits out a double tap, 0.3 s). What is chosen is marked by `map/Grown`, eased
   by the map itself (constant paint values with a `-transition`), never frame by frame from JS. Sheets are the system's only,
-  never our own drawing of one (owner, 2026-12-25): slow, make the system's faster (`patches/react-native-screens.patch`: its slide started out of sight, and it waited for a layout nobody had asked for; `SheetPage`: its frame first; `openSheet` before the map is drawn again). The style's `transition` is 0, or every moved vehicle fades in again.
+  never our own drawing of one (owner, 2026-12-25): slow, make the system's faster (`patches/react-native-screens.patch`: its slide started out of sight, and it waited for a layout nobody had asked for; `openSheet` before the map is drawn again; `FrameFirst`). The style's `transition` is 0, or every moved vehicle fades in again.
 - The Map tab stays drawn under the others (`keptBelow`, `patches/expo-router.patch`): taken off the screen or moved among its siblings, a map loses its
   surface and is a black hole for a third of a second. After updating expo-router, make the patch again.
 - After a patch to a library with native code, delete `android/build/generated/autolinking`: Gradle goes on building the old copy from the paths kept there.

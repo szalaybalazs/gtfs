@@ -11,7 +11,6 @@ import { useRegionalLines, useScheduleLines } from '@gone/shared/schedule/store'
 import { useStopsSnapshot } from '@gone/shared/stopsSnapshot'
 import { Camera, GeoJSONSource, Images, Layer, Map, Marker, type CameraRef, type MapRef, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native'
 import { useQueryClient } from '@tanstack/react-query'
-import { router } from 'expo-router'
 import { useMemo, useRef, useState } from 'react'
 import { Text, View, type NativeSyntheticEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -28,6 +27,7 @@ import MapTaps from './map/MapTaps'
 import VehicleLayers, { VEHICLES_TAPPED } from './map/VehicleLayers'
 import You from './map/You'
 import { MAP_IMAGES, RoundButton, StopCard, stationPath, tripPath, VehicleCard } from './TransitMap'
+import { openPage } from '../lib/openPage'
 
 const TAPPED = [...VEHICLES_TAPPED, 'journey-stop-dots']
 
@@ -124,7 +124,7 @@ export default function JourneyMap({ live, onClose }: { live: LiveJourney; onClo
   const stop = useMemo(() => journeyStopSelection(stops, selected, stations), [stops, selected, stations])
   const go = (path: string) => {
     onClose?.()
-    router.push(path as never)
+    openPage(path)
   }
   const vehicleTrip = vehicle?.trip?.tripId
   const action = vehicle

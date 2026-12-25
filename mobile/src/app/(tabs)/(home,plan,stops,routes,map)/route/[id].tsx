@@ -30,6 +30,7 @@ import { TimetableSwitch, type PageView } from '../../../../components/ViewSwitc
 import { useGeolocation } from '../../../../lib/useGeolocation'
 import { markFresh } from '../../../../platform'
 import { HEADED, ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../../../../theme'
+import { openPage } from '../../../../lib/openPage'
 
 // BKK's legend marks for a line, in legend order (web's lineMarks)
 const LINE_MARKS: { mark: Mark; label: MessageKey; on: (f: RouteFlags) => boolean }[] = [
@@ -263,7 +264,7 @@ export default function RoutePage() {
           <StationStops
             station={station}
             current={stop.stopId}
-            onSelect={(id) => router.push(id ? `/stop/${encodeURIComponent(id)}` : `/station/${encodeURIComponent(station.stationId)}`)}
+            onSelect={(id) => openPage(id ? `/stop/${encodeURIComponent(id)}` : `/station/${encodeURIComponent(station.stationId)}`)}
           />
         )}
       </ScrollView>

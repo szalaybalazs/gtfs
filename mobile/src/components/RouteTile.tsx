@@ -4,12 +4,12 @@ import type { RouteSummary } from '@gone/shared/api'
 import { hex } from '@gone/shared/geo'
 import { hasSnow, withoutSnow } from '@gone/shared/snow'
 import * as Haptics from 'expo-haptics'
-import { router } from 'expo-router'
 import { Pressable, View } from 'react-native'
 import { memo } from 'react'
 import { Text, textScale } from './Text'
 import { ICON, RADIUS, SPACE, TYPE, useCanvasEdge, useColors } from '../theme'
 import SnowIcon from './SnowIcon'
+import { openPage } from '../lib/openPage'
 
 type TileRoute = Pick<RouteSummary, 'routeId' | 'shortName' | 'color' | 'textColor'> & Partial<Pick<RouteSummary, 'desc' | 'longName'>>
 
@@ -56,7 +56,7 @@ function RouteTile({
       {/* Selected: an accent ring with a gap around the tile (web's ring-offset), drawn outside it so nothing moves */}
       {selected && <View pointerEvents="none" style={{ position: 'absolute', top: -5, left: -5, right: -5, bottom: -5, borderRadius: radius + 5, borderWidth: 3, borderColor: c.accent }} />}
       <Pressable
-        onPress={() => (selecting && onSelect ? onSelect(route as RouteSummary) : router.push(`/route/${encodeURIComponent(route.routeId)}`))}
+        onPress={() => (selecting && onSelect ? onSelect(route as RouteSummary) : openPage(`/route/${encodeURIComponent(route.routeId)}`))}
         onLongPress={
           onSelect
             ? () => {

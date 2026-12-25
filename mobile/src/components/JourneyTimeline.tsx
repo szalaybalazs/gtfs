@@ -7,7 +7,6 @@ import { clock, durationText } from '@gone/shared/planner/text'
 import type { LiveJourney } from '@gone/shared/planner/useLiveJourney'
 import { exitText, isRisky, minutes, nextLine, optionArrival, othersFolded, plannedTime, rideRoute, rideStatus, rideTrip } from '@gone/shared/planner/usePlanner'
 import { formatDelay } from '@gone/shared/time'
-import { router } from 'expo-router'
 import { useState, type ReactNode } from 'react'
 import { Pressable, useWindowDimensions, View } from 'react-native'
 import { Text } from './Text'
@@ -24,10 +23,11 @@ import { AgeSince } from './VehicleInfoCard'
 import { Arriving } from './EarlierStops'
 import ViaStops from './ViaStops'
 import Struck from './Struck'
+import { openPage } from '../lib/openPage'
 
 const openTrip = (r: RideLeg) => {
   const { tripId, date, from, to } = rideTrip(r)
-  router.push(`/trip/${encodeURIComponent(tripId)}?date=${date}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}` as never)
+  openPage(`/trip/${encodeURIComponent(tripId)}?date=${date}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
 }
 
 /** What to do now, how fresh the times are, then every leg in order (web's JourneyTimeline) */
@@ -154,7 +154,7 @@ function Ride({ leg, next, baseMs, others, folded, swap, onSwap }: { swap?: bool
   }
   const ring = <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 3, borderColor: color, backgroundColor: c.surface }} />
   const stop = (s: { stopId: string; name: string }, bold = true) => (
-    <Pressable onPress={() => router.push(`/stop/${encodeURIComponent(s.stopId)}` as never)} accessibilityRole="button" style={({ pressed }) => ({ paddingVertical: bold ? SPACE.s : SPACE.xs, opacity: pressed ? 0.6 : 1 })}>
+    <Pressable onPress={() => openPage(`/stop/${encodeURIComponent(s.stopId)}`)} accessibilityRole="button" style={({ pressed }) => ({ paddingVertical: bold ? SPACE.s : SPACE.xs, opacity: pressed ? 0.6 : 1 })}>
       <Text numberOfLines={bold ? 2 : 1} style={{ color: bold ? c.label : c.secondary, ...(bold ? TYPE.row : TYPE.body), fontWeight: bold ? '600' : '400' }}>
         {breakable(s.name)}
       </Text>

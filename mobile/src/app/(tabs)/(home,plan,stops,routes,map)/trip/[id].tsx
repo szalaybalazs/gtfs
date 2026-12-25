@@ -29,7 +29,7 @@ import {
   vehicleMark,
 } from '@gone/shared/trip'
 import { useNowShown } from '@gone/shared/useTimetable'
-import { router, useLocalSearchParams, useNavigation } from 'expo-router'
+import { useLocalSearchParams, useNavigation } from 'expo-router'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native'
 import { Text } from '../../../../components/Text'
@@ -49,6 +49,7 @@ import { markFresh } from '../../../../platform'
 import { useArrived, useStaged } from '../../../../lib/useStaged'
 import { HEADED, ICON, RADIUS, SPACE, TYPE, type Colors, useColors } from '../../../../theme'
 import Struck from '../../../../components/Struck'
+import { openPage } from '../../../../lib/openPage'
 
 /** Each stop row's height; the line and the vehicle's place are worked out in it */
 const ROW = 48
@@ -340,7 +341,7 @@ function TripStopRowView({
   const link = tripStopLink(s, tripId)
   return (
     <Pressable
-      onPress={() => router.push(`/station/${encodeURIComponent(link.stationId)}${stationQuery(link)}` as never)}
+      onPress={() => openPage(`/station/${encodeURIComponent(link.stationId)}${stationQuery(link)}`)}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: ROW, paddingLeft: referenceTime != null ? 8 : 12, paddingRight: SPACE.m, backgroundColor: pressed ? c.fill : undefined })}
     >
       {referenceTime != null && (

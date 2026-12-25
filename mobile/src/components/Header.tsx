@@ -1,5 +1,5 @@
 import { hasSnow, withoutSnow } from '@gone/shared/snow'
-import { router } from 'expo-router'
+import { router, useNavigation, useRoute } from 'expo-router'
 import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { Text } from './Text'
@@ -17,6 +17,10 @@ export default function Header({ title, trailing }: { title?: string; trailing?:
   const insets = useSafeAreaInsets()
   // As a sheet over the map: no status bar above it, a handle to drag by, and an X instead of the arrow
   const sheet = useInSheet()
+  // A page opened inside the sheet goes back to the one before it
+  const navigation = useNavigation()
+  const { key } = useRoute()
+  const first = sheet && navigation.getState()?.routes[0]?.key === key
   const top = sheet ? SPACE.m : insets.top
   return (
     <View style={{ paddingTop: top, backgroundColor: c.canvas, flexDirection: 'row', alignItems: 'center', minHeight: top + TOUCH, paddingHorizontal: sheet ? SPACE.s : SPACE.xs }}>
@@ -30,9 +34,9 @@ export default function Header({ title, trailing }: { title?: string; trailing?:
         hitSlop={8}
         style={({ pressed }) => ({ padding: SPACE.s, opacity: pressed ? 0.5 : 1 })}
         accessibilityRole="button"
-        accessibilityLabel={sheet ? 'Close' : 'Back'}
+        accessibilityLabel={first ? 'Close' : 'Back'}
       >
-        {sheet ? <CloseIcon size={ICON.l} color={c.label} /> : <BackIcon size={ICON.l} color={c.label} />}
+        {first ? <CloseIcon size={ICON.l} color={c.label} /> : <BackIcon size={ICON.l} color={c.label} />}
       </Pressable>
       <Text numberOfLines={1} style={{ flex: 1, color: c.label, ...TYPE.section, fontWeight: '600', marginLeft: SPACE.xs }}>
         {snow ? withoutSnow(title!) : (title ?? '')}

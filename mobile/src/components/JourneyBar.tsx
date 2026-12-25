@@ -34,7 +34,7 @@ function Bar({ a }: { a: ActiveJourney }) {
   const insets = useSafeAreaInsets()
   const live = useLiveJourney(a.planned, useWalkKmh())!
   const now = useNow(10_000).getTime()
-  const open = usePathname() === JOURNEY_PAGE
+  const open = usePathname().startsWith(JOURNEY_PAGE)
   const { journey: j, baseMs } = live
   // Its notification has the same times (the warnings come from there, also with the app in the background)
   useEffect(() => {

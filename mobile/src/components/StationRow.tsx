@@ -4,7 +4,6 @@ import { formatDistance } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { prefetchStation } from '@gone/shared/prefetch'
 import { useQueryClient } from '@tanstack/react-query'
-import { router } from 'expo-router'
 import { memo } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from './Text'
@@ -13,6 +12,7 @@ import LineBadges from './LineBadges'
 import CategoryIcon from './CategoryIcon'
 import { categoriesOf } from './StopInfoCard'
 import Chevron from './Chevron'
+import { openPage } from '../lib/openPage'
 
 /**
  * A stop group in a list (web's StationRow): the group itself (opens the whole group's departures), with its
@@ -32,7 +32,7 @@ function StationRow({ station, distance, last }: { station: Station; distance?: 
     <View style={{ borderBottomWidth: last ? 0 : 0.5, borderBottomColor: c.separator }}>
       <Pressable
         onPressIn={prefetch}
-        onPress={() => router.push(`/station/${encodeURIComponent(station.stationId)}`)}
+        onPress={() => openPage(`/station/${encodeURIComponent(station.stationId)}`)}
         android_ripple={{ color: c.fill }}
         accessibilityRole="button"
         style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.gutter, ...ROW }}
@@ -65,7 +65,7 @@ function StationRow({ station, distance, last }: { station: Station; distance?: 
             <Pressable
               key={stop.stopId}
               onPressIn={prefetch}
-              onPress={() => router.push(`/station/${encodeURIComponent(station.stationId)}?from=${encodeURIComponent(stop.stopId)}`)}
+              onPress={() => openPage(`/station/${encodeURIComponent(station.stationId)}?from=${encodeURIComponent(stop.stopId)}`)}
               android_ripple={{ color: c.fill }}
               accessibilityRole="button"
               style={{

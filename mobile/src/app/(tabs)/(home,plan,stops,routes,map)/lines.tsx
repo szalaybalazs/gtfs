@@ -3,7 +3,7 @@ import { formatDistance } from '@gone/shared/geo'
 import { useT } from '@gone/shared/i18n'
 import { platformNote, stationLinesUrl } from '@gone/shared/routesList'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { router, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native'
 import { Text } from '../../../components/Text'
 import Header from '../../../components/Header'
@@ -13,6 +13,7 @@ import { Message, Section } from '../../../components/Screen'
 import { useGeolocation } from '../../../lib/useGeolocation'
 import { ROW, SPACE, TYPE, useColors } from '../../../theme'
 import Chevron from '../../../components/Chevron'
+import { openPage } from '../../../lib/openPage'
 
 /**
  * Several lines picked on the Routes tab (long-press), as web's LinesPage: the stop groups they have in common, all of them
@@ -95,7 +96,7 @@ function Shared({ title, items, showLines }: { title: string; items: SharedStati
       {items.map(({ station, routes, distance }, i) => (
         <Pressable
           key={station.stationId}
-          onPress={() => router.push(stationLinesUrl('/station', station.stationId, routes.map((r) => r.routeId)))}
+          onPress={() => openPage(stationLinesUrl('/station', station.stationId, routes.map((r) => r.routeId)))}
           android_ripple={{ color: c.fill }}
           style={({ pressed }) => ({
             flexDirection: 'row',

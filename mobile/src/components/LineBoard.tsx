@@ -5,7 +5,6 @@ import { dayBreak } from '@gone/shared/dayBreaks'
 import { useT } from '@gone/shared/i18n'
 import { BOARD_LINGER_S, boardCountdown, boardRowTarget, lineBoardRows } from '@gone/shared/lineBoard'
 import { Clock, useNowShown } from '@gone/shared/useTimetable'
-import { router } from 'expo-router'
 import { useRef } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from './Text'
@@ -17,6 +16,7 @@ import Chevron from './Chevron'
 import { breakable } from '../lib/breakable'
 import { DayBanner } from './Departures'
 import { useStaged } from '../lib/useStaged'
+import { openPage } from '../lib/openPage'
 
 /** Times per row on a phone: the next one big, two more beside it (web shows a fourth from 640 px) */
 const SHOWN = 3
@@ -82,7 +82,7 @@ function BoardRow({
     const params: Record<string, string> = { id: stationId, from }
     if (lines) params.lines = lines
     for (const [k, v] of Object.entries(carry ?? {})) if (v) params[k] = v
-    router.push({ pathname: '/station/[id]', params: params as { id: string } })
+    openPage({ pathname: '/station/[id]', params })
   }
   return (
     <Pressable

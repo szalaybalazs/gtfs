@@ -34,8 +34,7 @@ export default function TabStack() {
       <Stack.Screen name="active-journey" options={FULL} />
       {/* Over the map: a sheet resting at 42 % with the map
           still live above it, or pulled up to the whole page */}
-      <Stack.Screen name="sheet-station/[id]" options={OVER_MAP} />
-      <Stack.Screen name="sheet-trip/[id]" options={OVER_MAP} />
+      <Stack.Screen name="sheet-map" options={OVER_MAP} />
       {/* Every small sheet (pickers, filters…): as tall as what is in it, the page behind dimmed */}
       <Stack.Screen name="sheet" options={{ ...SHEET, sheetAllowedDetents: 'fitToContents', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* Service changes and searches: always the whole height, long or short */}

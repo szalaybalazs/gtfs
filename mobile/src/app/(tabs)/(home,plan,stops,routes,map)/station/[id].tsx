@@ -29,6 +29,7 @@ import Timetable from '../../../../components/Timetable'
 import ViewSwitch, { TimetableSwitch } from '../../../../components/ViewSwitch'
 import { markFresh } from '../../../../platform'
 import { HEADED, ICON, SPACE, TYPE, useColors } from '../../../../theme'
+import { openPage } from '../../../../lib/openPage'
 
 type Params = { id: string; from?: string; lines?: string; view?: string; arrivals?: string; trip?: string; after?: string; at?: string; earlier?: string }
 
@@ -243,7 +244,7 @@ export default function StationPage() {
                 if (params.arrivals) next.arrivals = params.arrivals
                 if (raw.after) next.after = raw.after
                 if (raw.at) next.at = raw.at
-                router.push({ pathname: '/station/[id]', params: next as { id: string } })
+                openPage({ pathname: '/station/[id]', params: next })
               }}
             />}
           </>

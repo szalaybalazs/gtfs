@@ -8,19 +8,18 @@ import { useNow } from '@gone/shared/useTimetable'
 import { Redirect, router, useFocusEffect, useNavigation } from 'expo-router'
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { BackHandler, Modal, Pressable, ScrollView, View } from 'react-native'
-import { Text } from '../../../components/Text'
+import { Text } from '../../../../components/Text'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import Header from '../../../components/Header'
-import { endStarted } from '../../../components/JourneyBar'
-import JourneyMap from '../../../components/JourneyMap'
-import JourneyTimeline from '../../../components/JourneyTimeline'
-import OtherWays from '../../../components/OtherWays'
-import { breakable } from '../../../lib/breakable'
-import { JOURNEY_PAGE, journeyPageIs } from '../../../lib/openJourney'
-import { SheetPage } from '../../../lib/sheet'
-import { RADIUS, ROW, SPACE, TYPE, useColors } from '../../../theme'
+import Header from '../../../../components/Header'
+import { endStarted } from '../../../../components/JourneyBar'
+import JourneyMap from '../../../../components/JourneyMap'
+import JourneyTimeline from '../../../../components/JourneyTimeline'
+import OtherWays from '../../../../components/OtherWays'
+import { breakable } from '../../../../lib/breakable'
+import { JOURNEY_PAGE, journeyPageIs } from '../../../../lib/openJourney'
+import { RADIUS, ROW, SPACE, TYPE, useColors } from '../../../../theme'
 
-/** The started journey, opened from its bar or its notification: a page like any other (owner: no bottom sheet on Android) */
+/** The started journey, opened from its bar or its notification: the first page of its sheet (`SheetStack`) */
 export default function ActiveJourneyScreen() {
   const a = useActiveJourney()
   // Ended, it stays drawn while the page goes
@@ -54,7 +53,8 @@ function Page({ a }: { a: ActiveJourney }) {
   useEffect(
     () =>
       journeyPageIs(() => {
-        if (!navigation.getParent()?.isFocused()) return false
+        // (this page is in the sheet's own stack, that one in the tab's)
+        if (!navigation.getParent()?.getParent()?.isFocused()) return false
         setSwap(null)
         setMapOpen(false)
         if (!navigation.isFocused()) router.dismissTo(JOURNEY_PAGE)
@@ -66,9 +66,10 @@ function Page({ a }: { a: ActiveJourney }) {
   // as if it were that tab's page (owner, 2026-12-18)
   useEffect(
     () =>
-      navigation.getParent()?.addListener('blur', () => {
-        const state = navigation.getState()
-        if (state?.routes[state.index ?? 0]?.name === 'active-journey') navigation.goBack()
+      navigation.getParent()?.getParent()?.addListener('blur', () => {
+        const tab = navigation.getParent()
+        const state = tab?.getState()
+        if (state?.routes[state.index ?? 0]?.name === 'active-journey') tab?.goBack()
       }),
     [navigation],
   )
@@ -88,7 +89,6 @@ function Page({ a }: { a: ActiveJourney }) {
     scroll.current?.scrollTo({ y: 0, animated: false })
   }, [swap])
   return (
-    <SheetPage>
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <Header title={`${clock(baseMs, j.departure)} – ${clock(baseMs, j.arrival)} · ${durationText(t, j.arrival - j.departure)}`} />
       <ScrollView ref={scroll} contentContainerStyle={{ paddingHorizontal: SPACE.gutter, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.gutter }}>
@@ -145,6 +145,5 @@ function Page({ a }: { a: ActiveJourney }) {
         </GestureHandlerRootView>
       </Modal>
     </View>
-    </SheetPage>
   )
 }

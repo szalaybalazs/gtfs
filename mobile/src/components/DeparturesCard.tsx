@@ -1,6 +1,5 @@
 import { useT } from '@gone/shared/i18n'
 import type { TripPreview } from '@gone/shared/prefetch'
-import { router } from 'expo-router'
 import type { ReactNode } from 'react'
 import { Pressable } from 'react-native'
 import { Text } from './Text'
@@ -9,11 +8,12 @@ import { SPACE, TYPE, useColors } from '../theme'
 import Departures, { LastDeparture } from './Departures'
 import { Section } from './Screen'
 import { SkeletonRows } from './Skeleton'
+import { openPage } from '../lib/openPage'
 
 /** Opens a trip as seen from this stop; its line and destination, when the row knows them, show while the trip loads */
 export const openTrip = (d: { tripId: string; serviceDate?: string | null; stopId: string } & TripPreview) => {
   rememberTrip(d.tripId, { route: d.route, headsign: d.headsign })
-  router.push(`/trip/${encodeURIComponent(d.tripId)}?date=${d.serviceDate ?? ''}&from=${encodeURIComponent(d.stopId)}`)
+  openPage(`/trip/${encodeURIComponent(d.tripId)}?date=${d.serviceDate ?? ''}&from=${encodeURIComponent(d.stopId)}`)
 }
 
 /**

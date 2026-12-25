@@ -11,7 +11,6 @@ import { useShownMarks } from '@gone/shared/shownMarks'
 import { formatTime } from '@gone/shared/time'
 import { Clock, useNowShown } from '@gone/shared/useTimetable'
 import { useQueryClient } from '@tanstack/react-query'
-import { router } from 'expo-router'
 import { memo, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { SkeletonRows } from './Skeleton'
@@ -26,6 +25,7 @@ import { MarkIcon } from './Icons'
 import { breakable } from '../lib/breakable'
 import Struck from './Struck'
 import { useStaged } from '../lib/useStaged'
+import { openPage } from '../lib/openPage'
 
 export const toneOf = (c: Colors, s: RealtimeStatus) => (s === 'onTime' ? c.live : s === 'late' ? c.late : s === 'early' ? c.early : c.label)
 
@@ -199,7 +199,7 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, reference
       onPress={() => {
         // The trip page shows this row's line and destination while it loads
         rememberTrip(d.tripId, { route: d.route, headsign: d.headsign })
-        router.push(`/trip/${encodeURIComponent(d.tripId)}?date=${d.serviceDate}&from=${encodeURIComponent(d.stopId)}`)
+        openPage(`/trip/${encodeURIComponent(d.tripId)}?date=${d.serviceDate}&from=${encodeURIComponent(d.stopId)}`)
       }}
       android_ripple={{ color: c.fill }}
       accessibilityRole="button"

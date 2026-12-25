@@ -26,6 +26,7 @@ import { TimetableSwitch } from '../../../../components/ViewSwitch'
 import { markFresh } from '../../../../platform'
 import { HEADED, ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../../../../theme'
 import Chevron from '../../../../components/Chevron'
+import { openPage } from '../../../../lib/openPage'
 
 /** One platform (web's StopPage): its lines, then departures or the combined timetable (view=timetable). */
 export default function StopPage() {
@@ -113,7 +114,7 @@ export default function StopPage() {
               <StopInfoCard name={stop.name ?? stopId} headsigns={stop.headsigns} routes={routes} updated={updated} />
               {/* The whole stop group, opened at this platform */}
               <Pressable
-                onPress={() => router.push(`/station/${encodeURIComponent(stopId)}?from=${encodeURIComponent(stopId)}`)}
+                onPress={() => openPage(`/station/${encodeURIComponent(stopId)}?from=${encodeURIComponent(stopId)}`)}
                 android_ripple={{ color: c.fill }}
                 style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.surface, borderRadius: RADIUS.card, paddingHorizontal: SPACE.gutter, ...ROW }}
               >

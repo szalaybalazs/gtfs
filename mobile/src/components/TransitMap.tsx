@@ -56,6 +56,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBasemapStyle, useDark } from '../lib/basemap'
 import Credits from './map/Credits'
 import { tripStopFeatures } from '../lib/mapFeatures'
+import { openPage } from '../lib/openPage'
 import { rememberTrip } from '../lib/tripPreview'
 import { useClearCard } from '../lib/useClearCard'
 import { useGeolocation } from '../lib/useGeolocation'
@@ -319,22 +320,22 @@ function TransitMap({
   // the card: at 42 % with the map live above it. Another tap swaps the sheet's page; back on the map, nothing is selected.
   const sheets = !onClose && !compact
   const sheetOf = (v: VehiclePosition | null | undefined, stop: StopSelection | null) =>
-    !sheets ? null : v ? (v.trip?.tripId ? tripPath(v.trip.tripId, serviceDateOf(v.tripStartDate)).replace('/trip/', '/sheet-trip/') : null) : stop ? stationPath(stop.link).replace('/station/', '/sheet-station/') : null
+    !sheets ? null : v ? (v.trip?.tripId ? tripPath(v.trip.tripId, serviceDateOf(v.tripStartDate)).replace('/trip/', '/sheet-map/trip/') : null) : stop ? stationPath(stop.link).replace('/station/', '/sheet-map/station/') : null
   const sheetPath = sheetOf(selectedVehicle, stopInfo)
   const sheetShown = useRef<string | null>(null)
   /** Its page is open (or on its way) */
   const pushed = useRef(false)
-  const navigation = useNavigation<{ push?: (page: string, params: Record<string, string>) => void }>()
+  const navigation = useNavigation<{ getState: () => { routes: { state?: { routes: unknown[] } }[] } }>()
   const openSheet = (path: string) => {
     if (sheetShown.current === path) return
     sheetShown.current = path
-    if (pushed.current) return router.replace(path as never)
-    // Straight to the page: the router would work out the address first (a tenth of a second on a weak phone)
-    const [, page, id, query] = /^\/(sheet-trip|sheet-station)\/([^?]+)\??(.*)$/.exec(path) ?? []
-    const params = Object.fromEntries(query.split('&').filter(Boolean).map((p) => p.split('=').map(decodeURIComponent)))
+    if (pushed.current) {
+      // Another one while the sheet is up: it starts over with that, whatever was opened in it
+      if ((navigation.getState().routes.at(-1)?.state?.routes.length ?? 1) > 1) router.dismissAll()
+      return router.replace(path as never)
+    }
     pushed.current = true
-    if (navigation.push) navigation.push(`${page}/[id]`, { ...params, id: decodeURIComponent(id) })
-    else router.push(path as never)
+    router.push(path as never)
   }
   useFocusEffect(
     useCallback(() => {
@@ -424,7 +425,7 @@ function TransitMap({
   // Opening a page from a full-screen map shown over another page (a trip's): close that first
   const go = (path: string) => {
     onClose?.()
-    router.push(path as never)
+    openPage(path)
   }
 
   const initial = bounds
