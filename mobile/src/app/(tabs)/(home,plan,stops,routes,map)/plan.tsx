@@ -62,8 +62,9 @@ export default function Plan() {
   }, [form.asksTo, inFront])
   // A vehicle that has reached its end is nobody's start any more
   useEffect(() => {
-    const end = vehicle && storedTrip({ tripId: vehicle.tripId, date: vehicle.serviceDate, routeId: vehicle.route.routeId })?.stops.at(-1)?.arrival
-    if (end && Date.parse(end) < now) setPlanForm({ vehicle: null, from: 'here' })
+    const last = vehicle && storedTrip({ tripId: vehicle.tripId, date: vehicle.serviceDate, routeId: vehicle.route.routeId })?.stops.at(-1)
+    // (with no live time at hand it may be running late: an hour's grace, as everywhere)
+    if (last && Date.parse(last.arrival) + (last.realtime ? 0 : 3_600_000) < now) setPlanForm({ vehicle: null, from: 'here' })
   }, [vehicle, now])
   const [timeOpen, setTimeOpen] = useState(false)
   /** The time sheet's value so far; undefined: untouched, null: "Now" */

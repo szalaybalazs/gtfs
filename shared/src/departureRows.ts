@@ -18,21 +18,19 @@ export const departureTime = (d: Departure) => new Date(d.terminates ? d.arrival
 export const departureKey = (d: Departure) => `${d.tripId}-${d.serviceDate}-${d.stopId}-${new Date(d.departure).getTime() - (d.departureDelay ?? 0) * 1000}`
 
 /**
- * What a list of these departures shows at `now`, as one text (`useNowShown`): the countdown of each (of the first `count`
- * not yet gone), and the minute for the rest (days, what is long gone).
+ * Which departures a list has at `now`, as one text (`useNowShown`): how many have left and how many have been gone for `linger`
+ * seconds, and the minute (days, what reads in hours). The countdowns are not in it: each of those looks at the clock itself, so a
+ * second going by draws one number and not a whole list (a tenth of a second on a weak phone, every second).
  */
-export function departuresShown(departures: Departure[], now: Date, { linger = LINGER_S, count = Infinity } = {}): string {
+export function departuresStanding(departures: Departure[], now: Date, linger = LINGER_S): string {
   const at = now.getTime()
-  let out = `${Math.floor(at / 60_000)}`
-  let n = 0
+  let left = 0, over = 0
   for (const d of departures) {
-    const s = (departureTime(d) - at) / 1000
-    if (s < -linger - 1) continue
-    if (n++ >= count) break
-    const { value, unit } = countdown(s)
-    out += s < 0 ? `|${Math.floor(s)}` : `|${value}${unit}`
+    const t = departureTime(d)
+    if (t < at) left++
+    if (t < at - linger * 1000) over++
   }
-  return out
+  return `${Math.floor(at / 60_000)}|${left}|${over}`
 }
 
 export type RowSide = 'top' | 'bottom'

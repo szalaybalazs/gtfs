@@ -21,7 +21,7 @@ export const MARKS: { mark: Mark; label: MessageKey }[] = [
 ]
 
 // Mynaui has circled 1 and P; the others are Mynaui's Circle with the Mynaui icon set inside it
-const ICON = { x: 7, y: 7, width: 10, height: 10, strokeWidth: 2 }
+const ICON = { x: 6, y: 6, width: 12, height: 12, strokeWidth: 2.4 }
 const inner: Partial<Record<Mark | 'bikes', ReactNode>> = {
   bikes: <Bike {...ICON} />,
   lowFloor: <Wheelchair {...ICON} />,

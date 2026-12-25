@@ -1,4 +1,5 @@
 import type { Departure, StationDetails } from '@gone/shared/api'
+import { useArrived } from '../../../../lib/useStaged'
 import { useDeparturesView } from '@gone/shared/departuresView'
 import { favoriteId, useFavorites } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
@@ -66,6 +67,7 @@ export default function StationPage() {
   const timetable = canTimetable && params.view === 'timetable'
   const { has } = useFavorites()
   const [sheet, setSheet] = useState(false)
+  const arrived = useArrived()
   // Filled only when the page itself is saved (the first option), not when one line from this platform is
   const favorite = favoriteOptions.length > 0 && has(favoriteId(favoriteOptions[0]))
 
@@ -183,7 +185,7 @@ export default function StationPage() {
 
             <AlertsBanner routeIds={model.alertRouteIds} stopIds={model.alertStopIds} />
 
-            {timetable ? (
+            {!arrived ? null : timetable ? (
               <View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s }}>
                   <Text style={{ flex: 1, color: c.label, ...TYPE.section }}>{t('departures.title')}</Text>
@@ -223,7 +225,7 @@ export default function StationPage() {
               />
             )}
 
-            <StationStops
+            {arrived && <StationStops
               station={station}
               current={from}
               showTerminus={!!arrivedOn}
@@ -240,7 +242,7 @@ export default function StationPage() {
                 if (raw.at) next.at = raw.at
                 router.push({ pathname: '/station/[id]', params: next as { id: string } })
               }}
-            />
+            />}
           </>
         )}
       </ScrollView>

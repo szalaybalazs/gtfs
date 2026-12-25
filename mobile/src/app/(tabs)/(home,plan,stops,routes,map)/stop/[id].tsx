@@ -1,3 +1,4 @@
+import { useArrived } from '../../../../lib/useStaged'
 import { gql, STOP_QUERY, type Departure, type StopDetails } from '@gone/shared/api'
 import { favoriteId, useFavorites } from '@gone/shared/favorites'
 import { useT } from '@gone/shared/i18n'
@@ -49,6 +50,7 @@ export default function StopPage() {
   const arrivedOn = params.trip || null
   const { has } = useFavorites()
   const [sheet, setSheet] = useState(false)
+  const arrived = useArrived()
   const favoriteOptions = stop ? stopFavoriteOptions(stop, stopId) : []
   // Filled only when the platform itself is saved (the first option), not when one line from it is
   const favorite = favoriteOptions.length > 0 && has(favoriteId(favoriteOptions[0]))
@@ -126,7 +128,7 @@ export default function StopPage() {
 
             {routes.length === 0 ? (
               <Message>{t('stop.noLines')}</Message>
-            ) : view === 'departures' ? (
+            ) : !arrived ? null : view === 'departures' ? (
               <DeparturesCard
                 hours
                 title={t('departures.title')}

@@ -98,14 +98,15 @@ async function fetchChunk(stops: string[]) {
   cancelledAt = now
 }
 
-function request(stops: string[]): Promise<void> {
-  if (pending) {
+/** `now`: without the batching wait (in Android's background JavaScript's timers stand still) */
+function request(stops: string[], now = false): Promise<void> {
+  if (pending && !now) {
     stops.forEach((s) => pending!.stops.add(s))
     return pending.done
   }
   const batch = { stops: new Set(stops), done: Promise.resolve() }
-  batch.done = new Promise<void>((r) => setTimeout(r, BATCH_MS)).then(async () => {
-    pending = null
+  batch.done = (now ? Promise.resolve() : new Promise<void>((r) => setTimeout(r, BATCH_MS))).then(async () => {
+    if (pending === batch) pending = null
     const now = Date.now()
     for (const [s, t] of lastAsked) {
       if (now - t > ACTIVE_MS) {
@@ -123,17 +124,17 @@ function request(stops: string[]): Promise<void> {
     await done
     for (const s of all) if (inFlight.get(s) === done) inFlight.delete(s)
   })
-  pending = batch
+  if (!now) pending = batch
   return batch.done
 }
 
 /**
  * Realtime deltas for these stops as they are now, without waiting: the last answer for each stop while it is younger than
  * `keep` (none for a stop never answered, or answered too long ago). When some stop's deltas are older than FRESH_MS a
- * request goes out (shared and batched) unless `ask` is false; `pending` settles when it has answered or failed, and the
+ * request goes out (shared and batched; 'now': at once, on its own) unless `ask` is false; `pending` settles when it has answered or failed, and the
  * caller then reads again. Departures never wait for /realtime: the schedule shows first, deltas apply when they come.
  */
-export function realtimeNow(stopIds: string[], ask = true, keep = STALE_MS): { rt: Realtime; pending: Promise<void> | null; /** when the newest of these answers came (ms) */ at: number | null; /** when the newest feed shown was sent (ms): what a page's age counts from */ updated: number | null } {
+export function realtimeNow(stopIds: string[], ask: boolean | 'now' = true, keep = STALE_MS): { rt: Realtime; pending: Promise<void> | null; /** when the newest of these answers came (ms) */ at: number | null; /** when the newest feed shown was sent (ms): what a page's age counts from */ updated: number | null } {
   const now = Date.now()
   const stops = known([...new Set(stopIds)])
   let pending: Promise<void> | null = null
@@ -143,7 +144,7 @@ export function realtimeNow(stopIds: string[], ask = true, keep = STALE_MS): { r
     if (stale.length) {
       const out = stale.filter((s) => !inFlight.has(s))
       const waits = [...new Set(stale.map((s) => inFlight.get(s)).filter((p): p is Promise<void> => !!p))]
-      if (out.length) waits.push(request(out))
+      if (out.length) waits.push(request(out, ask === 'now'))
       pending = Promise.all(waits).then(() => undefined)
     }
   }

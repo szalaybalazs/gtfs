@@ -1,7 +1,8 @@
 import type { Station } from '@gone/shared/api'
 import { useT } from '@gone/shared/i18n'
 import { stationStopsList } from '@gone/shared/stationPage'
-import { useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { useStaged } from '../lib/useStaged'
 import { Modal, Pressable, View } from 'react-native'
 import { Text } from './Text'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -71,24 +72,16 @@ export function StopDetailsCard({ stop }: { stop: { stopId: string; code?: strin
   )
 }
 
-/**
- * "Stops here" + map for a stop group (web's StationStops). `current` is highlighted; tapping a platform calls
- * `onSelect` with it (or null for "Show all"). Tapping the map opens the transit map around these stops, full screen.
- */
-export default function StationStops({
-  station,
-  current,
-  onSelect,
-  lines,
-  showTerminus = false,
-}: {
+type StopsProps = {
   station: Station
   current?: string | null
   onSelect: (stopId: string | null) => void
   lines?: string[]
   /** Also list arrival-only (terminus) platforms: when you got here on a trip, you may be standing on one */
   showTerminus?: boolean
-}) {
+}
+
+function Stops({ station, current, onSelect, lines, showTerminus = false }: StopsProps) {
   const t = useT()
   const c = useColors()
   // The full-screen map's box while it is open: these stops with some room around them, so a single stop isn't zoomed in to
@@ -105,7 +98,9 @@ export default function StationStops({
       [Math.max(...lons) + 0.001, Math.max(...lats) + 0.001],
     ])
   }
-  if (stops.length === 0) return null
+  // Down the page: after what is above it, and its map last
+  const made = useStaged(stops.length + 1, 0)
+  if (stops.length === 0 || !made) return null
   return (
     <>
       <Section
@@ -118,12 +113,12 @@ export default function StationStops({
           ) : undefined
         }
       >
-        {stops.map((stop, i) => (
+        {stops.slice(0, made).map((stop, i) => (
           <PlatformRow key={stop.stopId} stop={stop} highlighted={stop.stopId === current} onPress={() => onSelect(stop.stopId)} last={i === stops.length - 1} />
         ))}
       </Section>
       {selected && <StopDetailsCard stop={selected} />}
-      {placed.length > 0 && (
+      {placed.length > 0 && made > stops.length && (
         <Section title={t('common.map')}>
           {/* No key: one native map that refits. Making a new one on every change crashed MapLibre (quick direction swaps) */}
           <MiniMap stops={placed} current={current} height={220} onPress={openMap} hint={t('map.tapToExplore')} />
@@ -140,3 +135,18 @@ export default function StationStops({
     </>
   )
 }
+
+/**
+ * "Stops here" + map for a stop group (web's StationStops). `current` is highlighted; tapping a platform calls
+ * `onSelect` with it (or null for "Show all"). Tapping the map opens the transit map around these stops, full screen.
+ */
+export default function StationStops(props: StopsProps) {
+  // The page around it is drawn again with every answer; this only when its stops change
+  const select = useRef(props.onSelect)
+  useEffect(() => {
+    select.current = props.onSelect
+  })
+  const onSelect = useCallback((id: string | null) => select.current(id), [])
+  return <StopsMemo {...props} onSelect={onSelect} />
+}
+const StopsMemo = memo(Stops, (a, b) => a.station === b.station && a.current === b.current && a.showTerminus === b.showTerminus && a.onSelect === b.onSelect && a.lines?.join() === b.lines?.join())

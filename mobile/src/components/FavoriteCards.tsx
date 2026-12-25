@@ -1,34 +1,36 @@
 import type { Departure, RouteRef } from '@gone/shared/api'
 import { anyInEffect, useAlerts } from '@gone/shared/alerts'
 import { useRunKeys } from '@gone/shared/useRunKeys'
-import Animated, { FadeInLeft, FadeOutLeft, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
+import Animated, { FadeInLeft, FadeOutLeft, LayoutAnimationConfig } from 'react-native-reanimated'
 import { DangerIcon } from './Icons'
 import LiveIcon from './LiveIcon'
-import { departureKey, departuresShown } from '@gone/shared/departureRows'
+import { departureKey, departuresStanding } from '@gone/shared/departureRows'
 import { favoritePath, useFavoriteCard, type DepartureFavorite } from '@gone/shared/favoriteCard'
-import { favoriteRuns, LEAVE_S, MAX_TIMES, shortTime } from '@gone/shared/favoriteRuns'
+import { favoriteRuns, LEAVE_S, shortTime } from '@gone/shared/favoriteRuns'
 import { useT } from '@gone/shared/i18n'
 import { realtimeStatus } from '@gone/shared/realtimeStatus'
 import { formatTime } from '@gone/shared/time'
-import { useNowShown } from '@gone/shared/useTimetable'
+import { Clock, useNowShown } from '@gone/shared/useTimetable'
 import { router } from 'expo-router'
 import { memo, useEffect, useRef, type ReactNode } from 'react'
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { Text } from './Text'
 import { TILE_GAP, tiles } from '../lib/tiles'
 import { ICON, RADIUS, ROW, SPACE, TYPE, useColors } from '../theme'
-import RollingNumber from './RollingNumber'
+import RollingNumber, { glide } from './RollingNumber'
 import RouteBadge from './RouteBadge'
 import RouteTile from './RouteTile'
 
-const slide = LinearTransition.duration(300)
+// On one curve with the digits in them: a badge, its times and their digits all move when a width changes, and on different curves they
+// drifted apart and back
+const slide = glide
 const enter = FadeInLeft.duration(300)
 const leave = FadeOutLeft.duration(260)
 
 /** A favourite's row: [badge] 1' 5'  [badge] 7' …, in time order, side-scrolling when long (web's LineTimesRow) */
 function LineTimesRow({ departures, pending, fallback, scrolls }: { departures: Departure[]; pending: boolean; fallback: RouteRef[]; scrolls: boolean }) {
   const c = useColors()
-  const now = useNowShown((at) => departuresShown(departures, at, { linger: LEAVE_S, count: MAX_TIMES }))
+  const now = useNowShown((at) => departuresStanding(departures, at, LEAVE_S))
   const shown = useRef(new Set<string>())
   const groups = favoriteRuns(departures, now, undefined, shown.current)
   const keys = useRunKeys(groups)
@@ -50,10 +52,9 @@ function LineTimesRow({ departures, pending, fallback, scrolls }: { departures: 
           {groups.map(({ route, times }, i) => (
             <Animated.View key={keys[i]} layout={slide} entering={enter} exiting={leave} style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s }}>
               <RouteBadge route={route} fit />
-              {times.map((d) => {
-                const { text, seconds } = shortTime(d, now)
-                return <Time key={departureKey(d)} text={text} gone={seconds < 0} live={realtimeStatus(d.realtime, d.departureDelay ?? d.arrivalDelay) !== 'scheduled'} />
-              })}
+              {times.map((d) => (
+                <Time key={departureKey(d)} d={d} />
+              ))}
             </Animated.View>
           ))}
         </LayoutAnimationConfig>
@@ -62,15 +63,24 @@ function LineTimesRow({ departures, pending, fallback, scrolls }: { departures: 
   )
 }
 
-/** One of a row's times. On its own, so a row's tick draws only the times that changed */
-const Time = memo(function Time({ text, gone, live }: { text: string; gone: boolean; live: boolean }) {
+/** One of a row's times, with a clock of its own: a second draws only the numbers that change */
+const Time = memo(function Time({ d }: { d: Departure }) {
   const c = useColors()
+  const now = useNowShown((at) => shortTime(d, at).text)
+  const { text, seconds } = shortTime(d, now)
+  const gone = seconds < 0
+  const live = realtimeStatus(d.realtime, d.departureDelay ?? d.arrivalDelay) !== 'scheduled'
   return (
-    <Animated.View layout={slide} entering={enter} exiting={leave} style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-      <View style={{ opacity: gone ? 0.45 : 1 }}>
-        <RollingNumber value={text} style={{ color: c.label, ...TYPE.row, fontWeight: '600' }} />
+    <Animated.View layout={slide} entering={enter} exiting={leave}>
+      <View style={{ flexDirection: 'row', opacity: gone ? 0.45 : 1 }}>
+        {/* (gone, the live mark fades with its time: taken away it pulled the row in, and the minus sign a second later pushed it out again) */}
+        <RollingNumber
+          fromLeft
+          value={text}
+          style={{ color: c.label, ...TYPE.row, fontWeight: '600' }}
+          after={live ? <LiveIcon size={ICON.xs} color={c.secondary} style={{ alignSelf: 'flex-start', marginLeft: 2, marginTop: 2 }} /> : null}
+        />
       </View>
-      {live && !gone ? <LiveIcon size={ICON.xs} color={c.secondary} style={{ marginLeft: 2, marginTop: 2 }} /> : null}
     </Animated.View>
   )
 })
@@ -151,7 +161,9 @@ export function FavoriteCard({ fav, link = true }: { fav: DepartureFavorite; lin
   const card = useFavoriteCard(fav)
   return (
     <Card title={card.title} subtitle={card.subtitle} to={favoritePath(card.link, PAGES)} link={link} alertsFor={card.alertsFor}>
-      <LineTimesRow departures={card.departures} pending={card.pending} fallback={card.routes} scrolls={link} />
+      <Clock>
+        <LineTimesRow departures={card.departures} pending={card.pending} fallback={card.routes} scrolls={link} />
+      </Clock>
       {card.last && <Text style={{ marginTop: SPACE.xs, color: c.secondary, ...TYPE.note }}>{t('dep.last', { time: formatTime(card.last) })}</Text>}
     </Card>
   )

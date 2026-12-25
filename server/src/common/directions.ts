@@ -74,7 +74,7 @@ export const WAY_DAYS = 7;
 const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The way a BKK or HÉV line's direction is shown: the one most trips go on this service day (the next one that has any, when it
+ * The way a BKK or HÉV line's direction is shown: to where most trips go, the way most of those go, on this service day (the next one that has any, when it
  * has none), so a diversion takes over on the day it does and goes with it. Or a longer one to the same place that calls at all
  * of its stops, when it runs on two of the coming days at least: rush-hour extensions count, one night's doesn't.
  * The same rule: shared/src/schedule/routes.ts and iOS's ScheduleRoutes.swift (`usualWay`).
@@ -82,7 +82,11 @@ const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export function usualWay(ways: Way[]): Way {
   const day = Array.from({ length: WAY_DAYS }, (_, k) => k).find((k) => ways.some((w) => w.days[k] > 0));
   const count = (w: Way) => (day === undefined ? w.trips : w.days[day]);
-  const main = ways.reduce((a, b) => ((count(b) - count(a) || b.stops.length - a.stops.length || order(a.first, b.first)) > 0 ? b : a));
+  // First where most of them go, then how (H5 to Szentendre is split over nine lists of platforms)
+  const to = new Map<string | null, number>();
+  for (const w of ways) to.set(w.headsign, (to.get(w.headsign) ?? 0) + count(w));
+  const most = Math.max(...to.values());
+  const main = ways.filter((w) => to.get(w.headsign) === most).reduce((a, b) => ((count(b) - count(a) || b.stops.length - a.stops.length || order(a.first, b.first)) > 0 ? b : a));
   const covers = (w: Way) => {
     let k = 0;
     for (const s of w.stops) if (s === main.stops[k]) k++;

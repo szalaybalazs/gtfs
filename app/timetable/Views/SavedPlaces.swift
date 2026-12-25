@@ -33,7 +33,7 @@ struct SavedPlaces: View {
                     .buttonStyle(.plain)
                     .contentShape(.contextMenuPreview, Capsule())
                     .contextMenu {
-                        Button("Change address", image: "tab_pin") { saving = SavingPlace(place: s.id, go: false) }
+                        Button("Change address", image: ImageResource(name: "tab_pin", bundle: .main)) { saving = SavingPlace(place: s.id, go: false) }
                         if !s.isHome { Button("Rename", systemImage: "pencil") { naming = .rename(s) } }
                         Button("Remove", systemImage: "trash", role: .destructive) { model.remove(s.id) }
                     }

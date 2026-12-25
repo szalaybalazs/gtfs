@@ -1,4 +1,4 @@
-import { useFavorites, type Favorite } from '@gone/shared/favorites'
+import { favoritesOn, useFavorites, type Favorite } from '@gone/shared/favorites'
 import { useHomeNearby } from '@gone/shared/homeNearby'
 import { useT } from '@gone/shared/i18n'
 import { useNearbyRadius } from '@gone/shared/nearbyRadius'
@@ -7,7 +7,7 @@ import { useSchedule } from '@gone/shared/schedule/store'
 import { useNearbyStations } from '@gone/shared/useNearbyStops'
 import { useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
-import { memo, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Alert, BackHandler, Linking, Pressable, View, type ViewStyle } from 'react-native'
 import Animated, { useAnimatedRef, useAnimatedStyle, useReducedMotion, withTiming, type SharedValue } from 'react-native-reanimated'
 import { Text } from '../../../components/Text'
@@ -34,6 +34,10 @@ export default function Home() {
   const qc = useQueryClient()
   const { favorites, shown, tabs, tab, selectTab, move, remove, moveToTab, addTab, renameTab, moveTab, removeTab } = useFavorites()
   const [editing, setEditing] = useState(false)
+  // The tabs opened so far stay ready out of sight: going back to one only shows it
+  const [opened, setOpened] = useState([tab])
+  if (!opened.includes(tab)) setOpened([...opened, tab])
+  const cards = useMemo(() => opened.filter((id) => tabs.some((x) => x.id === id)).map((id) => ({ id, list: favoritesOn(favorites, tabs, id) })), [opened, favorites, tabs])
   useOpenTabByPlace(editing)
   const [nearby] = useHomeNearby()
   const [refreshing, setRefreshing] = useState(false)
@@ -147,16 +151,15 @@ export default function Home() {
             render={(f, lifted) => <EditCard fav={f} lifted={lifted} onRemove={() => askRemove(f)} onMoveToTab={tabs.length > 1 ? () => setMoving(f.id) : undefined} onEditLines={() => setLines(f.id)} />}
           />
         </View>
-      ) : (
-        <View style={{ gap: SPACE.m }}>
-          {shown.map((f, i) => (
-            <Turn key={f.id} at={i}>
-              {f.kind === 'badges' ? <LinesCard routes={f.routes} /> : <LiveCard fav={f} />}
-            </Turn>
+      ) : null}
+      {!editing && (
+        <View style={shown.length === 0 && { position: 'absolute', opacity: 0 }}>
+          {cards.map(({ id, list }) => (
+            <TabCards key={id} list={list} on={id === tab} whole={id === opened[0]} />
           ))}
         </View>
       )}
-      {nearby && <NearbyStops refreshes={refreshes} />}
+      {nearby && <Nearby refreshes={refreshes} />}
       {/* The selected tab's chip in edit mode (iOS: its menu) */}
       <PickerSheet
         visible={tabOptions}
@@ -197,8 +200,37 @@ export default function Home() {
   )
 }
 
-/** Drawn again only when it changes itself, not with the page */
+/** Drawn again only when they change themselves, not with the page */
 const LiveCard = memo(FavoriteCard)
+const LineTiles = memo(LinesCard)
+
+/**
+ * One tab's cards. Drawing them all at once held a weak phone for over a second at a tap on a tab: a tab opened for the first time gets
+ * its cards one after another (`whole`: the first tab, at the app's start, all of them), and out of sight (`on` false) it stays laid
+ * out but neither drawn nor working.
+ */
+const TabCards = memo(function TabCards({ list, on, whole }: { list: Favorite[]; on: boolean; whole: boolean }) {
+  const [made, setMade] = useState(whole ? Infinity : 1)
+  const more = on && made < list.length
+  useEffect(() => {
+    if (!more) return
+    const timer = setTimeout(() => setMade((n) => n + 1), 16)
+    return () => clearTimeout(timer)
+  }, [more, made])
+  return (
+    <View
+      pointerEvents={on ? 'auto' : 'none'}
+      importantForAccessibility={on ? 'auto' : 'no-hide-descendants'}
+      style={[{ gap: SPACE.m }, !on && { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 }]}
+    >
+      {list.slice(0, made).map((f, i) => (
+        <Turn key={f.id} at={i} on={on}>
+          {f.kind === 'badges' ? <LineTiles routes={f.routes} /> : <LiveCard fav={f} />}
+        </Turn>
+      ))}
+    </View>
+  )
+})
 
 /** How much narrower than the page's cards an edit-mode card is on each side, and the room its cell keeps for the badges */
 const EDIT_INSET = 8
@@ -248,7 +280,7 @@ function Badge({ label, onPress, style, children }: { label: string; onPress: ()
 }
 
 /** The stops around you (its own component: with the setting off, Home doesn't look for them), as web's NearbyList */
-function NearbyStops({ refreshes }: { refreshes: number }) {
+const Nearby = memo(function NearbyStops({ refreshes }: { refreshes: number }) {
   const t = useT()
   const c = useColors()
   const [radius] = useNearbyRadius()
@@ -323,4 +355,4 @@ function NearbyStops({ refreshes }: { refreshes: number }) {
       )}
     </Section>
   )
-}
+})

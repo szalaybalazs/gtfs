@@ -81,13 +81,15 @@ export function keepProgress(of: PlannedJourney, journey: Journey) {
   latest = journey
   write(active)
 }
+/** The started journey as it was last known */
+export const journeyNow = () => latest ?? active?.planned.journey ?? null
 /** A look from outside the screen (Android's notification, in the background): the newest times, laid over the last ones */
 export async function lookAtActive(walkKmh: number): Promise<{ baseMs: number; journey: Journey } | null> {
   const a = activeJourney()
   if (!a) return null
   const now = () => latest ?? a.planned.journey
   const stops = stopsOf([{ ...a.planned, journey: now() }])
-  await realtimeNow(stops).pending
+  await realtimeNow(stops, 'now').pending
   if (active !== a) return null
   keepProgress(a.planned, updatedJourney(now(), a.planned.baseMs, walkKmh, realtimeNow(stops, false, KEEP_MS).rt))
   return { baseMs: a.planned.baseMs, journey: now() }

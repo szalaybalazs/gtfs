@@ -62,6 +62,18 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
 - Type-check: `npx tsc --noEmit` (also covers the shared files it imports).
 - Local servers (Metro only, ignored in release builds): `EXPO_PUBLIC_API_URL=http://127.0.0.1:4010` and/or
   `EXPO_PUBLIC_ORIGIN=http://127.0.0.1:4002` (schedule files) before `npx expo start`, with `adb reverse` for each port.
+- **The test phone (Xiaomi Redmi 9A, Android 10 / MIUI 12, 720×1600), usually plugged in by USB.** It is slow (32-bit, 2 GB): what is quick here is
+  quick anywhere. `adb devices` shows it. It is also somebody's phone: never delete or open personal data, uninstall the app (its favourites go with
+  it) or change system settings. A system update only with the owner's explicit permission for it.
+  - Wake it: `adb shell input keyevent 224; adb shell wm dismiss-keyguard` (it has no PIN).
+  - Install a build: `sh scripts/release.sh build`, then `adb install -r android/app/build/outputs/apk/release/app-release.apk` (data stays). Right after
+    an install it is much slower for a minute; `input tap` itself takes about 0.7 s to land.
+  - Open the app: `adb shell monkey -p com.actegon.budapestgone -c android.intent.category.LAUNCHER 1`. Its language is Portuguese. The tabs are at
+    y 1421: x 72 Home, 216 Stops, 360 Lines, 504 Map, 648 Plan.
+  - **Before tapping by position, check that the app is in front** (`adb shell dumpsys activity activities | grep mResumedActivity`): after a crash the
+    same taps land on the home screen's apps.
+  - `uiautomator dump` doesn't see into the app's bottom sheets: use screenshots there. Slow or odd motion: `adb shell screenrecord`.
+  - **When done:** remove what you added (places, favourites), then Home and screen off: `adb shell input keyevent 3; adb shell input keyevent 223`.
 - `INSTALL_FAILED_USER_RESTRICTED` on the Xiaomi: MIUI's window (`AdbInstallActivity`) was refused, covered (Home pressed) or closed
   itself; `adb logcat -b events | grep AdbInstall` tells which. Its "Install via USB" list (Security app) has a switch per app.
 - A phone with the released app can't take a debug build over it (other signing key); don't uninstall it (favourites).
@@ -106,6 +118,12 @@ Before using an Expo or React Native API, read the SDK 58 docs (`https://docs.ex
   badges drawn as bitmaps). Not yet seen on a device (2026-12-18).
 
 ## Traps
+- **What is slow on a weak phone (measured on the Redmi 9A, 2026-12-25):** making and updating views, not our own code. A view costs 1 to 2 ms, an
+  animated one more, and a list row 10 to 20. So: a page comes in with its header first (`useArrived`), long lists in stages (`useStaged`); a countdown
+  has a clock of its own (`useNowShown` in a `Clock`), never one `now` handed down a list; icons on list rows are `Picture` (one view), not SVG (four);
+  a full sheet slides up with its title and fills after; Home's opened tabs stay made, out of sight (`TabCards`).
+- `modules/rolling-number/` (Kotlin) draws a rolling number whole: digits, stagger, scale and fade in one view, one frame clock for all of them. Its size is
+  an invisible text's under it (`RollingNumber.tsx`), which keeps the room of a digit that is going until it has rolled out.
 - Hermes has no `Intl.PluralRules` (shared i18n falls back to "one is 1", right for en/hu/pt). `Intl.DateTimeFormat` with
   `timeZone` works (checked with the device in another zone).
 - One `react-native-worklets` version for the whole workspace (`overrides` in pnpm-workspace.yaml): Reanimated fails at

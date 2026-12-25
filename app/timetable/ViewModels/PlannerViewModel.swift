@@ -176,7 +176,8 @@ final class PlannerViewModel {
         planned = key(walkKmh)
         guard from != nil, to != nil else { state = .idle; journeys = []; first = []; later = []; return }
         // A vehicle that has reached its end is nobody's start any more (the form is kept for the app's life)
-        if let v = from?.vehicle, let end = await ScheduleStore.shared.trip(v.target)?.stops.last?.arrival, end < Date() {
+        // (with no live time at hand it may be running late: an hour's grace, as everywhere)
+        if let v = from?.vehicle, let last = await ScheduleStore.shared.trip(v.target)?.stops.last, last.arrival.addingTimeInterval(last.realtime ? 0 : 3600) < Date() {
             if from?.vehicle == v { from = .here }
             return
         }
@@ -306,6 +307,8 @@ final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
     private let completer = MKLocalSearchCompleter()
     /// Nothing found: the last results go only if it stays so (between two letters the list would collapse and come back)
     private var emptying: Task<Void, Never>?
+    /// The text last searched for
+    private var asked: String?
 
     override init() {
         super.init()
@@ -318,7 +321,12 @@ final class AddressSearch: NSObject, MKLocalSearchCompleterDelegate {
 
     func search(_ text: String) {
         let q = text.trimmingCharacters(in: .whitespaces)
-        if q.count < 3 { completer.cancel(); emptying?.cancel(); results = []; waiting = false; failed = false } else if completer.queryFragment != q {
+        if q.count < 3 { completer.cancel(); asked = nil; emptying?.cancel(); results = []; waiting = false; failed = false } else if asked != q {
+            asked = q
+            // (a list about to go for the last text waits for this one's answer)
+            emptying?.cancel()
+            // The same text again after a cancel (typed, deleted, typed): the completer only looks when it changes
+            if completer.queryFragment == q { completer.queryFragment = "" }
             completer.queryFragment = q
             waiting = results.isEmpty && !failed
         }

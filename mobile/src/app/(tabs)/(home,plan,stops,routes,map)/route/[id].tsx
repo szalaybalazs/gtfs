@@ -1,4 +1,5 @@
 import type { RouteFlags } from '@gone/shared/api'
+import { useArrived } from '../../../../lib/useStaged'
 import { favoriteId, useFavorites, type FavoriteDraft } from '@gone/shared/favorites'
 import { formatDistance, hex } from '@gone/shared/geo'
 import { useT, type MessageKey } from '@gone/shared/i18n'
@@ -72,6 +73,7 @@ export default function RoutePage() {
   const { has } = useFavorites()
   useEffect(() => recordVisit(`route:${routeId}`), [routeId])
   const [sheet, setSheet] = useState(false)
+  const arrived = useArrived()
   const [refreshing, setRefreshing] = useState(false)
 
   // From the stored schedule at once (offline too), the API's answer when it comes
@@ -228,7 +230,7 @@ export default function RoutePage() {
 
         {route && <AlertsBanner routeIds={[routeId]} stopIds={[]} />}
 
-        {route && stop && (
+        {route && stop && arrived && (
           <View style={{ gap: SPACE.s }}>
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
               <TimetableSwitch value={view} onChange={(v) => setParam({ view: v === 'timetable' ? v : null })} />
@@ -257,7 +259,7 @@ export default function RoutePage() {
         )}
 
         {/* The stop group's platforms: tapping one opens it; "Show all" opens the whole group */}
-        {station && stop && (
+        {station && stop && arrived && (
           <StationStops
             station={station}
             current={stop.stopId}

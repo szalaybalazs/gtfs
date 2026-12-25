@@ -1,7 +1,7 @@
 import LiveIcon from './LiveIcon'
 import type { Departure } from '@gone/shared/api'
 import { hoursAndMinutes, isSparse } from '@gone/shared/countdown'
-import { departureReading, departuresShown, departureTime, sameReading, useDepartureRows } from '@gone/shared/departureRows'
+import { departureReading, departuresStanding, departureTime, useDepartureRows } from '@gone/shared/departureRows'
 import { dayBreaks, dayBreakTitle, type DayBreak } from '@gone/shared/dayBreaks'
 import { intlLocale, useT } from '@gone/shared/i18n'
 import { LINGER_S } from '@gone/shared/lookAhead'
@@ -9,13 +9,13 @@ import { prefetchTrip } from '@gone/shared/prefetch'
 import { realtimeStatus, statusLabel, type RealtimeStatus } from '@gone/shared/realtimeStatus'
 import { useShownMarks } from '@gone/shared/shownMarks'
 import { formatTime } from '@gone/shared/time'
-import { useNowShown } from '@gone/shared/useTimetable'
+import { Clock, useNowShown } from '@gone/shared/useTimetable'
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { memo, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 import { Text } from './Text'
-import Animated, { FadeIn, FadeInDown, FadeInUp, FadeOutUp, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
+import Animated, { FadeInDown, FadeInUp, FadeOutUp, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated'
 import { rememberTrip } from '../lib/tripPreview'
 import { ICON, RADIUS, ROW, SPACE, TYPE, type Colors, useColors } from '../theme'
 import RollingNumber from './RollingNumber'
@@ -24,6 +24,7 @@ import Chevron from './Chevron'
 import { MarkIcon } from './Icons'
 import { breakable } from '../lib/breakable'
 import Struck from './Struck'
+import { useStaged } from '../lib/useStaged'
 
 export const toneOf = (c: Colors, s: RealtimeStatus) => (s === 'onTime' ? c.live : s === 'late' ? c.late : s === 'early' ? c.early : c.label)
 
@@ -38,7 +39,15 @@ const fromBottom = FadeInUp.duration(350)
  * Tapping opens the trip. Departed rows count -1, -2… for `linger` seconds, then leave; rows that weren't there before
  * slide in (from the top when earlier ones load).
  */
-export default function Departures({
+export default function Departures(props: Parameters<typeof List>[0]) {
+  return (
+    <Clock>
+      <List {...props} />
+    </Clock>
+  )
+}
+
+function List({
   departures,
   isPending,
   error,
@@ -80,7 +89,7 @@ export default function Departures({
 }) {
   const t = useT()
   const c = useColors()
-  const live = useNowShown((at) => departuresShown(departures, at, { linger }))
+  const live = useNowShown((at) => departuresStanding(departures, at, linger))
   const now = reference ?? live
   // Which rows stay after leaving, which are new and from which side they come: shared departureRows.ts
   const { rows, keys, enter } = useDepartureRows(departures, now, { includePast, show, linger })
@@ -89,6 +98,8 @@ export default function Departures({
   const breaks = dayBreaks(rows.map((d) => new Date(departureTime(d))), now, live)
   const sparse = !!hours && isSparse(rows.map(departureTime), now.getTime())
   const nextDay = hours ? breaks.findIndex(Boolean) : -1
+
+  const made = useStaged(rows.length, 7), whole = made >= rows.length
 
   let body: ReactNode
   if (isPending) body = <ActivityIndicator style={{ padding: SPACE.xl }} color={c.secondary} />
@@ -109,16 +120,16 @@ export default function Departures({
       // The first rows appear in place; only later changes animate
       <LayoutAnimationConfig skipEntering skipExiting>
         <View>
-          {rows.map((d, i) => (
+          {rows.slice(0, made).map((d, i) => (
             <Animated.View
               key={keys[i]}
               layout={close}
               // A new row above the ones that were there came from "Earlier", below them from later
-              entering={enter[i] === 'top' ? fromTop : enter[i] === 'bottom' ? fromBottom : FadeIn}
+              entering={enter[i] === 'top' ? fromTop : enter[i] === 'bottom' ? fromBottom : undefined}
               exiting={leave}
             >
               {breaks[i] && <DayBanner dayBreak={breaks[i]} />}
-              <DepartureRow departure={d} now={now} last={i === rows.length - 1 || !!breaks[i + 1]} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} linger={linger} hours={sparse || (nextDay >= 0 && i >= nextDay) || departureTime(d) - now.getTime() >= 86_400_000} />
+              <DepartureRow departure={d} reference={reference} last={i === rows.length - 1 || !!breaks[i + 1]} fixed={!!reference} mine={!!highlightTrip && d.tripId === highlightTrip} linger={linger} hours={sparse || (nextDay >= 0 && i >= nextDay) || departureTime(d) - now.getTime() >= 86_400_000} />
             </Animated.View>
           ))}
         </View>
@@ -128,8 +139,8 @@ export default function Departures({
     <View>
       {toolbar}
       {body}
-      {!isPending && <LastDeparture at={last} />}
-      {!isPending && rows.length > 0 && footer}
+      {!isPending && whole && <LastDeparture at={last} />}
+      {!isPending && whole && rows.length > 0 && footer}
     </View>
   )
 }
@@ -158,15 +169,15 @@ export function LastDeparture({ at }: { at?: Date | null }) {
   )
 }
 
-type RowProps = { departure: Departure; now: Date; last?: boolean; fixed?: boolean; mine?: boolean; hours?: boolean; linger?: number }
+type RowProps = { departure: Departure; /** Count from this time, not the clock */ reference?: Date | null; last?: boolean; fixed?: boolean; mine?: boolean; hours?: boolean; linger?: number }
 
-// The clock ticks every second; a row is drawn again only when what it shows changes
+// A list is drawn again when a row leaves; the others needn't be. Time changes a row only through its own clocks
 const sameRow = (a: RowProps, b: RowProps) => {
   if (a.departure !== b.departure || a.last !== b.last || a.fixed !== b.fixed || a.mine !== b.mine || a.hours !== b.hours || a.linger !== b.linger) return false
-  return sameReading(departureReading(a.departure, a.now, a), departureReading(b.departure, b.now, b))
+  return a.reference?.getTime() === b.reference?.getTime()
 }
 
-export const DepartureRow = memo(function DepartureRow({ departure: d, now, last, fixed = false, mine, hours, linger = LINGER_S }: RowProps) {
+export const DepartureRow = memo(function DepartureRow({ departure: d, reference, last, fixed = false, mine, hours, linger = LINGER_S }: RowProps) {
   const t = useT()
   const c = useColors()
   const qc = useQueryClient()
@@ -175,8 +186,11 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
   const time = new Date(d.terminates ? d.arrival : d.departure)
   const delay = d.departureDelay ?? d.arrivalDelay
   const status = realtimeStatus(d.realtime, delay)
-  const { value, unit, justLeft, left, last: still } = departureReading(d, now, { fixed, linger })
-  const far = hours ? hoursAndMinutes((time.getTime() - now.getTime()) / 1000, t, now.getTime()) : null
+  const faded = (at: Date) => {
+    const r = departureReading(d, reference ?? at, { fixed, linger })
+    return r.justLeft || r.left
+  }
+  const gone = faded(useNowShown((at) => String(faded(at))))
   const tone = toneOf(c, status)
   return (
     <Pressable
@@ -199,7 +213,7 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
         borderBottomColor: c.separator,
       })}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s, flex: 1, opacity: justLeft || left ? 0.45 : 1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.s, flex: 1, opacity: gone ? 0.45 : 1 }}>
         {d.route && <RouteBadge route={d.route} />}
         <View style={{ flex: 1, minWidth: 0 }}>
           {mine && <Text style={{ color: c.accent, ...TYPE.note, fontWeight: '600', textTransform: 'uppercase' }}>{t('departures.yourTrip')}</Text>}
@@ -233,11 +247,29 @@ export const DepartureRow = memo(function DepartureRow({ departure: d, now, last
             14 px gutter on its right that holds the live mark, so live and scheduled numbers line up; the chevron follows at once */}
         <View style={{ alignItems: 'flex-end', minWidth: 56, paddingRight: SPACE.m }}>
           {status !== 'scheduled' && <LiveIcon size={ICON.xs} color={c.secondary} style={{ position: 'absolute', top: 0, right: 0 }} />}
-          <RollingNumber value={far?.value ?? value} still={still} style={{ color: left ? c.secondary : c.label, ...TYPE.title }} />
-          <Text style={{ color: c.secondary, ...TYPE.tag, fontWeight: '500' }}>{far ? far.under : t(unit)}</Text>
+          <Countdown d={d} reference={reference} fixed={fixed} hours={hours} linger={linger} />
         </View>
       </View>
       <Chevron />
     </Pressable>
   )
 }, sameRow)
+
+/** A row's big number and its unit, with a clock of their own: a second draws this and not the row */
+function Countdown({ d, reference, fixed, hours, linger }: { d: Departure; reference?: Date | null; fixed: boolean; hours?: boolean; linger: number }) {
+  const t = useT()
+  const c = useColors()
+  const read = (at: Date) => {
+    const now = reference ?? at
+    const r = departureReading(d, now, { fixed, linger })
+    const far = hours ? hoursAndMinutes((departureTime(d) - now.getTime()) / 1000, t, now.getTime()) : null
+    return { value: far?.value ?? r.value, under: far ? far.under : t(r.unit), left: r.left, still: r.last }
+  }
+  const { value, under, left, still } = read(useNowShown((at) => Object.values(read(at)).join('|')))
+  return (
+    <>
+      <RollingNumber value={value} still={still} style={{ color: left ? c.secondary : c.label, ...TYPE.title }} />
+      <Text style={{ color: c.secondary, ...TYPE.tag, fontWeight: '500' }}>{under}</Text>
+    </>
+  )
+}

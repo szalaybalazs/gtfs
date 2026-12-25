@@ -1,7 +1,8 @@
 import type { Mark } from '@gone/shared/shownMarks'
 import { memo } from 'react'
-import type { StyleProp, ViewStyle } from 'react-native'
+import { Image, type ImageStyle, type StyleProp, type ViewStyle } from 'react-native'
 import { parse, SvgAst, type JsxAST, type SvgProps } from 'react-native-svg'
+import { ICON_IMAGE } from './iconImages'
 import { ICON_XML, MARK_XML } from './iconXml'
 
 const parsed = new Map<string, JsxAST | null>()
@@ -30,6 +31,23 @@ export const Icon = memo(function Icon({ name, size = 24, color, style, label }:
       accessible={!!label}
       accessibilityLabel={label}
       accessibilityElementsHidden={!label}
+      importantForAccessibility={label ? 'yes' : 'no-hide-descendants'}
+    />
+  )
+})
+
+/**
+ * An icon that stands on every row of a list, as a tinted picture: one view, where a drawing is four (a stop's page has seventy of these,
+ * and they were a quarter of the work of opening it). Only the sizes in iconImages.ts.
+ */
+export const Picture = memo(function Picture({ name, size, color, style, label }: { name: keyof typeof ICON_IMAGE; size: number; color: string; style?: StyleProp<ImageStyle>; label?: string }) {
+  return (
+    <Image
+      source={ICON_IMAGE[name]}
+      fadeDuration={0}
+      style={[{ width: size, height: size, tintColor: color }, style]}
+      accessible={!!label}
+      accessibilityLabel={label}
       importantForAccessibility={label ? 'yes' : 'no-hide-descendants'}
     />
   )
@@ -83,5 +101,6 @@ export const StarIcon = ({ filled, ...p }: IconProps & { filled?: boolean }) => 
 
 /** One of BKK's legend marks (front door, replacement, accessible, on request, circular, bikes), as web's MarkIcon */
 export const MarkIcon = memo(function MarkIcon({ mark, size = 16, color, style, label }: IconProps & { mark: Mark | 'bikes' }) {
+  if (size === 16) return <Picture name={`${mark}16`} size={size} color={color} style={style as StyleProp<ImageStyle>} label={label} />
   return <Drawing xml={MARK_XML[mark]} width={size} height={size} color={color} style={style} accessibilityLabel={label} />
 })

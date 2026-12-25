@@ -85,7 +85,7 @@ export const TOUCH = 48
 export const TAB_BAR = 64
 /** Every tappable row's height */
 export const ROW = { paddingVertical: SPACE.s, minHeight: TOUCH } as const
-export const ICON = { xs: 12, s: 16, m: 20, l: 24 }
+export const ICON = { xs: 12, s: 16, m: 20, l: 24 } as const
 
 /** The edge of a black badge that stands on the dark theme's black page, where it would not be seen; nowhere else */
 export function useCanvasEdge(colour: string | null | undefined, onCanvas: boolean | undefined) {

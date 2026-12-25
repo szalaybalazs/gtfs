@@ -441,11 +441,11 @@ actor ScheduleStore {
             let all = Array(stops), fresh = FreshRequest.on, asked = Task { await fetchFresh(all, fresh: fresh) }
             // (the first plan from a vehicle doesn't wait longer for them than this: it is made again with them)
             if aboard != nil, seen.isEmpty {
-                await withTaskGroup(of: Void.self) { g in
-                    g.addTask { await asked.value }
-                    g.addTask { try? await Task.sleep(for: .seconds(2.5)) }
-                    await g.next()
-                    g.cancelAll()
+                // (not a task group: that waits for both)
+                await withCheckedContinuation { (go: CheckedContinuation<Void, Never>) in
+                    let once = OnceFlag()
+                    Task { await asked.value; if await once.take() { go.resume() } }
+                    Task { try? await Task.sleep(for: .seconds(2.5)); if await once.take() { go.resume() } }
                 }
             } else { await asked.value }
         }
@@ -783,4 +783,10 @@ actor ScheduleStore {
         lastCheck = nil
         await refreshIfNeeded(force: true)
     }
+}
+
+/// The first to come goes on
+private actor OnceFlag {
+    private var taken = false
+    func take() -> Bool { defer { taken = true }; return !taken }
 }

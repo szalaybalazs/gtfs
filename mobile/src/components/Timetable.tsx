@@ -1,3 +1,4 @@
+import { useStaged } from '../lib/useStaged'
 import { useT } from '@gone/shared/i18n'
 import type { TimetableChip, TimetableSource } from '@gone/shared/schedule/timetable'
 import { hasSnow } from '@gone/shared/snow'
@@ -33,6 +34,7 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
   // Which day, "Earlier", "Full day", the entries by day and hour, and each line's colour: shared timetableView.ts
   const { now, today, day, dayLabel, days, pick, earlier, toggleEarlier, fullDay, toggleFullDay, canShowFullDay, entries, pending, failed, retry, sections, empty, cell, variant, underline, legend } = useTimetableView(lines)
   const [menu, setMenu] = useState(false)
+  const made = useStaged(sections.reduce((n, x) => n + x.hours.length, 0), 6, 2)
   const tint = (shortName: string | null | undefined) => {
     const v = variant(shortName)
     // Past the palette the colours repeat: bold minutes tell those lines apart
@@ -108,7 +110,7 @@ export default function Timetable({ lines }: { lines: TimetableSource[] }) {
                 <View key={s.day} style={{ borderTopWidth: si || sections[0].hours.length === 0 ? 0.5 : 0, borderTopColor: c.separator }}>
                   {/* The shown day is named by the header; a following one by its own row */}
                   {s.day !== day && note(dayLabel(s.day), true)}
-                  {s.hours.map(({ hour, chips }, i) => (
+                  {s.hours.slice(0, Math.max(0, si ? made - sections[0].hours.length : made)).map(({ hour, chips }, i) => (
                     <View key={hour} style={{ flexDirection: 'row', borderTopWidth: i || s.day !== day ? 0.5 : 0, borderTopColor: c.separator }}>
                       <View style={{ width: 40, backgroundColor: c.fill, alignItems: 'center', paddingVertical: SPACE.xs }}>
                         <Text style={{ color: c.label, ...TYPE.row, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{hour}</Text>

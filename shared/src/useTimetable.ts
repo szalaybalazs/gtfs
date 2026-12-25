@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useActive } from './platform'
 import { gql, TIMETABLE_QUERY, type Timetable } from './api'
 
@@ -34,26 +34,63 @@ function everySecond(look: () => void) {
   }
 }
 
+/** Whether the page of a list's countdowns is in front, told to them without drawing them again (`Clock`) */
+type Front = { active: boolean; told: Set<() => void> }
+const FrontContext = createContext<Front | null>(null)
+
 /**
- * The time now, for a list of countdowns: looked at every second, but the component is only drawn again when what it shows
+ * Around a list of countdowns: they stop and go on with its page. Each asking by itself, a page that was covered drew every one of its
+ * rows again, just as the next page was being made.
+ */
+export function Clock({ children }: { children: ReactNode }) {
+  const active = useActive()
+  const [front] = useState<Front>(() => ({ active, told: new Set() }))
+  useEffect(() => {
+    front.active = active
+    front.told.forEach((l) => l())
+  }, [front, active])
+  return createElement(FrontContext.Provider, { value: front }, children)
+}
+
+/**
+ * The time now, for a countdown or a list of them: looked at every second, but the component is only drawn again when what it shows
  * (`shows`, any text that differs when the picture does) has changed.
  */
 export function useNowShown(shows: (now: Date) => string) {
   const [, draw] = useState(0)
-  const active = useActive()
+  const front = useContext(FrontContext)
+  // (a component is inside a `Clock` for its whole life or never, so it always calls the same hooks)
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const active = front ? null : useActive()
   const now = new Date()
   const drawn = useRef({ shows, text: '' })
   useEffect(() => {
     drawn.current = { shows, text: shows(now) }
   })
   useEffect(() => {
-    if (!active) return
-    draw((n) => n + 1)
-    return everySecond(() => {
+    const look = () => {
       const { shows, text } = drawn.current
       if (shows(new Date()) !== text) draw((n) => n + 1)
-    })
-  }, [active])
+    }
+    let stop: (() => void) | undefined
+    const follow = () => {
+      const on = front ? front.active : active
+      if (!on) {
+        stop?.()
+        stop = undefined
+      } else if (!stop) {
+        // At once too (back on a page that was covered), but not for nothing: every list used to be drawn twice as it appeared
+        look()
+        stop = everySecond(look)
+      }
+    }
+    follow()
+    front?.told.add(follow)
+    return () => {
+      front?.told.delete(follow)
+      stop?.()
+    }
+  }, [front, active])
   return now
 }
 

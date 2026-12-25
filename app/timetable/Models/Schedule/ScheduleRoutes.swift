@@ -55,13 +55,17 @@ extension ScheduleEngine {
 
     private static func before(_ a: String, _ b: String) -> Bool { a.utf8.lexicographicallyPrecedes(b.utf8) }
 
-    /// The way a direction is shown: the one most trips go on this service day (the next one that has any, when it has none), so a
+    /// The way a direction is shown: to where most trips go, the way most of those go, on this service day (the next one that has any, when it has none), so a
     /// diversion takes over on the day it does and goes with it. Or a longer one to the same place that calls at all of its stops,
     /// when it runs on two of the coming days at least: rush-hour extensions count, one night's doesn't. As shared's `usualWay`.
     private static func usualWay(_ ways: [Way]) -> Way {
         let day = (0..<wayDays).first { k in ways.contains { $0.days[k] > 0 } }
         func count(_ w: Way) -> Int { day.map { w.days[$0] } ?? w.trips }
-        let main = ways.dropFirst().reduce(ways[0]) { a, b in
+        // First where most of them go, then how (H5 to Szentendre is split over nine lists of platforms)
+        var to: [String?: Int] = [:]
+        for w in ways { to[w.headsign, default: 0] += count(w) }
+        let most = to.values.max() ?? 0, there = ways.filter { to[$0.headsign] == most }
+        let main = there.dropFirst().reduce(there[0]) { a, b in
             count(a) != count(b) ? (count(b) > count(a) ? b : a)
                 : a.stops.count != b.stops.count ? (b.stops.count > a.stops.count ? b : a) : before(b.first, a.first) ? b : a
         }

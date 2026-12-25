@@ -16,6 +16,9 @@ export const stationKey = (id: string) => ['station', id] as const
 
 /** A stop group some list already loaded (nearby, all stops, map, search), if any. */
 export function findCachedStation(qc: QueryClient, id: string): Station | undefined {
+  // The stored stops have nearly all of them: looking through everything loaded so far held up the page by as much as drawing it
+  const stored = snapshotStation(id)
+  if (stored) return stored
   let found: Station | undefined
   const visit = (v: unknown, depth: number) => {
     if (found || depth > 5 || v == null || typeof v !== 'object') return

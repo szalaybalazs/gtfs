@@ -102,7 +102,7 @@ function RefreshedAge({ seconds }: { seconds: number }) {
   return (
     <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs }}>
       <Drawing xml={AGE_CLOCK} width={14} height={14} color={color} />
-      <RollingNumber value={s < 60 ? t('short.seconds', { n: s }) : t('short.minutes', { n: Math.floor(s / 60) })} style={{ color, ...TYPE.body }} />
+      <RollingNumber fromLeft value={s < 60 ? t('short.seconds', { n: s }) : t('short.minutes', { n: Math.floor(s / 60) })} style={{ color, ...TYPE.body }} />
     </View>
   )
 }

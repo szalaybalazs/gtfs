@@ -17,9 +17,10 @@ const EVERY_MS = 32
 /**
  * One of a list of things that each work when their page comes to the front or leaves it: they do so one after another (`at`: its
  * place), with room for a tap between them. All of Home's cards together took a weak phone over a second at every return to it.
+ * `on`: false for those kept ready out of sight (Home's other tabs), which don't work at all.
  */
-export function Turn({ at, children }: { at: number; children: ReactNode }) {
-  const focused = useIsFocused()
+export function Turn({ at, on = true, children }: { at: number; on?: boolean; children: ReactNode }) {
+  const focused = useIsFocused() && on
   const [active, setActive] = useState(focused)
   useEffect(() => {
     if (focused === active) return

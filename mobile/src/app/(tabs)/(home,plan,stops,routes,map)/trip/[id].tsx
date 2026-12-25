@@ -47,6 +47,7 @@ import VehicleInfoCard, { DelayStatus } from '../../../../components/VehicleInfo
 import RouteBadge from '../../../../components/RouteBadge'
 import { tripPreview } from '../../../../lib/tripPreview'
 import { markFresh } from '../../../../platform'
+import { useArrived, useStaged } from '../../../../lib/useStaged'
 import { ICON, RADIUS, SPACE, TYPE, useColors, type Colors } from '../../../../theme'
 import Struck from '../../../../components/Struck'
 
@@ -82,17 +83,27 @@ export default function TripScreen() {
   const [mapNear, setMapNear] = useState(false)
   const mapTop = useRef(Infinity)
   const { height: screen } = useWindowDimensions()
-  const scrolled = (y: number) => !mapNear && y + screen * 1.5 > mapTop.current && setMapNear(true)
+  /** Every stop has its row: until then the page is short and its map seems near */
+  const rowsMade = useRef(false)
+  const scrolled = (y: number) => !mapNear && rowsMade.current && y + screen * 1.5 > mapTop.current && setMapNear(true)
   const [refreshing, setRefreshing] = useState(false)
 
   // The tapped row's line also finds the trip in the stored schedule at once (kept: the preview itself may be dropped later)
   const preview = useMemo(() => tripPreview(tripId), [tripId])
   // From the stored schedule at once (offline too), the API's answer when it comes
   const { query, trip } = useTrip({ tripId, date, routeId: preview?.route?.routeId, stopId: from })
-  const { path } = useTripPath(trip, tripId, date)
+  // (its way is for the map and the length above it, down the page: working it out from the stored shapes takes a weak phone most of a second)
+  const { path } = useTripPath(mapNear ? trip : null, tripId, date)
   const route = trip?.route
   const color = hex(route?.color, '#6b7280')
   const stops = useMemo(() => trip?.stops ?? [], [trip])
+  const arrived = useArrived()
+  const madeRows = useStaged(stops.length, 6)
+  useEffect(() => {
+    rowsMade.current = stops.length > 0 && madeRows >= stops.length
+    if (rowsMade.current) scrolled(0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [madeRows, stops.length])
 
   // Looked at every second, drawn when a stop is passed, the vehicle has moved a dp or the minute has turned
   const fix = useRef<number | null>(null)
@@ -189,7 +200,7 @@ export default function TripScreen() {
         onScroll={(e) => scrolled(e.nativeEvent.contentOffset.y)}
         scrollEventThrottle={100}
       >
-        {query.isPending && !trip && <TripSkeleton c={c} preview={preview} />}
+        {((query.isPending && !trip) || (trip && !arrived)) && <TripSkeleton c={c} preview={preview} />}
         {query.isError && !trip && (
           <Pressable onPress={() => query.refetch()} style={{ padding: SPACE.xl }}>
             <Text style={{ textAlign: 'center', color: c.secondary, ...TYPE.body }}>
@@ -199,7 +210,7 @@ export default function TripScreen() {
         )}
         {query.data && !trip && <Text style={{ padding: SPACE.xl, textAlign: 'center', color: c.secondary, ...TYPE.body }}>{t('trip.gone')}</Text>}
 
-        {trip && (
+        {trip && arrived && (
           <>
             <VehicleInfoCard
               route={route}
@@ -228,7 +239,7 @@ export default function TripScreen() {
             <View>
               <Text style={{ paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s, color: c.label, ...TYPE.section }}>{t('common.stops')}</Text>
               <View style={{ backgroundColor: c.surface, borderRadius: RADIUS.card, paddingVertical: SPACE.s }}>
-                {stops.map((_, i) => {
+                {stops.slice(0, madeRows).map((_, i) => {
                   if (!isFoldedAt(end, i, fromIndex)) return row(i)
                   if (isFoldedAt(end, i - 1, fromIndex)) return null
                   const n = foldedRunAt(end, i, fromIndex)
@@ -259,7 +270,7 @@ export default function TripScreen() {
               <Text style={{ paddingHorizontal: SPACE.xs, paddingBottom: SPACE.s, color: c.label, ...TYPE.section }}>{t('common.map')}</Text>
               {/* As on web: the trip's map in compact form (its vehicle, heading and stops as on the full map); tapping opens it */}
               <View style={{ height: 260, borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: c.surface }}>
-                {overlay && mapNear && !leaving && <TransitMap compact paused={mapOpen} trip={overlay} bounds={bounds} />}
+                {overlay && mapNear && madeRows >= stops.length && !leaving && <TransitMap compact paused={mapOpen} trip={overlay} bounds={bounds} />}
                 <Pressable onPress={() => setMapOpen(true)} accessibilityRole="button" accessibilityLabel={t('map.openFullScreen')} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
                   <View style={{ position: 'absolute', right: 8, bottom: 8, borderRadius: RADIUS.pill, backgroundColor: c.surface, opacity: 0.92, paddingHorizontal: SPACE.m, paddingVertical: SPACE.xs, elevation: 2 }}>
                     <Text style={{ color: c.label, ...TYPE.note, fontWeight: '600' }}>{t('map.tapToExplore')}</Text>

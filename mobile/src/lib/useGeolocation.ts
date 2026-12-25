@@ -2,6 +2,7 @@ import type { GeoState } from '@gone/shared/platform'
 import { useT } from '@gone/shared/i18n'
 import { savePosition } from '@gone/shared/lastPosition'
 import * as Location from 'expo-location'
+import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 type Failure = 'denied' | 'unavailable' | 'timeout'
@@ -47,6 +48,8 @@ async function locate(fresh: boolean) {
 /** Asked once as the app opens (the permission too), so the map and the nearby stops have the position when they are opened */
 export const locateAtStart = () => void locate(false).catch(() => {})
 
+const OLD_MS = 15_000
+
 /** One-shot position, the shape the shared code expects (`platform.useGeolocation`) */
 export function useGeolocation(auto = false): GeoState {
   const t = useT()
@@ -70,9 +73,13 @@ export function useGeolocation(auto = false): GeoState {
       },
     )
   }, [])
-  useEffect(() => {
-    if (auto) request()
-  }, [auto, request])
+  // Again each time the page comes to the front, once the last position is old: the pages behind the tabs are made at the start, and
+  // the planner went on from where the app had been opened
+  useFocusEffect(
+    useCallback(() => {
+      if (auto && (!asked.current || Date.now() - (last?.at ?? 0) > OLD_MS)) request()
+    }, [auto, request]),
+  )
   useEffect(() => {
     listeners.add(setCoords)
     return () => void listeners.delete(setCoords)

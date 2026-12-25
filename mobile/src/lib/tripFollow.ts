@@ -4,7 +4,7 @@ import { gql, TRIP_QUERY, type TripDetails } from '@gone/shared/api'
 import { latestDelay } from '@gone/shared/delay'
 import { hex } from '@gone/shared/geo'
 import { getLocale, translate, type MessageKey } from '@gone/shared/i18n'
-import { activeJourney, catchRide, lookAtActive } from '@gone/shared/planner/activeJourney'
+import { activeJourney, catchRide, journeyNow, lookAtActive } from '@gone/shared/planner/activeJourney'
 import { canCatch, journeyStep, troubleText } from '@gone/shared/planner/journeyMode'
 import type { Journey, RideLeg } from '@gone/shared/planner/plan'
 import { walkKmhNow } from '@gone/shared/planner/places'
@@ -286,11 +286,18 @@ async function lookAtJourney() {
 
 /** "I caught it" on the notification */
 async function caughtFromNotification() {
-  const now = await lookAtActive(walkKmhNow()).catch(() => null)
-  const trouble = now && journeyStep(now.journey, now.baseMs, Date.now()).trouble
-  if (trouble && canCatch(trouble, now.baseMs, Date.now())) catchRide(trouble.ride)
-  const a = activeJourney()
-  if (a) journeyFollow.update(a.planned.journey, a.planned.baseMs)
+  // From what the notification said, at once (offline too); the newest times come after
+  const caught = () => {
+    const a = activeJourney(), j = journeyNow()
+    if (!a || !j) return
+    const { trouble } = journeyStep(j, a.planned.baseMs, Date.now())
+    if (trouble && canCatch(trouble, a.planned.baseMs, Date.now())) catchRide(trouble.ride)
+    journeyFollow.update(journeyNow() ?? j, a.planned.baseMs)
+  }
+  caught()
+  await lookAtActive(walkKmhNow()).catch(() => null)
+  const a = activeJourney(), j = journeyNow()
+  if (a && j) journeyFollow.update(j, a.planned.baseMs)
 }
 
 export const journeyFollow = {

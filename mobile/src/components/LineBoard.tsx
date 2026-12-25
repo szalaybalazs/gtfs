@@ -1,10 +1,10 @@
 import LiveIcon from './LiveIcon'
 import type { Departure } from '@gone/shared/api'
-import { departuresShown } from '@gone/shared/departureRows'
+import { departuresStanding } from '@gone/shared/departureRows'
 import { dayBreak } from '@gone/shared/dayBreaks'
 import { useT } from '@gone/shared/i18n'
 import { BOARD_LINGER_S, boardCountdown, boardRowTarget, lineBoardRows } from '@gone/shared/lineBoard'
-import { useNowShown } from '@gone/shared/useTimetable'
+import { Clock, useNowShown } from '@gone/shared/useTimetable'
 import { router } from 'expo-router'
 import { useRef } from 'react'
 import { Pressable, View } from 'react-native'
@@ -16,6 +16,7 @@ import RouteBadge from './RouteBadge'
 import Chevron from './Chevron'
 import { breakable } from '../lib/breakable'
 import { DayBanner } from './Departures'
+import { useStaged } from '../lib/useStaged'
 
 /** Times per row on a phone: the next one big, two more beside it (web shows a fourth from 640 px) */
 const SHOWN = 3
@@ -27,8 +28,16 @@ type Carry = { after?: string; at?: string; earlier?: string }
  * trolleybus, bus, …; next departure big, the following ones smaller beside it. Tapping a row opens that line's
  * departures from its platform, keeping the chosen time.
  */
-export default function LineBoard({ departures, stationId, reference, carry }: { departures: Departure[]; stationId: string; reference?: Date | null; carry?: Carry }) {
-  const live = useNowShown((at) => departuresShown(departures, at, { linger: BOARD_LINGER_S }))
+export default function LineBoard(props: Parameters<typeof Board>[0]) {
+  return (
+    <Clock>
+      <Board {...props} />
+    </Clock>
+  )
+}
+
+function Board({ departures, stationId, reference, carry }: { departures: Departure[]; stationId: string; reference?: Date | null; carry?: Carry }) {
+  const live = useNowShown((at) => departuresStanding(departures, at, BOARD_LINGER_S))
   const now = reference ?? live
   const shownUpcoming = useRef(new Set<string>())
   const rows = lineBoardRows(departures, now, reference, shownUpcoming.current)
@@ -37,27 +46,28 @@ export default function LineBoard({ departures, stationId, reference, carry }: {
   const today = rows.filter(([, list]) => !breakOf(list))
   const later = rows.filter(([, list]) => breakOf(list))
   const row = ([key, list]: (typeof rows)[number], i: number, all: typeof rows) => (
-    <BoardRow key={key} list={list} now={now} fixed={!!reference} stationId={stationId} carry={carry} last={i === all.length - 1} />
+    <BoardRow key={key} list={list} reference={reference} fixed={!!reference} stationId={stationId} carry={carry} last={i === all.length - 1} />
   )
+  const made = useStaged(rows.length, 7)
   return (
     <View>
-      {today.map(row)}
+      {today.slice(0, made).map(row)}
       {later.length > 0 && <DayBanner dayBreak={later.map(([, list]) => breakOf(list)!).sort((a, b) => a.date.getTime() - b.date.getTime())[0]} />}
-      {later.map(row)}
+      {later.slice(0, Math.max(0, made - today.length)).map(row)}
     </View>
   )
 }
 
 function BoardRow({
   list,
-  now,
+  reference,
   fixed,
   stationId,
   carry,
   last,
 }: {
   list: Departure[]
-  now: Date
+  reference?: Date | null
   fixed: boolean
   stationId: string
   carry?: Carry
@@ -103,7 +113,7 @@ function BoardRow({
         {shown.map((n, i) => (
           // Keyed by trip, so a time keeps its view as it moves from small to big
           <Animated.View key={n.tripId} layout={LinearTransition.duration(400)}>
-            <Countdown d={n} now={now} small={i > 0} fixed={fixed} />
+            <Countdown d={n} reference={reference} small={i > 0} fixed={fixed} />
           </Animated.View>
         ))}
         {/* Empty columns when a line has fewer coming, so the big times stay lined up */}
@@ -117,10 +127,12 @@ function BoardRow({
 }
 
 /** One countdown column: fixed width so every row lines up; the live mark hangs into the gap after it */
-function Countdown({ d, now, small, fixed }: { d: Departure; now: Date; small: boolean; fixed: boolean }) {
+function Countdown({ d, reference, small, fixed }: { d: Departure; reference?: Date | null; small: boolean; fixed: boolean }) {
   const t = useT()
   const c = useColors()
-  const { value, under, left, live, long } = boardCountdown(d, now, fixed, t)
+  // A clock of its own: a second draws the numbers that change, not the board
+  const read = (at: Date) => boardCountdown(d, reference ?? at, fixed, t)
+  const { value, under, left, live, long } = read(useNowShown((at) => Object.values(read(at)).join('|')))
   return (
     <View style={{ width: small ? 36 : 44, alignItems: 'flex-end', opacity: left ? 0.45 : 1 }}>
       <View style={{ height: small ? 18 : 26, justifyContent: 'flex-end' }}>

@@ -1,5 +1,5 @@
 import { ICON, useColors } from '../theme'
-import { ChevronIcon, ChevronsIcon } from './Icons'
+import { Picture } from './Icons'
 
 /**
  * The trailing › of a tappable row (» opens a whole stop group), the same everywhere: 16 px, faded secondary, no negative
@@ -7,6 +7,5 @@ import { ChevronIcon, ChevronsIcon } from './Icons'
  */
 export default function Chevron({ double = false, color }: { double?: boolean; color?: string }) {
   const c = useColors()
-  const Glyph = double ? ChevronsIcon : ChevronIcon
-  return <Glyph size={ICON.s} color={color ?? c.secondary} style={{ opacity: 0.6 }} />
+  return <Picture name={double ? 'chevrons16' : 'chevron16'} size={ICON.s} color={color ?? c.secondary} style={{ opacity: 0.6 }} />
 }
