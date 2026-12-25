@@ -40,7 +40,7 @@ struct TripView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
+            VStack(spacing: Theme.gap) {
                 if model.trip != nil || (!model.loaded && model.state.errorMessage == nil) {
                     TripHeader(model: model, route: target.route, headsign: target.headsign, tripId: target.tripId, serviceDate: target.serviceDate)
                 }
@@ -175,6 +175,7 @@ struct TripBody: View {
             if card || !model.loaded { SectionTitle("Stops") }
             content()
         }
+        .headedSection(!card && !model.loaded)
     }
 
     private func content(_ trip: Trip, now: Date) -> some View {
@@ -217,11 +218,12 @@ struct TripBody: View {
                 arrival: arrival
             )
         }
-        return VStack(spacing: 24) {
+        return VStack(spacing: Theme.gap) {
             VStack(spacing: 0) {
                 // (in the map's sheet under the stops: above them they would fill the low sheet)
-                if !card, let r = trip.route { AlertsSection(routeIds: [r.routeId], gapBelow: 24) }
-                SectionTitle("Stops")
+                if !card, let r = trip.route { AlertsSection(routeIds: [r.routeId], gapBelow: Theme.gap) }
+                // (in the map's sheet it follows the header card at the sheet's own gap)
+                SectionTitle("Stops").headedSection(!card)
                 Card {
                     VStack(spacing: 0) {
                         ForEach(Array(stops.enumerated()), id: \.element.id) { i, stop in
@@ -240,8 +242,8 @@ struct TripBody: View {
                     }
                     .padding(.vertical, 8)
                 }
+                if card, let r = trip.route { AlertsSection(routeIds: [r.routeId], gapAbove: Theme.gap) }
             }
-            if card, let r = trip.route { AlertsSection(routeIds: [r.routeId]) }
             if let stats = model.stats {
                 VStack(spacing: 0) {
                     SectionTitle("Trip details")
@@ -250,12 +252,14 @@ struct TripBody: View {
                             .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                     }
                 }
+                .headedSection()
             }
             if !model.path.isEmpty || stops.contains(where: { $0.lat != nil }) {
                 VStack(spacing: 0) {
                     SectionTitle("Map")
                     TripMiniMap(trip: trip, vehicle: model.vehicle, path: model.path, box: model.box, color: Color.mapLine(hex))
                 }
+                .headedSection()
             }
         }
     }

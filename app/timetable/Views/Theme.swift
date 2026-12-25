@@ -23,6 +23,14 @@ enum Theme {
     static let separator = Color(.separator)
     static let secondary = Color(.secondaryLabel)
 
+    // Vertical gaps between the things on a page (owner, 2026-12-25)
+    /// Between neighbouring elements: cards, banner, search field, chips
+    static let gap: CGFloat = 16
+    /// Above a section with its own heading
+    static let sectionGap: CGFloat = 24
+    /// Between a heading and what it heads
+    static let headingGap: CGFloat = 8
+
     /// Text colour for a time by how it relates to the schedule (web/src/lib/realtimeStatus.ts).
     static func color(_ status: RealtimeStatus) -> Color {
         switch status {
@@ -118,12 +126,17 @@ struct SectionTitle<Trailing: View>: View {
             trailing
         }
         .padding(.horizontal, 4)
-        .padding(.bottom, 8)
+        .padding(.bottom, Theme.headingGap)
     }
 }
 
 extension SectionTitle where Trailing == EmptyView {
     init(_ title: LocalizedStringKey) { self.init(title: title) { EmptyView() } }
+}
+
+extension View {
+    /// For a headed section in a stack spaced by `Theme.gap`: makes the gap above it `Theme.sectionGap`
+    func headedSection(_ on: Bool = true) -> some View { padding(.top, on ? Theme.sectionGap - Theme.gap : 0) }
 }
 
 /// Fill flash on press, like the web rows' `active:bg-fill`.

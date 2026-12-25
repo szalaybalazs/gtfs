@@ -52,9 +52,9 @@ private struct ReminderSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 20) {
+                VStack(spacing: Theme.gap) {
                     choose
-                    VStack(spacing: 12) {
+                    VStack(spacing: Theme.gap) {
                         Card {
                             VStack(spacing: 0) {
                                 HStack(spacing: 12) {

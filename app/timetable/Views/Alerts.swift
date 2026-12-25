@@ -264,9 +264,10 @@ struct FlowLayout: Layout {
 struct AlertsSection: View {
     let routeIds: [String]
     var stopIds: [String] = []
-    /// Set where the section sits first in a spacing-0 stack: its own gap below it, nothing at all while empty
-    /// (a zero-height first child still got the parent's spacing, since negative padding can't take it back)
-    var gapBelow: CGFloat? = nil
+    /// Its own gap to the neighbour above or below it, nothing at all while empty. So it goes beside that neighbour in a spacing-0
+    /// stack: in a spaced one an empty section still gets the spacing, and negative padding can't take it back
+    var gapAbove: CGFloat = 0
+    var gapBelow: CGFloat = 0
     /// Only the alerts that have started or start within this long
     var within: TimeInterval? = nil
     /// Home: nothing open until asked, one bar that says how many there are, so the departures stay at the top (owner, 2026-12-18)
@@ -285,7 +286,7 @@ struct AlertsSection: View {
     var body: some View {
         let alerts = alerts
         // A stack, not a Group: with nothing to show a Group has no view for `.task` to hang on, so alerts would never load
-        return VStack(spacing: 8) {
+        return VStack(spacing: Theme.gap) {
             if !alerts.isEmpty {
                 let (ongoing, planned) = ServiceAlert.split(alerts)
                 let shown = folded ? [] : ServiceAlert.shown(ongoing: ongoing, planned: planned)
@@ -315,9 +316,8 @@ struct AlertsSection: View {
                 }
             }
         }
-        // Empty, the stack is zero height but the parent's spacing still applies: take it back
-        .padding(.vertical, gapBelow == nil && alerts.isEmpty ? -12 : 0)
-        .padding(.bottom, gapBelow != nil && !alerts.isEmpty ? gapBelow! : 0)
+        .padding(.top, alerts.isEmpty ? 0 : gapAbove)
+        .padding(.bottom, alerts.isEmpty ? 0 : gapBelow)
         .task(id: routeIds + ["|"] + stopIds) {
             // A page with no lines and no stops has no alerts of its own (not "every alert")
             fetched = nil
@@ -339,9 +339,12 @@ struct AlertsListView: View {
     var body: some View {
         let (ongoing, planned) = ServiceAlert.split(alerts)
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            // Every child is a headed group
+            VStack(alignment: .leading, spacing: Theme.sectionGap) {
                 if !loaded {
-                    ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surface).frame(height: 80) }.skeleton()
+                    VStack(spacing: Theme.gap) {
+                        ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surface).frame(height: 80) }.skeleton()
+                    }
                 } else if alerts.isEmpty {
                     Text("No service changes.").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(24)
                 }
@@ -367,7 +370,7 @@ struct AlertsListView: View {
         if !list.isEmpty {
             VStack(spacing: 0) {
                 SectionTitle(title: title) { Text("\(list.count)").foregroundStyle(Theme.secondary) }
-                VStack(spacing: 8) {
+                VStack(spacing: Theme.gap) {
                     ForEach(list) { a in Button { open = a } label: { AlertCard(alert: a) }.buttonStyle(.plain) }
                 }
             }

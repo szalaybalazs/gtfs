@@ -117,7 +117,7 @@ private struct WholeJourney: View {
             TimelineView(.periodic(from: .now, by: 10)) { context in
                 let j = model.journey
                 ScrollView {
-                    VStack(spacing: 24) {
+                    VStack(spacing: Theme.gap) {
                         if let trouble = j.step(context.date).trouble { warning(trouble, context.date) }
                         JourneyMap(model: model, big: false, onSelect: { _ in full = true }, onMapTap: { full = true })
                             .frame(height: 220)

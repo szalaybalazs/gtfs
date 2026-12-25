@@ -130,17 +130,17 @@ struct StationDetailView: View {
     }
 
     private var sections: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: Theme.gap) {
             if let message = stationModel.state.errorMessage, station == nil {
                 ErrorView(message: message) { retry += 1 }
             } else if let station {
                 if !embedded { header(station) }
                 // In the map's sheet what leaves next comes first: alerts above it would fill the low sheet
-                if embedded { departuresSection }
                 VStack(spacing: 0) {
+                    if embedded { departuresSection }
                     AlertsSection(routeIds: multi ? target.lines : (fromPlatform?.routes ?? station.routes).map(\.routeId),
-                                  stopIds: fromPlatform.map { [$0.stopId] } ?? platforms.map(\.stopId), gapBelow: embedded ? nil : 24)
-                    if !embedded { departuresSection }
+                                  stopIds: fromPlatform.map { [$0.stopId] } ?? platforms.map(\.stopId), gapAbove: embedded ? Theme.gap : 0, gapBelow: embedded ? 0 : Theme.gap)
+                    if !embedded { departuresSection.headedSection() }
                 }
                 platformsSection
                 if let p = fromPlatform { StopDetailsSection(platform: p) }
@@ -154,6 +154,7 @@ struct StationDetailView: View {
                     SectionTitle("Departures")
                     Card { SkeletonDepartureRows(count: Self.skeletonRows) }
                 }
+                .headedSection(!embedded)
             }
         }
         .preference(key: TimetableShownKey.self, value: timetableOn)
@@ -393,6 +394,7 @@ struct StationDetailView: View {
                     }
                 }
             }
+            .headedSection()
         }
     }
 }
@@ -410,6 +412,7 @@ struct StopDetailsSection: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(16)
             }
         }
+        .headedSection()
     }
 }
 
@@ -445,6 +448,7 @@ struct PlatformMiniMap: View {
                     .accessibilityLabel(tr("Map"))
                     .accessibilityAddTraits(.isButton)
             }
+            .headedSection()
             .sheet(isPresented: $full) {
                 NavigationStack {
                     AppMapView(initialRegion: region, regionID: "full|\(current ?? "")", stops: stops, interactive: true, showsCompass: true)

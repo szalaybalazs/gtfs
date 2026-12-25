@@ -34,17 +34,19 @@ struct HomeView: View {
             if settings.homeNearby { await model.loadNearby(radius: settings.nearbyRadius) }
             await fresh
         }) {
-            VStack(spacing: 24) {
+            VStack(spacing: Theme.gap) {
                 // With one tab there is nothing to choose from: no row until there are two (or while editing, to add one)
                 if store.tabs.count > 1 || editing {
                     HomeTabs(store: store, edit: editing ? tabMenu : nil, add: editing ? { tabName = ""; tabPrompt = .new } : nil, alerted: editing ? [] : alerted)
                 }
                 // What is wrong now, or from tomorrow, on this tab's lines (T-78); a dot marks the other tabs that have some
-                if !editing { AlertsSection(routeIds: store.alertRouteIds(on: store.tab), within: ServiceAlert.soon, folded: true).id(store.tab) }
-                favourites
-                    .id(store.tab)
-                    .transition(.opacity)
-                if settings.homeNearby { nearby }
+                VStack(spacing: 0) {
+                    if !editing { AlertsSection(routeIds: store.alertRouteIds(on: store.tab), gapBelow: Theme.gap, within: ServiceAlert.soon, folded: true).id(store.tab) }
+                    favourites
+                        .id(store.tab)
+                        .transition(.opacity)
+                }
+                if settings.homeNearby { nearby.headedSection() }
             }
             .animation(.easeInOut(duration: 0.2), value: store.tab)
             .animation(.easeInOut(duration: 0.25), value: editing)
@@ -167,7 +169,7 @@ struct HomeView: View {
         } else if editing {
             ReorderList(items: shown, hasMenu: store.tabs.count > 1, moved: { store.move(id: $0, before: $1) }) { editCard($0) }
         } else {
-            VStack(spacing: 16) {
+            VStack(spacing: Theme.gap) {
                 ForEach(blocks, id: \.id) { item in
                     switch item.block {
                     case .lines(let f):
@@ -237,7 +239,7 @@ struct HomeView: View {
                 Button { tabSwitch.to(1) } label: { Text("See all").font(.app(size: 15, weight: .medium)).foregroundStyle(Theme.accent) }
                     .buttonStyle(.plain)
             }
-            VStack(spacing: 12) {
+            VStack(spacing: Theme.gap) {
                 LocationBar(model: model, radius: settings.nearbyRadius)
                 if !model.locationAvailable {
                     // The row above says it all
