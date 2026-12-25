@@ -26,32 +26,43 @@ struct SavedPlaces: View {
     var body: some View {
         HFlow(spacing: 8) {
             if !model.saved.contains(where: \.isHome) {
-                Button { saving = SavingPlace(place: SavedPlace.home) } label: { pill("house", tr("Set home address")) }.buttonStyle(.plain)
+                Button { saving = SavingPlace(place: SavedPlace.home) } label: { pill(PlaceIcon(symbol: "house"), tr("Set home address")) }.buttonStyle(.plain)
             }
             ForEach(model.saved) { s in
-                Button { model.plan(to: s) } label: { pill(s.isHome ? "house" : "mappin", s.title) }
+                Button { model.plan(to: s) } label: { pill(PlaceIcon(symbol: s.isHome ? "house" : "mappin"), s.title) }
                     .buttonStyle(.plain)
                     .contentShape(.contextMenuPreview, Capsule())
                     .contextMenu {
-                        Button("Change address", systemImage: "mappin.and.ellipse") { saving = SavingPlace(place: s.id, go: false) }
+                        Button("Change address", image: "tab_pin") { saving = SavingPlace(place: s.id, go: false) }
                         if !s.isHome { Button("Rename", systemImage: "pencil") { naming = .rename(s) } }
                         Button("Remove", systemImage: "trash", role: .destructive) { model.remove(s.id) }
                     }
             }
-            Button { saving = SavingPlace() } label: { pill("plus") }.buttonStyle(.plain).accessibilityLabel("Add a place")
+            Button { saving = SavingPlace() } label: { pill(Image(systemName: "plus").font(.app(size: 13, weight: .semibold))) }.buttonStyle(.plain).accessibilityLabel("Add a place")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func pill(_ symbol: String, _ text: String? = nil) -> some View {
+    private func pill(_ icon: some View, _ text: String? = nil) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol).font(.app(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
+            icon.foregroundStyle(Theme.accent)
             if let text { Text(verbatim: text).font(.app(size: 15, weight: .medium)).lineLimit(1) }
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, 14).frame(height: 36 * TextScale.factor)
         .background(Theme.surface, in: Capsule())
         .contentShape(Capsule())
+    }
+}
+
+/// The planner's icons: Mynaui's pin and house, as on the web and Android (owner, 2026-12-25), the system's for the rest
+struct PlaceIcon: View {
+    let symbol: String
+    var size: CGFloat = 16
+    var body: some View {
+        if symbol == "mappin" || symbol == "house" {
+            Image(symbol == "house" ? "tab_home" : "tab_pin").renderingMode(.template).resizable().scaledToFit().frame(width: size * TextScale.factor, height: size * TextScale.factor)
+        } else { Image(systemName: symbol) }
     }
 }
 

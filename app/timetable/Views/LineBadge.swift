@@ -96,6 +96,8 @@ struct MarkerIcon: View {
             Image(systemName: marker.symbol)
                 // Grows with the text only as far as the text beside it does (a text style of the system's grows further)
                 .font(.app(size: 13))
+                // One box for all: the system's drawings are not equally wide, and the room round them made uneven gaps
+                .frame(width: 15 * TextScale.factor, height: 15 * TextScale.factor)
                 .foregroundStyle(.secondary)
                 .accessibilityLabel(label ?? marker.title)
         }

@@ -79,7 +79,7 @@ struct PlannerView: View {
         HStack(spacing: 0) {
         Button { picking = end } label: {
             HStack(spacing: 12) {
-                Image(systemName: value == .here ? "location.fill" : value?.vehicle != nil ? "tram.fill" : symbol).font(.app(size: 15, weight: .medium))
+                PlaceIcon(symbol: value == .here ? "location.fill" : value?.vehicle != nil ? "tram.fill" : symbol, size: 20).font(.app(size: 15, weight: .medium))
                     .foregroundStyle(Theme.accent).frame(width: 20)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(value?.vehicle != nil ? "The vehicle I’m on" : title).font(.app(size: 12)).foregroundStyle(Theme.secondary)
@@ -643,7 +643,7 @@ struct PlacePicker: View {
     private func row(symbol: String, name: String, detail: String? = nil, height: CGFloat? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol).foregroundStyle(Theme.accent).frame(width: 20)
+                PlaceIcon(symbol: symbol, size: 20).foregroundStyle(Theme.accent).frame(width: 20)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(.app(size: 17)).lineLimit(1)
                     if let detail, !detail.isEmpty { Text(detail).font(.app(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1) }

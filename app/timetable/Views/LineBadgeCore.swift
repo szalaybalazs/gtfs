@@ -41,7 +41,7 @@ struct LineBadge: View {
     var fit = false
     /// Fully round ends: beside the round ends of the journey bar and the Dynamic Island, nowhere else
     var pill = false
-    /// It stands on the pure black behind the cards or in the Dynamic Island: a black line's gets a thin border there
+    /// It stands on the pure black behind the cards or on a widget: a black line's gets a thin border there (not in the Dynamic Island: owner, 2026-12-25)
     var onBlack = false
 
     var body: some View {

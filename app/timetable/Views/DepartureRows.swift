@@ -66,17 +66,18 @@ struct DepartureRow: View {
                     .font(.app(size: 17, weight: .medium))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                HFlow(itemSpacing: 6, rowSpacing: 0) {
+                HFlow(itemSpacing: 4, rowSpacing: 0) {
                     if d.terminates { ArrivesTag() }
                     if d.frontDoor { MarkerIcon(marker: .frontDoor) }
                     if d.onRequest { MarkerIcon(marker: .demand) }
                     if d.wheelchairAccessible { MarkerIcon(marker: .lowFloor, label: tr("Accessibility")) }
                     if d.bikesAllowed { MarkerIcon(marker: .bikes) }
-                    if status == .late || status == .early, let delay = d.delay {
-                        Text(TimeFormat.clock(d.time.addingTimeInterval(-Double(delay))))
-                            .strikethrough().foregroundStyle(Theme.secondary)
-                    }
+                    // The time that no longer holds and the real one stay together
                     HStack(spacing: 2) {
+                        if status == .late || status == .early, let delay = d.delay {
+                            Text(TimeFormat.clock(d.time.addingTimeInterval(-Double(delay))))
+                                .strikethrough().foregroundStyle(Theme.secondary).padding(.trailing, 2)
+                        }
                         Text(TimeFormat.clock(d.time))
                         if status != .scheduled { LiveIcon(size: 14) }
                     }

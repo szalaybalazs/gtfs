@@ -46,14 +46,14 @@ struct JourneyActivityWidget: Widget {
                     if let next = state.after(step, stale: context.isStale).first {
                         HStack(spacing: 5) {
                             Text(tr("then")).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
-                            LineBadge(line: next, onBlack: true)
+                            LineBadge(line: next)
                         }
                         .padding(.trailing, 8).padding(.top, 6)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Headline(state: state, step: step, onBlack: true)
+                        Headline(state: state, step: step)
                         // (the island's corners are 44 round and the inset is 16: 28 follows them)
                         if state.trouble != nil { Trouble(state: state).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                             .background(state.troubleTint.opacity(0.6), in: RoundedRectangle(cornerRadius: 28, style: .continuous)) }
@@ -61,7 +61,7 @@ struct JourneyActivityWidget: Widget {
                     .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 8)
                 }
             } compactLeading: {
-                if let line = step?.line { LineBadge(line: line, fit: true, pill: true, onBlack: true).scaleEffect(0.9) } else { Image(systemName: "figure.walk") }
+                if let line = step?.line { LineBadge(line: line, fit: true, pill: true).scaleEffect(0.9) } else { Image(systemName: "figure.walk") }
             } compactTrailing: {
                 // A change that is lost takes the minutes' place: that is what has to be seen (owner, 2026-12-18)
                 if lost { Lost() }
@@ -148,8 +148,6 @@ private struct Headline: View {
     let step: JourneyActivityAttributes.Step?
     /// On the last vehicle: nothing comes after it
     var last = false
-    /// In the island
-    var onBlack = false
 
     /// (no wider than "12 min" and never shrinking, since "1 minute" fitted at 0.9: with room for them, shrunk or not, the system's countdown writes whole words,
     /// "7 minutes", "0 seconds": seen in the simulator, 2026-12-18)
@@ -205,14 +203,14 @@ private struct Headline: View {
                         let (a, b) = around(step?.terminus == true ? tr("Get off %@ at the terminus") : tr("Get off %@ at"))
                         HStack(spacing: 6) {
                             if !a.isEmpty { Text(a) }
-                            if let line = step?.line { LineBadge(line: line, fit: true, onBlack: onBlack) }
+                            if let line = step?.line { LineBadge(line: line, fit: true) }
                             if !b.isEmpty { Text(b).minimumScaleFactor(0.75) }
                         }
                         .font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1).frame(minHeight: 24)
                         Text(place).font(.system(size: 19, weight: .bold)).lineLimit(2).minimumScaleFactor(0.75)
                     default:
                         HStack(spacing: 7) {
-                            if let line = step?.line { LineBadge(line: line, onBlack: onBlack) }
+                            if let line = step?.line { LineBadge(line: line) }
                             Text(step?.headsign ?? "").font(.system(size: 18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75)
                         }
                         .frame(minHeight: 24)
