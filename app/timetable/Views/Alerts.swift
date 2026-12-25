@@ -307,14 +307,16 @@ struct AlertsSection: View {
                     if moreOngoing + morePlanned > 0 {
                         Button { withAnimation(.smooth(duration: 0.3)) { expanded.toggle() } } label: {
                             HStack(spacing: 12) {
-                                Text(expanded ? tr("Show less") : folded ? tr("Service changes") : [moreOngoing > 0 ? tr("\(moreOngoing) more ongoing") : nil, morePlanned > 0 ? tr("\(morePlanned) planned") : nil]
-                                    .compactMap { $0 }.joined(separator: " · "))
-                                    .font(.app(size: 17, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                                // How many of each kind, no sum (as on the web and Android)
-                                if folded && !expanded {
-                                    Text([ongoing.isEmpty ? nil : tr("\(ongoing.count) ongoing"), planned.isEmpty ? nil : tr("\(planned.count) planned")].compactMap { $0 }.joined(separator: " · "))
-                                        .font(.app(size: 13)).opacity(0.7).fixedSize()
+                                let counts = [ongoing.isEmpty ? nil : tr("\(ongoing.count) ongoing"), planned.isEmpty ? nil : tr("\(planned.count) planned")].compactMap { $0 }
+                                // How many of each kind, no sum (as on the web and Android); both under the title, beside it they cut it short
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(expanded ? tr("Show less") : folded ? tr("Service changes") : [moreOngoing > 0 ? tr("\(moreOngoing) more ongoing") : nil, morePlanned > 0 ? tr("\(morePlanned) planned") : nil]
+                                        .compactMap { $0 }.joined(separator: " · "))
+                                        .font(.app(size: 17, weight: .semibold)).lineLimit(1)
+                                    if folded && !expanded && counts.count > 1 { Text(counts.joined(separator: " · ")).font(.app(size: 13)).opacity(0.7).lineLimit(1) }
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                if folded && !expanded && counts.count == 1 { Text(counts[0]).font(.app(size: 13)).opacity(0.7).fixedSize() }
                                 Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.app(size: 14, weight: .semibold)).opacity(0.6)
                             }
                             .foregroundStyle(AlertStyle.text)
