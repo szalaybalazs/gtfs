@@ -186,6 +186,12 @@ enum AlertStyle {
     static let text = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.965, green: 0.906, blue: 0.765, alpha: 1) : UIColor(red: 0.239, green: 0.18, blue: 0, alpha: 1) })
 }
 
+/// Marks what has a service change: a tab of Home, a saved line
+struct AlertDot: View {
+    var size: CGFloat = 8
+    var body: some View { Circle().fill(Color(red: 1, green: 0.76, blue: 0.1)).frame(width: size, height: size) }
+}
+
 /// One alert as a yellow banner; tap opens it.
 struct AlertCard: View {
     let alert: ServiceAlert

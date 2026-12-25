@@ -393,7 +393,7 @@ struct HomeTabs: View {
     private func chip(_ title: String, on: Bool, symbol: String? = nil, dot: Bool = false) -> some View {
         HStack(spacing: 6) {
             Text(verbatim: title).lineLimit(1)
-            if dot { Circle().fill(Color(red: 1, green: 0.76, blue: 0.1)).frame(width: 8, height: 8).accessibilityLabel(Text("Service changes")) }
+            if dot { AlertDot().accessibilityLabel(Text("Service changes")) }
             if let symbol { Image(systemName: symbol).font(.app(size: 13, weight: .semibold)) }
         }
         .font(.app(size: 15, weight: .medium))

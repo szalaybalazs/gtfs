@@ -201,6 +201,39 @@ private struct FavoriteCardBody<Content: View>: View {
     }
 }
 
+/// The saved lines: large badges of one width, five to a row on a phone (four on a very narrow one), however many there are (owner,
+/// 2026-12-25). A yellow dot on those with a service change now or within a day: what Home's bar above them counts.
+private struct LineTilesCard: View {
+    let lines: [LineRef]
+    let link: Bool
+    @State private var changed: Set<String> = []
+
+    var body: some View {
+        TileGrid(minimum: 70) {
+            ForEach(lines, id: \.routeId) { line in
+                let dot = link && changed.contains(line.routeId)
+                Group {
+                    if link { NavigationLink(value: RouteTarget(line: line)) { RouteTile(line: line) }.buttonStyle(.plain) }
+                    else { RouteTile(line: line) }
+                }
+                .accessibilityValue(dot ? Text("Service changes") : Text(verbatim: ""))
+                .overlay(alignment: .topTrailing) {
+                    // (an edge in the card's colour: most trams are as yellow)
+                    if dot { AlertDot(size: 10).padding(2).background(Theme.surface, in: Circle()).offset(x: 5, y: -5).allowsHitTesting(false).accessibilityHidden(true) }
+                }
+            }
+        }
+        .padding(16)
+        .task(id: lines.map(\.routeId)) {
+            guard link, !lines.isEmpty else { return }
+            await ServiceAlert.follow(routeIds: lines.map(\.routeId), stopIds: []) { list in
+                guard let list else { return }
+                changed = Set(list.filter { $0.startsWithin(ServiceAlert.soon) }.flatMap { $0.routes.map(\.routeId) })
+            }
+        }
+    }
+}
+
 /// A favourite as it looks on Home: its next departures. `link` false inside the add sheet.
 struct FavoriteCard: View {
     let fav: Favorite
@@ -224,14 +257,7 @@ struct FavoriteCard: View {
     var body: some View {
         switch fav.kind {
         case .badges:
-            // Large badges of one width: five to a row on a phone (four on a very narrow one), however many there are (owner, 2026-12-25)
-            TileGrid(minimum: 70) {
-                ForEach(fav.routes ?? [], id: \.routeId) { r in
-                    if link { NavigationLink(value: RouteTarget(line: r.line)) { RouteTile(line: r.line) }.buttonStyle(.plain) }
-                    else { RouteTile(line: r.line) }
-                }
-            }
-            .padding(16)
+            LineTilesCard(lines: (fav.routes ?? []).map(\.line), link: link)
         case .line:
             HFlow(itemSpacing: 8, rowSpacing: 8) {
                 ForEach(fav.routes ?? [fav.route].compactMap { $0 }, id: \.routeId) { LineBadge(line: $0.line) }
