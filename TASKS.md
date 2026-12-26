@@ -1499,3 +1499,15 @@ deploy and a new APK.
   looking up, not matrix arithmetic, so it fits badly. The lower bounds (shortest paths over all stops) and the nearby-stop distances are the parts that could be put as arrays;
   try Accelerate on the processor before the GPU (Metal), as moving the data there costs time too. Results must stay equal to the web's.
 - **Done when:** measured before and after on the iPhone, and `sh app/parity/planner/run.sh` finds no difference.
+
+## T-98: Planner: find the connections that only work because something is late
+- **Status:** to do (owner, 2026-12-26).
+- **Now:** known delays go in before the search, so a late vehicle can be caught. But delays are only asked for at the stops of journeys already found, then the search runs again, up to
+  3 rounds (`follow()` in `shared/src/planner/usePlanner.ts`). A vehicle late at any other stop is not known about, and a journey possible only because of it is missed.
+- **What:** ask `/realtime` for the stops around the start and the destination up front, together with the first search, so that the first round with delays already has them.
+- **To decide:** how many stops (requests and mobile data count, and no paid AWS tier), and whether the busiest places to change are worth asking for too. A late vehicle at a change
+  far from both ends would still be missed without them.
+- **Stays as it is:** arrive-by, and leaving more than 90 minutes from now, use the timetable only.
+- **Where:** shared (web and Android), and the iPhone's Swift copy: check how it asks for delays first.
+- **Done when:** a made-up case, where a journey works only because a vehicle is late at a stop no scheduled journey uses near the start or destination, is found on all three; the first
+  results come no later than now; `sh app/parity/planner/run.sh` finds no difference.
